@@ -268,6 +268,41 @@ function SeriesManager.priorIndicesIn(books, index)
     return list
 end
 
+function SeriesManager.hasPriorSection(text)
+    return type(text) == "string" and text:find("%[From Book [%d%.]+%]") ~= nil
+end
+
+-- Paragraphs of a description, split into unlabelled ones and "[From Book N]" sections
+local function splitSections(text)
+    local own, prior = {}, {}
+    for sec in (text .. "\n\n"):gmatch("(.-)\n%s*\n+") do
+        local trimmed = sec:match("^%s*(.-)%s*$")
+        if trimmed ~= "" then
+            table.insert(trimmed:find("^%[From Book [%d%.]+%]") and prior or own, trimmed)
+        end
+    end
+    return own, prior
+end
+
+-- Only the "[From Book N]" sections of a description, or nil if there are none
+function SeriesManager.priorSections(text)
+    if not SeriesManager.hasPriorSection(text) then return nil end
+    local _, prior = splitSections(text)
+    if #prior == 0 then return nil end
+    return SeriesManager.reorderSeriesDescription(table.concat(prior, "\n\n"))
+end
+
+-- Files all unlabelled text under book `index`, as one paragraph so it stays in that section
+function SeriesManager.labelPriorText(text, index)
+    if type(text) ~= "string" or text == "" then return nil end
+    local own, prior = splitSections(text)
+    if #own > 0 then
+        local prefix = string.format("[From Book %s] ", SeriesManager.formatIndex(index))
+        table.insert(prior, 1, prefix .. table.concat(own, "\n"))
+    end
+    return SeriesManager.reorderSeriesDescription(table.concat(prior, "\n\n"))
+end
+
 -- Re-orders entity descriptions containing "[From Book ...]" sections so that
 -- the current book description appears FIRST, followed by each prior series description
 -- in chronological book order ([From Book 1], [From Book 2], etc.).
@@ -948,7 +983,8 @@ local function safeLoadCacheFile(file_path)
 end
 
 -- Search local device storage for previous book X-Ray data
-function SeriesManager:findLocalBookXRay(series_info, target_index, current_book_path, target_title, cache_manager)
+-- force_reload re-reads the book's own cache even when the SeriesCache entry looks up to date
+function SeriesManager:findLocalBookXRay(series_info, target_index, current_book_path, target_title, cache_manager, force_reload)
     if not series_info or not series_info.slug or not target_index then
         return nil
     end
@@ -956,6 +992,17 @@ function SeriesManager:findLocalBookXRay(series_info, target_index, current_book
     if not target_index then return nil end
 
     local slug = series_info.slug
+    local summarized_entry = nil
+
+    -- A forced re-read of an unchanged book must not discard its AI timeline summary
+    local function keepSummary(loaded)
+        if not summarized_entry then return loaded end
+        local copy = {}
+        for k, v in pairs(loaded) do copy[k] = v end
+        copy.timeline = summarized_entry.timeline
+        copy.timeline_summarized = true
+        return copy
+    end
 
     -- Priority 1: Check existing SeriesCache for an entry with entities
     local cache_data = self:loadSeriesCache(slug)
@@ -978,8 +1025,11 @@ function SeriesManager:findLocalBookXRay(series_info, target_index, current_book
                 end
             end
             if not sidecar_newer then
-                logger.info("SeriesManager: Found up-to-date entry in SeriesCache for book index " .. tostring(target_index))
-                return entry
+                if not force_reload then
+                    logger.info("SeriesManager: Found up-to-date entry in SeriesCache for book index " .. tostring(target_index))
+                    return entry
+                end
+                if entry.timeline_summarized then summarized_entry = entry end
             end
         end
     end
@@ -1000,7 +1050,7 @@ function SeriesManager:findLocalBookXRay(series_info, target_index, current_book
             end
         end
         if loaded and SeriesManager.hasBookEntities(loaded) then
-            local ok, updated = self:syncBookToSeriesCache(slug, target_index, loaded, tracked_path)
+            local ok, updated = self:syncBookToSeriesCache(slug, target_index, keepSummary(loaded), tracked_path)
             return updated and updated.books and updated.books[target_index]
         end
     end
@@ -1045,7 +1095,7 @@ function SeriesManager:findLocalBookXRay(series_info, target_index, current_book
 
         if index_matches and SeriesManager.hasBookEntities(loaded) then
             logger.info("SeriesManager: Discovered local X-Ray cache for Book " .. tostring(target_index) .. " at: " .. tostring(candidate_file))
-            local ok, updated = self:syncBookToSeriesCache(slug, target_index, loaded, candidate_file)
+            local ok, updated = self:syncBookToSeriesCache(slug, target_index, keepSummary(loaded), candidate_file)
             return updated and updated.books and updated.books[target_index]
         end
         return nil

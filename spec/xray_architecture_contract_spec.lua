@@ -91,7 +91,8 @@ describe("X-Ray Architecture Contract Spec", function()
                 "assignTimelinePages", "filterOrphanTimelineEvents",
                 "sortTimelineByTOC", "sortDataByFrequency",
                 "mergeEntryItems", "mergeEntries", "linkEntriesAcrossStories",
-                "mergeEntityTemporalData", "saveCurrentBookCache", "isExternalEntry"
+                "mergeEntityTemporalData", "saveCurrentBookCache", "isExternalEntry",
+                "adoptPriorEntity", "isUntouchedPriorCopy"
             }
             for _, m in ipairs(expected_data_methods) do
                 assert.is_not_nil(xray_data[m], "Missing method on xray_data: " .. m)
