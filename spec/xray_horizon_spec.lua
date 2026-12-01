@@ -814,6 +814,17 @@ describe("xray_horizon_spec", function()
     end)
 
     describe("series_prior visibility (Issue #176)", function()
+        it("shows a term whose prior-book section is only in definition", function()
+            plugin.ai_helper = { settings = { spoiler_setting = "spoiler_free" } }
+            local term = {
+                name = "Stormlight", is_series = true, from_series = true,
+                description = "Magic energy.",
+                definition = "Magic energy.\n\n[From Book 1] Magic energy.",
+                visible_from = { chapter_index = 14, page_hint = 280 },
+            }
+            assert.is_true(plugin:isEntityVisibleAtCurrentPosition(term, 1, 1))
+        end)
+
         it("shows series_prior locations and terms at Chapter 1 Page 1 even with legacy Book 1 gates and no [From Book N] prefix", function()
             local plugin = createMockPlugin()
             local xray_horizon = require("xray_horizon")

@@ -489,8 +489,8 @@ describe("xray_seriesmanager", function()
                         characters = {
                             {
                                 name = "Dalinar",
-                                role = "Highprince",
-                                description = "Initial desc",
+                                role = "Bondsmith",
+                                description = "End of Book 1 desc",
                                 visible_from = { chapter_index = 10, page_hint = 200 },
                                 alias_visible_from = { ["Blackthorn"] = { chapter_index = 15, page_hint = 300 } },
                                 states = {
@@ -503,7 +503,7 @@ describe("xray_seriesmanager", function()
                         locations = {
                             {
                                 name = "Urithiru",
-                                description = "Ancient tower",
+                                description = "Ancient tower rediscovered",
                                 visible_from = { chapter_index = 25, page_hint = 500 },
                                 states = {
                                     { chapter_index = 25, page_hint = 500, description = "Ancient tower rediscovered" },
@@ -513,7 +513,7 @@ describe("xray_seriesmanager", function()
                         terms = {
                             {
                                 name = "Surgebinding",
-                                definition = "Initial def",
+                                definition = "Ten surges of magic",
                                 visible_from = { chapter_index = 14, page_hint = 280 },
                                 states = {
                                     { chapter_index = 14, page_hint = 280, description = "Ten surges of magic" },
@@ -544,6 +544,151 @@ describe("xray_seriesmanager", function()
             assert.are.equal("Ten surges of magic", plugin.terms[1].definition)
             assert.is_nil(plugin.terms[1].visible_from)
             assert.is_nil(plugin.terms[1].states)
+        end)
+        local series_info_176 = { name = "Stormlight", index = 2, slug = "stormlight" }
+
+        local function priorCache()
+            return { books = { [1] = {
+                characters = { { name = "Dalinar", description = "BOOK1 prince" } },
+                locations = { { name = "Urithiru", description = "BOOK1 tower\n\nStill BOOK1" } },
+                terms = { { name = "Surgebinding", definition = "BOOK1 magic", description = "BOOK1 magic" } },
+            } } }
+        end
+
+        local function readerPlugin(page, chapter)
+            for _, mod in ipairs({ require("xray_data"), require("xray_horizon") }) do
+                for k, v in pairs(mod) do plugin[k] = v end
+            end
+            plugin.characters, plugin.locations, plugin.terms = {}, {}, {}
+            plugin.historical_figures, plugin.timeline = {}, {}
+            plugin.series_manager = nil
+            plugin.ai_helper = { settings = { spoiler_setting = "spoiler_free" } }
+            plugin.getCurrentDocPage = function() return page end
+            plugin.getCurrentChapterIndex = function(_, p) return math.floor((p or page) / 20) + 1 end
+            plugin.getChapterPageBounds = function(_, c) return (c - 1) * 20, c * 20 - 1 end
+        end
+
+        local function assertPriorThenCurrent(entity, prior, current, update_page)
+            assert.is_true(plugin:isEntityVisibleAtCurrentPosition(entity, 1, 1))
+            local early = plugin:resolveDescriptionForPage(entity, 1)
+            assert.truthy(early:find(prior, 1, true))
+            assert.is_falsy(early:find(current, 1, true))
+            local later = plugin:resolveDescriptionForPage(entity, update_page + 1)
+            assert.truthy(later:find(prior, 1, true))
+            assert.truthy(later:find(current, 1, true))
+        end
+
+        it("keeps the entry's own description when its states lag behind (Issue #176)", function()
+            readerPlugin(1, 1)
+            plugin:mergeSeriesContext({ books = { [1] = { locations = { {
+                name = "Tower", description = "LATE capital",
+                states = { { chapter_index = 2, page_hint = 30, description = "EARLY rumour" } },
+            } } } } }, series_info_176, nil, true)
+            assert.are.equal("LATE capital", plugin.locations[1].description)
+        end)
+
+        it("falls back to the last state when the entry has no description (Issue #176)", function()
+            readerPlugin(1, 1)
+            plugin:mergeSeriesContext({ books = { [1] = { terms = { {
+                name = "Spren",
+                states = { { chapter_index = 2, page_hint = 30, description = "A spirit" } },
+            } } } } }, series_info_176, nil, true)
+            assert.are.equal("A spirit", plugin.terms[1].definition)
+        end)
+
+        it("keeps prior entries visible with Book 1 text after chapter state updates (Issue #176)", function()
+            readerPlugin(185, 10)
+            plugin:mergeSeriesContext(priorCache(), series_info_176, nil, true)
+            plugin:mergeSequentialChapterDelta({
+                character_state_updates = { { name = "Dalinar", description = "BOOK2 bondsmith", page = 195 } },
+                location_state_updates = { { name = "Urithiru", description = "BOOK2 siege", page = 195 } },
+                term_state_updates = { { name = "Surgebinding", description = "BOOK2 oaths", page = 195 } },
+            }, { title = "Ch 10", page = 180, start_page = 180, end_page = 199 }, 10, true)
+
+            assertPriorThenCurrent(plugin.characters[1], "BOOK1 prince", "BOOK2 bondsmith", 195)
+            assertPriorThenCurrent(plugin.locations[1], "Still BOOK1", "BOOK2 siege", 195)
+            assertPriorThenCurrent(plugin.terms[1], "BOOK1 magic", "BOOK2 oaths", 195)
+        end)
+
+        it("treats new_* delta entries that match prior entries the same way (Issue #176)", function()
+            readerPlugin(185, 10)
+            plugin:mergeSeriesContext(priorCache(), series_info_176, nil, true)
+            plugin:mergeSequentialChapterDelta({
+                new_characters = { { name = "Dalinar", description = "BOOK2 bondsmith", page = 195 } },
+                new_locations = { { name = "Urithiru", description = "BOOK2 siege", page = 195 } },
+                new_terms = { { name = "Surgebinding", description = "BOOK2 oaths", page = 195 } },
+            }, { title = "Ch 10", page = 180, start_page = 180, end_page = 199 }, 10, true)
+
+            assertPriorThenCurrent(plugin.characters[1], "BOOK1 prince", "BOOK2 bondsmith", 195)
+            assertPriorThenCurrent(plugin.locations[1], "BOOK1 tower", "BOOK2 siege", 195)
+            assertPriorThenCurrent(plugin.terms[1], "BOOK1 magic", "BOOK2 oaths", 195)
+        end)
+
+        it("keeps prior entries visible with Book 1 text after an incremental update (Issue #176)", function()
+            readerPlugin(195, 10)
+            plugin:mergeSeriesContext(priorCache(), series_info_176, nil, true)
+            plugin:finalizeXRayData({
+                characters = { { name = "Dalinar", description = "BOOK2 bondsmith" } },
+                locations = { { name = "Urithiru", description = "BOOK2 siege" } },
+                terms = { { name = "Surgebinding", definition = "BOOK2 oaths" } },
+                historical_figures = {}, timeline = {},
+            }, "Book Two", "Author", "", true, true, 195, 181)
+
+            assertPriorThenCurrent(plugin.characters[1], "BOOK1 prince", "BOOK2 bondsmith", 195)
+            assertPriorThenCurrent(plugin.locations[1], "BOOK1 tower", "BOOK2 siege", 195)
+            local term = plugin.terms[1]
+            assert.is_true(plugin:isEntityVisibleAtCurrentPosition(term, 1, 1))
+            assert.truthy(term.definition:find("[From Book 1] BOOK1 magic", 1, true))
+        end)
+
+        it("keeps Book 1 text when deduplication folds a variant into a prior entry (Issue #176)", function()
+            readerPlugin(195, 10)
+            plugin:mergeSeriesContext(priorCache(), series_info_176, nil, true)
+            local target = plugin.locations[1]
+            plugin:mergeEntityTemporalData(target, {
+                name = "The Urithiru",
+                visible_from = { chapter_index = 10, page_hint = 195 },
+            })
+            assert.is_true(plugin:isEntityVisibleAtCurrentPosition(target, 1, 1))
+            assert.truthy(target.description:find("[From Book 1] BOOK1 tower", 1, true))
+        end)
+
+        it("keeps Book 1 text and visibility through an AI-merged description (Issue #176)", function()
+            readerPlugin(1, 1)
+            plugin:mergeSeriesContext(priorCache(), series_info_176, nil, true)
+            local primary = plugin.locations[1]
+            local secondary = {
+                name = "Tower City", description = "BOOK2 city",
+                visible_from = { chapter_index = 10, page_hint = 195 },
+            }
+            table.insert(plugin.locations, secondary)
+            plugin:mergeEntryItems(plugin.locations, primary, secondary, "MERGED text")
+            assert.is_true(plugin:isEntityVisibleAtCurrentPosition(primary, 1, 1))
+            assert.truthy(primary.description:find("^MERGED text"))
+            assert.truthy(primary.description:find("[From Book 1] BOOK1 tower", 1, true))
+        end)
+
+        it("drops prior-book gates when an older cached entry is promoted by sorting (Issue #176)", function()
+            readerPlugin(1, 1)
+            local list = { {
+                name = "Urithiru", source = "series_prior", source_book = 1, description = "BOOK1 tower",
+                visible_from = { chapter_index = 12, page_hint = 230 },
+                states = { { chapter_index = 12, page_hint = 230, description = "BOOK1 tower" } },
+            } }
+            plugin:sortDataByFrequency(list, "They reached Urithiru.", "name")
+            assert.is_nil(list[1].source)
+            assert.is_nil(list[1].visible_from)
+            assert.are.equal("BOOK1 tower", plugin:resolveDescriptionForPage(list[1], 1))
+        end)
+
+        it("replaces an untouched promoted copy on refresh without duplicating text (Issue #176)", function()
+            readerPlugin(1, 1)
+            plugin:mergeSeriesContext(priorCache(), series_info_176, nil, true)
+            plugin.locations[1].source = nil -- what sortDataByFrequency does to a mentioned entry
+            plugin:mergeSeriesContext(priorCache(), series_info_176, nil, true)
+            assert.are.equal(1, #plugin.locations)
+            assert.are.equal("BOOK1 tower\n\nStill BOOK1", plugin.locations[1].description)
+            assert.are.equal("series_prior", plugin.locations[1].source)
         end)
     end)
 
@@ -875,6 +1020,51 @@ return {
 
     describe("findLocalBookXRay", function()
         local series_info = { name = "Mistborn", slug = "mistborn", index = 2 }
+
+        local function seedStaleEntry(timeline_summarized)
+            manager:saveSeriesCache("mistborn", {
+                books = { [1] = {
+                    title = "The Final Empire", source = "local_xray",
+                    characters = {}, locations = { { name = "A" } }, terms = {},
+                    timeline = { { chapter = "Recap", event = "Summary" } },
+                    timeline_summarized = timeline_summarized,
+                } },
+                book_paths = { [1] = "/books/tracked_book1.epub" },
+            })
+        end
+
+        local sidecar = {
+            loadCache = function()
+                return {
+                    title = "The Final Empire", series_slug = "mistborn", series_index = 1,
+                    characters = {}, locations = { { name = "A" }, { name = "B" } },
+                    terms = { { name = "T" } },
+                    timeline = { { chapter = "1", event = "x" }, { chapter = "2", event = "y" } },
+                }
+            end,
+        }
+
+        it("re-reads the book's own cache when forced (Issue #176)", function()
+            seedStaleEntry(nil)
+            local found = manager:findLocalBookXRay(series_info, 1, "/books/book2.epub", nil, sidecar, true)
+            assert.are.equal(2, #found.locations)
+            assert.are.equal(1, #found.terms)
+            assert.are.equal(2, #found.timeline)
+        end)
+
+        it("keeps an existing timeline summary when forced (Issue #176)", function()
+            seedStaleEntry(true)
+            local found = manager:findLocalBookXRay(series_info, 1, "/books/book2.epub", nil, sidecar, true)
+            assert.are.equal(2, #found.locations)
+            assert.are.equal("Summary", found.timeline[1].event)
+            assert.is_true(found.timeline_summarized)
+        end)
+
+        it("keeps the series entry when forced but the book's cache is gone (Issue #176)", function()
+            seedStaleEntry(nil)
+            local found = manager:findLocalBookXRay(series_info, 1, "/nonexistent/book2.epub", nil, nil, true)
+            assert.are.equal(1, #found.locations)
+        end)
 
         it("returns existing local_xray entry from SeriesCache directly", function()
             local cache_data = {
@@ -1474,6 +1664,36 @@ return {
 
         after_each(function()
             package.loaded["ui/network/manager"] = original_network
+        end)
+
+        it("forces a local re-read only on manual refresh (Issue #176)", function()
+            local plugin = createMockPlugin()
+            for k, v in pairs(xray_fetch) do
+                plugin[k] = v
+            end
+            local forced = {}
+            local entry = { title = "Storm Front", source = "local_xray", characters = { { name = "Harry" } } }
+            plugin.series_manager = {
+                getSeriesInfo = function() return { name = "Dresden", index = 2, slug = "dresden" } end,
+                loadSeriesCache = function() return { books = { [1] = entry } } end,
+                getPriorBookList = function() return { { index = 1, title = "Storm Front" } } end,
+                findLocalBookXRay = function(_, _, _, _, _, _, force)
+                    table.insert(forced, force)
+                    return entry
+                end,
+            }
+            plugin.ui.document.getProps = function() return { title = "Fool Moon" } end
+            plugin.mergeSeriesContext = function() end
+            plugin.ai_helper = {
+                settings = { series_context_enabled = true },
+                setTrapWidget = function() end,
+                resetTrapWidget = function() end,
+            }
+
+            plugin:fetchSeriesContext(true)
+            assert.are.equal(0, #forced)
+            plugin:fetchSeriesContext(false)
+            assert.are.same({ true }, forced)
         end)
 
         it("keeps books already fetched when a later book fails", function()

@@ -1387,6 +1387,7 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
             local found = false
             for _, existing_char in ipairs(self.characters) do
                 if match_char(existing_char, new_char) then
+                    if self.adoptPriorEntity then self:adoptPriorEntity(existing_char) end
                     existing_char.role = new_char.role or existing_char.role
                     if new_char.aliases and type(new_char.aliases) == "table" then
                         existing_char.aliases = existing_char.aliases or {}
@@ -1408,7 +1409,10 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
                         if not existing_char.visible_from and new_char.visible_from then
                             existing_char.visible_from = new_char.visible_from
                         end
-                        if (not existing_char.states or #existing_char.states == 0) and existing_char.description and existing_char.description ~= "" then
+                        if existing_char.source_book and SeriesManager.hasPriorSection(existing_char.description) then
+                            -- The prior-book section covers earlier pages; a baseline state would show new text there
+                            existing_char.states = existing_char.states or {}
+                        elseif (not existing_char.states or #existing_char.states == 0) and existing_char.description and existing_char.description ~= "" then
                             local b_page = (existing_char.visible_from and existing_char.visible_from.page_hint)
                                 or (existing_char.history and existing_char.history[1] and existing_char.history[1].page) or 1
                             local b_chap = (existing_char.visible_from and existing_char.visible_from.chapter_index)
@@ -1554,6 +1558,7 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
                     and type(new_loc.name) == "string"
                     and existing_loc.name:lower() == new_loc.name:lower()
                     and match_story(existing_loc, new_loc) then
+                    if self.adoptPriorEntity then self:adoptPriorEntity(existing_loc) end
                     if new_loc.description and new_loc.description ~= "" then
                         local clean_desc = self:updateEntityDescPreservingPrior(existing_loc, new_loc.description, "description")
                         
@@ -1608,6 +1613,7 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
                     and type(new_term.name) == "string"
                     and existing.name:lower() == new_term.name:lower()
                     and match_story(existing, new_term) then
+                    if self.adoptPriorEntity then self:adoptPriorEntity(existing) end
                     if new_term.definition and new_term.definition ~= "" then
                         self:updateEntityDescPreservingPrior(existing, new_term.definition, "definition")
                     end
@@ -2818,7 +2824,9 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
     local function filterPrior(tbl)
         local filtered = {}
         for _, item in ipairs(tbl or {}) do
-            if item and item.source ~= "series_prior" then
+            -- Untouched promoted copies are dropped too, so they are copied afresh below
+            if item and item.source ~= "series_prior"
+                    and not (self.isUntouchedPriorCopy and self:isUntouchedPriorCopy(item)) then
                 table.insert(filtered, item)
             end
         end
@@ -2837,19 +2845,20 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
     local function buildSeriesPriorCopy(source_item, idx, desc_key)
         local copy = {}
         for k, v in pairs(source_item) do copy[k] = v end
-        if type(source_item.states) == "table" and #source_item.states > 0 then
-            local final_state = source_item.states[#source_item.states]
-            if final_state then
-                local final_desc = final_state[desc_key] or final_state.description
-                if final_desc and final_desc ~= "" then
-                    copy[desc_key] = final_desc
+        local final_state = type(source_item.states) == "table" and source_item.states[#source_item.states]
+        if final_state then
+            -- Every update path keeps the entry's own text and role current, while states can lag
+            -- behind, so states only fill gaps. Status changes are recorded in states.
+            local function fill(key, value)
+                if (not copy[key] or copy[key] == "") and value and value ~= "" then
+                    copy[key] = value
                 end
-                if final_state.role and final_state.role ~= "" then
-                    copy.role = final_state.role
-                end
-                if final_state.status and final_state.status ~= "" then
-                    copy.status = final_state.status
-                end
+            end
+            fill(desc_key, copy.description)
+            fill(desc_key, final_state[desc_key] or final_state.description)
+            fill("role", final_state.role)
+            if final_state.status and final_state.status ~= "" then
+                copy.status = final_state.status
             end
         end
         -- Prior-book Horizon coordinates must not gate visibility in the current book
@@ -3161,7 +3170,7 @@ function M:fetchSeriesContext(is_silent, init_wait_dialog, cancel_ref)
         local has_entities = bookHasEntities(cached_book, self.series_manager)
         if not cached_book or not has_entities or cached_book.source ~= "local_xray" or not is_silent then
             local check_path = book.path or (cache_data.book_paths and cache_data.book_paths[idx]) or doc_file
-            local local_book = self.series_manager and self.series_manager.findLocalBookXRay and self.series_manager:findLocalBookXRay(series_info, idx, check_path, book.title, self.cache_manager)
+            local local_book = self.series_manager and self.series_manager.findLocalBookXRay and self.series_manager:findLocalBookXRay(series_info, idx, check_path, book.title, self.cache_manager, not is_silent)
             if bookHasEntities(local_book, self.series_manager) then
                 cached_book = local_book
                 cache_data.books[idx] = local_book
@@ -3582,6 +3591,9 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         if not existing or (existing.states and #existing.states > 0) or existing.source == "series_prior" then
             return
         end
+        if existing.source_book and SeriesManager.hasPriorSection(existing.definition or existing.description) then
+            return
+        end
         local desc_field = is_term and (existing.definition or existing.description) or existing.description
         if desc_field and desc_field ~= "" then
             local b_chap = existing.visible_from and existing.visible_from.chapter_index
@@ -3687,6 +3699,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
     end
 
     local function promotePriorEntity(existing, first_page, first_pct)
+        if self.adoptPriorEntity then self:adoptPriorEntity(existing) end
         if existing.source == "series_prior" then
             existing.source = nil
             existing.is_series = true

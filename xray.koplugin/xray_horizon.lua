@@ -243,13 +243,14 @@ function M:isEntityVisibleAtCurrentPosition(entity, current_chapter_idx, current
     current_page = current_page or self:getCurrentDocPage()
     current_chapter_idx = current_chapter_idx or self:getCurrentChapterIndex(current_page)
 
-    if entity.source == "series_prior" then
+    -- Carried over from a prior book and never given a current-book gate
+    if entity.source == "series_prior" or (entity.source_book and not entity.visible_from) then
         return true
     end
 
     if entity.is_series or entity.from_series then
-        local b_desc = entity.description or entity.definition or ""
-        if type(b_desc) == "string" and b_desc:find("%[From Book [%d%.]+%]") then
+        -- Terms can hold the prior-book section in either field
+        if SeriesManager.hasPriorSection(entity.description) or SeriesManager.hasPriorSection(entity.definition) then
             return true
         end
     end
@@ -407,6 +408,16 @@ function M:resolveDescriptionForPage(entity, current_page)
     -- Default current_page fallback
     current_page = current_page or self:getCurrentDocPage()
 
+    -- History entries hold current-book text only; add the prior-book sections, and nothing newer
+    local prior = SeriesManager.priorSections(entity[desc_key] or entity.description or entity.definition)
+    local function withPrior(raw_d)
+        if not raw_d then return "---" end
+        if prior and not SeriesManager.hasPriorSection(raw_d) then
+            raw_d = raw_d .. "\n\n" .. prior
+        end
+        return SeriesManager.reorderSeriesDescription(raw_d)
+    end
+
     -- Traverse history and find the latest entry where entry.page <= current_page
     local best_entry = nil
     for _, entry in ipairs(entity.history) do
@@ -418,26 +429,16 @@ function M:resolveDescriptionForPage(entity, current_page)
     end
 
     if best_entry then
-        local raw_d = best_entry[desc_key] or best_entry.description or best_entry.definition
-        local base_d = entity[desc_key] or entity.description or entity.definition
-        if raw_d and base_d and not raw_d:find("%[From Book [%d%.]+%]") and base_d:find("%[From Book [%d%.]+%]") then
-            raw_d = raw_d .. "\n\n" .. base_d
-        end
-        return raw_d and SeriesManager.reorderSeriesDescription(raw_d) or "---"
+        return withPrior(best_entry[desc_key] or best_entry.description or best_entry.definition)
     end
 
     -- Fallback to the first history entry only if spoiler_setting is full_book
     local is_full_book = (self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book")
     if is_full_book and #entity.history > 0 then
-        local raw_d = entity.history[1][desc_key] or entity.history[1].description or entity.history[1].definition
-        local base_d = entity[desc_key] or entity.description or entity.definition
-        if raw_d and base_d and not raw_d:find("%[From Book [%d%.]+%]") and base_d:find("%[From Book [%d%.]+%]") then
-            raw_d = raw_d .. "\n\n" .. base_d
-        end
-        return raw_d and SeriesManager.reorderSeriesDescription(raw_d) or "---"
+        return withPrior(entity.history[1][desc_key] or entity.history[1].description or entity.history[1].definition)
     end
 
-    return "---"
+    return prior or "---"
 end
 
 function M:showPastEvolution(entity, opts)

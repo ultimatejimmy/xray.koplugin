@@ -2,6 +2,9 @@
 
 local M = {}
 
+local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local SeriesManager = require(plugin_path .. "xray_seriesmanager")
+
 local word_to_num = {
     one=1,two=2,three=3,four=4,five=5,six=6,seven=7,eight=8,nine=9,ten=10,
     eleven=11,twelve=12,thirteen=13,fourteen=14,fifteen=15,sixteen=16,
@@ -193,6 +196,8 @@ function M:sortDataByFrequency(list, text, key)
             -- If an item is a prior series character and appears in the current book (freq > 0 or count > 0 or ch_count > 0 or has mentions),
             -- promote it to an active series character so it ranks with the current cast.
             if item.source == "series_prior" and (freq > 0 or (count and count > 0) or ch_count > 0 or mentions_count > 0) then
+                -- Any gates still on it are prior-book positions (older caches)
+                item.visible_from, item.alias_visible_from, item.states, item.history = nil, nil, nil, nil
                 item.is_series = true
                 item.from_series = true
                 item.source = nil
@@ -344,6 +349,39 @@ local INTERNAL_ENTRY_SOURCES = {
 function M:isExternalEntry(entry)
     if type(entry) ~= "table" then return false end
     return type(entry.source) == "string" and entry.source ~= "" and not INTERNAL_ENTRY_SOURCES[entry.source]
+end
+
+-- A prior-series entry the current book has not added anything to yet
+function M:isUntouchedPriorCopy(entity)
+    if type(entity) ~= "table" or not entity.source_book then return false end
+    if entity.source and entity.source ~= "series_prior" then return false end
+    if entity.visible_from or (entity.states and #entity.states > 0) or (entity.history and #entity.history > 0) then
+        return false
+    end
+    return not (SeriesManager.hasPriorSection(entity.description) or SeriesManager.hasPriorSection(entity.definition))
+end
+
+-- Call before current-book data is added to a prior-series entry. Its text becomes a
+-- "[From Book N]" section, which survives later updates and stays readable from page one.
+function M:adoptPriorEntity(entity)
+    if type(entity) ~= "table" or not entity.source_book then return false end
+    if entity.source ~= "series_prior" and not self:isUntouchedPriorCopy(entity) then return false end
+
+    local last_state = entity.states and entity.states[#entity.states]
+    local text = entity.definition or entity.description or (last_state and last_state.description)
+    text = SeriesManager.labelPriorText(text, entity.source_book)
+    if text then
+        if entity.definition then
+            entity.definition = text
+            if entity.description then entity.description = text end
+        else
+            entity.description = text
+        end
+    end
+    entity.visible_from, entity.alias_visible_from, entity.states, entity.history = nil, nil, nil, nil
+    entity.source, entity.sort_order = nil, nil
+    entity.is_series, entity.from_series = true, true
+    return true
 end
 
 function M:deduplicateByName(list, key, caller)
@@ -742,9 +780,15 @@ function M:sortTimelineByTOC(timeline)
     for _, ev in ipairs(timeline) do ev._sort_idx = nil end
 end
 
+-- True when merging `source` into `target` adds current-book data to a prior-series entry
+local function addsToPriorEntry(data, target, source)
+    return target.source_book and source.source ~= "series_prior" and not data:isUntouchedPriorCopy(source)
+end
+
 -- Preserve and merge all temporal, evolution, and gating data across entity records
 function M:mergeEntityTemporalData(target, source)
     if not target or not source or target == source then return end
+    if addsToPriorEntry(self, target, source) then self:adoptPriorEntity(target) end
 
     -- 1. Preserve earliest visible_from (first introduction)
     if source.visible_from then
@@ -844,6 +888,8 @@ function M:mergeEntryItems(list, primary, secondary, ai_merged_desc)
     if not sec_idx then return false end
 
     local old_primary_name = primary.name
+    -- Label the prior-book text before the secondary's text is appended to it
+    if addsToPriorEntry(self, primary, secondary) then self:adoptPriorEntity(primary) end
 
     -- 1. Check for Name Promotion (if secondary name is more complete)
     if self:isMoreCompleteName(secondary.name, primary.name) then
@@ -875,11 +921,16 @@ function M:mergeEntryItems(list, primary, secondary, ai_merged_desc)
 
     -- 3. Merge description
     if ai_merged_desc and ai_merged_desc ~= "" then
+        local prior = primary.source_book and SeriesManager.priorSections(primary.description)
         primary.description = ai_merged_desc
+        if prior and not SeriesManager.hasPriorSection(ai_merged_desc) then
+            primary.description = ai_merged_desc .. "\n\n" .. prior
+        end
     elseif secondary.description and secondary.description ~= ""
        and secondary.description ~= primary.description then
-        primary.description = (primary.description or "") 
-            .. "\n[Also known as " .. secondary.name .. ": " .. secondary.description .. "]"
+        local sep = SeriesManager.hasPriorSection(primary.description) and "\n\n" or "\n"
+        primary.description = (primary.description or "")
+            .. sep .. "[Also known as " .. secondary.name .. ": " .. secondary.description .. "]"
     end
 
     -- 4. Merge mentions from secondary into primary
