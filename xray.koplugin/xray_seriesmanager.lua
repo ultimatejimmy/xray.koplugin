@@ -1043,7 +1043,7 @@ function SeriesManager:findLocalBookXRay(series_info, target_index, current_book
             end
         end
 
-        if index_matches and ((loaded.characters and #loaded.characters > 0) or (loaded.timeline and #loaded.timeline > 0)) then
+        if index_matches and SeriesManager.hasBookEntities(loaded) then
             logger.info("SeriesManager: Discovered local X-Ray cache for Book " .. tostring(target_index) .. " at: " .. tostring(candidate_file))
             local ok, updated = self:syncBookToSeriesCache(slug, target_index, loaded, candidate_file)
             return updated and updated.books and updated.books[target_index]

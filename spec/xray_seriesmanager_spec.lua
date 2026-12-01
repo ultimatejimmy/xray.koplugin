@@ -477,6 +477,74 @@ describe("xray_seriesmanager", function()
             assert.are.equal("series_prior", kelsier.source)
             assert.is_true(kelsier.sort_order >= 10000)
         end)
+
+        it("strips Book 1 Horizon gates and promotes final state for unmatched series_prior entities (Issue #176)", function()
+            plugin.characters = {}
+            plugin.locations = {}
+            plugin.terms = {}
+
+            local cache_data = {
+                books = {
+                    [1] = {
+                        characters = {
+                            {
+                                name = "Dalinar",
+                                role = "Highprince",
+                                description = "Initial desc",
+                                visible_from = { chapter_index = 10, page_hint = 200 },
+                                alias_visible_from = { ["Blackthorn"] = { chapter_index = 15, page_hint = 300 } },
+                                states = {
+                                    { chapter_index = 10, page_hint = 200, role = "Highprince", status = "alive", description = "Initial desc" },
+                                    { chapter_index = 30, page_hint = 600, role = "Bondsmith", status = "alive", description = "End of Book 1 desc" },
+                                },
+                                history = { { page = 200, description = "Old" } },
+                            }
+                        },
+                        locations = {
+                            {
+                                name = "Urithiru",
+                                description = "Ancient tower",
+                                visible_from = { chapter_index = 25, page_hint = 500 },
+                                states = {
+                                    { chapter_index = 25, page_hint = 500, description = "Ancient tower rediscovered" },
+                                },
+                            }
+                        },
+                        terms = {
+                            {
+                                name = "Surgebinding",
+                                definition = "Initial def",
+                                visible_from = { chapter_index = 14, page_hint = 280 },
+                                states = {
+                                    { chapter_index = 14, page_hint = 280, description = "Ten surges of magic" },
+                                },
+                            }
+                        }
+                    }
+                }
+            }
+
+            local series_info = { name = "Stormlight", index = 2, slug = "stormlight" }
+            plugin:mergeSeriesContext(cache_data, series_info)
+
+            assert.are.equal(1, #plugin.characters)
+            assert.are.equal("End of Book 1 desc", plugin.characters[1].description)
+            assert.are.equal("Bondsmith", plugin.characters[1].role)
+            assert.is_nil(plugin.characters[1].visible_from)
+            assert.is_nil(plugin.characters[1].alias_visible_from)
+            assert.is_nil(plugin.characters[1].states)
+            assert.is_nil(plugin.characters[1].history)
+
+            assert.are.equal(1, #plugin.locations)
+            assert.are.equal("Ancient tower rediscovered", plugin.locations[1].description)
+            assert.is_nil(plugin.locations[1].visible_from)
+            assert.is_nil(plugin.locations[1].states)
+
+            assert.are.equal(1, #plugin.terms)
+            assert.are.equal("Ten surges of magic", plugin.terms[1].definition)
+            assert.is_nil(plugin.terms[1].visible_from)
+            assert.is_nil(plugin.terms[1].states)
+        end)
     end)
 
     describe("syncBookToSeriesCache", function()
@@ -888,6 +956,35 @@ return {
         it("returns nil when no matching local book is found", function()
             local found = manager:findLocalBookXRay(series_info, 1, "/nonexistent/book2.epub", "Unknown Title", nil)
             assert.is_nil(found)
+        end)
+
+        it("discovers local book that has only locations and terms (no characters or timeline)", function()
+            local lfs = require("lfs")
+            local orig_dir = lfs.dir
+            lfs.dir = function()
+                local entries = { "01 - The Final Empire.sdr" }
+                local idx = 0
+                return function()
+                    idx = idx + 1
+                    return entries[idx]
+                end
+            end
+
+            local mock_sdr_dir = "/tmp/koreader/01 - The Final Empire.sdr"
+            os.execute("mkdir -p '" .. mock_sdr_dir .. "'")
+            local f = io.open(mock_sdr_dir .. "/xray_cache.lua", "w")
+            f:write("return { title = 'The Final Empire', series_slug = 'mistborn', series_index = 1, characters = {}, locations = {{ name = 'Luthadel' }}, terms = {{ name = 'Allomancy' }}, timeline = {} }")
+            f:close()
+
+            local found = manager:findLocalBookXRay(series_info, 1, "/tmp/koreader/02 - The Well of Ascension.epub", "The Final Empire", nil)
+            lfs.dir = orig_dir
+
+            assert.is_not_nil(found)
+            assert.are.equal("The Final Empire", found.title)
+            assert.are.equal(1, #found.locations)
+            assert.are.equal("Luthadel", found.locations[1].name)
+            assert.are.equal(1, #found.terms)
+            assert.are.equal("Allomancy", found.terms[1].name)
         end)
     end)
 

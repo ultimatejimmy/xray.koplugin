@@ -243,6 +243,10 @@ function M:isEntityVisibleAtCurrentPosition(entity, current_chapter_idx, current
     current_page = current_page or self:getCurrentDocPage()
     current_chapter_idx = current_chapter_idx or self:getCurrentChapterIndex(current_page)
 
+    if entity.source == "series_prior" then
+        return true
+    end
+
     if entity.is_series or entity.from_series then
         local b_desc = entity.description or entity.definition or ""
         if type(b_desc) == "string" and b_desc:find("%[From Book [%d%.]+%]") then

@@ -812,4 +812,40 @@ describe("xray_horizon_spec", function()
             package.loaded["ui/network/manager"] = orig_net
         end)
     end)
+
+    describe("series_prior visibility (Issue #176)", function()
+        it("shows series_prior locations and terms at Chapter 1 Page 1 even with legacy Book 1 gates and no [From Book N] prefix", function()
+            local plugin = createMockPlugin()
+            local xray_horizon = require("xray_horizon")
+            for k, v in pairs(xray_horizon) do
+                plugin[k] = v
+            end
+            plugin.ai_helper = {
+                settings = { spoiler_setting = "spoiler_free" }
+            }
+
+            local prior_loc = {
+                name = "Shattered Plains",
+                description = "A vast plateau region.",
+                source = "series_prior",
+                is_series = true,
+                from_series = true,
+                visible_from = { chapter_index = 12, page_hint = 250 },
+                states = {
+                    { chapter_index = 12, page_hint = 250, description = "A vast plateau region." }
+                }
+            }
+            local prior_term = {
+                name = "Stormlight",
+                definition = "Magical energy from highstorms.",
+                source = "series_prior",
+                is_series = true,
+                from_series = true,
+                visible_from = { chapter_index = 8, page_hint = 160 },
+            }
+
+            assert.is_true(plugin:isEntityVisibleAtCurrentPosition(prior_loc, 1, 1))
+            assert.is_true(plugin:isEntityVisibleAtCurrentPosition(prior_term, 1, 1))
+        end)
+    end)
 end)

@@ -2834,6 +2834,36 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
     local props = self.ui and self.ui.document and self.ui.document.getProps and self.ui.document:getProps() or {}
     local cur_title = props.title or (self.book_data and (self.book_data.book_title or self.book_data.title))
 
+    local function buildSeriesPriorCopy(source_item, idx, desc_key)
+        local copy = {}
+        for k, v in pairs(source_item) do copy[k] = v end
+        if type(source_item.states) == "table" and #source_item.states > 0 then
+            local final_state = source_item.states[#source_item.states]
+            if final_state then
+                local final_desc = final_state[desc_key] or final_state.description
+                if final_desc and final_desc ~= "" then
+                    copy[desc_key] = final_desc
+                end
+                if final_state.role and final_state.role ~= "" then
+                    copy.role = final_state.role
+                end
+                if final_state.status and final_state.status ~= "" then
+                    copy.status = final_state.status
+                end
+            end
+        end
+        -- Prior-book Horizon coordinates must not gate visibility in the current book
+        copy.visible_from = nil
+        copy.alias_visible_from = nil
+        copy.states = nil
+        copy.history = nil
+        copy.source = "series_prior"
+        copy.is_series = true
+        copy.from_series = true
+        copy.source_book = idx
+        return copy
+    end
+
     for _, idx in ipairs(SeriesManager.priorIndicesIn(cache_data.books, series_info.index or 1)) do
         local book_path_for_idx = cache_data.book_paths and cache_data.book_paths[idx]
         local is_self = (doc_file and book_path_for_idx and doc_file == book_path_for_idx)
@@ -2880,12 +2910,7 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
                     end
                     
                     if not found then
-                        local char_copy = {}
-                        for k, v in pairs(new_char) do char_copy[k] = v end
-                        char_copy.source = "series_prior"
-                        char_copy.is_series = true
-                        char_copy.from_series = true
-                        char_copy.source_book = idx
+                        local char_copy = buildSeriesPriorCopy(new_char, idx, "description")
                         char_copy.sort_order = 10000 + idx * 1000 + (tonumber(char_copy.sort_order) or #self.characters)
                         table.insert(self.characters, char_copy)
                     end
@@ -2920,12 +2945,7 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
                         end
                     end
                     if not found then
-                        local loc_copy = {}
-                        for k, v in pairs(new_loc) do loc_copy[k] = v end
-                        loc_copy.source = "series_prior"
-                        loc_copy.is_series = true
-                        loc_copy.from_series = true
-                        loc_copy.source_book = idx
+                        local loc_copy = buildSeriesPriorCopy(new_loc, idx, "description")
                         table.insert(self.locations, loc_copy)
                     end
                 end
@@ -2959,12 +2979,7 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
                         end
                     end
                     if not found then
-                        local term_copy = {}
-                        for k, v in pairs(new_term) do term_copy[k] = v end
-                        term_copy.source = "series_prior"
-                        term_copy.is_series = true
-                        term_copy.from_series = true
-                        term_copy.source_book = idx
+                        local term_copy = buildSeriesPriorCopy(new_term, idx, "definition")
                         table.insert(self.terms, term_copy)
                     end
                 end
@@ -3142,9 +3157,9 @@ function M:fetchSeriesContext(is_silent, init_wait_dialog, cancel_ref)
         local idx = book.index
         local cached_book = cache_data.books and cache_data.books[idx]
 
-        -- If missing, or roster stub, or missing entities, or from LLM: check local device storage first!
+        -- If missing, roster stub, non-local, or manual refresh: check local device storage first
         local has_entities = bookHasEntities(cached_book, self.series_manager)
-        if not cached_book or not has_entities or cached_book.source ~= "local_xray" then
+        if not cached_book or not has_entities or cached_book.source ~= "local_xray" or not is_silent then
             local check_path = book.path or (cache_data.book_paths and cache_data.book_paths[idx]) or doc_file
             local local_book = self.series_manager and self.series_manager.findLocalBookXRay and self.series_manager:findLocalBookXRay(series_info, idx, check_path, book.title, self.cache_manager)
             if bookHasEntities(local_book, self.series_manager) then
