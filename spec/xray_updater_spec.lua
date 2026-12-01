@@ -176,6 +176,167 @@ describe("xray_updater", function()
         end)
     end)
 
+    describe("_extractZip", function()
+        local orig_archiver, orig_preload, orig_make_path, orig_remove, orig_execute
+        local made_dirs, removed, extracted, commands, closed
+
+        -- Fake ffi/archiver whose reader walks the given entries
+        local function mockArchiver(entries, opts)
+            opts = opts or {}
+            package.loaded["ffi/archiver"] = {
+                Reader = {
+                    new = function()
+                        return {
+                            open = function(self)
+                                if opts.open_error then
+                                    self.err = opts.open_error
+                                    return
+                                end
+                                return true
+                            end,
+                            iterate = function(self)
+                                local i = 0
+                                return function()
+                                    i = i + 1
+                                    if not entries[i] then self.err = opts.read_error end
+                                    return entries[i]
+                                end
+                            end,
+                            extractToPath = function(self, path, dest)
+                                if path == opts.fail_path then
+                                    self.err = "disk full"
+                                    return false
+                                end
+                                table.insert(extracted, dest)
+                                return true
+                            end,
+                            close = function(self)
+                                self.err = nil
+                                closed = true
+                            end,
+                        }
+                    end,
+                },
+            }
+        end
+
+        local function file(path)
+            return { path = path, mode = "file" }
+        end
+
+        before_each(function()
+            made_dirs, removed, extracted, commands, closed = {}, {}, {}, {}, false
+            orig_archiver = package.loaded["ffi/archiver"]
+            orig_preload = package.preload["ffi/archiver"]
+            orig_make_path = require("util").makePath
+            orig_remove, orig_execute = os.remove, os.execute
+            require("util").makePath = function(dir) table.insert(made_dirs, dir) end
+            os.remove = function(path) table.insert(removed, path) end
+            os.execute = function(cmd) table.insert(commands, cmd); return 0 end
+        end)
+
+        after_each(function()
+            os.remove, os.execute = orig_remove, orig_execute
+            require("util").makePath = orig_make_path
+            package.loaded["ffi/archiver"] = orig_archiver
+            package.preload["ffi/archiver"] = orig_preload
+        end)
+
+        it("replaces each file in place without calling unzip", function()
+            mockArchiver({
+                { path = "xray.koplugin/", mode = "directory" },
+                file("xray.koplugin/main.lua"),
+                file("xray.koplugin/languages/en.po"),
+            })
+
+            local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
+
+            assert.is_true(ok)
+            assert.is_nil(err)
+            local expected = { "/plugins/xray.koplugin/main.lua", "/plugins/xray.koplugin/languages/en.po" }
+            assert.are.same(expected, extracted)
+            assert.are.same(expected, removed)
+            assert.are.same({ "/plugins/xray.koplugin", "/plugins/xray.koplugin/languages" }, made_dirs)
+            assert.are.equal(0, #commands)
+            assert.is_true(closed)
+        end)
+
+        it("stops at the first failed file and reports its name and reason", function()
+            mockArchiver({
+                file("xray.koplugin/a.lua"),
+                file("xray.koplugin/b.lua"),
+                file("xray.koplugin/c.lua"),
+            }, { fail_path = "xray.koplugin/b.lua" })
+
+            local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
+
+            assert.is_nil(ok)
+            assert.are.equal("xray.koplugin/b.lua: disk full", err)
+            assert.are.same({ "/plugins/xray.koplugin/a.lua" }, extracted)
+            assert.are.equal(2, #removed)
+            assert.is_true(closed)
+        end)
+
+        it("rejects files outside the plugin folder or containing '..'", function()
+            for _, path in ipairs({
+                "other.koplugin/main.lua",
+                "/etc/passwd",
+                "xray.koplugin/../other.lua",
+                "xray.koplugin/..",
+            }) do
+                mockArchiver({ file(path) })
+
+                local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
+
+                assert.is_nil(ok)
+                assert.are.equal("unexpected file in archive: " .. path, err)
+            end
+            assert.are.equal(0, #extracted)
+            assert.are.equal(0, #removed)
+        end)
+
+        it("reports an archive that cannot be opened", function()
+            mockArchiver({}, { open_error = "bad zip" })
+
+            local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
+
+            assert.is_nil(ok)
+            assert.are.equal("could not open archive: bad zip", err)
+        end)
+
+        it("reports an archive that is damaged partway through", function()
+            mockArchiver({ file("xray.koplugin/a.lua") }, { read_error = "truncated input" })
+
+            local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
+
+            assert.is_nil(ok)
+            assert.are.equal("truncated input", err)
+        end)
+
+        it("reports an archive with no files", function()
+            mockArchiver({})
+
+            local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
+
+            assert.is_nil(ok)
+            assert.are.equal("no plugin files in archive", err)
+        end)
+
+        it("falls back to unzip when ffi/archiver is unavailable", function()
+            package.loaded["ffi/archiver"] = nil
+            package.preload["ffi/archiver"] = function() error("not available") end
+
+            assert.is_true(updater._extractZip("/tmp/u.zip", "/plugins"))
+            assert.are.equal(1, #commands)
+            assert.is_truthy(commands[1]:find("^unzip %-o %-q"))
+
+            os.execute = function() return 256 end
+            local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
+            assert.is_nil(ok)
+            assert.are.equal("unzip failed (exit 256)", err)
+        end)
+    end)
+
     describe("checkSilentForUpdates", function()
         local orig_ffiutil, orig_datastorage
         local scheduled = {}

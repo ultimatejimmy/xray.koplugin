@@ -368,7 +368,55 @@ end
 -- Unzip
 -- ---------------------------------------------------------------------------
 
-local function _unzip(zip_path, dest_dir)
+local PLUGIN_PREFIX = "xray.koplugin/"
+
+local function _isSafeEntry(path)
+    return path:sub(1, #PLUGIN_PREFIX) == PLUGIN_PREFIX
+        and not (path .. "/"):find("/../", 1, true)
+end
+
+-- In-process extraction through KOReader's libarchive binding
+local function _extractWithArchiver(Archiver, zip_path, dest_dir)
+    local util = require("util")
+    local reader = Archiver.Reader:new()
+    if not reader:open(zip_path) then
+        return nil, "could not open archive: " .. tostring(reader.err)
+    end
+
+    local ok, err = pcall(function()
+        local count = 0
+        for entry in reader:iterate() do
+            if entry.mode == "file" then
+                if not _isSafeEntry(entry.path) then
+                    error("unexpected file in archive: " .. entry.path, 0)
+                end
+                local dest = dest_dir .. "/" .. entry.path
+                util.makePath(dest:match("^(.+)/"))
+                os.remove(dest)
+                if not reader:extractToPath(entry.path, dest) then
+                    error(entry.path .. ": " .. tostring(reader.err or "extraction failed"), 0)
+                end
+                count = count + 1
+            end
+        end
+        -- iterate() also stops on a damaged archive, leaving the reason in reader.err
+        if reader.err then error(reader.err, 0) end
+        if count == 0 then error("no plugin files in archive", 0) end
+    end)
+    reader:close()
+
+    if not ok then return nil, tostring(err) end
+    return true
+end
+
+local function _extractZip(zip_path, dest_dir)
+    pcall(require, "ffi/loadlib")
+    local ok, Archiver = pcall(require, "ffi/archiver")
+    if ok and type(Archiver) == "table" and Archiver.Reader then
+        return _extractWithArchiver(Archiver, zip_path, dest_dir)
+    end
+
+    -- Older KOReader builds without ffi/archiver
     local cmd = string.format("unzip -o -q %q -d %q", zip_path, dest_dir)
     local ret = os.execute(cmd)
     if ret ~= 0 and ret ~= true then
@@ -426,7 +474,7 @@ local function _applyUpdate(download_url, new_version)
         end
 
         -- 3. Extract (overwrites xray_config.lua with the default one)
-        local uz_ok, uz_err = _unzip(tmp_zip, parent_dir)
+        local uz_ok, uz_err = _extractZip(tmp_zip, parent_dir)
         os.remove(tmp_zip)
         if not uz_ok then
             return { success = false, stage = "unzip", err = uz_err }
@@ -1010,5 +1058,6 @@ end
 M._cleanReleaseNotes = _cleanReleaseNotes
 M._formatInlineNotes = _formatInlineNotes
 M._showUpdateDialog = _showUpdateDialog
+M._extractZip = _extractZip
 
 return M
