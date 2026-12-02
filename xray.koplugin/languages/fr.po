@@ -309,6 +309,18 @@ msgstr "(non configuré — appuyez pour configurer)"
 msgid "custom_api_saved"
 msgstr "Configuration Custom API %d enregistrée."
 
+# en-hash: f2a6c498fb90ee345d997f888fce3b18
+msgid "delete_entry"
+msgstr "Supprimer"
+
+# en-hash: 707b5ad3b648ec949b43813307b5c092
+msgid "delete_entry_confirm"
+msgstr "Supprimer %s ?\n\nLes mises à jour IA ne l'ajouteront pas à nouveau. Vous pouvez le restaurer depuis Maintenance > Entrées supprimées."
+
+# en-hash: 1da2c0a7db8dc3eb3302bbf0cb913931
+msgid "deleted_entries_empty"
+msgstr "Aucune entrée supprimée."
+
 # en-hash: 0bec527ee74be1c3e327221a74853bca
 msgid "desc_len_about_chars"
 msgstr "DESCRIPTIONS DES PERSONNAGES\n\n• Court (~80 caractères) : Nom, rôle et brève note.\n• Par défaut (~200 caractères) : Analyse standard.\n• Détaillé (~350 caractères) : Étude approfondie du personnage avec traits et motivations.\n• Très détaillé (~500 caractères) : Analyse détaillée.\n\nCOMPROMIS\nDescriptions plus longues → moins de personnages renvoyés lors des recherches initiales/complètes. Les recherches ultérieures ('Obtenir plus') ne sont pas affectées."
@@ -488,6 +500,10 @@ msgstr "Popup moderne (en texte uniquement)"
 # en-hash: beae8da8a7553c33bf5d6ae7bdf91002
 msgid "entity_ui_style_menu"
 msgstr "Popup moderne (menu uniquement)"
+
+# en-hash: 65d949fab25df3738223ac41a51a5d31
+msgid "entry_deleted"
+msgstr "%s supprimé."
 
 # en-hash: 902b0d55fddef6f8d651fe1035b7d4bd
 msgid "error"
@@ -1073,6 +1089,10 @@ msgstr "Paramètres de contenu et de récupération"
 msgid "menu_custom_model_title"
 msgstr "Modèle %s personnalisé"
 
+# en-hash: 900de641b1aeddd551f2b9c0c1539802
+msgid "menu_deleted_entries"
+msgstr "Entrées supprimées"
+
 # en-hash: f82e66c60fd95d54434ed37dc81034e2
 msgid "menu_desc_length_settings"
 msgstr "Longueur de la description"
@@ -1588,6 +1608,14 @@ msgstr "Rejeter"
 # en-hash: 88e790884cd8072ac5a804be29a0a287
 msgid "relookup_button"
 msgstr "Nouvelle recherche pour '%s'"
+
+# en-hash: 2bd339d85ee3b33e513359ce781b60cc
+msgid "restore_button"
+msgstr "Restaurer"
+
+# en-hash: 961d8e90248909f65e858c1348174f15
+msgid "restore_entry_confirm"
+msgstr "Restaurer %s ?"
 
 # en-hash: 2b918509640736f9fbbb1648b9d5f754
 msgid "resume_remaining"

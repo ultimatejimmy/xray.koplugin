@@ -488,6 +488,13 @@ function XRayBottomPopup:_buildContent()
         })
     end
 
+    -- Delete button (list popups only). The popup stays open until the deletion is confirmed.
+    local delete_btn = self.list_entity and plugin and plugin.getDeleteButton
+        and plugin:getDeleteButton(self.list_entity)
+    if delete_btn then
+        table.insert(raw_button_defs, { label = delete_btn.text, cb = delete_btn.callback })
+    end
+
     -- D. Highlight Menu button (when opened via auto-popup)
     if self.restore_menu_cb then
         table.insert(raw_button_defs, {
@@ -744,6 +751,8 @@ local function showBottomPopup(plugin, entity, opts)
         font_size       = fs,
         margin_size     = pad,
         restore_menu_cb = opts and opts.restore_menu_cb,
+        -- The stored entry itself; `entity` above is a copy resolved for display
+        list_entity     = opts and opts.source == "menu" and entity or nil,
     }
     plugin.active_details_dialog = popup
     UIManager:show(popup)

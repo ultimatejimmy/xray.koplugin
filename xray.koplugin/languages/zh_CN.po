@@ -309,6 +309,18 @@ msgstr "（未配置 — 点击设置）"
 msgid "custom_api_saved"
 msgstr "Custom API %d 配置已保存。"
 
+# en-hash: f2a6c498fb90ee345d997f888fce3b18
+msgid "delete_entry"
+msgstr "删除"
+
+# en-hash: 707b5ad3b648ec949b43813307b5c092
+msgid "delete_entry_confirm"
+msgstr "确定要删除 %s 吗？\n\nAI 更新不会将其重新添加。你可以从“维护 > 已删除条目”中恢复它。"
+
+# en-hash: 1da2c0a7db8dc3eb3302bbf0cb913931
+msgid "deleted_entries_empty"
+msgstr "没有已删除的条目。"
+
 # en-hash: 0bec527ee74be1c3e327221a74853bca
 msgid "desc_len_about_chars"
 msgstr "角色描述长度\n\n• 简短 (~80 字): 角色名称、身份与一句话简评。\n• 默认 (~200 字): 标准分析描述。\n• 详细 (~350 字): 包含性格特征与行为动机的丰富角色研究。\n• 极详细 (~500 字): 深度角色剖析。\n\n字数平衡\n描述长度越长 → 首次或全量获取时返回的角色总数可能会越少。后续运行“获取更多”不受此限制影响。"
@@ -488,6 +500,10 @@ msgstr "现代弹窗 (仅书中)"
 # en-hash: beae8da8a7553c33bf5d6ae7bdf91002
 msgid "entity_ui_style_menu"
 msgstr "现代弹窗 (仅菜单)"
+
+# en-hash: 65d949fab25df3738223ac41a51a5d31
+msgid "entry_deleted"
+msgstr "已删除 %s。"
 
 # en-hash: 902b0d55fddef6f8d651fe1035b7d4bd
 msgid "error"
@@ -1073,6 +1089,10 @@ msgstr "内容获取设置"
 msgid "menu_custom_model_title"
 msgstr "自定义 %s 模型"
 
+# en-hash: 900de641b1aeddd551f2b9c0c1539802
+msgid "menu_deleted_entries"
+msgstr "已删除条目"
+
 # en-hash: f82e66c60fd95d54434ed37dc81034e2
 msgid "menu_desc_length_settings"
 msgstr "描述长度"
@@ -1588,6 +1608,14 @@ msgstr "拒绝"
 # en-hash: 88e790884cd8072ac5a804be29a0a287
 msgid "relookup_button"
 msgstr "重新查询“%s”"
+
+# en-hash: 2bd339d85ee3b33e513359ce781b60cc
+msgid "restore_button"
+msgstr "恢复"
+
+# en-hash: 961d8e90248909f65e858c1348174f15
+msgid "restore_entry_confirm"
+msgstr "确定要恢复 %s 吗？"
 
 # en-hash: 2b918509640736f9fbbb1648b9d5f754
 msgid "resume_remaining"

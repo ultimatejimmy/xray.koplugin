@@ -622,6 +622,11 @@ function M:getSubMenuItems()
                 separator = true,
             },
             {
+                text = self.loc:t("menu_deleted_entries") or "Deleted Entries",
+                keep_menu_open = true,
+                callback = function() self:showDeletedEntries() end,
+            },
+            {
                 text = self.loc:t("menu_clear_cache"),
                 keep_menu_open = true,
                 callback = function() self:clearCache() end,

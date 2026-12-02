@@ -57,6 +57,7 @@ safeRequireSubModule("xray_images_ui")
 safeRequireSubModule("xray_bottom_popup")
 safeRequireSubModule("xray_log_viewer")
 safeRequireSubModule("xray_series_ui")
+safeRequireSubModule("xray_entity_edit")
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Bottom-panel popup widget and imports for new UI
@@ -1365,6 +1366,9 @@ function M:showCharacterDetails(character, opts)
         })
     end
 
+    local delete_btn = self.getDeleteButton and self:getDeleteButton(character)
+    if delete_btn then table.insert(action_btns, delete_btn) end
+
     local close_btn = {
         text = self.loc:t("close") or "Close",
         is_enter_default = true,
@@ -1521,6 +1525,9 @@ function M:showLocationDetails(loc_item, opts)
             end,
         })
     end
+
+    local delete_btn = self.getDeleteButton and self:getDeleteButton(loc_item)
+    if delete_btn then table.insert(action_btns, delete_btn) end
 
     local close_btn = {
         text = self.loc:t("close") or "Close",
@@ -1734,6 +1741,9 @@ function M:showTermDetails(term, opts)
             end,
         })
     end
+
+    local delete_btn = self.getDeleteButton and self:getDeleteButton(term)
+    if delete_btn then table.insert(action_btns, delete_btn) end
 
     local close_btn = {
         text = self.loc:t("close") or "Close",
@@ -3160,6 +3170,9 @@ function M:showHistoricalFigureDetails(fig, opts)
             end,
         })
     end
+
+    local delete_btn = self.getDeleteButton and self:getDeleteButton(fig)
+    if delete_btn then table.insert(action_btns, delete_btn) end
 
     local close_btn = {
         text = self.loc:t("close") or "Close",

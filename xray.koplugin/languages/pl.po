@@ -309,6 +309,18 @@ msgstr "(nieskonfigurowane — dotknij, aby skonfigurować)"
 msgid "custom_api_saved"
 msgstr "Zapisano konfigurację niestandardowego API %d."
 
+# en-hash: f2a6c498fb90ee345d997f888fce3b18
+msgid "delete_entry"
+msgstr "Usuń"
+
+# en-hash: 707b5ad3b648ec949b43813307b5c092
+msgid "delete_entry_confirm"
+msgstr "Usunąć %s?\n\nAktualizacje AI nie dodadzą tego z powrotem. Możesz to przywrócić w Konserwacja > Usunięte wpisy."
+
+# en-hash: 1da2c0a7db8dc3eb3302bbf0cb913931
+msgid "deleted_entries_empty"
+msgstr "Brak usuniętych wpisów."
+
 # en-hash: 0bec527ee74be1c3e327221a74853bca
 msgid "desc_len_about_chars"
 msgstr "OPISY POSTACI\n\n• Krótki (~80 znaków): Imię, rola i krótka notatka.\n• Domyślny (~200 znaków): Standardowa analiza.\n• Szczegółowy (~350 znaków): Bogaty opis postaci z cechami i motywacjami.\n• Bardzo szczegółowy (~500 znaków): Głęboka analiza.\n\nKOMPROMIS\nDłuższe opisy → mniej postaci zwracanych podczas początkowych/pełnych pobrań. Kolejne pobrania ('Pobierz więcej') nie są modyfikowane."
@@ -488,6 +500,10 @@ msgstr "Nowoczesne okienko (tylko w tekście)"
 # en-hash: beae8da8a7553c33bf5d6ae7bdf91002
 msgid "entity_ui_style_menu"
 msgstr "Nowoczesne okienko (tylko menu)"
+
+# en-hash: 65d949fab25df3738223ac41a51a5d31
+msgid "entry_deleted"
+msgstr "Usunięto %s."
 
 # en-hash: 902b0d55fddef6f8d651fe1035b7d4bd
 msgid "error"
@@ -1073,6 +1089,10 @@ msgstr "Ustawienia zawartości i pobierania"
 msgid "menu_custom_model_title"
 msgstr "Niestandardowy model %s"
 
+# en-hash: 900de641b1aeddd551f2b9c0c1539802
+msgid "menu_deleted_entries"
+msgstr "Usunięte wpisy"
+
 # en-hash: f82e66c60fd95d54434ed37dc81034e2
 msgid "menu_desc_length_settings"
 msgstr "Długość opisu"
@@ -1588,6 +1608,14 @@ msgstr "Odrzuć"
 # en-hash: 88e790884cd8072ac5a804be29a0a287
 msgid "relookup_button"
 msgstr "Wyszukaj ponownie '%s'"
+
+# en-hash: 2bd339d85ee3b33e513359ce781b60cc
+msgid "restore_button"
+msgstr "Przywróć"
+
+# en-hash: 961d8e90248909f65e858c1348174f15
+msgid "restore_entry_confirm"
+msgstr "Przywrócić %s?"
 
 # en-hash: 2b918509640736f9fbbb1648b9d5f754
 msgid "resume_remaining"

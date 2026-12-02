@@ -233,6 +233,15 @@ msgstr "(not configured — tap to set up)"
 msgid "custom_api_saved"
 msgstr "Custom API %d configuration saved."
 
+msgid "delete_entry"
+msgstr "Delete"
+
+msgid "delete_entry_confirm"
+msgstr "Delete %s?\n\nAI updates will not add it back. You can restore it from Maintenance > Deleted Entries."
+
+msgid "deleted_entries_empty"
+msgstr "No deleted entries."
+
 msgid "desc_len_about_chars"
 msgstr "Controls how much detail the AI includes in each character's profile.\n\n[B]Size options[/B]\n• Short (~80 chars): Name, role, and a brief note.\n• Default (~200 chars): Standard analysis.\n• Detailed (~350 chars): Rich character study with traits and motivations.\n• Very Detailed (~500 chars): Full deep analysis.\n\n[B]Trade-off[/B]\nLonger descriptions consume more tokens, meaning [B]fewer[/B] characters are returned during initial fetches."
 
@@ -367,6 +376,9 @@ msgstr "Modern Popup (In-text only)"
 
 msgid "entity_ui_style_menu"
 msgstr "Modern Popup (Menu only)"
+
+msgid "entry_deleted"
+msgstr "%s deleted."
 
 msgid "error"
 msgstr "Error"
@@ -806,6 +818,9 @@ msgstr "Content & Fetch Settings"
 msgid "menu_custom_model_title"
 msgstr "Custom %s Model"
 
+msgid "menu_deleted_entries"
+msgstr "Deleted Entries"
+
 msgid "menu_desc_length_settings"
 msgstr "Description Length"
 
@@ -1192,6 +1207,12 @@ msgstr "Reject"
 
 msgid "relookup_button"
 msgstr "Re-lookup '%s'"
+
+msgid "restore_button"
+msgstr "Restore"
+
+msgid "restore_entry_confirm"
+msgstr "Restore %s?"
 
 msgid "resume_remaining"
 msgstr "Resume (%d remaining)"

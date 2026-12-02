@@ -2796,6 +2796,40 @@ describe("xray_ui", function()
         end)
     end)
 
+    describe("XRayBottomPopup delete button", function()
+        local function openPopup(source)
+            plugin.ai_helper = { settings = { ui_popup_intext = true, ui_popup_menu = true } }
+            local item = { name = "Harry Potter", description = "The boy who lived." }
+            plugin.characters = { item }
+            plugin.book_data = { characters = plugin.characters }
+            plugin:showCharacterDetails(item, { source = source })
+            local labels = {}
+            for _, def in ipairs(plugin.active_details_dialog.active_button_defs) do
+                labels[def.label] = def.cb
+            end
+            return labels, item
+        end
+
+        local function deleteLabel()
+            return plugin.loc:t("delete_entry") or "Delete"
+        end
+
+        it("is offered when opened from a list and targets the stored entry", function()
+            local labels, item = openPopup("menu")
+            assert.is_not_nil(labels[deleteLabel()])
+            local asked
+            plugin.confirmDeleteEntry = function(_, entity) asked = entity end
+            labels[deleteLabel()]()
+            assert.are.equal(item, asked)
+            plugin.confirmDeleteEntry = nil
+        end)
+
+        it("is not offered when opened from the page text", function()
+            local labels = openPopup("in_text")
+            assert.is_nil(labels[deleteLabel()])
+        end)
+    end)
+
     describe("XRayBottomPopup rebuild & font fallback resilience", function()
         it("constructs and rebuilds cleanly without recursion or C stack overflow", function()
             plugin.ai_helper = {

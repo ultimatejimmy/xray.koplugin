@@ -309,6 +309,18 @@ msgstr "(niet geconfigureerd — tik om in te stellen)"
 msgid "custom_api_saved"
 msgstr "Aangepaste API %d configuratie opgeslagen."
 
+# en-hash: f2a6c498fb90ee345d997f888fce3b18
+msgid "delete_entry"
+msgstr "Verwijderen"
+
+# en-hash: 707b5ad3b648ec949b43813307b5c092
+msgid "delete_entry_confirm"
+msgstr "%s verwijderen?\n\nAI-updates voegen dit niet automatisch weer toe. Je kunt het herstellen via Onderhoud > Verwijderde items."
+
+# en-hash: 1da2c0a7db8dc3eb3302bbf0cb913931
+msgid "deleted_entries_empty"
+msgstr "Geen verwijderde items."
+
 # en-hash: 0bec527ee74be1c3e327221a74853bca
 msgid "desc_len_about_chars"
 msgstr "PERSONAGEBESCHRIJVINGEN\n\n• Kort (~80 tekens): Naam, rol en een korte notitie.\n• Standaard (~200 tekens): Standaardanalyse.\n• Gedetailleerd (~350 tekens): Rijke personagestudie met eigenschappen en motivaties.\n• Zeer gedetailleerd (~500 tekens): Diepgaande analyse.\n\nAFWEGING\nLangere beschrijvingen → minder personages geretourneerd tijdens initiële/volledige ophaalacties. Latere ophaalacties ('Meer ophalen') worden niet beïnvloed."
@@ -488,6 +500,10 @@ msgstr "Modern popup (alleen in-text)"
 # en-hash: beae8da8a7553c33bf5d6ae7bdf91002
 msgid "entity_ui_style_menu"
 msgstr "Modern popup (alleen menu)"
+
+# en-hash: 65d949fab25df3738223ac41a51a5d31
+msgid "entry_deleted"
+msgstr "%s verwijderd."
 
 # en-hash: 902b0d55fddef6f8d651fe1035b7d4bd
 msgid "error"
@@ -1073,6 +1089,10 @@ msgstr "Inhoud- & ophaalinstellingen"
 msgid "menu_custom_model_title"
 msgstr "Aangepast %s model"
 
+# en-hash: 900de641b1aeddd551f2b9c0c1539802
+msgid "menu_deleted_entries"
+msgstr "Verwijderde items"
+
 # en-hash: f82e66c60fd95d54434ed37dc81034e2
 msgid "menu_desc_length_settings"
 msgstr "Beschrijvingslengte"
@@ -1588,6 +1608,14 @@ msgstr "Afwijzen"
 # en-hash: 88e790884cd8072ac5a804be29a0a287
 msgid "relookup_button"
 msgstr "Opnieuw zoeken naar '%s'"
+
+# en-hash: 2bd339d85ee3b33e513359ce781b60cc
+msgid "restore_button"
+msgstr "Herstellen"
+
+# en-hash: 961d8e90248909f65e858c1348174f15
+msgid "restore_entry_confirm"
+msgstr "%s herstellen?"
 
 # en-hash: 2b918509640736f9fbbb1648b9d5f754
 msgid "resume_remaining"

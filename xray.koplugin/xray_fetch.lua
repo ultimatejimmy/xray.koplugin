@@ -423,6 +423,11 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                 end
             end
 
+            if self.restoreDeletedByLookup then
+                local category = item_type == "historical_figure" and "historical_figures" or (item_type .. "s")
+                self:restoreDeletedByLookup(item, category, item.story_id)
+            end
+
             -- Check if already exists (case-insensitive)
             local found = false
             for _, existing in ipairs(target_list) do
@@ -1344,6 +1349,16 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
                         chapter_title = entry.title
                     end
                 end
+            end
+        end
+    end
+
+    -- Entries the user deleted stay deleted. A full fetch replaces the lists, so only
+    -- listed names (not their aliases) may let an incoming entry through.
+    if self.filterDeletedItems then
+        for _, key in ipairs({ "characters", "historical_figures", "locations", "terms" }) do
+            if final_book_data[key] then
+                final_book_data[key] = self:filterDeletedItems(final_book_data[key], key, nil, not is_update)
             end
         end
     end
@@ -2306,9 +2321,15 @@ function M:fetchMoreEntities(entity_type)
                     end
                 end
             end
-            
-            local context = { 
-                reading_percent = reading_percent, 
+            if self.getDeletedNames then
+                local category = is_terms and "terms" or "characters"
+                for _, name in ipairs(self:getDeletedNames(category, current_story and current_story.story_id)) do
+                    table.insert(exclude_list, name)
+                end
+            end
+
+            local context = {
+                reading_percent = reading_percent,
                 spoiler_free = reading_percent < 100,
                 filename = doc_file:match("([^/\\]+)$"), 
                 series = props.series or props.Series, 
@@ -2427,6 +2448,10 @@ function M:fetchMoreEntities(entity_type)
 
                     local new_count = 0
                     local target_list = is_terms and (self.terms or {}) or (self.characters or {})
+                    if self.filterDeletedItems then
+                        items = self:filterDeletedItems(items, is_terms and "terms" or "characters",
+                            current_story and current_story.story_id)
+                    end
                     for _, new_item in ipairs(items) do
                         if new_item.name then
                             if is_anthology and current_story then
@@ -2873,12 +2898,17 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
         return copy
     end
 
-    for _, idx in ipairs(SeriesManager.priorIndicesIn(cache_data.books, series_info.index or 1)) do
+    local prior_indices = SeriesManager.priorIndicesIn(cache_data.books, series_info.index or 1)
+    for _, idx in ipairs(prior_indices) do
         local book_path_for_idx = cache_data.book_paths and cache_data.book_paths[idx]
         local is_self = (doc_file and book_path_for_idx and doc_file == book_path_for_idx)
         local book_data = cache_data.books and cache_data.books[idx]
         if book_data and not is_self and (not cur_title or not book_data.title or book_data.title:lower() ~= cur_title:lower()) then
-            for _, new_char in ipairs(book_data.characters or {}) do
+            local incoming_characters = book_data.characters or {}
+            if self.filterSeriesItems then
+                incoming_characters = self:filterSeriesItems(incoming_characters, "characters", cache_data, prior_indices, idx)
+            end
+            for _, new_char in ipairs(incoming_characters) do
                 if new_char and new_char.name and new_char.name ~= "" then
                     local found = false
                     local lower_name = new_char.name:lower()
@@ -2926,7 +2956,11 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
                 end
             end
 
-            for _, new_loc in ipairs(book_data.locations or {}) do
+            local incoming_locations = book_data.locations or {}
+            if self.filterSeriesItems then
+                incoming_locations = self:filterSeriesItems(incoming_locations, "locations", cache_data, prior_indices, idx)
+            end
+            for _, new_loc in ipairs(incoming_locations) do
                 if new_loc and new_loc.name and new_loc.name ~= "" then
                     local found = false
                     local lower_name = new_loc.name:lower()
@@ -2960,7 +2994,11 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
                 end
             end
 
-            for _, new_term in ipairs(book_data.terms or {}) do
+            local incoming_terms = book_data.terms or {}
+            if self.filterSeriesItems then
+                incoming_terms = self:filterSeriesItems(incoming_terms, "terms", cache_data, prior_indices, idx)
+            end
+            for _, new_term in ipairs(incoming_terms) do
                 if new_term and new_term.name and new_term.name ~= "" then
                     local found = false
                     local lower_name = new_term.name:lower()
@@ -3547,6 +3585,18 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
     self.locations = self.locations or {}
     self.terms = self.terms or {}
     self.timeline = self.timeline or {}
+
+    if self.filterDeletedItems then
+        for key, category in pairs({
+            new_characters = "characters", character_state_updates = "characters",
+            new_locations = "locations", location_state_updates = "locations",
+            new_terms = "terms", term_state_updates = "terms",
+        }) do
+            if type(delta_data[key]) == "table" then
+                delta_data[key] = self:filterDeletedItems(delta_data[key], category, ch_story_id)
+            end
+        end
+    end
 
     local new_chars, updated_chars = 0, 0
     local new_locs, updated_locs = 0, 0
