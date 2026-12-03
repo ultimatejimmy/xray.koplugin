@@ -69,7 +69,7 @@ describe("X-Ray Architecture Contract Spec", function()
             local expected_fetch_methods = {
                 "fetchFromAI", "updateFromAI",
                 "fetchSingleWord", "_processSingleWordResult",
-                "continueWithFetch", "finalizeXRayData", "populateBatchTemporalGates",
+                "continueWithFetch", "finalizeXRayData",
                 "runPostFetchDuplicateCheck", "fetchMoreEntities",
                 "fetchMoreCharacters", "fetchMoreTerms", "fetchAuthorInfo",
                 "mergeSeriesContext", "fetchSeriesContext",
@@ -81,6 +81,17 @@ describe("X-Ray Architecture Contract Spec", function()
             for _, m in ipairs(expected_fetch_methods) do
                 assert.is_not_nil(xray_fetch[m], "Missing method on xray_fetch: " .. m)
                 assert.are.equal("function", type(xray_fetch[m]), "Expected function for xray_fetch." .. m)
+            end
+        end)
+
+        it("xray_temporal_gates exports all required methods", function()
+            local xray_temporal_gates = require("xray_temporal_gates")
+            for _, m in ipairs({
+                "seedGatesFromExisting", "populateBatchTemporalGates", "applyGateRefinement",
+                "scheduleGateRefinement", "_cancelGateRefinement", "_computeGatePages",
+                "_collectProvisionalEntities", "_startGateRefinementChild",
+            }) do
+                assert.are.equal("function", type(xray_temporal_gates[m]), "Missing method: " .. m)
             end
         end)
 

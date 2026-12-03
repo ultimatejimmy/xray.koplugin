@@ -188,6 +188,7 @@ describe("xray_terms", function()
                 log = function() end
             }
             setmetatable(mock_plugin, { __index = mock_fetch })
+            for k, v in pairs(require("xray_temporal_gates")) do mock_plugin[k] = v end
 
             local test_data = {
                 characters = {},
@@ -250,6 +251,7 @@ describe("xray_terms", function()
                 log = function() end
             }
             setmetatable(mock_plugin, { __index = mock_fetch })
+            for k, v in pairs(require("xray_temporal_gates")) do mock_plugin[k] = v end
 
             local test_data = {
                 characters = {},
