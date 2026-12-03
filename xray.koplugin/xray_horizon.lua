@@ -289,7 +289,69 @@ function M:isEntityVisibleAtCurrentPosition(entity, current_chapter_idx, current
     return true
 end
 
+-- True when position `a` comes after position `b` (states, history entries and user edits)
+function M:isPositionAfter(a, b)
+    local ca, cb = tonumber(a.chapter_index), tonumber(b.chapter_index)
+    if ca and cb and ca ~= cb then return ca > cb end
+    return (tonumber(a.page_hint or a.page) or 0) > (tonumber(b.page_hint or b.page) or 0)
+end
+
+-- The latest of the user's edits that sets `field` and is visible at this position
+function M:getUserEdit(entity, field, current_chapter_idx, current_page, ignore_position)
+    local best
+    for _, e in ipairs(entity.user_edits or {}) do
+        if e.fields and e.fields[field] ~= nil
+           and (ignore_position or self:isPositionGateUnlocked(e, current_chapter_idx, current_page))
+           and (not best or not self:isPositionAfter(best, e)) then
+            best = e
+        end
+    end
+    return best
+end
+
+-- The user's value replaces the AI's until the AI has data from further into the book than the
+-- edit. Data that existed when the edit was made is hidden or marked stale, so it never counts.
+function M:applyUserEdit(entity, field, ai_value, current_chapter_idx, current_page, ignore_position)
+    if not entity or not entity.user_edits then return ai_value end
+    local edit = self:getUserEdit(entity, field, current_chapter_idx, current_page, ignore_position)
+    if not edit then return ai_value end
+
+    if field == "description" or field == "role" or field == "status" then
+        local function supersedes(record, value)
+            return not record.stale and value and value ~= "" and self:isPositionAfter(record, edit)
+               and (ignore_position or self:isPositionGateUnlocked(record, current_chapter_idx, current_page))
+        end
+        for _, s in ipairs(entity.states or {}) do
+            if supersedes(s, s[field]) then return ai_value end
+        end
+        for _, h in ipairs(entity.history or {}) do
+            local value = h[field]
+            if field == "description" then value = h.biography or h.definition or h.description end
+            if supersedes(h, value) then return ai_value end
+        end
+    end
+    return edit.fields[field]
+end
+
+-- Gender, occupation and other details shown on cards
+function M:resolveEntityDetail(entity, field, current_page)
+    if not entity then return nil end
+    if not entity.user_edits then return entity[field] end
+    current_page = current_page or self:getCurrentDocPage()
+    return self:applyUserEdit(entity, field, entity[field], self:getCurrentChapterIndex(current_page), current_page)
+end
+
 function M:resolveEntityState(entity, current_chapter_idx, current_page)
+    local role, status, desc = self:resolveAIEntityState(entity, current_chapter_idx, current_page)
+    if not entity or not entity.user_edits then return role, status, desc end
+    current_page = current_page or self:getCurrentDocPage()
+    current_chapter_idx = current_chapter_idx or self:getCurrentChapterIndex(current_page)
+    return self:applyUserEdit(entity, "role", role, current_chapter_idx, current_page),
+        self:applyUserEdit(entity, "status", status, current_chapter_idx, current_page),
+        self:applyUserEdit(entity, "description", desc, current_chapter_idx, current_page)
+end
+
+function M:resolveAIEntityState(entity, current_chapter_idx, current_page)
     if not entity then return nil, nil, nil end
     local is_full_book = (self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book")
     current_page = current_page or self:getCurrentDocPage()
@@ -387,6 +449,13 @@ function M:resolveEntityState(entity, current_chapter_idx, current_page)
 end
 
 function M:resolveDescriptionForPage(entity, current_page)
+    local desc = self:resolveAIDescription(entity, current_page)
+    if not entity or not entity.user_edits then return desc end
+    current_page = current_page or self:getCurrentDocPage()
+    return self:applyUserEdit(entity, "description", desc, self:getCurrentChapterIndex(current_page), current_page)
+end
+
+function M:resolveAIDescription(entity, current_page)
     if not entity then return "---" end
     local desc_key = (entity.biography and "biography") or (entity.definition and "definition") or "description"
 

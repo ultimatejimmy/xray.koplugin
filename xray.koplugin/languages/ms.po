@@ -361,6 +361,70 @@ msgstr "Dokumen tidak tersedia"
 msgid "dont_ask_again"
 msgstr "Jangan tanya lagi"
 
+# en-hash: 66bc4245e13c23deb388c479b23f0130
+msgid "edit_add_sentence"
+msgstr "Tambah ayat"
+
+# en-hash: f92965e2c8a7afb3c1b9a5c09a263636
+msgid "edit_done"
+msgstr "Selesai"
+
+# en-hash: 7dce122004969d56ae2e0245cb754d35
+msgid "edit_entry"
+msgstr "Sunting"
+
+# en-hash: 9100c7317c2f55730e163e7e710c0a52
+msgid "edit_field_biography"
+msgstr "Biografi"
+
+# en-hash: 0b890b1926b90387673882e6ccae7fdc
+msgid "edit_field_definition"
+msgstr "Definisi"
+
+# en-hash: b5a7adde1af5c87d7fd797b6245c2a39
+msgid "edit_field_description"
+msgstr "Penerangan"
+
+# en-hash: 019ec3132cdf8ee0f2e2a75cf5d3e459
+msgid "edit_field_gender"
+msgstr "Jantina"
+
+# en-hash: 752a9c20f00cd77f7c2aab0a5f7e78d1
+msgid "edit_field_occupation"
+msgstr "Pekerjaan"
+
+# en-hash: bbbabdbe1b262f75d99d62880b953be1
+msgid "edit_field_role"
+msgstr "Peranan"
+
+# en-hash: ec53a8c4f07baed5d8825072c89799be
+msgid "edit_field_status"
+msgstr "Status"
+
+# en-hash: 9ba66a9f92056682b7d86a38b4bc18c0
+msgid "edit_not_set"
+msgstr "Belum ditetapkan"
+
+# en-hash: 806d338edf887244bf3e5722e89df1d5
+msgid "edit_reset"
+msgstr "Set semula ke versi AI"
+
+# en-hash: 8953ccbf754408d5b3a747df46c2dda8
+msgid "edit_reset_confirm"
+msgstr "Buang semua suntingan anda pada %s dan pulihkan versi AI?"
+
+# en-hash: c9cc8cce247e49bae79f15173ce97354
+msgid "edit_save"
+msgstr "Simpan"
+
+# en-hash: 905217c7b1dd4ff52d8d324fd8e2fa1f
+msgid "edit_sentence_title"
+msgstr "Sunting ayat"
+
+# en-hash: 22d488c2bd24dbd268c8e98019dc273b
+msgid "edit_tap_sentence"
+msgstr "Ketik ayat untuk ubah atau padamkannya."
+
 # en-hash: ac85b245abd78e8e8c6b73405ab9e6e2
 msgid "entity_bionic_note_full"
 msgstr "Bionic Reading memecahkan perkataan merentasi tag pemformatan sebaris, yang tidak serasi dengan garis bawah entiti.\n\nGunakan fon pantas sebaliknya untuk prestasi terbaik."

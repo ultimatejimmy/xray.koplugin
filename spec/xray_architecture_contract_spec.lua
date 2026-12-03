@@ -61,7 +61,13 @@ describe("X-Ray Architecture Contract Spec", function()
                 "getDeletedEntries", "canDeleteEntries", "findEntityLocation", "isBlockedByDeletion",
                 "filterDeletedItems", "getDeletedNames", "filterSeriesItems", "deleteEntity",
                 "restoreDeletedEntry", "restoreDeletedByLookup", "confirmDeleteEntry",
-                "getDeleteButton", "showDeletedEntries"
+                "getDeleteButton", "showDeletedEntries",
+                "getEditableFields", "getFieldValue", "applyFieldEdit", "resetEntityEdits",
+                "showEditMenu", "showFieldEditor", "getEditButton", "collectEditedEntries",
+                "carryEditsOver", "getSeriesReadyEntry",
+                "isPositionAfter", "getUserEdit", "applyUserEdit", "resolveEntityDetail",
+                "resolveAIEntityState", "resolveAIDescription",
+                "showCard", "splitSentences", "joinSentences", "showSentenceEditor", "addEntryButtons"
             }
             for _, m in ipairs(expected_ui_methods) do
                 assert.is_not_nil(xray_ui[m], "Missing method on xray_ui: " .. m)

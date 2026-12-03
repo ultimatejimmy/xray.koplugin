@@ -348,7 +348,7 @@ local function getEntityRole(entity, plugin)
     if not entity then return nil end
     if plugin and plugin.resolveEntityState then
         local is_full_book = (plugin.ai_helper and plugin.ai_helper.settings and plugin.ai_helper.settings.spoiler_setting == "full_book")
-        if not is_full_book then
+        if not is_full_book or entity.user_edits then
             local r = plugin:resolveEntityState(entity)
             if r and r ~= "" then return r end
         end

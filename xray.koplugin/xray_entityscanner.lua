@@ -1721,11 +1721,36 @@ function EntityTooltip:init()
         width = card_w - pad_h * 2,
     })
     table.insert(vg, VerticalSpan:new{ width = sc(6) })
-    table.insert(vg, TextBoxWidget:new{
+    local body_args = {
         text = self.description_text or "",
         face = Font:getFace("cfont", body_fs),
         width = card_w - pad_h * 2,
-    })
+    }
+    local body = TextBoxWidget:new(body_args)
+
+    -- Long entries (series history) are cut off so the bubble fits beside the tapped word
+    local box = self.box
+    local space = math.max(sh - (box.y + box.h), box.y) - sc(24)
+    local max_card_h = math.min(math.floor(sh * 0.5), space)
+    local header_h = 0
+    for _, widget in ipairs(vg) do
+        local size = widget.getSize and widget:getSize()
+        header_h = header_h + ((size and size.h) or 0)
+    end
+    local max_body_h = math.max(sc(60), max_card_h - header_h - pad_v * 2 - sc(4))
+    local body_size = body.getSize and body:getSize()
+    if body_size and body_size.h > max_body_h then
+        if body.free then body:free() end
+        body = TextBoxWidget:new{
+            text = body_args.text,
+            face = body_args.face,
+            width = body_args.width,
+            height = max_body_h,
+            height_adjust = true,
+            height_overflow_show_ellipsis = true,
+        }
+    end
+    table.insert(vg, body)
 
     local card = FrameContainer:new{
         background = Blitbuffer.COLOR_WHITE,
@@ -1745,7 +1770,6 @@ function EntityTooltip:init()
     local card_h = math.min(card_size.h, sh - sc(40))
 
     local margin = sc(10)
-    local box = self.box
     local ref_x = box.x + box.w / 2
     local ref_bottom = box.y + box.h
     local ref_top = box.y

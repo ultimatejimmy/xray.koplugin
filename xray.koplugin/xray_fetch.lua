@@ -1365,6 +1365,9 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
 
     self:populateBatchTemporalGates(final_book_data, current_page, window_start_page)
 
+    -- A full fetch replaces the lists, so remember which entries carry manual edits
+    local edited_before = not is_update and self.collectEditedEntries and self:collectEditedEntries()
+
     if is_update then
         -- Ensure tables exist before attempting to merge/insert
         self.characters = self.characters or {}
@@ -1821,6 +1824,8 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
             self.author_info = existing.author_info
         end
     end
+
+    if edited_before then self:carryEditsOver(edited_before) end
 
     if not self.book_data then
         local doc_file = (self.ui and self.ui.document) and self.ui.document.file
@@ -2850,8 +2855,9 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
         local filtered = {}
         for _, item in ipairs(tbl or {}) do
             -- Untouched promoted copies are dropped too, so they are copied afresh below
-            if item and item.source ~= "series_prior"
-                    and not (self.isUntouchedPriorCopy and self:isUntouchedPriorCopy(item)) then
+            -- Entries the user edited are always kept
+            if item and (item.user_edits or (item.source ~= "series_prior"
+                    and not (self.isUntouchedPriorCopy and self:isUntouchedPriorCopy(item)))) then
                 table.insert(filtered, item)
             end
         end

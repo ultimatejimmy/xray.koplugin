@@ -295,11 +295,11 @@ function XRayBottomPopup:_buildContent()
 
     local face_small_normal = getFontSafe(doc_family, fs_small)
 
-    local function make_text(text, face, align, is_bold)
+    local function make_text(text, face, align, is_bold, width)
         return TextBoxWidget:new{
             text       = text,
             face       = face,
-            width      = inner_w,
+            width      = width or inner_w,
             alignment  = align or ((self.plugin and self.plugin:isRTL()) and "right" or "justify"),
             justified  = true,
             bold       = is_bold,
@@ -327,6 +327,43 @@ function XRayBottomPopup:_buildContent()
         }
     end
 
+    local icon_box = math.floor(fs * 1.8)
+    local icon_gap = math.max(6, math.floor(fs * 0.4))
+    local function make_icon_btn(bdef, is_focused)
+        local frame = FrameContainer:new{
+            width      = icon_box,
+            height     = icon_box,
+            padding    = 0,
+            margin     = 0,
+            radius     = 4,
+            bordersize = is_focused and 3 or 1,
+            color      = is_focused and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY_B,
+            CenterContainer:new{
+                dimen = Geom:new{ w = icon_box - 6, h = icon_box - 6 },
+                ImageWidget:new{
+                    file = getAssetPath(bdef.icon),
+                    width = math.floor(fs * 1.1),
+                    height = math.floor(fs * 1.1),
+                    scale_factor = 0,
+                    is_icon = true,
+                    alpha = true,
+                },
+            },
+        }
+        local item = InputContainer:new{ frame }
+        item.getSize = function() return { w = icon_box, h = icon_box } end
+        item.ges_events = {
+            Tap = { GestureRange:new{ ges = "tap", range = function()
+                return frame.dimen or Geom:new{ x = -1, y = -1, w = 1, h = 1 }
+            end } },
+        }
+        item.onTap = function()
+            bdef.cb()
+            return true
+        end
+        return item
+    end
+
     local function get_loc_t(key, default)
         return (self.plugin and self.plugin.loc and self.plugin.loc:t(key)) or default
     end
@@ -335,9 +372,7 @@ function XRayBottomPopup:_buildContent()
     local align = (self.plugin and self.plugin:isRTL()) and "right" or "left"
     local vg_components = { align = align }
 
-    -- 1. Name (bold, justified)
-    table.insert(vg_components, make_text(tostring(e.name or "?"), face_normal, "justify", true))
-
+    -- 1. Name (bold). Added once the buttons are known, as Edit and Delete sit beside it.
     local has_metadata = false
 
     -- 2. Aliases
@@ -488,11 +523,17 @@ function XRayBottomPopup:_buildContent()
         })
     end
 
-    -- Delete button (list popups only). The popup stays open until the deletion is confirmed.
+    -- Edit and Delete (list popups only) are icons beside the name
+    local edit_btn = self.list_entity and plugin and plugin.getEditButton
+        and plugin:getEditButton(self.list_entity, self.list_opts)
+    if edit_btn then
+        table.insert(raw_button_defs, { label = edit_btn.label, cb = edit_btn.callback, icon = "edit-3.svg" })
+    end
+    -- The popup stays open until a deletion is confirmed
     local delete_btn = self.list_entity and plugin and plugin.getDeleteButton
         and plugin:getDeleteButton(self.list_entity)
     if delete_btn then
-        table.insert(raw_button_defs, { label = delete_btn.text, cb = delete_btn.callback })
+        table.insert(raw_button_defs, { label = delete_btn.label, cb = delete_btn.callback, icon = "trash-2.svg" })
     end
 
     -- D. Highlight Menu button (when opened via auto-popup)
@@ -520,14 +561,14 @@ function XRayBottomPopup:_buildContent()
     local function build_btns(fs_try, pad_try)
         local out = {}
         for idx, bdef in ipairs(raw_button_defs) do
-            out[idx] = make_btn(bdef.label, bdef.cb, idx == self.focused_btn_index, fs_try, pad_try)
+            out[idx] = bdef.icon and make_icon_btn(bdef, idx == self.focused_btn_index) or make_btn(bdef.label, bdef.cb, idx == self.focused_btn_index, fs_try, pad_try)
         end
         return out
     end
     local function row_width(btns, span, skip_first)
         local w, n = 0, 0
         for i, b in ipairs(btns) do
-            if not (skip_first and i == 1) then
+            if not (skip_first and i == 1) and not raw_button_defs[i].icon then
                 w = w + b:getSize().w
                 n = n + 1
             end
@@ -537,6 +578,9 @@ function XRayBottomPopup:_buildContent()
 
     local has_read_more = is_truncated and #raw_button_defs > 0
     local action_count = #raw_button_defs - (has_read_more and 1 or 0)
+    for _, bdef in ipairs(raw_button_defs) do
+        if bdef.icon then action_count = action_count - 1 end
+    end
     local cur_fs_btn = (action_count >= 3) and math.max(12, math.min(14, fs_btn - 2)) or fs_btn
     local cur_pad_h = (action_count >= 3) and 8 or btn_padding_h
     local span_w = (action_count >= 3) and math.max(6, gap) or math.max(12, gap * 2)
@@ -567,14 +611,39 @@ function XRayBottomPopup:_buildContent()
         end
         local action_btns = {}
         for i, b in ipairs(active_btns) do
-            if not (has_read_more and i == 1) then table.insert(action_btns, b) end
+            if not raw_button_defs[i].icon and not (has_read_more and i == 1) then
+                table.insert(action_btns, b)
+            end
         end
         if has_read_more then add_row({ active_btns[1] }) end
         if #action_btns > 0 then add_row(action_btns) end
         btn_row = VerticalGroup:new(rows_vg)
     end
 
-    if btn_row then
+    local icons, icons_w = { align = "center" }, 0
+    for i, b in ipairs(active_btns) do
+        if raw_button_defs[i].icon then
+            if #icons > 0 then
+                table.insert(icons, HorizontalSpan:new{ width = icon_gap })
+                icons_w = icons_w + icon_gap
+            end
+            table.insert(icons, b)
+            icons_w = icons_w + icon_box
+        end
+    end
+    local name_widget = make_text(tostring(e.name or "?"), face_normal, "justify", true,
+        icons_w > 0 and (inner_w - icons_w - icon_gap) or nil)
+    if icons_w > 0 then
+        name_widget = HorizontalGroup:new{
+            align = "center",
+            name_widget,
+            HorizontalSpan:new{ width = icon_gap },
+            HorizontalGroup:new(icons),
+        }
+    end
+    table.insert(vg_components, 1, name_widget)
+
+    if btn_row and #btn_row > 0 then
         table.insert(vg_components, VerticalSpan:new{ width = has_read_more and math.max(14, gap * 3) or math.max(18, gap * 4) })
         table.insert(vg_components, btn_row)
     end
@@ -729,6 +798,17 @@ local function showBottomPopup(plugin, entity, opts)
             normalized.description = resolved
         end
     end
+    if entity.user_edits and plugin.resolveEntityState then
+        local r_role, r_status = plugin:resolveEntityState(entity)
+        normalized.role, normalized.status = r_role, r_status
+        normalized.gender = plugin:resolveEntityDetail(entity, "gender")
+        normalized.occupation = plugin:resolveEntityDetail(entity, "occupation")
+        local resolved = plugin:resolveDescriptionForPage(entity)
+        if resolved and resolved ~= "---" then
+            -- The popup reads `description` first, whatever the entry type
+            normalized.description = resolved
+        end
+    end
     if not normalized.description and normalized.biography then
         normalized.description = normalized.biography
     end
@@ -753,6 +833,7 @@ local function showBottomPopup(plugin, entity, opts)
         restore_menu_cb = opts and opts.restore_menu_cb,
         -- The stored entry itself; `entity` above is a copy resolved for display
         list_entity     = opts and opts.source == "menu" and entity or nil,
+        list_opts       = opts,
     }
     plugin.active_details_dialog = popup
     UIManager:show(popup)

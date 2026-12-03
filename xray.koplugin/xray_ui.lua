@@ -58,6 +58,7 @@ safeRequireSubModule("xray_bottom_popup")
 safeRequireSubModule("xray_log_viewer")
 safeRequireSubModule("xray_series_ui")
 safeRequireSubModule("xray_entity_edit")
+safeRequireSubModule("xray_edit_card")
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Bottom-panel popup widget and imports for new UI
@@ -1259,8 +1260,9 @@ function M:showCharacterDetails(character, opts)
     if active_status and active_status ~= "alive" then
         addAttr(active_status)
     end
-    addAttr(character.occupation)
-    addAttr(character.gender)
+    for _, field in ipairs({ "occupation", "gender" }) do
+        addAttr(self.resolveEntityDetail and self:resolveEntityDetail(character, field) or character[field])
+    end
 
     if #attrs > 0 then
         table.insert(vg_components, VerticalSpan:new{ width = math.max(6, math.floor(fs * 0.3)) })
@@ -1366,9 +1368,6 @@ function M:showCharacterDetails(character, opts)
         })
     end
 
-    local delete_btn = self.getDeleteButton and self:getDeleteButton(character)
-    if delete_btn then table.insert(action_btns, delete_btn) end
-
     local close_btn = {
         text = self.loc:t("close") or "Close",
         is_enter_default = true,
@@ -1408,6 +1407,7 @@ function M:showCharacterDetails(character, opts)
     end
 
     local buttons = formatDialogButtons(action_btns, close_btn, read_more_btn)
+    if self.addEntryButtons then self:addEntryButtons(buttons, character, opts) end
 
     self.active_details_dialog = ButtonDialog:new{
         modal = true,
@@ -1526,9 +1526,6 @@ function M:showLocationDetails(loc_item, opts)
         })
     end
 
-    local delete_btn = self.getDeleteButton and self:getDeleteButton(loc_item)
-    if delete_btn then table.insert(action_btns, delete_btn) end
-
     local close_btn = {
         text = self.loc:t("close") or "Close",
         is_enter_default = true,
@@ -1558,6 +1555,7 @@ function M:showLocationDetails(loc_item, opts)
     end
 
     local buttons = formatDialogButtons(action_btns, close_btn, read_more_btn)
+    if self.addEntryButtons then self:addEntryButtons(buttons, loc_item, opts) end
 
     self.active_details_dialog = ButtonDialog:new{
         modal = true,
@@ -1742,9 +1740,6 @@ function M:showTermDetails(term, opts)
         })
     end
 
-    local delete_btn = self.getDeleteButton and self:getDeleteButton(term)
-    if delete_btn then table.insert(action_btns, delete_btn) end
-
     local close_btn = {
         text = self.loc:t("close") or "Close",
         is_enter_default = true,
@@ -1781,6 +1776,7 @@ function M:showTermDetails(term, opts)
     end
 
     local buttons = formatDialogButtons(action_btns, close_btn, read_more_btn)
+    if self.addEntryButtons then self:addEntryButtons(buttons, term, opts) end
     if opts and opts.low_confidence then
         table.insert(buttons, 1, get_relookup_row())
     end
@@ -3171,9 +3167,6 @@ function M:showHistoricalFigureDetails(fig, opts)
         })
     end
 
-    local delete_btn = self.getDeleteButton and self:getDeleteButton(fig)
-    if delete_btn then table.insert(action_btns, delete_btn) end
-
     local close_btn = {
         text = self.loc:t("close") or "Close",
         is_enter_default = true,
@@ -3203,6 +3196,7 @@ function M:showHistoricalFigureDetails(fig, opts)
     end
 
     local buttons = formatDialogButtons(action_btns, close_btn, read_more_btn)
+    if self.addEntryButtons then self:addEntryButtons(buttons, fig, opts) end
 
     self.active_details_dialog = ButtonDialog:new{
         modal = true,

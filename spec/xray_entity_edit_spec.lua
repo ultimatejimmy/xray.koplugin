@@ -81,6 +81,15 @@ describe("xray_entity_edit", function()
             assert.are.equal("Alice Vance,Bob", names(plugin.characters))
         end)
 
+        it("puts the icons on the last row, before Close", function()
+            local rows = { { { text = "Mentions" }, { text = "Close" } } }
+            plugin:addEntryButtons(rows, plugin.characters[1])
+            assert.are.equal(4, #rows[1])
+            assert.are.equal(plugin.loc:t("edit_entry"), rows[1][2].label)
+            assert.are.equal(plugin.loc:t("delete_entry"), rows[1][3].label)
+            assert.are.equal("Close", rows[1][4].text)
+        end)
+
         it("offers a button for a known entry", function()
             assert.is_not_nil(plugin:getDeleteButton(plugin.characters[1]))
             assert.is_nil(plugin:getDeleteButton({ name = "Nobody" }))

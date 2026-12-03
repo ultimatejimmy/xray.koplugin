@@ -361,6 +361,70 @@ msgstr "A dokumentum nem érhető el"
 msgid "dont_ask_again"
 msgstr "Ne kérdezze újra"
 
+# en-hash: 66bc4245e13c23deb388c479b23f0130
+msgid "edit_add_sentence"
+msgstr "Mondat hozzáadása"
+
+# en-hash: f92965e2c8a7afb3c1b9a5c09a263636
+msgid "edit_done"
+msgstr "Kész"
+
+# en-hash: 7dce122004969d56ae2e0245cb754d35
+msgid "edit_entry"
+msgstr "Szerkesztés"
+
+# en-hash: 9100c7317c2f55730e163e7e710c0a52
+msgid "edit_field_biography"
+msgstr "Életrajz"
+
+# en-hash: 0b890b1926b90387673882e6ccae7fdc
+msgid "edit_field_definition"
+msgstr "Meghatározás"
+
+# en-hash: b5a7adde1af5c87d7fd797b6245c2a39
+msgid "edit_field_description"
+msgstr "Leírás"
+
+# en-hash: 019ec3132cdf8ee0f2e2a75cf5d3e459
+msgid "edit_field_gender"
+msgstr "Nem"
+
+# en-hash: 752a9c20f00cd77f7c2aab0a5f7e78d1
+msgid "edit_field_occupation"
+msgstr "Foglalkozás"
+
+# en-hash: bbbabdbe1b262f75d99d62880b953be1
+msgid "edit_field_role"
+msgstr "Szerep"
+
+# en-hash: ec53a8c4f07baed5d8825072c89799be
+msgid "edit_field_status"
+msgstr "Állapot"
+
+# en-hash: 9ba66a9f92056682b7d86a38b4bc18c0
+msgid "edit_not_set"
+msgstr "Nincs beállítva"
+
+# en-hash: 806d338edf887244bf3e5722e89df1d5
+msgid "edit_reset"
+msgstr "Visszaállítás az AI verzióra"
+
+# en-hash: 8953ccbf754408d5b3a747df46c2dda8
+msgid "edit_reset_confirm"
+msgstr "Eltávolítja a %s-hez végzett összes módosítást, és visszaállítja az AI verziót?"
+
+# en-hash: c9cc8cce247e49bae79f15173ce97354
+msgid "edit_save"
+msgstr "Mentés"
+
+# en-hash: 905217c7b1dd4ff52d8d324fd8e2fa1f
+msgid "edit_sentence_title"
+msgstr "Mondat szerkesztése"
+
+# en-hash: 22d488c2bd24dbd268c8e98019dc273b
+msgid "edit_tap_sentence"
+msgstr "Koppintson egy mondatra a módosításához vagy törléséhez."
+
 # en-hash: ac85b245abd78e8e8c6b73405ab9e6e2
 msgid "entity_bionic_note_full"
 msgstr "A Bionic Reading szétválasztja a szavakat a sorközi formázócímkék mentén, ami nem kompatibilis az entitások aláhúzásával.\n\nA legjobb teljesítmény érdekében használjon inkább gyors betűtípust."

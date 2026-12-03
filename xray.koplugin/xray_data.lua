@@ -98,7 +98,7 @@ function M:sortDataByFrequency(list, text, key)
         if not entity then return nil end
         if self and self.resolveEntityState then
             local is_full_book = (self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book")
-            if not is_full_book then
+            if not is_full_book or entity.user_edits then
                 local r = self:resolveEntityState(entity)
                 if r and r ~= "" then return r end
             end
@@ -354,6 +354,7 @@ end
 -- A prior-series entry the current book has not added anything to yet
 function M:isUntouchedPriorCopy(entity)
     if type(entity) ~= "table" or not entity.source_book then return false end
+    if entity.user_edits then return false end
     if entity.source and entity.source ~= "series_prior" then return false end
     if entity.visible_from or (entity.states and #entity.states > 0) or (entity.history and #entity.history > 0) then
         return false
@@ -847,6 +848,19 @@ function M:mergeEntityTemporalData(target, source)
                 table.insert(target.history, h)
                 if txt ~= "" then seen_h[txt] = true end
             end
+        end
+    end
+
+    -- Manual edits, and the AI data they hid (kept so that a reset still works)
+    if source.user_edits then
+        target.user_edits = target.user_edits or {}
+        for _, e in ipairs(source.user_edits) do table.insert(target.user_edits, e) end
+    end
+    if source.ai_hidden then
+        target.ai_hidden = target.ai_hidden or {}
+        for key, records in pairs(source.ai_hidden) do
+            target.ai_hidden[key] = target.ai_hidden[key] or {}
+            for _, r in ipairs(records) do table.insert(target.ai_hidden[key], r) end
         end
     end
 
