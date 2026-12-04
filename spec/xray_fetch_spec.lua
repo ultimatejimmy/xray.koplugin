@@ -2,6 +2,7 @@
 require("spec.spec_helper")
 local fetch = require("xray_fetch")
 local data = require("xray_data")
+local gates = require("xray_temporal_gates")
 
 describe("xray_fetch", function()
     local plugin
@@ -13,6 +14,9 @@ describe("xray_fetch", function()
             plugin[k] = v
         end
         for k, v in pairs(fetch) do
+            plugin[k] = v
+        end
+        for k, v in pairs(gates) do
             plugin[k] = v
         end
         plugin.cache_manager = {
@@ -1830,7 +1834,13 @@ describe("xray_fetch", function()
                 },
                 timeline = {},
             }
+            local function refine()
+                local targets = plugin:_collectProvisionalEntities()
+                plugin:applyGateRefinement(targets, plugin:_computeGatePages(targets))
+            end
+
             plugin:finalizeXRayData(batch1, "A Christmas Carol", "Dickens", "Scrooge", false, true, 7, 1)
+            refine()
 
             local scrooge = plugin.characters[1]
             assert.is_not_nil(scrooge.visible_from)
@@ -1851,6 +1861,7 @@ describe("xray_fetch", function()
                 timeline = {},
             }
             plugin:finalizeXRayData(batch2, "A Christmas Carol", "Dickens", "Scrooge Ghost", true, true, 106, 58)
+            refine()
 
             local updated_scrooge = plugin.characters[1]
             assert.are.equal(2, updated_scrooge.visible_from.page_hint)

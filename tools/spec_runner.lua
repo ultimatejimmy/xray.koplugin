@@ -208,6 +208,7 @@ local specs = {
     "spec/localization_xray_spec.lua",
     "spec/xray_conductor_spec.lua",
     "spec/xray_log_viewer_spec.lua",
+    "spec/xray_temporal_gates_spec.lua",
     "spec/xray_architecture_contract_spec.lua",
 }
 

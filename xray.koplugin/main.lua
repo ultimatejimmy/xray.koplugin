@@ -50,6 +50,7 @@ end
 safeRequireMixin("xray_data")
 safeRequireMixin("xray_ui")
 safeRequireMixin("xray_fetch")
+safeRequireMixin("xray_temporal_gates")
 safeRequireMixin("xray_mentions")
 safeRequireMixin("xray_unitscanner")
 safeRequireMixin("xray_entityscanner")
@@ -301,6 +302,9 @@ function XRayPlugin:destroy()
     end
     if self._cancelEntityScanChild then
         pcall(function() self:_cancelEntityScanChild("plugin destroyed") end)
+    end
+    if self._cancelGateRefinement then
+        pcall(function() self:_cancelGateRefinement("plugin destroyed") end)
     end
     if self.clearEntityUnderlines then
         pcall(function() self:clearEntityUnderlines() end)
@@ -575,6 +579,9 @@ function XRayPlugin:cancelBackgroundWork(reason)
     if self._entity_scan_in_progress and not self._entity_scan_manual and self._cancelEntityScanChild then
         pcall(function() self:_cancelEntityScanChild(reason or "background work cancelled") end)
     end
+    if self._cancelGateRefinement then
+        pcall(function() self:_cancelGateRefinement(reason or "background work cancelled") end)
+    end
 end
 
 function XRayPlugin:reclaimMemory(level)
@@ -612,6 +619,9 @@ function XRayPlugin:reclaimMemory(level)
         end
         if self._entity_scan_in_progress and not self._entity_scan_manual and self._cancelEntityScanChild then
             pcall(function() self:_cancelEntityScanChild("critical memory reclaim") end)
+        end
+        if self._cancelGateRefinement then
+            pcall(function() self:_cancelGateRefinement("critical memory reclaim") end)
         end
     end
 end

@@ -1843,7 +1843,7 @@ function M:scanBookForUnits(force)
     self._unit_scan_fetch_retries = 0
 
     -- Serialize heavy scans with entity scanner so CREngine/memory aren't contended
-    if self._entity_scan_in_progress or (self._entity_scan_pid and self._entity_scan_pid > 0) then
+    if self._entity_scan_in_progress or (self._entity_scan_pid and self._entity_scan_pid > 0) or self._gate_refine_pid then
         self._unit_scan_entity_retries = (self._unit_scan_entity_retries or 0) + 1
         if self._unit_scan_entity_retries <= UNIT_SCAN_FETCH_MAX_RETRIES then
             log("scanBookForUnits: active entity scan detected; deferring scan (retry " .. tostring(self._unit_scan_entity_retries) .. ")")

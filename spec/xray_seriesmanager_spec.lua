@@ -556,7 +556,7 @@ describe("xray_seriesmanager", function()
         end
 
         local function readerPlugin(page, chapter)
-            for _, mod in ipairs({ require("xray_data"), require("xray_horizon") }) do
+            for _, mod in ipairs({ require("xray_data"), require("xray_horizon"), require("xray_temporal_gates") }) do
                 for k, v in pairs(mod) do plugin[k] = v end
             end
             plugin.characters, plugin.locations, plugin.terms = {}, {}, {}

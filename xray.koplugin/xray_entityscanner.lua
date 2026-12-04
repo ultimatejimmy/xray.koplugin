@@ -1106,6 +1106,7 @@ function M:scanBookForEntities(force)
     -- Process coordination: defer if unit scanner (subprocess or in-process) or AI helper child is active
     if (self._unit_scan_in_progress) or
        (self._unit_scan_pid and self._unit_scan_pid > 0) or
+       self._gate_refine_pid or
        (self.ai_helper and self.ai_helper._async_child_pid and self.ai_helper._async_child_pid > 0) then
         log("scanBookForEntities: active scan/AI process detected, deferring entity scan")
         UIManager:scheduleIn(5, function()

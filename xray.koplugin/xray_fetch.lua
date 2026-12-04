@@ -1095,179 +1095,6 @@ function M:flushSeriesSync()
     end)
 end
 
-function M:populateBatchTemporalGates(final_book_data, current_page, window_start_page)
-    if not final_book_data or type(final_book_data) ~= "table" then return end
-    local cur_p = tonumber(current_page) or 1
-    local win_start = math.max(1, tonumber(window_start_page) or 1)
-    if win_start > cur_p then win_start = cur_p end
-
-    local doc = self.ui and self.ui.document
-    local first_narrative_page = 1
-    if doc and doc.getToc then
-        local ok_toc, raw_toc = pcall(doc.getToc, doc)
-        if ok_toc and raw_toc then
-            local flat = utils:flattenTOC(raw_toc)
-            for _, ch in ipairs(flat or {}) do
-                if ch.page and (not self.isNonNarrativeChapter or not self:isNonNarrativeChapter(ch.title or "")) then
-                    first_narrative_page = math.max(1, tonumber(ch.page) or 1)
-                    break
-                end
-            end
-        end
-    end
-
-    local stop_words = {
-        ["the"] = true, ["of"] = true, ["and"] = true, ["spirit"] = true, ["ghost"] = true,
-        ["present"] = true, ["past"] = true, ["future"] = true, ["man"] = true, ["woman"] = true,
-        ["mr"] = true, ["mrs"] = true, ["ms"] = true, ["miss"] = true, ["dr"] = true,
-        ["sir"] = true, ["lord"] = true, ["lady"] = true, ["master"] = true, ["king"] = true,
-    }
-
-    local term_to_entities = {}
-    local all_terms = {}
-    local seen_terms = {}
-    local entity_lists = {
-        { list = final_book_data.characters, is_term = false, desc_key = "description" },
-        { list = final_book_data.historical_figures, is_term = false, desc_key = "biography" },
-        { list = final_book_data.locations, is_term = false, desc_key = "description" },
-        { list = final_book_data.terms, is_term = true, desc_key = "definition" },
-    }
-
-    local function registerSearchTerm(t, entity)
-        if type(t) ~= "string" then return end
-        local clean = t:match("^%s*(.-)%s*$")
-        if #clean < 3 then return end
-        local low = clean:lower()
-        term_to_entities[low] = term_to_entities[low] or {}
-        table.insert(term_to_entities[low], entity)
-        if not seen_terms[clean] then
-            seen_terms[clean] = true
-            table.insert(all_terms, clean)
-        end
-    end
-
-    for _, grp in ipairs(entity_lists) do
-        for _, e in ipairs(grp.list or {}) do
-            if not e.visible_from then
-                if e.name and e.name ~= "" then
-                    registerSearchTerm(e.name, e)
-                end
-                if type(e.aliases) == "table" then
-                    for _, a in ipairs(e.aliases) do
-                        if type(a) == "string" then
-                            local clean_a = a:match("^%s*(.-)%s*$")
-                            local low_a = clean_a:lower()
-                            if #clean_a >= 3 and (clean_a:find("%s") or not stop_words[low_a]) then
-                                registerSearchTerm(clean_a, e)
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-
-    local earliest_in_win = {}
-    local earliest_any = {}
-    if doc and type(doc.findAllText) == "function" and type(doc.getPageFromXPointer) == "function" and #all_terms > 0 then
-        table.sort(all_terms, function(a, b) return #a > #b end)
-        local chunks, cur_chunk, cur_len = {}, {}, 0
-        for _, t in ipairs(all_terms) do
-            local esc = t:gsub("([%^%$%.%*%+%?%(%)%[%]%{%}|\\])", "\\%1"):gsub("%s+", "\\s+")
-            if cur_len + #esc + 1 > 2200 and #cur_chunk > 0 then
-                table.insert(chunks, "\\b(?:" .. table.concat(cur_chunk, "|") .. ")\\b")
-                cur_chunk, cur_len = {}, 0
-            end
-            table.insert(cur_chunk, esc)
-            cur_len = cur_len + #esc + 1
-        end
-        if #cur_chunk > 0 then
-            table.insert(chunks, "\\b(?:" .. table.concat(cur_chunk, "|") .. ")\\b")
-        end
-
-        for _, pat in ipairs(chunks) do
-            local ok, hits = pcall(doc.findAllText, doc, pat, false, 0, 50000, true)
-            if ok and type(hits) == "table" then
-                for _, h in ipairs(hits) do
-                    local raw = h.matched_text or h.text
-                    local xp = h.start or h.start0
-                    if raw and xp then
-                        local ents = term_to_entities[raw:match("^%s*(.-)%s*$"):lower()]
-                        if ents then
-                            local ok_p, pg = pcall(doc.getPageFromXPointer, doc, xp)
-                            pg = ok_p and tonumber(pg) or nil
-                            if pg and pg >= first_narrative_page and pg <= cur_p then
-                                for _, e in ipairs(ents) do
-                                    if not earliest_any[e] or pg < earliest_any[e] then
-                                        earliest_any[e] = pg
-                                    end
-                                    if pg >= win_start and (not earliest_in_win[e] or pg < earliest_in_win[e]) then
-                                        earliest_in_win[e] = pg
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-
-    local function buildGateForPage(p)
-        local ch_idx = (self.getCurrentChapterIndex and self:getCurrentChapterIndex(p)) or 1
-        local ch_start, ch_end = nil, nil
-        if self.getChapterPageBounds then
-            ch_start, ch_end = self:getChapterPageBounds(ch_idx)
-        end
-        local pct = 0.0
-        if ch_start and ch_end and ch_end > ch_start then
-            pct = math.max(0, math.min(1, math.floor(((p - ch_start) / (ch_end - ch_start)) * 10000 + 0.5) / 10000))
-        end
-        return {
-            chapter_index = ch_idx,
-            page_hint = p,
-            chapter_pct = pct,
-            ch_start_page = ch_start or p,
-            ch_end_page = ch_end or p,
-        }
-    end
-
-    for _, grp in ipairs(entity_lists) do
-        for _, e in ipairs(grp.list or {}) do
-            local first_p = earliest_in_win[e] or earliest_any[e] or win_start
-            local gate = buildGateForPage(first_p)
-            if not e.visible_from then
-                e.visible_from = {
-                    chapter_index = gate.chapter_index,
-                    page_hint = gate.page_hint,
-                    chapter_pct = gate.chapter_pct,
-                    ch_start_page = gate.ch_start_page,
-                    ch_end_page = gate.ch_end_page,
-                }
-            end
-            if not grp.is_term and (not e.states or #e.states == 0) then
-                local desc_val = e[grp.desc_key] or e.description or ""
-                if desc_val ~= "" then
-                    e.states = {
-                        {
-                            chapter_index = gate.chapter_index,
-                            chapter_title = "",
-                            page_hint = gate.page_hint,
-                            chapter_pct = gate.chapter_pct,
-                            ch_start_page = gate.ch_start_page,
-                            ch_end_page = gate.ch_end_page,
-                            role = e.role,
-                            status = e.status or "alive",
-                            description = desc_val,
-                            evidence = "First appearance",
-                        }
-                    }
-                end
-            end
-        end
-    end
-end
-
 function M:finalizeXRayData(final_book_data, title, author, book_text, is_update, is_silent, current_page, window_start_page)
     if self.destroyed or not self.ui or not self.ui.document then return end
     final_book_data.book_title = title
@@ -1348,6 +1175,9 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
         end
     end
 
+    if is_update then
+        self:seedGatesFromExisting(final_book_data, current_story)
+    end
     self:populateBatchTemporalGates(final_book_data, current_page, window_start_page)
 
     if is_update then
@@ -1971,6 +1801,7 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
         end)
     end
 
+    self:scheduleGateRefinement()
 end
 
 function M:runPostFetchDuplicateCheck(title, author, reading_percent, is_silent, book_text)
