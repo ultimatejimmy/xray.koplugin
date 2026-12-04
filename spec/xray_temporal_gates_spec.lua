@@ -46,6 +46,7 @@ describe("xray_temporal_gates", function()
             end
         end
 
+        _G.XRAY_DISABLE_GATE_SUBPROCESS = false -- ffi/util is faked below
         orig_ffiutil = package.loaded["ffi/util"]
         package.loaded["ffi/util"] = {
             runInSubProcess = function(child_fn)
@@ -61,6 +62,7 @@ describe("xray_temporal_gates", function()
     end)
 
     after_each(function()
+        _G.XRAY_DISABLE_GATE_SUBPROCESS = true
         package.loaded["ffi/util"] = orig_ffiutil
         UIManager.scheduleIn, UIManager.unschedule = orig_scheduleIn, orig_unschedule
     end)
