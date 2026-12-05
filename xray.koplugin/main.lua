@@ -282,6 +282,9 @@ function XRayPlugin:destroy()
     if self.cancelEntityRebuild then
         pcall(function() self:cancelEntityRebuild() end)
     end
+    if self.cancelTimelineRegeneration then
+        pcall(function() self:cancelTimelineRegeneration() end)
+    end
     
     if self.active_mention_scan and self.active_mention_scan.cancel_handle then
         self.active_mention_scan.cancel_handle:cancel()
@@ -364,6 +367,9 @@ end
 function XRayPlugin:onSuspend()
     if self.cancelEntityRebuild then
         pcall(function() self:cancelEntityRebuild() end)
+    end
+    if self.cancelTimelineRegeneration then
+        pcall(function() self:cancelTimelineRegeneration() end)
     end
     if self.flushSeriesSync then
         pcall(function() self:flushSeriesSync() end)

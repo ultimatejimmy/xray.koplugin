@@ -625,6 +625,17 @@ Respond with JSON only:
   ]
 }]],
 
+    -- Rewrite a single timeline event
+    timeline_event_rebuild = [[Book: %s
+Write the timeline entry for the chapter "%s".
+Summarise what happens in the text below in at most %d characters. Use only this text: no knowledge of later events or from outside it.
+
+TEXT:
+%s
+
+Respond with JSON only:
+{ "event": "..." }]],
+
     anthology_detect = [[Analyze the following book details and Table of Contents:
 
 Title: %s

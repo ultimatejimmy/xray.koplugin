@@ -409,6 +409,10 @@ msgstr "Definícia"
 msgid "edit_field_description"
 msgstr "Popis"
 
+# en-hash: a4ecfc70574394990cf17bd83df499f7
+msgid "edit_field_event"
+msgstr "Udalosť"
+
 # en-hash: 019ec3132cdf8ee0f2e2a75cf5d3e459
 msgid "edit_field_gender"
 msgstr "Pohlavie"
@@ -1692,6 +1696,30 @@ msgstr "Obnoviť"
 # en-hash: 50c6181a8ce0b168952945bc4029e90f
 msgid "regenerate_all"
 msgstr "Znovu vygenerovať všetko"
+
+# en-hash: 122e72b4bdccc7d492ccb2834bd38395
+msgid "regenerate_busy"
+msgstr "X-Ray spracováva inú požiadavku. Skúste to znova o chvíľu."
+
+# en-hash: b2326c3a3498ee50c8120fbaede6eeed
+msgid "regenerate_button"
+msgstr "Vygenerovať znova"
+
+# en-hash: 93821f908deb1cc1f3f534ee8dc49760
+msgid "regenerate_failed"
+msgstr "Udalosť sa nepodarilo prepísať."
+
+# en-hash: 2873861f42e2b7fa45ca16ddfcd8e446
+msgid "regenerate_no_text"
+msgstr "Text pre túto udalosť sa nepodarilo prečítať."
+
+# en-hash: 856fafffc4785e7b25d7b4d4c1e868f9
+msgid "regenerate_offline"
+msgstr "Generovanie vyžaduje pripojenie a kľúč API."
+
+# en-hash: 989e94191aee4aa70e7da4fcee13d741
+msgid "regenerating_event"
+msgstr "Prepisujem udalosť..."
 
 # en-hash: d98ac12774fca5c3cbaffe276840c55f
 msgid "reject_pair"

@@ -60,6 +60,7 @@ safeRequireSubModule("xray_series_ui")
 safeRequireSubModule("xray_entity_edit")
 safeRequireSubModule("xray_entity_names")
 safeRequireSubModule("xray_entity_rebuild")
+safeRequireSubModule("xray_timeline_edit")
 safeRequireSubModule("xray_edit_page")
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -2930,7 +2931,7 @@ function M:showTimelineEventDetails(ev, opts)
             description = ev.event   or "",
             is_timeline = true,
         }
-        showBottomPopup(self, entity)
+        showBottomPopup(self, entity, { source = opts and opts.source, timeline_event = ev })
         return
     end
 
@@ -3049,6 +3050,8 @@ function M:showTimelineEventDetails(ev, opts)
             }
         })
     end
+
+    if self.addTimelineButtons then self:addTimelineButtons(buttons, ev, opts) end
 
     self.active_details_dialog = ButtonDialog:new{
         modal          = true,

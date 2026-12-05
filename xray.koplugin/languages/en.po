@@ -308,6 +308,9 @@ msgstr "Definition"
 msgid "edit_field_description"
 msgstr "Description"
 
+msgid "edit_field_event"
+msgstr "Event"
+
 msgid "edit_field_gender"
 msgstr "Gender"
 
@@ -1270,6 +1273,24 @@ msgstr "Refresh"
 
 msgid "regenerate_all"
 msgstr "Re-generate All"
+
+msgid "regenerate_busy"
+msgstr "X-Ray is busy with another request. Try again shortly."
+
+msgid "regenerate_button"
+msgstr "Regenerate"
+
+msgid "regenerate_failed"
+msgstr "The event could not be rewritten."
+
+msgid "regenerate_no_text"
+msgstr "The text for this event could not be read."
+
+msgid "regenerate_offline"
+msgstr "Regenerating needs a connection and an API key."
+
+msgid "regenerating_event"
+msgstr "Rewriting the event..."
 
 msgid "reject_pair"
 msgstr "Reject"

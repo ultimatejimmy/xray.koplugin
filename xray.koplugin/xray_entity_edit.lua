@@ -772,7 +772,8 @@ function M:showDeletedEntries()
     end
 
     local deleted = self:getDeletedEntries()
-    if #deleted == 0 then
+    local events = self.getDeletedTimelineChoices and self:getDeletedTimelineChoices() or {}
+    if #deleted == 0 and #events == 0 then
         UIManager:show(InfoMessage:new{
             text = self.loc:t("deleted_entries_empty") or "No deleted entries.",
             timeout = 3,
@@ -812,7 +813,45 @@ function M:showDeletedEntries()
                                     UIManager:close(self.deleted_menu)
                                     self.deleted_menu = nil
                                 end
-                                if #self:getDeletedEntries() > 0 then self:showDeletedEntries() end
+                                if #self:getDeletedEntries() > 0
+                                   or (self.getDeletedTimelineChoices and #self:getDeletedTimelineChoices() > 0) then
+                                    self:showDeletedEntries()
+                                end
+                            end,
+                        },
+                    }},
+                }
+                UIManager:show(dialog)
+            end,
+        })
+    end
+
+    for _, record in ipairs(events) do
+        table.insert(items, {
+            text = string.format("%s (%s)", record.chapter or "???", self.loc:t("edit_field_event") or "Event"),
+            callback = function()
+                local dialog
+                dialog = ButtonDialog:new{
+                    modal = true,
+                    title = self.loc:t("restore_entry_confirm", record.chapter or "") or "Restore %s?",
+                    buttons = {{
+                        {
+                            text = self.loc:t("cancel") or "Cancel",
+                            callback = function() UIManager:close(dialog) end,
+                        },
+                        {
+                            text = self.loc:t("restore_button") or "Restore",
+                            is_enter_default = true,
+                            callback = function()
+                                UIManager:close(dialog)
+                                self:restoreTimelineEvent(record)
+                                if self.deleted_menu then
+                                    UIManager:close(self.deleted_menu)
+                                    self.deleted_menu = nil
+                                end
+                                if #self:getDeletedEntries() > 0 or #self:getDeletedTimelineChoices() > 0 then
+                                    self:showDeletedEntries()
+                                end
                             end,
                         },
                     }},

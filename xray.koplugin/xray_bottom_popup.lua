@@ -539,6 +539,13 @@ function XRayBottomPopup:_buildContent()
         table.insert(raw_button_defs, { label = delete_btn.label, cb = delete_btn.callback, icon = "trash-2.svg" })
     end
 
+    if self.timeline_event and plugin and plugin.getTimelineButtons then
+        local icons = { "edit-3.svg", "trash-2.svg" }
+        for i, button in ipairs(plugin:getTimelineButtons(self.timeline_event, self.list_opts)) do
+            table.insert(raw_button_defs, { label = button.label, cb = button.callback, icon = icons[i] })
+        end
+    end
+
     -- D. Highlight Menu button (when opened via auto-popup)
     if self.restore_menu_cb then
         table.insert(raw_button_defs, {
@@ -851,6 +858,7 @@ local function showBottomPopup(plugin, entity, opts)
         -- The stored entry itself; `entity` above is a copy resolved for display
         list_entity     = opts and opts.source == "menu" and entity or nil,
         list_opts       = opts,
+        timeline_event  = opts and opts.source == "menu" and opts.timeline_event or nil,
     }
     plugin.active_details_dialog = popup
     UIManager:show(popup)

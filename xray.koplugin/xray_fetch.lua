@@ -1660,6 +1660,13 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
     end
 
     if edited_before then self:carryEditsOver(edited_before) end
+    if self.applyTimelineChoices then
+        if not self.book_data then
+            local doc_file = (self.ui and self.ui.document) and self.ui.document.file
+            self.book_data = (doc_file and self.cache_manager and self.cache_manager:loadCache(doc_file)) or {}
+        end
+        self:applyTimelineChoices()
+    end
 
     if not self.book_data then
         local doc_file = (self.ui and self.ui.document) and self.ui.document.file
@@ -2906,6 +2913,7 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
         self.timeline = self:filterOrphanTimelineEvents(self.timeline, toc)
     end
     self:sortTimelineByTOC(self.timeline)
+    if self.applyTimelineChoices then self:applyTimelineChoices() end
 
     -- Re-sort characters by frequency against current book text if provided
     local text_for_sort = book_text or self.book_text or ""
@@ -4176,6 +4184,8 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
             })
         end
     end
+
+    if self.applyTimelineChoices then self:applyTimelineChoices() end
 
     self:log(string.format("XRayPlugin: Merged delta for '%s' (Ch. %s) -> New: [%d chars, %d locs, %d terms], Updated states: [%d chars, %d locs, %d terms], Events: %d",
         ch_title, tostring(chapter_idx), new_chars, new_locs, new_terms, updated_chars, updated_locs, updated_terms, new_events))

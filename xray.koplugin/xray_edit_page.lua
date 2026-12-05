@@ -202,15 +202,29 @@ function M:showEditPage(args)
 
         if description then
             local text_focused = target(description.callback)
-            local button_focused = target(description.callback)
-            local button = Button:new{
-                text = description.button,
-                width = width,
-                bordersize = button_focused and theme.border_focus or theme.border_btn,
-                background = button_focused and theme.color_focus_bg or nil,
-                radius = theme.radius_btn,
-                callback = description.callback,
-            }
+            local function pageButton(text, button_width, callback)
+                local button_focused = target(callback)
+                return Button:new{
+                    text = text,
+                    width = button_width,
+                    bordersize = button_focused and theme.border_focus or theme.border_btn,
+                    background = button_focused and theme.color_focus_bg or nil,
+                    radius = theme.radius_btn,
+                    callback = callback,
+                }
+            end
+            local button
+            if description.extra then
+                local half = math.floor((width - sc(8)) / 2)
+                button = HorizontalGroup:new{
+                    align = "center",
+                    pageButton(description.button, half, description.callback),
+                    HorizontalSpan:new{ width = sc(8) },
+                    pageButton(description.extra.text, half, description.extra.callback),
+                }
+            else
+                button = pageButton(description.button, width, description.callback)
+            end
             gap(sc(8))
             local label = TextWidget:new{
                 text = description.label,
