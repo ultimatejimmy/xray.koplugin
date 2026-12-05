@@ -2201,6 +2201,7 @@ function UnitTooltip:init()
             { "q" },
             { "Q" },
             { "Return" },
+            { "Press" },
             { "KP_Enter" },
             { "Select" },
             { "Space" },

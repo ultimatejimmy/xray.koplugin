@@ -309,6 +309,18 @@ msgstr "(não configurado — toque para configurar)"
 msgid "custom_api_saved"
 msgstr "Configuração da Custom API %d salva."
 
+# en-hash: f2a6c498fb90ee345d997f888fce3b18
+msgid "delete_entry"
+msgstr "Excluir"
+
+# en-hash: 707b5ad3b648ec949b43813307b5c092
+msgid "delete_entry_confirm"
+msgstr "Excluir %s?\n\nAs atualizações de IA não o adicionarão novamente. Você pode restaurá-lo em Manutenção > Entradas Excluídas."
+
+# en-hash: 1da2c0a7db8dc3eb3302bbf0cb913931
+msgid "deleted_entries_empty"
+msgstr "Nenhuma entrada excluída."
+
 # en-hash: 0bec527ee74be1c3e327221a74853bca
 msgid "desc_len_about_chars"
 msgstr "DESCRIÇÕES DE PERSONAGENS\n\n• Curto (~80 caracteres): Nome, papel e uma nota breve.\n• Padrão (~200 caracteres): Análise padrão.\n• Detalhado (~350 caracteres): Estudo detalhado de personagem com traços e motivações.\n• Muito detalhado (~500 caracteres): Análise profunda.\n\nCOMPENSAÇÃO\nDescrições mais longas → menos personagens retornados durante buscas iniciais/completas. Buscas subsequentes ('Obter mais') não são afetadas."
@@ -348,6 +360,62 @@ msgstr "Documento indisponível"
 # en-hash: 7be0e84edd4626f6b7d42f1e8174f118
 msgid "dont_ask_again"
 msgstr "Não perguntar novamente"
+
+# en-hash: af07ea0d50ed8cbb5a3f147085866792
+msgid "edit_description_button"
+msgstr "Editar descrição"
+
+# en-hash: 7dce122004969d56ae2e0245cb754d35
+msgid "edit_entry"
+msgstr "Editar"
+
+# en-hash: 9100c7317c2f55730e163e7e710c0a52
+msgid "edit_field_biography"
+msgstr "Biografia"
+
+# en-hash: 0b890b1926b90387673882e6ccae7fdc
+msgid "edit_field_definition"
+msgstr "Definição"
+
+# en-hash: b5a7adde1af5c87d7fd797b6245c2a39
+msgid "edit_field_description"
+msgstr "Descrição"
+
+# en-hash: 019ec3132cdf8ee0f2e2a75cf5d3e459
+msgid "edit_field_gender"
+msgstr "Gênero"
+
+# en-hash: 752a9c20f00cd77f7c2aab0a5f7e78d1
+msgid "edit_field_occupation"
+msgstr "Ocupação"
+
+# en-hash: bbbabdbe1b262f75d99d62880b953be1
+msgid "edit_field_role"
+msgstr "Função"
+
+# en-hash: ec53a8c4f07baed5d8825072c89799be
+msgid "edit_field_status"
+msgstr "Status"
+
+# en-hash: 9ba66a9f92056682b7d86a38b4bc18c0
+msgid "edit_not_set"
+msgstr "Não definido"
+
+# en-hash: 813c24791d48887aa00c8659a9974dd8
+msgid "edit_page_down"
+msgstr "Página abaixo"
+
+# en-hash: d5d802158956e139290fb8bedbe11a5b
+msgid "edit_page_up"
+msgstr "Página acima"
+
+# en-hash: 8953ccbf754408d5b3a747df46c2dda8
+msgid "edit_reset_confirm"
+msgstr "Remover todas as edições em %s e restaurar a versão da IA?"
+
+# en-hash: c9cc8cce247e49bae79f15173ce97354
+msgid "edit_save"
+msgstr "Salvar"
 
 # en-hash: ac85b245abd78e8e8c6b73405ab9e6e2
 msgid "entity_bionic_note_full"
@@ -488,6 +556,10 @@ msgstr "Popup moderno (apenas no texto)"
 # en-hash: beae8da8a7553c33bf5d6ae7bdf91002
 msgid "entity_ui_style_menu"
 msgstr "Popup moderno (apenas menu)"
+
+# en-hash: 65d949fab25df3738223ac41a51a5d31
+msgid "entry_deleted"
+msgstr "%s excluído."
 
 # en-hash: 902b0d55fddef6f8d651fe1035b7d4bd
 msgid "error"
@@ -1073,6 +1145,10 @@ msgstr "Configurações de conteúdo e obtenção"
 msgid "menu_custom_model_title"
 msgstr "Modelo %s personalizado"
 
+# en-hash: 900de641b1aeddd551f2b9c0c1539802
+msgid "menu_deleted_entries"
+msgstr "Entradas Excluídas"
+
 # en-hash: f82e66c60fd95d54434ed37dc81034e2
 msgid "menu_desc_length_settings"
 msgstr "Tamanho da Descrição"
@@ -1588,6 +1664,14 @@ msgstr "Rejeitar"
 # en-hash: 88e790884cd8072ac5a804be29a0a287
 msgid "relookup_button"
 msgstr "Buscar novamente '%s'"
+
+# en-hash: 2bd339d85ee3b33e513359ce781b60cc
+msgid "restore_button"
+msgstr "Restaurar"
+
+# en-hash: 961d8e90248909f65e858c1348174f15
+msgid "restore_entry_confirm"
+msgstr "Restaurar %s?"
 
 # en-hash: 2b918509640736f9fbbb1648b9d5f754
 msgid "resume_remaining"

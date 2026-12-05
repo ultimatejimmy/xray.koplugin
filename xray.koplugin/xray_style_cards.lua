@@ -2046,7 +2046,8 @@ function M:showEntityFootnotesNewFeatureCard()
     local title_font_size = math.max(10, math.min(fs - 5, 13))
 
     local overlay
-    local focused_btn = nil -- nil initially so both buttons have crisp borders without pre-selection grey
+    -- Highlighted from the start only on devices without a touch screen
+    local focused_btn = (not _isTouchDevice()) and 1 or nil
 
     local function renderCard()
         local content_vg = VerticalGroup:new{ align = "left", width = dialog_w - sc(24) }
@@ -2341,6 +2342,11 @@ function M:showEntityFootnotesNewFeatureCard()
             end
 
             overlay.onSelect = function()
+                if not focused_btn then
+                    focused_btn = 1
+                    renderCard()
+                    return true
+                end
                 if focused_btn == 1 then
                     enable_btn.callback()
                 else

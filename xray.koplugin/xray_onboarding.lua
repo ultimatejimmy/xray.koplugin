@@ -320,7 +320,7 @@ function M:showWelcomeCard(force)
             FocusDown = { { "Down" }, { "NextPage" } },
             FocusLeft = { { "Left" } },
             FocusRight = { { "Right" } },
-            Select = { { "Return" }, { "KP_Enter" }, { "Select" }, { "Space" } },
+            Select = { { "Return" }, { "Press" }, { "KP_Enter" }, { "Select" }, { "Space" } },
             Close = { { "Escape" }, { "Back" }, { "q" }, { "Q" } },
         },
         MovableContainer:new{
@@ -344,7 +344,17 @@ function M:showWelcomeCard(force)
         return true
     end
 
+    -- True when the key press was used up showing where the focus is
+    local function reveal()
+        if focus_visible and focused_index then return false end
+        focus_visible = true
+        focused_index = focused_index or 1
+        refreshUI()
+        return true
+    end
+
     overlay.onFocusDown = function()
+        if reveal() then return true end
         if focused_index < total_items then
             focused_index = focused_index + 1
         else
@@ -355,6 +365,7 @@ function M:showWelcomeCard(force)
     end
 
     overlay.onFocusLeft = function()
+        if reveal() then return true end
         if focused_index == 7 then
             focused_index = 6
             refreshUI()
@@ -366,6 +377,7 @@ function M:showWelcomeCard(force)
     end
 
     overlay.onFocusRight = function()
+        if reveal() then return true end
         if focused_index == 6 then
             focused_index = 7
             refreshUI()
@@ -377,6 +389,7 @@ function M:showWelcomeCard(force)
     end
 
     overlay.onSelect = function()
+        if reveal() then return true end
         if focused_index >= 1 and focused_index <= 4 then
             selected_action = choices[focused_index].value
             refreshUI()
@@ -668,7 +681,7 @@ function M:showConfigFileGuide()
     local title_font_size = math.max(10, math.min(fs - 5, 14))
 
     local overlay
-    local focused_btn = 1 -- 1: Import Now, 2: Close
+    local focused_btn = (not utils:isTouchDevice()) and 1 or nil -- 1: Import Now, 2: Close
 
     local function span()
         return VerticalSpan:new{ width = xray_theme.gap }
@@ -848,6 +861,7 @@ function M:showConfigFileGuide()
             },
             Select = {
                 { "Return" },
+                { "Press" },
                 { "KP_Enter" },
                 { "Select" },
                 { "Space" },
@@ -873,7 +887,7 @@ function M:showConfigFileGuide()
     end
 
     overlay.onPrevButton = function()
-        focused_btn = (focused_btn == 1) and 2 or 1
+        focused_btn = (focused_btn == 1) and 2 or 1 -- from no focus, starts at the first button
         refreshUI()
         return true
     end
@@ -885,6 +899,11 @@ function M:showConfigFileGuide()
     end
 
     overlay.onSelect = function()
+        if not focused_btn then
+            focused_btn = 1
+            refreshUI()
+            return true
+        end
         if focused_btn == 1 then
             local ok, count, path = self.ai_helper:importFromTextFile(true)
             if ok and count > 0 then

@@ -800,7 +800,7 @@ end
 local function filterCurrentOnly(tbl)
     local res = {}
     for _, item in ipairs(tbl or {}) do
-        if item and item.source ~= "series_prior" then
+        if item and (item.source ~= "series_prior" or item.user_edits) then
             table.insert(res, cleanItem(item))
         end
     end
@@ -887,7 +887,14 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
 
     local changed = is_new_cache
 
-    local has_new_entities = SeriesManager.hasBookEntities(book_data)
+    -- Later books need to know what was deleted here, but not the deleted text
+    local deleted = {}
+    for _, tomb in ipairs(book_data.deleted_entities or {}) do
+        local aliases = {}
+        for _, a in ipairs(tomb.aliases or {}) do table.insert(aliases, a) end
+        table.insert(deleted, { category = tomb.category, name = tomb.name, aliases = aliases })
+    end
+    local has_new_entities = SeriesManager.hasBookEntities(book_data) or #deleted > 0
     local prev_matching_entry = nil
 
     if book_path and book_path ~= "" then
@@ -935,6 +942,7 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
         locations = existing_entry.locations or locations
         terms = existing_entry.terms or terms
         timeline = existing_entry.timeline or timeline
+        deleted = existing_entry.deleted_entities or deleted
         source = existing_entry.source or "local_xray"
         if timeline_summarized == nil then
             timeline_summarized = existing_entry.timeline_summarized
@@ -952,6 +960,7 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
         timeline = timeline,
         source = source,
         timeline_summarized = timeline_summarized,
+        deleted_entities = #deleted > 0 and deleted or nil,
     }
 
     if not existing_entry or not deepEqual(existing_entry, new_entry) then

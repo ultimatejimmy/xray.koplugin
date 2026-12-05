@@ -35,18 +35,22 @@ ALLOWLIST = {
 
 # Per-language allowlist for verified cognates that are legitimately identical to English
 LANG_ALLOWLIST = {
-    'cs': {'label_role'},
-    'de': {'illustration', 'label_definition', 'label_name', 'popup_font_size_normal'},
+    'cs': {'label_role', 'edit_field_role'},
+    'de': {'illustration', 'label_definition', 'label_name', 'popup_font_size_normal',
+           'edit_field_definition', 'edit_field_status'},
     'es': {'error', 'no', 'popup_font_size_normal', 'unit_underline_invisible'},
     'fr': {
         'book_mode_auto', 'book_mode_fiction', 'book_type_fiction',
         'illustration', 'menu_maintenance', 'popup_font_size_normal',
-        'unit_underline_double', 'unit_underline_invisible',
+        'unit_underline_double', 'unit_underline_invisible', 'edit_field_description',
     },
-    'id': {'popup_font_size_normal'},
+    'id': {'popup_font_size_normal', 'edit_field_status'},
     'it': {'no'},
-    'nl': {'entity_type_term', 'start', 'updater_btn_later'},
-    'pt_br': {'manage_series_volume_label', 'popup_font_size_normal'},
+    'ms': {'edit_field_status'},
+    'nl': {'entity_type_term', 'start', 'updater_btn_later', 'edit_field_status'},
+    'pl': {'edit_field_status'},
+    'sr': {'edit_field_status'},
+    'pt_br': {'manage_series_volume_label', 'popup_font_size_normal', 'edit_field_status'},
     'tr': {'popup_font_size_normal'},
 }
 

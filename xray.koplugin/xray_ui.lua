@@ -57,6 +57,8 @@ safeRequireSubModule("xray_images_ui")
 safeRequireSubModule("xray_bottom_popup")
 safeRequireSubModule("xray_log_viewer")
 safeRequireSubModule("xray_series_ui")
+safeRequireSubModule("xray_entity_edit")
+safeRequireSubModule("xray_edit_page")
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Bottom-panel popup widget and imports for new UI
@@ -414,7 +416,7 @@ local function _patchButtonDialog()
 
             -- 1. Map Return, Enter, KP_Enter, Select, Space to Press so Enter activates focused button
             self.key_events.Press = self.key_events.Press or {}
-            local enter_keys = { "Return", "KP_Enter", "Enter", "Select", "Space" }
+            local enter_keys = { "Return", "Press", "KP_Enter", "Enter", "Select", "Space" }
             for _, k in ipairs(enter_keys) do
                 table.insert(self.key_events.Press, { k })
             end
@@ -1258,8 +1260,9 @@ function M:showCharacterDetails(character, opts)
     if active_status and active_status ~= "alive" then
         addAttr(active_status)
     end
-    addAttr(character.occupation)
-    addAttr(character.gender)
+    for _, field in ipairs({ "occupation", "gender" }) do
+        addAttr(self.resolveEntityDetail and self:resolveEntityDetail(character, field) or character[field])
+    end
 
     if #attrs > 0 then
         table.insert(vg_components, VerticalSpan:new{ width = math.max(6, math.floor(fs * 0.3)) })
@@ -1404,6 +1407,7 @@ function M:showCharacterDetails(character, opts)
     end
 
     local buttons = formatDialogButtons(action_btns, close_btn, read_more_btn)
+    if self.addEntryButtons then self:addEntryButtons(buttons, character, opts) end
 
     self.active_details_dialog = ButtonDialog:new{
         modal = true,
@@ -1551,6 +1555,7 @@ function M:showLocationDetails(loc_item, opts)
     end
 
     local buttons = formatDialogButtons(action_btns, close_btn, read_more_btn)
+    if self.addEntryButtons then self:addEntryButtons(buttons, loc_item, opts) end
 
     self.active_details_dialog = ButtonDialog:new{
         modal = true,
@@ -1771,6 +1776,7 @@ function M:showTermDetails(term, opts)
     end
 
     local buttons = formatDialogButtons(action_btns, close_btn, read_more_btn)
+    if self.addEntryButtons then self:addEntryButtons(buttons, term, opts) end
     if opts and opts.low_confidence then
         table.insert(buttons, 1, get_relookup_row())
     end
@@ -3190,6 +3196,7 @@ function M:showHistoricalFigureDetails(fig, opts)
     end
 
     local buttons = formatDialogButtons(action_btns, close_btn, read_more_btn)
+    if self.addEntryButtons then self:addEntryButtons(buttons, fig, opts) end
 
     self.active_details_dialog = ButtonDialog:new{
         modal = true,

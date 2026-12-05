@@ -2218,9 +2218,13 @@ describe("xray_ui", function()
             assert.is_not_nil(overlay)
             assert.is_not_nil(overlay.onKeyPress)
 
-            -- Initial focus is index 1 (Favorite)
-            -- Test Return on Favorite action (idx 1)
+            -- Touch device: the first Return only highlights index 1 (Favorite)
             local res = overlay:onKeyPress({ key = "Return" })
+            assert.is_true(res)
+            assert.is_false(img_entry.is_favorite)
+
+            -- Test Return on Favorite action (idx 1)
+            res = overlay:onKeyPress({ key = "Return" })
             assert.is_true(res)
             assert.is_true(img_entry.is_favorite)
 
@@ -2793,6 +2797,68 @@ describe("xray_ui", function()
             end
             assert.is_false(found_raw_prior_in_title)
             assert.is_true(found_series_pill)
+        end)
+    end)
+
+    describe("XRayBottomPopup D-pad focus", function()
+        it("highlights the focused text button once a direction key is used", function()
+            local Button = require("ui/widget/button")
+            local old_new = Button.new
+            local drawn = {}
+            Button.new = function(self_btn, args)
+                drawn[args.text] = args.background ~= nil
+                return old_new(self_btn, args)
+            end
+            local ok, err = pcall(function()
+                plugin.ai_helper = { settings = { ui_popup_intext = true } }
+                plugin:showCharacterDetails({ name = "Alice", description = string.rep("Long text. ", 80) },
+                    { source = "in_text" })
+                local popup = plugin.active_details_dialog
+                local first = popup.active_button_defs[1].label
+                local second = popup.active_button_defs[2].label
+                assert.is_false(drawn[first]) -- touch device, no key pressed yet
+                popup:onNextButton()
+                assert.is_true(drawn[first])
+                popup:onNextButton()
+                assert.is_false(drawn[first])
+                assert.is_true(drawn[second])
+            end)
+            Button.new = old_new
+            if not ok then error(err) end
+        end)
+    end)
+
+    describe("XRayBottomPopup delete button", function()
+        local function openPopup(source)
+            plugin.ai_helper = { settings = { ui_popup_intext = true, ui_popup_menu = true } }
+            local item = { name = "Harry Potter", description = "The boy who lived." }
+            plugin.characters = { item }
+            plugin.book_data = { characters = plugin.characters }
+            plugin:showCharacterDetails(item, { source = source })
+            local labels = {}
+            for _, def in ipairs(plugin.active_details_dialog.active_button_defs) do
+                labels[def.label] = def.cb
+            end
+            return labels, item
+        end
+
+        local function deleteLabel()
+            return plugin.loc:t("delete_entry") or "Delete"
+        end
+
+        it("is offered when opened from a list and targets the stored entry", function()
+            local labels, item = openPopup("menu")
+            assert.is_not_nil(labels[deleteLabel()])
+            local asked
+            plugin.confirmDeleteEntry = function(_, entity) asked = entity end
+            labels[deleteLabel()]()
+            assert.are.equal(item, asked)
+            plugin.confirmDeleteEntry = nil
+        end)
+
+        it("is not offered when opened from the page text", function()
+            local labels = openPopup("in_text")
+            assert.is_nil(labels[deleteLabel()])
         end)
     end)
 

@@ -175,6 +175,8 @@ local specs = {
     "spec/xray_cachemanager_spec.lua",
     "spec/xray_chapteranalyzer_spec.lua",
     "spec/xray_data_spec.lua",
+    "spec/xray_entity_edit_spec.lua",
+    "spec/xray_entity_fields_spec.lua",
     "spec/xray_fetch_spec.lua",
     "spec/xray_lookupmanager_spec.lua",
     "spec/xray_mentions_spec.lua",

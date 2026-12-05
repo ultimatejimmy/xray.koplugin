@@ -233,6 +233,15 @@ msgstr "(not configured — tap to set up)"
 msgid "custom_api_saved"
 msgstr "Custom API %d configuration saved."
 
+msgid "delete_entry"
+msgstr "Delete"
+
+msgid "delete_entry_confirm"
+msgstr "Delete %s?\n\nAI updates will not add it back. You can restore it from Maintenance > Deleted Entries."
+
+msgid "deleted_entries_empty"
+msgstr "No deleted entries."
+
 msgid "desc_len_about_chars"
 msgstr "Controls how much detail the AI includes in each character's profile.\n\n[B]Size options[/B]\n• Short (~80 chars): Name, role, and a brief note.\n• Default (~200 chars): Standard analysis.\n• Detailed (~350 chars): Rich character study with traits and motivations.\n• Very Detailed (~500 chars): Full deep analysis.\n\n[B]Trade-off[/B]\nLonger descriptions consume more tokens, meaning [B]fewer[/B] characters are returned during initial fetches."
 
@@ -262,6 +271,48 @@ msgstr "Document unavailable"
 
 msgid "dont_ask_again"
 msgstr "Don't ask again"
+
+msgid "edit_description_button"
+msgstr "Edit description"
+
+msgid "edit_entry"
+msgstr "Edit"
+
+msgid "edit_field_biography"
+msgstr "Biography"
+
+msgid "edit_field_definition"
+msgstr "Definition"
+
+msgid "edit_field_description"
+msgstr "Description"
+
+msgid "edit_field_gender"
+msgstr "Gender"
+
+msgid "edit_field_occupation"
+msgstr "Occupation"
+
+msgid "edit_field_role"
+msgstr "Role"
+
+msgid "edit_field_status"
+msgstr "Status"
+
+msgid "edit_not_set"
+msgstr "Not set"
+
+msgid "edit_page_down"
+msgstr "Page down"
+
+msgid "edit_page_up"
+msgstr "Page up"
+
+msgid "edit_reset_confirm"
+msgstr "Remove all your edits to %s and restore the AI version?"
+
+msgid "edit_save"
+msgstr "Save"
 
 msgid "entity_bionic_note_full"
 msgstr "Bionic Reading splits words across inline formatting tags, which is not compatible with entity underlines.\n\nUse a fast font instead for best performance."
@@ -367,6 +418,9 @@ msgstr "Modern Popup (In-text only)"
 
 msgid "entity_ui_style_menu"
 msgstr "Modern Popup (Menu only)"
+
+msgid "entry_deleted"
+msgstr "%s deleted."
 
 msgid "error"
 msgstr "Error"
@@ -806,6 +860,9 @@ msgstr "Content & Fetch Settings"
 msgid "menu_custom_model_title"
 msgstr "Custom %s Model"
 
+msgid "menu_deleted_entries"
+msgstr "Deleted Entries"
+
 msgid "menu_desc_length_settings"
 msgstr "Description Length"
 
@@ -1192,6 +1249,12 @@ msgstr "Reject"
 
 msgid "relookup_button"
 msgstr "Re-lookup '%s'"
+
+msgid "restore_button"
+msgstr "Restore"
+
+msgid "restore_entry_confirm"
+msgstr "Restore %s?"
 
 msgid "resume_remaining"
 msgstr "Resume (%d remaining)"

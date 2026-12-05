@@ -740,7 +740,15 @@ function M:showImageActions(image_entry)
             return true
         elseif ENTER_KEYS[key_name] then
             if not focus_visible or not focused_action_idx then
-                focused_action_idx = 1
+                -- Only reveal the focus; nothing was highlighted to choose
+                focus_visible = true
+                focused_action_idx = focused_action_idx or 1
+                overlay[1] = CenterContainer:new{
+                    dimen = Geom:new{ w = sw, h = sh },
+                    buildDialogWidget(),
+                }
+                UIManager:setDirty(overlay, "ui")
+                return true
             end
             if focused_action_idx <= #action_items_list then
                 local def = action_items_list[focused_action_idx]
