@@ -413,6 +413,7 @@ msgstr "Beschreibung"
 msgid "edit_field_gender"
 msgstr "Geschlecht"
 
+# en-hash: 49ee3087348e8d44e1feda1917443987
 msgid "edit_field_name"
 msgstr "Name"
 
@@ -1679,6 +1680,10 @@ msgstr "Dadurch werden alle zwischengespeicherten X-Ray-Daten für dieses Buch v
 # en-hash: 28d57012d4eada5bfcadc8447e1550ea
 msgid "rebuild_confirm_title"
 msgstr "X-Ray-Daten neu aufbauen"
+
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "Der spätere Verlauf von %s wurde aktualisiert."
 
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"

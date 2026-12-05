@@ -877,6 +877,7 @@ function M:mergeEntityTemporalData(target, source)
         end
     end
 
+    target.pending_rebuild = target.pending_rebuild or source.pending_rebuild
     if self.mergeNameChoices then self:mergeNameChoices(target, source) end
 
     -- 4. Merge alias_visible_from

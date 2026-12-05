@@ -1681,6 +1681,10 @@ msgstr "这将清除此书所有缓存的 X-Ray 数据，并从 AI 获取最新�
 msgid "rebuild_confirm_title"
 msgstr "重建 X-Ray 数据"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "已更新 %s 的后续历史记录。"
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "刷新"

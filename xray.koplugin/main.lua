@@ -279,6 +279,9 @@ function XRayPlugin:destroy()
         self.ai_helper:cancelAsyncChild()
     end
     self.destroyed = true
+    if self.cancelEntityRebuild then
+        pcall(function() self:cancelEntityRebuild() end)
+    end
     
     if self.active_mention_scan and self.active_mention_scan.cancel_handle then
         self.active_mention_scan.cancel_handle:cancel()
@@ -359,6 +362,9 @@ function XRayPlugin:onExit()
 end
 
 function XRayPlugin:onSuspend()
+    if self.cancelEntityRebuild then
+        pcall(function() self:cancelEntityRebuild() end)
+    end
     if self.flushSeriesSync then
         pcall(function() self:flushSeriesSync() end)
     end
@@ -649,6 +655,9 @@ function XRayPlugin:onReaderReady()
     self.bg_fetch_pending = false
     self:clearPendingBackgroundFetch()
     self._reader_ready = true
+    UIManager:scheduleIn(30, function()
+        if not self.destroyed and self.runPendingRebuilds then self:runPendingRebuilds() end
+    end)
     self.unit_xp_matches = nil
     self.unit_matches_by_page = nil
     self.unit_conversion_boxes = nil
@@ -1148,6 +1157,12 @@ function XRayPlugin:onNetworkConnected()
     UIManager:scheduleIn(2, function()
         if self.destroyed or not self.ui or self.ui.document ~= document then return end
         self:checkSeriesContext()
+    end)
+
+    -- Entry corrections made offline are rebuilt once there is a connection
+    UIManager:scheduleIn(15, function()
+        if self.destroyed or not self.ui or self.ui.document ~= document then return end
+        if self.runPendingRebuilds then self:runPendingRebuilds() end
     end)
 
     local spoiler_setting = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting

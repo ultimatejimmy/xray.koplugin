@@ -1681,6 +1681,10 @@ msgstr "Isso descartará todos os dados do X-Ray em cache para este livro e busc
 msgid "rebuild_confirm_title"
 msgstr "Reconstruir dados do X-Ray"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "O histórico posterior de %s foi atualizado."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Atualizar"

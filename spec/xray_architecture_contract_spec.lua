@@ -72,7 +72,9 @@ describe("X-Ray Architecture Contract Spec", function()
                 "getDisplayNameIndex", "getDisplayName", "getMentionNames", "isNameValidHere",
                 "getMentionView", "applyNameChoices", "renameEntity", "addEntityAlias",
                 "removeEntityAlias", "restoreEntityNames", "mergeNameChoices", "stripNameChoices",
-                "showNameEditor", "showAliasEditor", "getNameRows"
+                "showNameEditor", "showAliasEditor", "getNameRows",
+                "onEntryContentEdited", "getGeneratedBound", "getRebuildSections", "buildRebuildPrompt",
+                "applyRebuild", "cancelEntityRebuild", "runPendingRebuilds"
             }
             for _, m in ipairs(expected_ui_methods) do
                 assert.is_not_nil(xray_ui[m], "Missing method on xray_ui: " .. m)

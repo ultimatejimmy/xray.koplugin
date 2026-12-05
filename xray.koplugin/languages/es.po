@@ -1681,6 +1681,10 @@ msgstr "Esto descartará todos los datos de X-Ray almacenados en caché para est
 msgid "rebuild_confirm_title"
 msgstr "Reconstruir datos de X-Ray"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "Se ha actualizado el historial posterior de %s."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Actualizar"

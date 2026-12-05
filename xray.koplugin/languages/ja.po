@@ -1681,6 +1681,10 @@ msgstr "この本のキャッシュされたすべての X-Ray データを破�
 msgid "rebuild_confirm_title"
 msgstr "X-Ray データの再構築"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "%s の以降の履歴を更新しました。"
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "更新"

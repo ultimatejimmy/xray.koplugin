@@ -1681,6 +1681,10 @@ msgstr "Ini akan membuang semua data X-Ray yang disimpan dalam cache untuk buku 
 msgid "rebuild_confirm_title"
 msgstr "Bina Semula Data X-Ray"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "Sejarah terkemudian bagi %s telah dikemas kini."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Segar Semula"

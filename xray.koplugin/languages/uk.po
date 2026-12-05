@@ -1681,6 +1681,10 @@ msgstr "Це видалить усі кешовані дані X-Ray для ці
 msgid "rebuild_confirm_title"
 msgstr "Перебудувати дані X-Ray"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "Оновлено пізнішу історію %s."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Оновити"

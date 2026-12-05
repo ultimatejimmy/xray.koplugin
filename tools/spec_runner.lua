@@ -178,6 +178,7 @@ local specs = {
     "spec/xray_entity_edit_spec.lua",
     "spec/xray_entity_fields_spec.lua",
     "spec/xray_entity_names_spec.lua",
+    "spec/xray_entity_rebuild_spec.lua",
     "spec/xray_fetch_spec.lua",
     "spec/xray_lookupmanager_spec.lua",
     "spec/xray_mentions_spec.lua",

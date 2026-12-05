@@ -1681,6 +1681,10 @@ msgstr "Ez törli a könyvhöz tartozó összes gyorsítótárazott X-Ray adatot
 msgid "rebuild_confirm_title"
 msgstr "X-Ray adatok újraépítése"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "A(z) %s későbbi előzményei frissítve."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Frissítés"

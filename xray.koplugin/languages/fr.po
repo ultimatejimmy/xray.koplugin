@@ -1681,6 +1681,10 @@ msgstr "Cela supprimera toutes les données X-Ray en cache pour ce livre et réc
 msgid "rebuild_confirm_title"
 msgstr "Reconstruire les données X-Ray"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "L'historique ultérieur de %s a été mis à jour."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Actualiser"

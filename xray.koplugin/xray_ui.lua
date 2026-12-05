@@ -59,6 +59,7 @@ safeRequireSubModule("xray_log_viewer")
 safeRequireSubModule("xray_series_ui")
 safeRequireSubModule("xray_entity_edit")
 safeRequireSubModule("xray_entity_names")
+safeRequireSubModule("xray_entity_rebuild")
 safeRequireSubModule("xray_edit_page")
 
 -- ─────────────────────────────────────────────────────────────────────────────

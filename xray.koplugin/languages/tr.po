@@ -1681,6 +1681,10 @@ msgstr "Bu işlem, bu kitap için önbelleğe alınmış tüm X-Ray verilerini s
 msgid "rebuild_confirm_title"
 msgstr "X-Ray Verilerini Yeniden Oluştur"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "%s öğesinin sonraki geçmişi güncellendi."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Yenile"

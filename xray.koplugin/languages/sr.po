@@ -1681,6 +1681,10 @@ msgstr "Ovo će odbaciti sve keširane X-Ray podatke za ovu knjigu i preuzeti sv
 msgid "rebuild_confirm_title"
 msgstr "Ponovo izgradi X-Ray podatke"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "Ажурирана је каснија историја за %s."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Osveži"

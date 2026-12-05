@@ -1681,6 +1681,10 @@ msgstr "Hiermee worden alle gecachte X-Ray-gegevens voor dit boek verwijderd en 
 msgid "rebuild_confirm_title"
 msgstr "X-Ray-gegevens opnieuw opbouwen"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "De latere geschiedenis van %s is bijgewerkt."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Vernieuwen"

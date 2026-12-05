@@ -1681,6 +1681,10 @@ msgstr "Questo eliminerà tutti i dati X-Ray memorizzati nella cache per questo 
 msgid "rebuild_confirm_title"
 msgstr "Ricostruisci dati X-Ray"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "La cronologia successiva di %s è stata aggiornata."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Aggiorna"

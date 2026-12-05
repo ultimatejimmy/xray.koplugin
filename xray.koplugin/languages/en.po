@@ -1262,6 +1262,9 @@ msgstr "This will discard all cached X-Ray data for this book and fetch fresh da
 msgid "rebuild_confirm_title"
 msgstr "Rebuild X-Ray Data"
 
+msgid "rebuild_done"
+msgstr "Updated the later history of %s."
+
 msgid "refresh"
 msgstr "Refresh"
 

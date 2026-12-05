@@ -153,7 +153,7 @@ function M:getSeriesReadyEntry(item)
     if not (item.user_edits or item.name_backup) then return item end
     local copy = {}
     for k, v in pairs(item) do copy[k] = v end
-    copy.user_edits, copy.ai_hidden = nil, nil
+    copy.user_edits, copy.ai_hidden, copy.pending_rebuild = nil, nil, nil
     if self.stripNameChoices then self:stripNameChoices(copy) end
 
     local desc_key = (item.biography and "biography") or (item.definition and "definition") or "description"
@@ -386,9 +386,11 @@ local function hideAheadData(self, item, position)
                     { is_state_update = i > 1 })
             end
             if ahead and i > 1 then
-                item.ai_hidden = item.ai_hidden or {}
-                item.ai_hidden[key] = item.ai_hidden[key] or {}
-                table.insert(item.ai_hidden[key], record)
+                if not record.rebuilt then
+                    item.ai_hidden = item.ai_hidden or {}
+                    item.ai_hidden[key] = item.ai_hidden[key] or {}
+                    table.insert(item.ai_hidden[key], record)
+                end
             else
                 if ahead then record.stale = true end
                 table.insert(kept, record)
@@ -429,6 +431,7 @@ function M:applyFieldEdit(entity, field, value)
     end
     record.fields[field] = value
     self:afterEntriesChanged(category, true)
+    if self.onEntryContentEdited then self:onEntryContentEdited(item, category) end
     return true
 end
 
@@ -456,7 +459,17 @@ function M:resetEntityEdits(entity)
     local renamed = item.name_backup ~= nil
     local old_name = item.name
 
+    if self.cancelEntityRebuild then self:cancelEntityRebuild() end
+    item.pending_rebuild = nil
     for _, key in ipairs({ "states", "history" }) do
+        -- Drop what a rebuild wrote, then bring the original AI records back
+        if item[key] then
+            local original = {}
+            for _, record in ipairs(item[key]) do
+                if not record.rebuilt then table.insert(original, record) end
+            end
+            item[key] = original
+        end
         local hidden = item.ai_hidden and item.ai_hidden[key]
         if hidden then
             item[key] = item[key] or {}
@@ -503,6 +516,7 @@ function M:carryEditsOver(edited)
             table.insert(self[category], old)
         elseif match ~= old then
             match.user_edits = old.user_edits
+            match.pending_rebuild = old.pending_rebuild
             if old.name_backup then
                 -- Keep the user's names; the new entry may know the entry by an older one
                 local incoming = match.name
@@ -609,6 +623,12 @@ function M:showEditMenu(entity, opts)
     local function showDetails()
         local view = DETAIL_VIEWS[category]
         if self[view] then self[view](self, entity, opts) end
+        -- Several fixes made on the page lead to one rebuild, started once it is closed
+        if self.runPendingRebuilds then
+            UIManager:nextTick(function()
+                if not self.destroyed then self:runPendingRebuilds() end
+            end)
+        end
     end
 
     local function confirmReset()

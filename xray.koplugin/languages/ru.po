@@ -1681,6 +1681,10 @@ msgstr "Это приведет к удалению всех кэширован�
 msgid "rebuild_confirm_title"
 msgstr "Перестроить данные X-Ray"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "Обновлена последующая история %s."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Обновить"

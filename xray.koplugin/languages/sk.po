@@ -1681,6 +1681,10 @@ msgstr "Týmto sa zahodia všetky uložené dáta X-Ray pre túto knihu a z AI s
 msgid "rebuild_confirm_title"
 msgstr "Znovu vytvoriť dáta X-Ray"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "Neskoršia história položky %s bola aktualizovaná."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Obnoviť"
