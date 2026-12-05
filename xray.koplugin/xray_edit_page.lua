@@ -180,7 +180,7 @@ function M:showEditPage(args)
         local back_button = headerButton("chevron-left.svg", back)
         local button_w = sc(40) + theme.border_focus * 2
         local title = TextWidget:new{
-            text = args.title or "",
+            text = (type(args.title) == "function" and args.title() or args.title) or "",
             face = Font:getFace("cfont", 22),
             bold = true,
             max_width = width - button_w * 2 - sc(16),

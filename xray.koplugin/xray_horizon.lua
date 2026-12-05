@@ -164,16 +164,21 @@ function M:getUnlockedAliases(entity, cur_chap, cur_page)
         return {}
     end
     local is_full_book = (self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book")
-    if is_full_book or type(entity.alias_visible_from) ~= "table" then
+    local gates, hidden = entity.alias_visible_from, entity.alias_hidden_from
+    if is_full_book or not (type(gates) == "table" or hidden or entity.name_history) then
         return entity.aliases
     end
     cur_page = tonumber(cur_page) or tonumber(self:getCurrentDocPage())
     cur_chap = tonumber(cur_chap) or tonumber(self:getCurrentChapterIndex(cur_page)) or 1
+    -- While an earlier name is shown, it is the name and not an alias
+    local shown = entity.name_history and self.getDisplayName and self:getDisplayName(entity, cur_page)
     local unlocked = {}
     for _, a in ipairs(entity.aliases) do
-        if a and a ~= "" then
-            local gate = entity.alias_visible_from[a:lower()]
-            if not gate or self:isPositionGateUnlocked(gate, cur_chap, cur_page, { is_state_update = true }) then
+        if a and a ~= "" and not (shown and a:lower() == shown:lower()) then
+            local gate = gates and gates[a:lower()]
+            local gone = hidden and hidden[a:lower()]
+            if (not gate or self:isPositionGateUnlocked(gate, cur_chap, cur_page, { is_state_update = true }))
+               and not (gone and self:isPositionGateUnlocked(gone, cur_chap, cur_page)) then
                 table.insert(unlocked, a)
             end
         end

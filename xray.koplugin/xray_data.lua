@@ -325,7 +325,20 @@ function M:promoteName(entity, new_name)
         entity.name = new_name
         return
     end
-    
+    -- The user chose this entry's name: a fuller one from the AI only becomes an alias
+    if entity.name_locked then
+        local known = { [old_name:lower()] = true }
+        for _, list in ipairs({ entity.aliases or {}, entity.rejected_aliases or {}, entity.match_names or {} }) do
+            for _, a in ipairs(list) do known[a:lower()] = true end
+        end
+        if not known[new_name:lower()] then
+            entity.aliases = entity.aliases or {}
+            table.insert(entity.aliases, new_name)
+            entity._norm_aliases = nil
+        end
+        return
+    end
+
     entity.aliases = entity.aliases or {}
     local found = false
     for _, alias in ipairs(entity.aliases) do
@@ -354,7 +367,7 @@ end
 -- A prior-series entry the current book has not added anything to yet
 function M:isUntouchedPriorCopy(entity)
     if type(entity) ~= "table" or not entity.source_book then return false end
-    if entity.user_edits then return false end
+    if entity.user_edits or entity.name_backup then return false end
     if entity.source and entity.source ~= "series_prior" then return false end
     if entity.visible_from or (entity.states and #entity.states > 0) or (entity.history and #entity.history > 0) then
         return false
@@ -863,6 +876,8 @@ function M:mergeEntityTemporalData(target, source)
             for _, r in ipairs(records) do table.insert(target.ai_hidden[key], r) end
         end
     end
+
+    if self.mergeNameChoices then self:mergeNameChoices(target, source) end
 
     -- 4. Merge alias_visible_from
     if source.alias_visible_from and type(source.alias_visible_from) == "table" then

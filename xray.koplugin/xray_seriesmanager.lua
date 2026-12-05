@@ -800,7 +800,7 @@ end
 local function filterCurrentOnly(tbl)
     local res = {}
     for _, item in ipairs(tbl or {}) do
-        if item and (item.source ~= "series_prior" or item.user_edits) then
+        if item and (item.source ~= "series_prior" or item.user_edits or item.name_backup) then
             table.insert(res, cleanItem(item))
         end
     end

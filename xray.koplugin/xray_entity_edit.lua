@@ -125,7 +125,10 @@ function M:isBlockedByDeletion(category, item, story_id, names_only)
 end
 
 function M:filterDeletedItems(list, category, story_id, names_only)
-    if type(list) ~= "table" or #self:getDeletedEntries() == 0 then return list end
+    if type(list) ~= "table" then return list end
+    -- Every incoming path comes through here, so the user's name choices are applied here too
+    if self.applyNameChoices then list = self:applyNameChoices(list, category, story_id) end
+    if #self:getDeletedEntries() == 0 then return list end
     local kept = {}
     for _, item in ipairs(list) do
         if not self:isBlockedByDeletion(category, item, story_id, names_only) then
@@ -147,10 +150,11 @@ end
 
 -- A copy for later books in a series: edits are written into the text, without their positions
 function M:getSeriesReadyEntry(item)
-    if not item.user_edits then return item end
+    if not (item.user_edits or item.name_backup) then return item end
     local copy = {}
     for k, v in pairs(item) do copy[k] = v end
     copy.user_edits, copy.ai_hidden = nil, nil
+    if self.stripNameChoices then self:stripNameChoices(copy) end
 
     local desc_key = (item.biography and "biography") or (item.definition and "definition") or "description"
     local states = {}
@@ -208,7 +212,7 @@ end
 
 -- Update the screen, underlines, saved cache and series record after entries change.
 -- keep_underlines is set when no name changed.
-local function afterEntriesChanged(self, category, keep_underlines)
+function M:afterEntriesChanged(category, keep_underlines)
     local book_data = ensureBookData(self)
     book_data[category] = self[category]
     if self.saveCurrentBookCache then self:saveCurrentBookCache(book_data) end
@@ -256,6 +260,7 @@ function M:deleteEntity(entity)
     local item = self[category][index]
     local aliases = {}
     for _, a in ipairs(item.aliases or {}) do table.insert(aliases, a) end
+    for _, a in ipairs(item.match_names or {}) do table.insert(aliases, a) end
     local story_id = storyOf(self, item)
     table.remove(self[category], index)
 
@@ -268,7 +273,7 @@ function M:deleteEntity(entity)
         story_title = item.story_title,
         entity = item,
     })
-    afterEntriesChanged(self, category)
+    self:afterEntriesChanged(category)
     return true
 end
 
@@ -292,7 +297,7 @@ function M:restoreDeletedEntry(index)
     elseif tomb.entity then
         table.insert(self[category], tomb.entity)
     end
-    afterEntriesChanged(self, category)
+    self:afterEntriesChanged(category)
     return true
 end
 
@@ -423,8 +428,21 @@ function M:applyFieldEdit(entity, field, value)
         table.insert(item.user_edits, record)
     end
     record.fields[field] = value
-    afterEntriesChanged(self, category, true)
+    self:afterEntriesChanged(category, true)
     return true
+end
+
+-- The listed entry and its category, or nil when it cannot be changed
+function M:getEditableEntry(entity)
+    ensureBookData(self)
+    if not self:canDeleteEntries() then return nil end
+    local category, index = self:findEntityLocation(entity)
+    if not category then return nil end
+    return self[category][index], category
+end
+
+function M:getCurrentPosition()
+    return currentPosition(self)
 end
 
 -- Remove every edit and bring back the AI data they hid
@@ -434,7 +452,9 @@ function M:resetEntityEdits(entity)
     local category, index = self:findEntityLocation(entity)
     if not category then return false end
     local item = self[category][index]
-    if not item.user_edits then return false end
+    if not (item.user_edits or item.name_backup) then return false end
+    local renamed = item.name_backup ~= nil
+    local old_name = item.name
 
     for _, key in ipairs({ "states", "history" }) do
         local hidden = item.ai_hidden and item.ai_hidden[key]
@@ -446,7 +466,13 @@ function M:resetEntityEdits(entity)
         for _, record in ipairs(item[key] or {}) do record.stale = nil end
     end
     item.user_edits, item.ai_hidden = nil, nil
-    afterEntriesChanged(self, category, true)
+    if renamed and self.restoreEntityNames then
+        self:restoreEntityNames(item)
+        if self.migrateStoryPresence and old_name ~= item.name then
+            self:migrateStoryPresence(old_name, item.name)
+        end
+    end
+    self:afterEntriesChanged(category, not renamed)
     return true
 end
 
@@ -454,7 +480,7 @@ function M:collectEditedEntries()
     local result = {}
     for _, category in ipairs(CATEGORIES) do
         for _, item in ipairs(self[category] or {}) do
-            if item.user_edits then table.insert(result, { category = category, item = item }) end
+            if item.user_edits or item.name_backup then table.insert(result, { category = category, item = item }) end
         end
     end
     return result
@@ -466,7 +492,8 @@ function M:carryEditsOver(edited)
         local category, old = record.category, record.item
         local match
         for _, item in ipairs(self[category] or {}) do
-            if sameStory(item.story_id, old.story_id) and namesMatch(self, item.name, old.name) then
+            if sameStory(item.story_id, old.story_id)
+               and (namesMatch(self, item.name, old.name) or hasName(old.aliases, norm(item.name))) then
                 match = item
                 break
             end
@@ -476,6 +503,24 @@ function M:carryEditsOver(edited)
             table.insert(self[category], old)
         elseif match ~= old then
             match.user_edits = old.user_edits
+            if old.name_backup then
+                -- Keep the user's names; the new entry may know the entry by an older one
+                local incoming = match.name
+                match.name = old.name
+                match.aliases = match.aliases or {}
+                local known = { [norm(old.name)] = true }
+                for _, a in ipairs(match.aliases) do known[norm(a)] = true end
+                local extra = {}
+                for _, a in ipairs(old.aliases or {}) do table.insert(extra, a) end
+                if not hasName(old.match_names, norm(incoming)) then table.insert(extra, incoming) end
+                for _, a in ipairs(extra) do
+                    if not known[norm(a)] then
+                        table.insert(match.aliases, a)
+                        known[norm(a)] = true
+                    end
+                end
+                if self.mergeNameChoices then self:mergeNameChoices(match, old) end
+            end
             -- The new data was written without the edits, so it must not override them
             for _, key in ipairs({ "states", "history" }) do
                 for _, r in ipairs(match[key] or {}) do r.stale = true end
@@ -593,6 +638,9 @@ function M:showEditMenu(entity, opts)
     -- The description gets its own block below the short fields
     local function content()
         local fields, description = {}, nil
+        for _, row in ipairs(self.getNameRows and self:getNameRows(entity, refresh) or {}) do
+            table.insert(fields, row)
+        end
         for _, field in ipairs(self:getEditableFields(category)) do
             local value = self:getFieldValue(entity, field)
             if value == "" then value = self.loc:t("edit_not_set") or "Not set" end
@@ -608,11 +656,12 @@ function M:showEditMenu(entity, opts)
                 table.insert(fields, row)
             end
         end
-        return fields, description, entity.user_edits and confirmReset or nil
+        local changed = entity.user_edits or entity.name_backup
+        return fields, description, changed and confirmReset or nil
     end
 
     page = self:showEditPage{
-        title = entity.name or "???",
+        title = function() return (self.getDisplayName and self:getDisplayName(entity)) or entity.name or "???" end,
         content = content,
         rtl = self.isRTL and self:isRTL(),
         on_back = showDetails,
@@ -652,7 +701,7 @@ end
 function M:confirmDeleteEntry(entity)
     local ButtonDialog = require("ui/widget/buttondialog")
     local InfoMessage = require("ui/widget/infomessage")
-    local name = entity.name or "???"
+    local name = (self.getDisplayName and self:getDisplayName(entity)) or entity.name or "???"
     local dialog
     dialog = ButtonDialog:new{
         modal = true,

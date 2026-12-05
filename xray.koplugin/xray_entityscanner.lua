@@ -1256,6 +1256,9 @@ function M:_isEntityAllowedByVisibility(entity, category, matched_text)
         if self.isEntityVisibleAtCurrentPosition and not self:isEntityVisibleAtCurrentPosition(entity) then
             return false
         end
+        if matched_text and self.isNameValidHere and (entity.name_history or entity.alias_hidden_from) then
+            if not self:isNameValidHere(entity, matched_text) then return false end
+        end
         if matched_text and self.getUnlockedAliases and entity.alias_visible_from and next(entity.alias_visible_from) then
             local n_match = matched_text:lower()
             if entity.alias_visible_from[n_match] then
@@ -1940,7 +1943,7 @@ function M:showEntityFootnote(box)
         box = box,
         entity = entity,
         category = box.category,
-        title_text = entity.name or box.matched_text or "",
+        title_text = (self.getDisplayName and self:getDisplayName(entity)) or entity.name or box.matched_text or "",
         description_text = desc,
         plugin = self,
         timeout = timeout,

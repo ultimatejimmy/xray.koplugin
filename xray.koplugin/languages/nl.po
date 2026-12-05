@@ -41,6 +41,30 @@ msgstr "AI-scan"
 msgid "ai_scanning_duplicates"
 msgstr "AI zoekt naar duplicaten..."
 
+# en-hash: 58b4e7a2f46e7e703182ee83419b484f
+msgid "alias_add"
+msgstr "Alias toevoegen"
+
+# en-hash: ca30fa3d11c839c3fc8caaaa5616b17c
+msgid "alias_add_scope_title"
+msgstr "Alias %s toevoegen?"
+
+# en-hash: 188ec27edee693767c90487c45a4c976
+msgid "alias_list_title"
+msgstr "Aliasen van %s. Tik er een aan om deze te verwijderen."
+
+# en-hash: 8c1ac44fe2d5b4b9aaad54d81d470599
+msgid "alias_not_used"
+msgstr "Vanaf hier niet meer gebruikt"
+
+# en-hash: 2aaa727e1da445aa5dbdfff7900dfed5
+msgid "alias_remove_title"
+msgstr "Alias %s verwijderen?"
+
+# en-hash: 6f3a962d77054cb3966c9bdde92583c4
+msgid "alias_was_wrong"
+msgstr "Het was fout"
+
 # en-hash: 92bf6045d6ab18f624a09ab3db94e6e8
 msgid "anthology_detected_status"
 msgstr "Actief: Antologiemodus (%d verhalen gedetecteerd)"
@@ -369,6 +393,10 @@ msgstr "Beschrijving bewerken"
 msgid "edit_entry"
 msgstr "Bewerken"
 
+# en-hash: 9ab81f57823f6aeb02362291f23883e6
+msgid "edit_field_aliases"
+msgstr "Aliasen"
+
 # en-hash: 9100c7317c2f55730e163e7e710c0a52
 msgid "edit_field_biography"
 msgstr "Biografie"
@@ -384,6 +412,10 @@ msgstr "Beschrijving"
 # en-hash: 019ec3132cdf8ee0f2e2a75cf5d3e459
 msgid "edit_field_gender"
 msgstr "Geslacht"
+
+# en-hash: 49ee3087348e8d44e1feda1917443987
+msgid "edit_field_name"
+msgstr "Naam"
 
 # en-hash: 752a9c20f00cd77f7c2aab0a5f7e78d1
 msgid "edit_field_occupation"
@@ -1665,6 +1697,10 @@ msgstr "Afwijzen"
 msgid "relookup_button"
 msgstr "Opnieuw zoeken naar '%s'"
 
+# en-hash: a7f560abc9152c89b830ffd6f78d98de
+msgid "rename_scope_title"
+msgstr "Naam wijzigen in %s?"
+
 # en-hash: 2bd339d85ee3b33e513359ce781b60cc
 msgid "restore_button"
 msgstr "Herstellen"
@@ -1684,6 +1720,18 @@ msgstr "Controleren"
 # en-hash: 1ab68556edc631c3b7691ceeae8134ab
 msgid "save"
 msgstr "Opslaan"
+
+# en-hash: a12a857b86629c9548467e16d6b5f0ba
+msgid "scope_correction"
+msgstr "Correctie (hele boek)"
+
+# en-hash: af0e4f63aa7b696aae7107b5b760bcfb
+msgid "scope_revealed"
+msgstr "Hier onthuld (vanaf deze pagina)"
+
+# en-hash: 995b879238d790867175740d102b9085
+msgid "scope_whole_book"
+msgstr "Geldt voor het hele boek"
 
 # en-hash: 06a943c59f33a34bb5924aaf72cd2995
 msgid "search"

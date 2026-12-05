@@ -41,6 +41,30 @@ msgstr "KI-Scan"
 msgid "ai_scanning_duplicates"
 msgstr "KI sucht nach Duplikaten..."
 
+# en-hash: 58b4e7a2f46e7e703182ee83419b484f
+msgid "alias_add"
+msgstr "Alias hinzufügen"
+
+# en-hash: ca30fa3d11c839c3fc8caaaa5616b17c
+msgid "alias_add_scope_title"
+msgstr "Alias %s hinzufügen?"
+
+# en-hash: 188ec27edee693767c90487c45a4c976
+msgid "alias_list_title"
+msgstr "Aliase von %s. Zum Entfernen antippen."
+
+# en-hash: 8c1ac44fe2d5b4b9aaad54d81d470599
+msgid "alias_not_used"
+msgstr "Ab hier nicht mehr verwendet"
+
+# en-hash: 2aaa727e1da445aa5dbdfff7900dfed5
+msgid "alias_remove_title"
+msgstr "Alias %s entfernen?"
+
+# en-hash: 6f3a962d77054cb3966c9bdde92583c4
+msgid "alias_was_wrong"
+msgstr "Das war falsch"
+
 # en-hash: 92bf6045d6ab18f624a09ab3db94e6e8
 msgid "anthology_detected_status"
 msgstr "Aktuell aktiv: Anthologie-Modus (%d Geschichten erkannt)"
@@ -369,6 +393,10 @@ msgstr "Beschreibung bearbeiten"
 msgid "edit_entry"
 msgstr "Bearbeiten"
 
+# en-hash: 9ab81f57823f6aeb02362291f23883e6
+msgid "edit_field_aliases"
+msgstr "Aliase"
+
 # en-hash: 9100c7317c2f55730e163e7e710c0a52
 msgid "edit_field_biography"
 msgstr "Biografie"
@@ -384,6 +412,9 @@ msgstr "Beschreibung"
 # en-hash: 019ec3132cdf8ee0f2e2a75cf5d3e459
 msgid "edit_field_gender"
 msgstr "Geschlecht"
+
+msgid "edit_field_name"
+msgstr "Name"
 
 # en-hash: 752a9c20f00cd77f7c2aab0a5f7e78d1
 msgid "edit_field_occupation"
@@ -1665,6 +1696,10 @@ msgstr "Ablehnen"
 msgid "relookup_button"
 msgstr "Erneute Suche nach '%s'"
 
+# en-hash: a7f560abc9152c89b830ffd6f78d98de
+msgid "rename_scope_title"
+msgstr "Namen in %s ändern?"
+
 # en-hash: 2bd339d85ee3b33e513359ce781b60cc
 msgid "restore_button"
 msgstr "Wiederherstellen"
@@ -1684,6 +1719,18 @@ msgstr "Überprüfen"
 # en-hash: 1ab68556edc631c3b7691ceeae8134ab
 msgid "save"
 msgstr "Speichern"
+
+# en-hash: a12a857b86629c9548467e16d6b5f0ba
+msgid "scope_correction"
+msgstr "Korrektur (ganzes Buch)"
+
+# en-hash: af0e4f63aa7b696aae7107b5b760bcfb
+msgid "scope_revealed"
+msgstr "Hier enthüllt (von dieser Seite)"
+
+# en-hash: 995b879238d790867175740d102b9085
+msgid "scope_whole_book"
+msgstr "Gilt für das ganze Buch"
 
 # en-hash: 06a943c59f33a34bb5924aaf72cd2995
 msgid "search"

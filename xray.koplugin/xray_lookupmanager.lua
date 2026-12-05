@@ -136,11 +136,13 @@ end
 
 function LookupManager:getNormName(item)
     if not item or not item.name then return "" end
+    local name = (item.name_history and self.plugin and self.plugin.getDisplayName
+        and self.plugin:getDisplayName(item)) or item.name
     local norm = item._norm_name
-    if not norm or item._norm_name_src ~= item.name then
-        norm = self:normalize(item.name)
+    if not norm or item._norm_name_src ~= name then
+        norm = self:normalize(name)
         item._norm_name = norm
-        item._norm_name_src = item.name
+        item._norm_name_src = name
     end
     return norm
 end
@@ -476,7 +478,8 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
         local dialog
 
         for _, candidate in ipairs(all) do
-            local display_name = candidate.item.name or "???"
+            local display_name = (self.plugin and self.plugin.getDisplayName
+                and self.plugin:getDisplayName(candidate.item)) or candidate.item.name or "???"
             if self.plugin and self.plugin.isAnthologyMode and self.plugin:isAnthologyMode() then
                 local st_title = candidate.item.story_title
                 if not st_title and self.plugin.resolveEntityStory then

@@ -423,8 +423,11 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                 end
             end
 
+            local category = item_type == "historical_figure" and "historical_figures" or (item_type .. "s")
+            if self.applyNameChoices then
+                item = self:applyNameChoices({ item }, category, item.story_id)[1]
+            end
             if self.restoreDeletedByLookup then
-                local category = item_type == "historical_figure" and "historical_figures" or (item_type .. "s")
                 self:restoreDeletedByLookup(item, category, item.story_id)
             end
 
@@ -2688,7 +2691,7 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
         for _, item in ipairs(tbl or {}) do
             -- Untouched promoted copies are dropped too, so they are copied afresh below
             -- Entries the user edited are always kept
-            if item and (item.user_edits or (item.source ~= "series_prior"
+            if item and (item.user_edits or item.name_backup or (item.source ~= "series_prior"
                     and not (self.isUntouchedPriorCopy and self:isUntouchedPriorCopy(item)))) then
                 table.insert(filtered, item)
             end

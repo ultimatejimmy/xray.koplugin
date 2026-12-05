@@ -210,6 +210,7 @@ function M:showMentionsForEntity(entity)
     if not self.return_page_origin then
         self.return_page_origin = (self.getCurrentPage and self:getCurrentPage()) or _getCurrentPage(self)
     end
+    if self.getMentionView then self:getMentionView(entity) end
     local name = entity.name or "???"
     if (self.active_mention_scan and self.active_mention_scan.entity_name == name) then
         self:showMentionsMenu(entity); return
@@ -287,8 +288,9 @@ function M:showMentionsForEntity(entity)
     end
 
     self.active_mention_scan = { entity_name = name, chapter_idx = 0, total_chapters = #toc, cancel_handle = nil }
+    local scan_target = (self.getMentionView and self:getMentionView(entity)) or entity
     self.active_mention_scan.cancel_handle = self.chapter_analyzer:scanMentionsAsync(
-        self.ui, entity, toc, min_page, max_page,
+        self.ui, scan_target, toc, min_page, max_page,
         function(mentions_so_far, chapter_idx, total_chapters)
             if self.active_mention_scan and self.active_mention_scan.entity_name == name then
                 self.active_mention_scan.chapter_idx = chapter_idx
@@ -314,7 +316,7 @@ end
 
 function M:buildMentionsMenuItems(entity)
     local items = {}
-    local name = entity.name or "???"
+    local name = (self.getDisplayName and self:getDisplayName(entity)) or entity.name or "???"
     local raw_mentions = entity.mentions or {}
     local is_spoiler_free = (self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting or "spoiler_free") == "spoiler_free"
     local cur_page = _getCurrentPage(self)
@@ -430,7 +432,7 @@ function M:updateMentionsMenuInPlace(entity)
         end
     elseif self.mentions_menu.switchItemTable then
         local items = self:buildMentionsMenuItems(entity)
-        local name = entity.name or "???"
+        local name = (self.getDisplayName and self:getDisplayName(entity)) or entity.name or "???"
         local title = (self.loc:t("mentions_title") or "Mentions: %s"):format(name)
         pcall(function() self.mentions_menu:switchItemTable(title, items) end)
     end
@@ -481,13 +483,16 @@ function M:highlightMentionsOnPage(page, entity)
     local ok, err = pcall(function()
         local names_to_search = {}
         if type(entity) == "table" then
-            table.insert(names_to_search, entity.name)
+            -- Highlight every name the reader has met, including ones no longer in use
+            local target = (self.getMentionView and self:getMentionView(entity)) or entity
+            local full_name = target.name or entity.name
+            table.insert(names_to_search, full_name)
             
             local honorifics = { ["mr"]=true, ["mrs"]=true, ["ms"]=true, ["miss"]=true, ["dr"]=true, ["sir"]=true, ["lord"]=true, ["lady"]=true, ["professor"]=true, ["the"]=true, ["and"]=true }
             
             -- Dynamically extract significant word parts (like first/last name) for highlighting
-            if entity.name:match("%s") then
-                for w in entity.name:gmatch("%S+") do
+            if full_name:match("%s") then
+                for w in full_name:gmatch("%S+") do
                     local clean_w = w:gsub("[%p%s]+", "")
                     if #clean_w > 3 and not honorifics[clean_w:lower()] then
                         table.insert(names_to_search, clean_w)
@@ -495,7 +500,8 @@ function M:highlightMentionsOnPage(page, entity)
                 end
             end
             
-            local effective_aliases = (self.getUnlockedAliases and self:getUnlockedAliases(entity)) or entity.aliases
+            local effective_aliases = target ~= entity and target.aliases
+                or (self.getUnlockedAliases and self:getUnlockedAliases(entity)) or entity.aliases
             if effective_aliases and type(effective_aliases) == "table" then
                 for _, alias in ipairs(effective_aliases) do
                     if type(alias) == "string" and alias ~= "" then

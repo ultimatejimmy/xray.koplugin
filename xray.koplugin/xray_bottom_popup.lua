@@ -800,6 +800,9 @@ local function showBottomPopup(plugin, entity, opts)
     if plugin.getUnlockedAliases then
         normalized.aliases = plugin:getUnlockedAliases(entity)
     end
+    if plugin.getDisplayName and entity.name_history then
+        normalized.name = plugin:getDisplayName(entity)
+    end
 
     if plugin.resolveEntityState and (entity.states and #entity.states > 0) then
         local r_role, r_status, r_desc = plugin:resolveEntityState(entity)
