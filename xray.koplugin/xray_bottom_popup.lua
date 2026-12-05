@@ -194,6 +194,8 @@ local XRayBottomPopup = InputContainer:extend{
 function XRayBottomPopup:init()
     local Device = require("device")
     self.focused_btn_index = self.focused_btn_index or 1
+    -- Touch devices show no highlight until a direction key is used
+    self.focus_visible = not (Device.isTouchDevice and Device:isTouchDevice())
 
     self.key_events = {
         PrevButton = {
@@ -206,6 +208,7 @@ function XRayBottomPopup:init()
         },
         Select = {
             { "Return" },
+            { "Press" },
             { "KP_Enter" },
             { "Select" },
             { "Space" },
@@ -321,8 +324,8 @@ function XRayBottomPopup:_buildContent()
             padding_v       = btn_padding_v,
             margin          = 0,
             radius          = 4,
-            bordersize      = 2,
-            background      = nil,
+            bordersize      = is_focused and 3 or 2,
+            background      = is_focused and Blitbuffer.Color8(215) or nil,
             callback        = cb,
         }
     end
@@ -330,16 +333,16 @@ function XRayBottomPopup:_buildContent()
     local icon_box = math.floor(fs * 1.8)
     local icon_gap = math.max(6, math.floor(fs * 0.4))
     local function make_icon_btn(bdef, is_focused)
+        -- No box around the icon unless it has hardware-key focus
+        local border = is_focused and 3 or 0
         local frame = FrameContainer:new{
-            width      = icon_box,
-            height     = icon_box,
             padding    = 0,
             margin     = 0,
             radius     = 4,
-            bordersize = is_focused and 3 or 1,
-            color      = is_focused and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_GRAY_B,
+            bordersize = border,
+            color      = Blitbuffer.COLOR_BLACK,
             CenterContainer:new{
-                dimen = Geom:new{ w = icon_box - 6, h = icon_box - 6 },
+                dimen = Geom:new{ w = icon_box - 2 * border, h = icon_box - 2 * border },
                 ImageWidget:new{
                     file = getAssetPath(bdef.icon),
                     width = math.floor(fs * 1.1),
@@ -561,7 +564,8 @@ function XRayBottomPopup:_buildContent()
     local function build_btns(fs_try, pad_try)
         local out = {}
         for idx, bdef in ipairs(raw_button_defs) do
-            out[idx] = bdef.icon and make_icon_btn(bdef, idx == self.focused_btn_index) or make_btn(bdef.label, bdef.cb, idx == self.focused_btn_index, fs_try, pad_try)
+            local focused = self.focus_visible and idx == self.focused_btn_index
+            out[idx] = bdef.icon and make_icon_btn(bdef, focused) or make_btn(bdef.label, bdef.cb, focused, fs_try, pad_try)
         end
         return out
     end
@@ -717,7 +721,9 @@ end
 function XRayBottomPopup:onPrevButton()
     local count = self.active_button_defs and #self.active_button_defs or 0
     if count == 0 then return true end
-    if self.focused_btn_index > 1 then
+    if not self.focus_visible then
+        self.focus_visible = true -- the first press only shows where the focus is
+    elseif self.focused_btn_index > 1 then
         self.focused_btn_index = self.focused_btn_index - 1
     else
         self.focused_btn_index = count
@@ -730,7 +736,9 @@ end
 function XRayBottomPopup:onNextButton()
     local count = self.active_button_defs and #self.active_button_defs or 0
     if count == 0 then return true end
-    if self.focused_btn_index < count then
+    if not self.focus_visible then
+        self.focus_visible = true
+    elseif self.focused_btn_index < count then
         self.focused_btn_index = self.focused_btn_index + 1
     else
         self.focused_btn_index = 1
@@ -742,6 +750,12 @@ end
 
 function XRayBottomPopup:onSelect()
     if self.active_button_defs and #self.active_button_defs > 0 then
+        if not self.focus_visible then
+            self.focus_visible = true -- show what Enter would open before opening it
+            self:_rebuild()
+            UIManager:setDirty(self, "ui")
+            return true
+        end
         local def = self.active_button_defs[self.focused_btn_index or 1]
         if def and def.cb then
             def.cb()

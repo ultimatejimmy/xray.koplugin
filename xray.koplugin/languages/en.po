@@ -272,11 +272,8 @@ msgstr "Document unavailable"
 msgid "dont_ask_again"
 msgstr "Don't ask again"
 
-msgid "edit_add_sentence"
-msgstr "Add sentence"
-
-msgid "edit_done"
-msgstr "Done"
+msgid "edit_description_button"
+msgstr "Edit description"
 
 msgid "edit_entry"
 msgstr "Edit"
@@ -305,20 +302,17 @@ msgstr "Status"
 msgid "edit_not_set"
 msgstr "Not set"
 
-msgid "edit_reset"
-msgstr "Reset to AI version"
+msgid "edit_page_down"
+msgstr "Page down"
+
+msgid "edit_page_up"
+msgstr "Page up"
 
 msgid "edit_reset_confirm"
 msgstr "Remove all your edits to %s and restore the AI version?"
 
 msgid "edit_save"
 msgstr "Save"
-
-msgid "edit_sentence_title"
-msgstr "Edit sentence"
-
-msgid "edit_tap_sentence"
-msgstr "Tap a sentence to change or delete it."
 
 msgid "entity_bionic_note_full"
 msgstr "Bionic Reading splits words across inline formatting tags, which is not compatible with entity underlines.\n\nUse a fast font instead for best performance."

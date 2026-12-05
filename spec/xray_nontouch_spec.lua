@@ -853,3 +853,101 @@ describe("X-Ray Non-Touch & Keyboard Support", function()
         end)
     end)
 end)
+
+describe("Enter key handling", function()
+    -- KOReader reports Enter, and the D-pad centre button, as "Press"
+    for _, name in ipairs({ "xray_book_picker", "xray_bottom_popup", "xray_edit_page", "xray_entityscanner",
+        "xray_image_gallery", "xray_image_viewer", "xray_onboarding", "xray_settings_card", "xray_style_cards",
+        "xray_ui", "xray_unitscanner" }) do
+        it(name .. " accepts Press wherever it accepts Return", function()
+            local f = io.open("xray.koplugin/" .. name .. ".lua", "r")
+            assert.is_not_nil(f)
+            local source = f:read("*a")
+            f:close()
+            local _, returns = source:gsub('"Return"', "")
+            local _, presses = source:gsub('"Press"', "")
+            assert.is_true(returns == 0 or presses > 0)
+        end)
+    end
+end)
+
+describe("Focus highlight on touch and button-only devices", function()
+    local settings_card = require("xray_settings_card")
+    local onboarding = require("xray_onboarding")
+    local style_cards = require("xray_style_cards")
+
+    local function capture(touch, open)
+        local UIManager = require("ui/uimanager")
+        local Device = require("device")
+        local Button = require("ui/widget/button")
+        local old_show, old_touch, old_new = UIManager.show, Device.isTouchDevice, Button.new
+        local overlay, highlighted = nil, 0
+        UIManager.show = function(_, widget) overlay = overlay or widget end
+        Device.isTouchDevice = function() return touch end
+        Button.new = function(self_btn, args)
+            -- Focus is drawn as a fill or a thick border
+            if args.background or (args.bordersize or 0) >= 3 then highlighted = highlighted + 1 end
+            return old_new(self_btn, args)
+        end
+        local ok, err = pcall(function()
+            open()
+            assert.is_not_nil(overlay)
+        end)
+        Button.new = old_new
+        local result = { overlay = overlay, highlighted = highlighted }
+        UIManager.show, Device.isTouchDevice = old_show, old_touch
+        if not ok then error(err) end
+        return result
+    end
+
+    local function mockUI()
+        local plugin = createMockPlugin()
+        plugin.isRTL = function() return false end
+        return plugin
+    end
+
+    local cards = {
+        ["welcome card"] = function(plugin) onboarding.showWelcomeCard(plugin, true) end,
+        ["config file guide"] = function(plugin) onboarding.showConfigFileGuide(plugin) end,
+        ["new feature card"] = function(plugin) style_cards.showEntityFootnotesNewFeatureCard(plugin) end,
+    }
+
+    for name, open in pairs(cards) do
+        it(name .. " shows no highlight on touch, and Enter first only reveals it", function()
+            local plugin = mockUI()
+            local card = capture(true, function() open(plugin) end)
+            assert.are.equal(0, card.highlighted)
+            local acted = false
+            plugin.handleWelcomeAction = function() acted = true end
+            plugin.ai_helper.saveSettings = function() acted = true end
+            plugin.ai_helper.importFromTextFile = function() acted = true return false, 0 end
+            card.overlay.onSelect()
+            assert.is_false(acted)
+        end)
+    end
+
+    it("highlights from the start on a device without a touch screen", function()
+        for _, name in ipairs({ "config file guide", "new feature card" }) do
+            local plugin = mockUI()
+            local card = capture(false, function() cards[name](plugin) end)
+            assert.is_true(card.highlighted > 0)
+        end
+    end)
+
+    it("settings card survives Enter before any arrow key", function()
+        local saved
+        local card = capture(true, function()
+            settings_card.show(mockUI(), {
+                title = "Test",
+                options = { { text = "One", value = 1 } },
+                get_current_func = function() return 1 end,
+                save_func = function(value) saved = value end,
+            })
+        end)
+        card.overlay.onSelect()
+        assert.is_nil(saved)
+        card.overlay.onSelect()
+        assert.are.equal(1, saved)
+    end)
+end)
+

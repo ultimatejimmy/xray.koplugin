@@ -991,6 +991,11 @@ function M.show(options)
             return true
         end
         overlay.onSelect = function()
+            if not focus_visible then
+                focus_visible = true
+                refresh()
+                return true
+            end
             local item = focus_grid[focus_row] and focus_grid[focus_row][focus_col]
             if item and item.callback then
                 item.callback()

@@ -346,6 +346,10 @@ function M:getFieldValue(entity, field)
         value = self:resolveEntityDetail(entity, field)
     end
     if value == "---" then value = nil end
+    if field == "description" and (value == nil or value == "") then
+        -- Nothing is unlocked at this page: the popup then shows the stored text, so edit that
+        value = entity.description or entity.biography or entity.definition
+    end
     return value or ""
 end
 
@@ -480,135 +484,65 @@ function M:carryEditsOver(edited)
     end
 end
 
+-- args: title, input, long (full-screen editor), on_save(value), on_done
 local function showInput(self, args)
     local InputDialog = require("ui/widget/inputdialog")
     local dialog
-    local buttons = {
+    local function close()
+        UIManager:close(dialog)
+        if args.on_done then args.on_done() end
+    end
+    local buttons = {{
         {
             text = self.loc:t("cancel") or "Cancel",
-            callback = function()
-                UIManager:close(dialog)
-                args.on_done()
-            end,
+            id = "close", -- the Back key presses this
+            callback = close,
         },
         {
             text = self.loc:t("edit_save") or "Save",
-            is_enter_default = not args.multiline,
+            is_enter_default = not args.long,
             callback = function()
-                local value = dialog:getInputText()
-                UIManager:close(dialog)
-                args.on_save(value)
-                args.on_done()
+                args.on_save(dialog:getInputText())
+                close()
             end,
         },
-    }
-    if args.on_delete then
+    }}
+    if args.long then
+        -- Plain buttons for moving through the text, so the scrollbar is never needed
         table.insert(buttons, 1, {
-            text = self.loc:t("delete_entry") or "Delete",
-            callback = function()
-                UIManager:close(dialog)
-                args.on_delete()
-                args.on_done()
-            end,
+            {
+                text = self.loc:t("edit_page_up") or "Page up",
+                callback = function() dialog._input_widget:scrollUp() end,
+            },
+            {
+                text = self.loc:t("edit_page_down") or "Page down",
+                callback = function() dialog._input_widget:scrollDown() end,
+            },
         })
     end
     dialog = InputDialog:new{
         modal = true,
         title = args.title,
         input = args.input,
-        allow_newline = args.multiline,
-        buttons = { buttons },
+        fullscreen = args.long,
+        condensed = args.long,
+        allow_newline = args.long,
+        cursor_at_end = not args.long, -- long text opens at its beginning
+        buttons = buttons,
     }
     UIManager:show(dialog)
     if dialog.onShowKeyboard then dialog:onShowKeyboard() end
 end
 
--- A description is edited one sentence at a time, so there is never a long text box to scroll
-function M:showSentenceEditor(entity, on_done, page)
-    local category = self:findEntityLocation(entity)
-    if not category then return end
-    local segments = self:splitSentences(self:getFieldValue(entity, "description"))
-    local card
-
-    local function save()
-        self:applyFieldEdit(entity, "description", self:joinSentences(segments))
-    end
-    local function openInput(title, text, on_save, on_delete)
-        local current = card.currentPage()
-        card.close()
-        showInput(self, {
-            title = title, input = text, multiline = true,
-            on_save = on_save, on_delete = on_delete,
-            on_done = function() self:showSentenceEditor(entity, on_done, current) end,
-        })
-    end
-    local function remove(i)
-        local removed = table.remove(segments, i)
-        -- Keep a paragraph break that followed the removed sentence
-        if i > 1 and removed.sep:find("\n") then segments[i - 1].sep = removed.sep end
-        save()
-    end
-
-    local rows = {}
-    for i, segment in ipairs(segments) do
-        table.insert(rows, {
-            value = segment.text,
-            callback = function()
-                openInput(self.loc:t("edit_sentence_title") or "Edit sentence", segment.text,
-                    function(value)
-                        value = value:match("^%s*(.-)%s*$")
-                        if value ~= "" then
-                            segment.text = value
-                            save()
-                        elseif #segments > 1 then
-                            remove(i)
-                        end
-                    end,
-                    #segments > 1 and function() remove(i) end or nil)
-            end,
-        })
-    end
-
-    local function back()
-        card.close()
-        if on_done then on_done() end
-    end
-    card = self:showCard{
-        category = fieldLabel(self.loc, "description", category),
-        title = entity.name or "???",
-        hint = self.loc:t("edit_tap_sentence") or "Tap a sentence to change or delete it.",
-        rows = rows,
-        page = page,
-        rtl = self.isRTL and self:isRTL(),
-        buttons = {
-            {
-                text = self.loc:t("edit_add_sentence") or "Add sentence",
-                callback = function()
-                    openInput(self.loc:t("edit_add_sentence") or "Add sentence", "", function(value)
-                        value = value:match("^%s*(.-)%s*$")
-                        if value == "" then return end
-                        if #segments > 0 and segments[#segments].sep == "" then segments[#segments].sep = " " end
-                        table.insert(segments, { text = value, sep = "" })
-                        save()
-                    end)
-                end,
-            },
-            { text = self.loc:t("edit_done") or "Done", callback = back },
-        },
-        on_back = function() if on_done then on_done() end end,
-    }
-    return card
-end
-
 function M:showFieldEditor(entity, field, on_done)
     local category = self:findEntityLocation(entity)
     if not category then return end
-    if field == "description" then return self:showSentenceEditor(entity, on_done) end
     showInput(self, {
         title = fieldLabel(self.loc, field, category),
         input = self:getFieldValue(entity, field),
+        long = field == "description",
         on_save = function(value) self:applyFieldEdit(entity, field, value) end,
-        on_done = on_done or function() end,
+        on_done = on_done,
     })
 end
 
@@ -619,80 +553,71 @@ local DETAIL_VIEWS = {
     terms = "showTermDetails",
 }
 
--- Stays open between fields; closing it returns to the card
+-- Stays open while fields are edited; leaving it returns to the card
 function M:showEditMenu(entity, opts)
     local ButtonDialog = require("ui/widget/buttondialog")
     local category, index = self:findEntityLocation(entity)
     if not category then return end
     entity = self[category][index] -- the card may have been showing a copy
-    local card
-    local function reopen() self:showEditMenu(entity, opts) end
+    local page
+    local function refresh() page.refresh() end
     local function showDetails()
         local view = DETAIL_VIEWS[category]
         if self[view] then self[view](self, entity, opts) end
     end
 
-    local rows = {}
-    for _, field in ipairs(self:getEditableFields(category)) do
-        local value = self:getFieldValue(entity, field)
-        if value == "" then value = self.loc:t("edit_not_set") or "Not set" end
-        table.insert(rows, {
-            label = fieldLabel(self.loc, field, category),
-            value = value,
-            callback = function()
-                card.close()
-                self:showFieldEditor(entity, field, reopen)
-            end,
-        })
+    local function confirmReset()
+        local confirm
+        confirm = ButtonDialog:new{
+            modal = true,
+            title = self.loc:t("edit_reset_confirm", entity.name or "???")
+                or "Remove all your edits to %s and restore the AI version?",
+            buttons = {{
+                {
+                    text = self.loc:t("cancel") or "Cancel",
+                    callback = function() UIManager:close(confirm) end,
+                },
+                {
+                    text = self.loc:t("restore_button") or "Restore",
+                    callback = function()
+                        UIManager:close(confirm)
+                        self:resetEntityEdits(entity)
+                        refresh()
+                    end,
+                },
+            }},
+        }
+        UIManager:show(confirm)
     end
 
-    local buttons = {}
-    if entity.user_edits then
-        table.insert(buttons, {
-            text = self.loc:t("edit_reset") or "Reset to AI version",
-            callback = function()
-                card.close()
-                local confirm
-                confirm = ButtonDialog:new{
-                    modal = true,
-                    title = self.loc:t("edit_reset_confirm", entity.name or "???")
-                        or "Remove all your edits to %s and restore the AI version?",
-                    buttons = {{
-                        {
-                            text = self.loc:t("cancel") or "Cancel",
-                            callback = function() UIManager:close(confirm); reopen() end,
-                        },
-                        {
-                            text = self.loc:t("restore_button") or "Restore",
-                            callback = function()
-                                UIManager:close(confirm)
-                                self:resetEntityEdits(entity)
-                                reopen()
-                            end,
-                        },
-                    }},
-                }
-                UIManager:show(confirm)
-            end,
-        })
+    -- The description gets its own block below the short fields
+    local function content()
+        local fields, description = {}, nil
+        for _, field in ipairs(self:getEditableFields(category)) do
+            local value = self:getFieldValue(entity, field)
+            if value == "" then value = self.loc:t("edit_not_set") or "Not set" end
+            local row = {
+                label = fieldLabel(self.loc, field, category),
+                value = value,
+                callback = function() self:showFieldEditor(entity, field, refresh) end,
+            }
+            if field == "description" then
+                row.button = self.loc:t("edit_description_button") or "Edit description"
+                description = row
+            else
+                table.insert(fields, row)
+            end
+        end
+        return fields, description, entity.user_edits and confirmReset or nil
     end
-    table.insert(buttons, {
-        text = self.loc:t("close") or "Close",
-        callback = function()
-            card.close()
-            showDetails()
-        end,
-    })
 
-    card = self:showCard{
-        category = self.loc:t("edit_entry") or "Edit",
+    page = self:showEditPage{
         title = entity.name or "???",
-        rows = rows,
-        buttons = buttons,
+        content = content,
         rtl = self.isRTL and self:isRTL(),
         on_back = showDetails,
     }
-    return card
+    return page
 end
 
 -- Button for the detail card and list popup, or nil when the entry cannot be edited

@@ -5,7 +5,7 @@ local edit = require("xray_entity_edit")
 local horizon = require("xray_horizon")
 local data = require("xray_data")
 local fetch = require("xray_fetch")
-local edit_card = require("xray_edit_card")
+local edit_page = require("xray_edit_page")
 
 describe("xray_entity_edit field edits", function()
     local plugin, page, hero
@@ -23,7 +23,7 @@ describe("xray_entity_edit field edits", function()
 
     before_each(function()
         plugin = createMockPlugin()
-        for _, mod in ipairs({ data, fetch, horizon, edit, edit_card }) do
+        for _, mod in ipairs({ data, fetch, horizon, edit, edit_page }) do
             for k, v in pairs(mod) do plugin[k] = v end
         end
         page = 50
@@ -102,6 +102,12 @@ describe("xray_entity_edit field edits", function()
         assert.are.equal("Three", descAt(50))
     end)
 
+    it("offers the stored text when nothing is unlocked at this page", function()
+        hero.states = { state(5, 90, "Future text") }
+        page = 10
+        assert.are.equal("Latest text", plugin:getFieldValue(hero, "description"))
+    end)
+
     it("works for entries that only have history", function()
         local place = { name = "London", description = "Latest", history = {
             { page = 5, description = "Early" }, { page = 90, description = "Future" },
@@ -158,50 +164,58 @@ describe("xray_entity_edit field edits", function()
         if not ok then error(err) end
     end
 
-    it("edits one sentence from the edit menu and returns to the card", function()
-        hero.states[2].description = "First one. Second one."
+    it("edits the whole description from the editor page and returns to the card", function()
         local viewed
         plugin.showCharacterDetails = function(_, entity) viewed = entity end
-        withDialogs("Changed.", function(shown)
-            local menu = plugin:showEditMenu({ name = "Alice" }, { source = "menu" }) -- a copy
-            menu.rows[1].callback() -- Description
-            local sentences = shown[#shown]
-            assert.are.equal(2, #sentences.rows)
-            sentences.rows[2].callback()
-            local input = shown[#shown]
-            input.buttons[1][3].callback() -- Save
-            assert.are.equal("First one. Changed.", descAt(50))
-            sentences = shown[#shown]
-            sentences.buttons[2].callback() -- Done
-            menu = shown[#shown]
-            menu.buttons[#menu.buttons].callback() -- Close
+        withDialogs("New first. New second.", function(shown)
+            local UIManager = require("ui/uimanager")
+            local old_close, closed = UIManager.close, {}
+            UIManager.close = function(_, widget) closed[widget] = true end
+            local page = plugin:showEditMenu({ name = "Alice" }, { source = "menu" }) -- a copy
+            assert.are.equal(4, #page.fields)
+            page.description.callback()
+            local box = shown[#shown]
+            assert.is_true(box.fullscreen)
+            assert.are.equal("Wrong text", box.input)
+            box.buttons[2][2].callback() -- Save
+            assert.are.equal("New first. New second.", descAt(50))
+            -- The page stayed open under the editor and now shows the new text
+            assert.is_nil(closed[page])
+            assert.are.equal("New first. New second.", page.description.value)
+            assert.is_not_nil(page.reset)
+            page.back()
+            assert.is_true(closed[page])
+            UIManager.close = old_close
         end)
         assert.are.equal(hero, viewed)
     end)
 
-    it("adds and deletes sentences", function()
-        hero.states[2].description = "First one. Second one."
-        withDialogs("Third one.", function(shown)
-            local sentences = plugin:showSentenceEditor(hero)
-            sentences.buttons[1].callback() -- Add sentence
-            shown[#shown].buttons[1][2].callback() -- Save
-            assert.are.equal("First one. Second one. Third one.", descAt(50))
-            shown[#shown].rows[1].callback()
-            shown[#shown].buttons[1][1].callback() -- Delete
-            assert.are.equal("Second one. Third one.", descAt(50))
+    it("pages through long text with buttons, and Cancel changes nothing", function()
+        withDialogs("Discarded", function(shown)
+            plugin:showFieldEditor(hero, "description")
+            local box = shown[#shown]
+            local moves = {}
+            box._input_widget = {
+                scrollUp = function() table.insert(moves, "up") end,
+                scrollDown = function() table.insert(moves, "down") end,
+            }
+            box.buttons[1][2].callback()
+            box.buttons[1][1].callback()
+            assert.are.equal("down,up", table.concat(moves, ","))
+            box.buttons[2][1].callback() -- Cancel
+            assert.is_nil(hero.user_edits)
         end)
     end)
 
-    it("splits into sentences without losing text", function()
-        local text = "Dr. J. Smith met Mrs. Jones. \"Why?\" she asked.\n\n[From Book 1] Old news!"
-        local parts = plugin:splitSentences(text)
-        assert.are.equal(3, #parts)
-        assert.are.equal("Dr. J. Smith met Mrs. Jones.", parts[1].text)
-        assert.are.equal("\"Why?\" she asked.", parts[2].text)
-        assert.are.equal(text, plugin:joinSentences(parts))
-        local cjk = "\227\129\130\227\128\130\227\129\132\227\128\130"
-        assert.are.equal(2, #plugin:splitSentences(cjk))
-        assert.are.equal(cjk, plugin:joinSentences(plugin:splitSentences(cjk)))
+    it("keeps short fields in a small box", function()
+        withDialogs("Female", function(shown)
+            plugin:showFieldEditor(hero, "gender")
+            local box = shown[#shown]
+            assert.is_falsy(box.fullscreen)
+            assert.are.equal(1, #box.buttons)
+            box.buttons[1][2].callback()
+            assert.are.equal("Female", plugin:resolveEntityDetail(hero, "gender"))
+        end)
     end)
 
     it("keeps edits through a full fetch", function()

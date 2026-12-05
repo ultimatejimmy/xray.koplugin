@@ -58,7 +58,7 @@ safeRequireSubModule("xray_bottom_popup")
 safeRequireSubModule("xray_log_viewer")
 safeRequireSubModule("xray_series_ui")
 safeRequireSubModule("xray_entity_edit")
-safeRequireSubModule("xray_edit_card")
+safeRequireSubModule("xray_edit_page")
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Bottom-panel popup widget and imports for new UI
@@ -416,7 +416,7 @@ local function _patchButtonDialog()
 
             -- 1. Map Return, Enter, KP_Enter, Select, Space to Press so Enter activates focused button
             self.key_events.Press = self.key_events.Press or {}
-            local enter_keys = { "Return", "KP_Enter", "Enter", "Select", "Space" }
+            local enter_keys = { "Return", "Press", "KP_Enter", "Enter", "Select", "Space" }
             for _, k in ipairs(enter_keys) do
                 table.insert(self.key_events.Press, { k })
             end

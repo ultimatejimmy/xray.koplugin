@@ -1872,7 +1872,7 @@ end
 function EntityTooltip:handleEvent(ev)
     if ev.action == "press" then
         local key = ev.key
-        if key == "Back" or key == "Escape" or key == "Select" or key == "Return" or key == "Space" then
+        if key == "Back" or key == "Escape" or key == "Select" or key == "Return" or key == "Press" or key == "Space" then
             self:dismiss()
             return true
         end

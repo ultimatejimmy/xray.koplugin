@@ -301,6 +301,7 @@ function M.show(ui_instance, args)
                     },
                     Select = {
                         { "Return" },
+                        { "Press" },
                         { "KP_Enter" },
                         { "Select" },
                         { "Space" },
@@ -362,6 +363,12 @@ function M.show(ui_instance, args)
             end
 
             overlay.onSelect = function()
+                if not focus_visible or not focused_index then
+                    focus_visible = true
+                    focused_index = focused_index or 1
+                    refresh()
+                    return true
+                end
                 if focused_index <= total_options then
                     local opt = options_list[focused_index]
                     if opt then
@@ -521,6 +528,7 @@ function M.showAbout(ui_instance, title, text)
                 { "q" },
                 { "Q" },
                 { "Return" },
+                { "Press" },
                 { "KP_Enter" },
                 { "Select" },
                 { "Space" },

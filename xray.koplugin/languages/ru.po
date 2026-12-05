@@ -361,13 +361,9 @@ msgstr "Документ недоступен"
 msgid "dont_ask_again"
 msgstr "Больше не спрашивать для этой книги"
 
-# en-hash: 66bc4245e13c23deb388c479b23f0130
-msgid "edit_add_sentence"
-msgstr "Добавить предложение"
-
-# en-hash: f92965e2c8a7afb3c1b9a5c09a263636
-msgid "edit_done"
-msgstr "Готово"
+# en-hash: af07ea0d50ed8cbb5a3f147085866792
+msgid "edit_description_button"
+msgstr "Редактировать описание"
 
 # en-hash: 7dce122004969d56ae2e0245cb754d35
 msgid "edit_entry"
@@ -405,9 +401,13 @@ msgstr "Статус"
 msgid "edit_not_set"
 msgstr "Не задано"
 
-# en-hash: 806d338edf887244bf3e5722e89df1d5
-msgid "edit_reset"
-msgstr "Сбросить до версии ИИ"
+# en-hash: 813c24791d48887aa00c8659a9974dd8
+msgid "edit_page_down"
+msgstr "Страница вниз"
+
+# en-hash: d5d802158956e139290fb8bedbe11a5b
+msgid "edit_page_up"
+msgstr "Страница вверх"
 
 # en-hash: 8953ccbf754408d5b3a747df46c2dda8
 msgid "edit_reset_confirm"
@@ -416,14 +416,6 @@ msgstr "Удалить все ваши изменения для %s и восс�
 # en-hash: c9cc8cce247e49bae79f15173ce97354
 msgid "edit_save"
 msgstr "Сохранить"
-
-# en-hash: 905217c7b1dd4ff52d8d324fd8e2fa1f
-msgid "edit_sentence_title"
-msgstr "Изменить предложение"
-
-# en-hash: 22d488c2bd24dbd268c8e98019dc273b
-msgid "edit_tap_sentence"
-msgstr "Нажмите на предложение, чтобы изменить или удалить его."
 
 # en-hash: ac85b245abd78e8e8c6b73405ab9e6e2
 msgid "entity_bionic_note_full"
