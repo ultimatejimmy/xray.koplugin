@@ -71,14 +71,17 @@ describe("Anthology-Aware Duplicate Detection & Linking", function()
                     }
                 end,
                 getToc = function()
+                    -- A leading front-matter entry, as in real EPUBs, so the
+                    -- stories get ids toc_2, toc_3 and toc_4.
                     return {
+                        { title = "Contents", page = 3 },
                         { title = "A Scandal in Bohemia", page = 10 },
                         { title = "The Red-Headed League", page = 40 },
                         { title = "A Case of Identity", page = 70 },
                     }
                 end
             },
-            getCurrentPage = function() return 45 end, -- in story_2
+            getCurrentPage = function() return 45 end, -- in "The Red-Headed League" (toc_3)
         }
     end)
 

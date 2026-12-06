@@ -50,6 +50,7 @@ jobs:
         run: |
           set +e
           export SQUASHFS_ROOT="$PWD/squashfs-root"
+          export SPEC_VERBOSE=1
           specs=$(grep -o '"spec/[^"]*_spec\.lua"' tools/spec_runner.lua | tr -d '"')
           failed=()
           for s in $specs; do

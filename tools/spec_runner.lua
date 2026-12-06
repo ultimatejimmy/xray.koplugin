@@ -2,6 +2,9 @@ local squashfs_root = os.getenv("SQUASHFS_ROOT") or "/home/jimmy/squashfs-root"
 package.path = package.path .. ";" .. squashfs_root .. "/usr/lib/koreader/common/?.lua;" .. squashfs_root .. "/usr/lib/koreader/?.lua;xray.koplugin/?.lua;?.lua"
 
 local stats = { passed = 0, failed = 0, errors = {} }
+-- SPEC_VERBOSE=1 prints each test name before it runs, so a test that
+-- hangs can be found from the CI log.
+local VERBOSE = os.getenv("SPEC_VERBOSE") == "1"
 local before_each_stack = {}
 local after_each_stack = {}
 local current_describe = {}
@@ -43,6 +46,10 @@ end
 _G.it = function(name, fn)
     local full_name = table.concat(current_describe, " -> ") .. " -> " .. name
     local test_err = nil
+    if VERBOSE then
+        io.write("  RUN  " .. full_name .. "\n")
+        io.flush()
+    end
     
     -- Run all before_each
     for _, level in ipairs(before_each_stack) do
