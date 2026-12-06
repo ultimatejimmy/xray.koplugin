@@ -87,7 +87,7 @@ function M:getSubMenuItems()
     table.insert(items, {
         text = (self.loc:t("menu_plot_recap") or "Story So Far (AI Recap)"),
         keep_menu_open = true,
-        callback = function() self:showPlotRecap() end,
+        callback = function() if self.showPlotRecap then self:showPlotRecap() end end,
     })
 
     table.insert(items, {
@@ -296,12 +296,12 @@ function M:getSubMenuItems()
                             {
                                 text = (self.loc:t("plot_recap_length_title") or "Recap Length"),
                                 keep_menu_open = true,
-                                callback = function() self:showPlotRecapLengthSettings() end,
+                                callback = function() if self.showPlotRecapLengthSettings then self:showPlotRecapLengthSettings() end end,
                             },
                             {
                                 text = (self.loc:t("plot_recap_auto_title") or "Offer Recap After a Break"),
                                 keep_menu_open = true,
-                                callback = function() self:showPlotRecapAutoSettings() end,
+                                callback = function() if self.showPlotRecapAutoSettings then self:showPlotRecapAutoSettings() end end,
                             },
                         }
                     },

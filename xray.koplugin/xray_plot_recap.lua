@@ -215,7 +215,7 @@ function M:buildPlotRecapContext(current_page)
         recap_events = (#event_lines > 0) and table.concat(event_lines, "\n") or "None available. Rely on the story text below.",
         recap_text = (story_text ~= "") and story_text or "None available.",
         recap_length = LENGTH_GUIDANCE[self:getPlotRecapLength()],
-        story_title = cur_story and cur_story.title or nil,
+        story_title = cur_story and cur_story.story_title or nil,
         used_timeline = #event_lines > 0,
     }
 end

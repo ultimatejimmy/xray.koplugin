@@ -186,6 +186,22 @@ describe("X-Ray Plot Recap", function()
             assert.are.equal(60000, p.text_calls[1].max_len)
         end)
 
+        it("limits an anthology recap to the current story", function()
+            local p = makePlugin({ page = 25 })
+            local story = { story_id = "toc_3", story_title = "Chapter 3", start_page = 20, end_page = 29 }
+            p.isAnthologyMode = function() return true end
+            p.getCurrentStory = function() return story end
+            local story_arg
+            p.chapter_analyzer.getTextForAnalysis = function(_, _, _, _, _, _, _, bounds)
+                story_arg = bounds
+                return string.rep("The story goes on. ", 30)
+            end
+            local ctx = p:buildPlotRecapContext(25)
+            assert.is_truthy(ctx)
+            assert.are.equal("Chapter 3", ctx.story_title)
+            assert.are.equal(story, story_arg)
+        end)
+
         it("fails cleanly when there is nothing to summarize", function()
             local p = makePlugin({ page = 25, text = "" })
             local ctx, err = p:buildPlotRecapContext(25)
