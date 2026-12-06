@@ -13,6 +13,7 @@ jobs:
   test:
     name: Lint and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -42,5 +43,31 @@ jobs:
           ./koreader.AppImage --appimage-extract > /dev/null
           test -x squashfs-root/usr/lib/koreader/luajit
 
+      # Each spec file runs on its own with a time limit, so one hanging file
+      # is reported by name instead of stalling the whole job.
       - name: Run unit tests
-        run: SQUASHFS_ROOT="$PWD/squashfs-root" ./squashfs-root/usr/lib/koreader/luajit tools/spec_runner.lua
+        timeout-minutes: 30
+        run: |
+          set +e
+          export SQUASHFS_ROOT="$PWD/squashfs-root"
+          specs=$(grep -o '"spec/[^"]*_spec\.lua"' tools/spec_runner.lua | tr -d '"')
+          failed=()
+          for s in $specs; do
+            echo "::group::$s"
+            timeout 120 stdbuf -oL -eL ./squashfs-root/usr/lib/koreader/luajit tools/spec_runner.lua "$s"
+            rc=$?
+            echo "::endgroup::"
+            if [ $rc -eq 124 ]; then
+              echo "::error::$s timed out after 120 s"
+              failed+=("$s (timeout)")
+            elif [ $rc -ne 0 ]; then
+              echo "::error::$s failed"
+              failed+=("$s")
+            fi
+          done
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "Failed spec files:"
+            printf '  - %s\n' "${failed[@]}"
+            exit 1
+          fi
+          echo "All spec files passed."
