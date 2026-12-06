@@ -1241,11 +1241,13 @@ msgstr "Impostazioni delle menzioni"
 msgid "menu_paste_clipboard"
 msgstr "Incolla chiave %s dagli appunti"
 
+# en-hash: a54b03981bb9f89cafb3858e6888520d
 msgid "menu_plot_recap"
-msgstr ""
+msgstr "La storia finora (riassunto IA)"
 
+# en-hash: a54b03981bb9f89cafb3858e6888520d
 msgid "menu_plot_recap_settings"
-msgstr ""
+msgstr "La storia finora (riassunto IA)"
 
 # en-hash: f3ab2ad220b458e8cd144bc464038505
 msgid "menu_popup_font_size"
@@ -1515,9 +1517,6 @@ msgstr "Nessun indice trovato in questo documento."
 msgid "ok"
 msgstr "OK"
 
-msgid "page"
-msgstr ""
-
 # en-hash: 386b384e3eec6bf9bf55d32b5018de15
 msgid "pair_rejected"
 msgstr "La coppia è stata contrassegnata come non duplicata."
@@ -1550,71 +1549,97 @@ msgstr "Elenco"
 msgid "picker_no_books_found"
 msgstr "Nessun file ebook trovato in questa cartella."
 
+# en-hash: 5673e4328c76cd404cf124e857891f4e
 msgid "plot_recap_auto_about"
-msgstr ""
+msgstr "Quando apri un libro (o riattivi il dispositivo) dopo una lunga pausa, X-Ray ti propone un breve riassunto IA della storia fino al punto in cui ti eri fermato.\n\nNulla viene inviato all'IA senza il tuo consenso. Ogni riassunto usa [B]una[/B] chiamata all'API IA."
 
+# en-hash: 00e135e6cd86b72cd2ae1b3f9d2b0bf4
 msgid "plot_recap_auto_after_1_day"
-msgstr ""
+msgstr "Dopo 1 giorno di pausa"
 
+# en-hash: d63e9afee6dd370b298e0b5412ed6368
 msgid "plot_recap_auto_after_days"
-msgstr ""
+msgstr "Dopo %d giorni di pausa"
 
+# en-hash: 7203ea2017953abe6f094d21f0e10093
 msgid "plot_recap_auto_off"
-msgstr ""
+msgstr "Mai (solo dal menu)"
 
+# en-hash: a3b4dc69a75e437c9c2566ebeb59d223
 msgid "plot_recap_auto_title"
-msgstr ""
+msgstr "Proponi riassunto dopo una pausa"
 
+# en-hash: 6f572590d3ed41a9d12a4e783fabc70f
 msgid "plot_recap_generating"
-msgstr ""
+msgstr "Sto scrivendo la storia finora…"
 
+# en-hash: e3bc3866f0f75b5c5bbe0832e579a0bf
 msgid "plot_recap_length_about"
-msgstr ""
+msgstr "Determina la lunghezza del riassunto IA. I riassunti più lunghi coprono più trame secondarie ma richiedono un po' più di tempo."
 
+# en-hash: f9f41c6b4a756c8a6790cac9de5244fa
 msgid "plot_recap_length_long"
-msgstr ""
+msgstr "Dettagliato (6-8 paragrafi)"
 
+# en-hash: 9cc4e4015094ffff9f4c8851005e6eea
 msgid "plot_recap_length_medium"
-msgstr ""
+msgstr "Medio (3-4 paragrafi)"
 
+# en-hash: 980eb533dd6904267a075b031ecb0544
 msgid "plot_recap_length_short"
-msgstr ""
+msgstr "Breve (1 paragrafo)"
 
+# en-hash: d3f275d03b85d7d66c83d818f98c9c9c
 msgid "plot_recap_length_title"
-msgstr ""
+msgstr "Lunghezza del riassunto"
 
+# en-hash: d673fea05a6d244a64c04896f3642077
 msgid "plot_recap_no_text"
-msgstr ""
+msgstr "Impossibile leggere il testo di questo libro da riassumere."
 
+# en-hash: 7be0e84edd4626f6b7d42f1e8174f118
 msgid "plot_recap_offer_disable"
-msgstr ""
+msgstr "Non chiedere più"
 
+# en-hash: 8ad4303b83a62fb6ca3b025bad5bc114
 msgid "plot_recap_offer_no"
-msgstr ""
+msgstr "No, grazie"
 
+# en-hash: bf4be674986637dc583a3bca4db06c76
 msgid "plot_recap_offer_text"
-msgstr ""
+msgstr "Non leggi questo libro da %d giorni. Vuoi un breve riassunto della storia finora?"
 
+# en-hash: 9beea11740c027e4e9616d6c3e56c408
 msgid "plot_recap_offer_title"
-msgstr ""
+msgstr "Bentornato!"
 
+# en-hash: efa80d9c09955538db16248028903a8d
 msgid "plot_recap_offer_yes"
-msgstr ""
+msgstr "Mostra riassunto"
 
+# en-hash: 7620f85128cd385649d93728c846a139
 msgid "plot_recap_position"
-msgstr ""
+msgstr "Fino a pagina %d di %d"
 
+# en-hash: 8e4e60eefa19594264814795cc81125c
+msgid "plot_recap_position_short"
+msgstr "Fino a pagina %d"
+
+# en-hash: b2326c3a3498ee50c8120fbaede6eeed
 msgid "plot_recap_regenerate"
-msgstr ""
+msgstr "Rigenera"
 
+# en-hash: b37b590d05341c488e1cd91a1121ce64
 msgid "plot_recap_text_only_note"
-msgstr ""
+msgstr "Suggerimento: scarica i dati X-Ray di questo libro, così il riassunto userà l'intera cronologia dei capitoli e non solo le pagine lette più di recente."
 
+# en-hash: 9cb6288fea7403b9c75ac4e4898aef80
 msgid "plot_recap_title"
-msgstr ""
+msgstr "La storia finora"
 
+# en-hash: 8f2024fe753d45f74b6be188c78c4ebe
 msgid "plot_recap_too_early"
-msgstr ""
+msgstr "Hai appena iniziato questo libro. Non c'è ancora niente da riassumere."
 
 # en-hash: d87f433b237815fa419a2ac953956c54
 msgid "plugin_description"

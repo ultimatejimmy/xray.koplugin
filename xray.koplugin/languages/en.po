@@ -1139,9 +1139,6 @@ msgstr "No table of contents found in this document."
 msgid "ok"
 msgstr "OK"
 
-msgid "page"
-msgstr "Page"
-
 msgid "pair_rejected"
 msgstr "Pair marked as not a duplicate."
 
@@ -1219,6 +1216,9 @@ msgstr "Show recap"
 
 msgid "plot_recap_position"
 msgstr "Up to page %d of %d"
+
+msgid "plot_recap_position_short"
+msgstr "Up to page %d"
 
 msgid "plot_recap_regenerate"
 msgstr "Regenerate"

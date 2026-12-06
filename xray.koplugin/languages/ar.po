@@ -1241,11 +1241,13 @@ msgstr "إعدادات الإشارات"
 msgid "menu_paste_clipboard"
 msgstr "لصق مفتاح %s من الحافظة"
 
+# en-hash: a54b03981bb9f89cafb3858e6888520d
 msgid "menu_plot_recap"
-msgstr ""
+msgstr "القصة حتى الآن (ملخص بالذكاء الاصطناعي)"
 
+# en-hash: a54b03981bb9f89cafb3858e6888520d
 msgid "menu_plot_recap_settings"
-msgstr ""
+msgstr "القصة حتى الآن (ملخص بالذكاء الاصطناعي)"
 
 # en-hash: f3ab2ad220b458e8cd144bc464038505
 msgid "menu_popup_font_size"
@@ -1515,9 +1517,6 @@ msgstr "لم يتم العثور على جدول محتويات في هذا ال
 msgid "ok"
 msgstr "موافق"
 
-msgid "page"
-msgstr ""
-
 # en-hash: 386b384e3eec6bf9bf55d32b5018de15
 msgid "pair_rejected"
 msgstr "تم تحديد الزوج على أنه ليس مكررًا."
@@ -1550,71 +1549,97 @@ msgstr "قائمة"
 msgid "picker_no_books_found"
 msgstr "لم يتم العثور على ملفات كتب إلكترونية في هذا المجلد."
 
+# en-hash: 5673e4328c76cd404cf124e857891f4e
 msgid "plot_recap_auto_about"
-msgstr ""
+msgstr "عند فتح كتاب (أو إيقاظ جهازك) بعد انقطاع طويل عن القراءة، يعرض X-Ray ملخصاً قصيراً بالذكاء الاصطناعي للقصة حتى الموضع الذي توقفت عنده.\n\nلا يُرسل أي شيء إلى الذكاء الاصطناعي دون موافقتك. يستخدم كل ملخص [B]طلباً واحداً[/B] لواجهة API الذكاء الاصطناعي."
 
+# en-hash: 00e135e6cd86b72cd2ae1b3f9d2b0bf4
 msgid "plot_recap_auto_after_1_day"
-msgstr ""
+msgstr "بعد انقطاع يوم واحد"
 
+# en-hash: d63e9afee6dd370b298e0b5412ed6368
 msgid "plot_recap_auto_after_days"
-msgstr ""
+msgstr "بعد انقطاع %d أيام"
 
+# en-hash: 7203ea2017953abe6f094d21f0e10093
 msgid "plot_recap_auto_off"
-msgstr ""
+msgstr "أبداً (من القائمة فقط)"
 
+# en-hash: a3b4dc69a75e437c9c2566ebeb59d223
 msgid "plot_recap_auto_title"
-msgstr ""
+msgstr "عرض ملخص بعد الانقطاع"
 
+# en-hash: 6f572590d3ed41a9d12a4e783fabc70f
 msgid "plot_recap_generating"
-msgstr ""
+msgstr "جارٍ كتابة القصة حتى الآن…"
 
+# en-hash: e3bc3866f0f75b5c5bbe0832e579a0bf
 msgid "plot_recap_length_about"
-msgstr ""
+msgstr "يتحكم في طول ملخص الذكاء الاصطناعي. تغطي الملخصات الأطول المزيد من الحبكات الجانبية لكنها تستغرق وقتاً أطول قليلاً."
 
+# en-hash: f9f41c6b4a756c8a6790cac9de5244fa
 msgid "plot_recap_length_long"
-msgstr ""
+msgstr "مفصّل (6-8 فقرات)"
 
+# en-hash: 9cc4e4015094ffff9f4c8851005e6eea
 msgid "plot_recap_length_medium"
-msgstr ""
+msgstr "متوسط (3-4 فقرات)"
 
+# en-hash: 980eb533dd6904267a075b031ecb0544
 msgid "plot_recap_length_short"
-msgstr ""
+msgstr "قصير (فقرة واحدة)"
 
+# en-hash: d3f275d03b85d7d66c83d818f98c9c9c
 msgid "plot_recap_length_title"
-msgstr ""
+msgstr "طول الملخص"
 
+# en-hash: d673fea05a6d244a64c04896f3642077
 msgid "plot_recap_no_text"
-msgstr ""
+msgstr "تعذّرت قراءة أي نص من هذا الكتاب لتلخيصه."
 
+# en-hash: 7be0e84edd4626f6b7d42f1e8174f118
 msgid "plot_recap_offer_disable"
-msgstr ""
+msgstr "لا تسألني مجدداً"
 
+# en-hash: 8ad4303b83a62fb6ca3b025bad5bc114
 msgid "plot_recap_offer_no"
-msgstr ""
+msgstr "لا، شكراً"
 
+# en-hash: bf4be674986637dc583a3bca4db06c76
 msgid "plot_recap_offer_text"
-msgstr ""
+msgstr "لم تقرأ هذا الكتاب منذ %d أيام. هل تريد ملخصاً سريعاً للقصة حتى الآن؟"
 
+# en-hash: 9beea11740c027e4e9616d6c3e56c408
 msgid "plot_recap_offer_title"
-msgstr ""
+msgstr "مرحباً بعودتك!"
 
+# en-hash: efa80d9c09955538db16248028903a8d
 msgid "plot_recap_offer_yes"
-msgstr ""
+msgstr "عرض الملخص"
 
+# en-hash: 7620f85128cd385649d93728c846a139
 msgid "plot_recap_position"
-msgstr ""
+msgstr "حتى الصفحة %d من %d"
 
+# en-hash: 8e4e60eefa19594264814795cc81125c
+msgid "plot_recap_position_short"
+msgstr "حتى الصفحة %d"
+
+# en-hash: b2326c3a3498ee50c8120fbaede6eeed
 msgid "plot_recap_regenerate"
-msgstr ""
+msgstr "إعادة الإنشاء"
 
+# en-hash: b37b590d05341c488e1cd91a1121ce64
 msgid "plot_recap_text_only_note"
-msgstr ""
+msgstr "نصيحة: اجلب بيانات X-Ray لهذا الكتاب ليستخدم الملخص الخط الزمني الكامل للفصول، وليس الصفحات الأخيرة فقط."
 
+# en-hash: 9cb6288fea7403b9c75ac4e4898aef80
 msgid "plot_recap_title"
-msgstr ""
+msgstr "القصة حتى الآن"
 
+# en-hash: 8f2024fe753d45f74b6be188c78c4ebe
 msgid "plot_recap_too_early"
-msgstr ""
+msgstr "لقد بدأت هذا الكتاب للتو. لا يوجد ما يُلخّص بعد."
 
 # en-hash: d87f433b237815fa419a2ac953956c54
 msgid "plugin_description"

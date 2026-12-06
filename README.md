@@ -22,6 +22,7 @@ This plugin brings Kindle-style X-Ray features to KOReader. It uses AI to track 
 - **Customizable Detail**: Choose between short or long AI descriptions to fit your preference.
 - **Linked Entries**: Automatically connect related characters and locations through smart cross-referencing.
 - **Plot Timeline**: Keeps track of major events chapter by chapter, strictly sorted by physical page location for accuracy.
+- **Story So Far (AI Recap)**: A spoiler-free AI recap of the plot up to your current page, built from the X-Ray timeline plus the text you read most recently. It can also offer itself automatically when you come back to a book after a break.
 - **Historical Context**: Pulls real-world info for historical figures and locations.
 - **Mention Scanning**: Find every occurrence of a character or location throughout the book, complete with page numbers and context snippets for quick navigation.
 - **Spoiler Protection**: "Spoiler-free" mode only reads up to your current page so future twists aren't ruined.

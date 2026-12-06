@@ -15,6 +15,7 @@ describe("X-Ray Architecture Contract Spec", function()
     local xray_anthology, xray_booktype, xray_style_cards, xray_menu_builder
     local xray_duplicates, xray_onboarding, xray_horizon, xray_images_ui
     local xray_bottom_popup, xray_log_viewer, xray_series_ui, xray_conductor
+    local xray_plot_recap
 
     setup(function()
         main_plugin = dofile("xray.koplugin/main.lua")
@@ -38,6 +39,7 @@ describe("X-Ray Architecture Contract Spec", function()
         xray_aihelper = require("xray_aihelper")
         xray_utils = require("xray_utils")
         xray_conductor = require("xray_conductor")
+        xray_plot_recap = require("xray_plot_recap")
     end)
 
     describe("Module Export Contracts", function()
@@ -265,6 +267,19 @@ describe("X-Ray Architecture Contract Spec", function()
                 assert.are.equal("function", type(xray_series_ui[m]), "Expected function for xray_series_ui." .. m)
             end
 
+            local expected_plot_recap_methods = {
+                "getPlotRecapLength", "getPlotRecapAutoDays", "collectPlotRecapEvents",
+                "buildPlotRecapContext", "showPlotRecap", "fetchPlotRecap", "storePlotRecap",
+                "displayPlotRecap", "capturePlotRecapReadTime", "recordPlotRecapReadTime",
+                "shouldOfferPlotRecap", "offerPlotRecap", "checkPlotRecapOnOpen",
+                "notePlotRecapSuspend", "checkPlotRecapOnResume",
+                "showPlotRecapLengthSettings", "showPlotRecapAutoSettings"
+            }
+            for _, m in ipairs(expected_plot_recap_methods) do
+                assert.is_not_nil(xray_plot_recap[m], "Missing method on xray_plot_recap: " .. m)
+                assert.are.equal("function", type(xray_plot_recap[m]), "Expected function for xray_plot_recap." .. m)
+            end
+
             local expected_conductor_methods = {
                 "get", "isAvailable", "register", "runSlot", "reclaimMemory", "getMemoryStatus", "getStats"
             }
@@ -283,7 +298,8 @@ describe("X-Ray Architecture Contract Spec", function()
                 "isAnthologyMode", "getCurrentStory", "resolveEntityStory", "ensureAnthologyDecision",
                 "detectBookTypeHeuristic", "getEffectiveBookType", "triggerBookTypeDetection",
                 "showUnitStyleCard", "showEntityStyleCard", "checkPrefetchHorizon",
-                "isCacheOverwriteProtected"
+                "isCacheOverwriteProtected",
+                "onSaveSettings", "onResume", "showPlotRecap", "checkPlotRecapOnOpen"
             }
             for _, m in ipairs(core_methods) do
                 assert.is_not_nil(main_plugin[m], "Missing method on XRayPlugin: " .. m)
