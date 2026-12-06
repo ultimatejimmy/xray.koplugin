@@ -2249,6 +2249,10 @@ function AIHelper:createPrompt(title, author, context, section_name, targeted_wo
         local idx = context and context.index or 1
         local events_text = context and context.events_text or ""
         success, final_prompt = pcall(string.format, template:gsub("%%d", "%%s"), enhanced_title, enhanced_author, formatSeriesIndex(idx), context.series_name or "Unknown", events_text)
+    elseif section_name == "plot_recap" then
+        context = context or {}
+        success, final_prompt = pcall(string.format, template, enhanced_title, enhanced_author,
+            context.recap_length or "3-4 paragraphs.", context.recap_events or "None available.", context.recap_text or "None available.")
     else
         success, final_prompt = pcall(string.format, template, enhanced_title, enhanced_author, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p, p)
     end
@@ -2327,6 +2331,7 @@ function AIHelper:createPrompt(title, author, context, section_name, targeted_wo
         merge_descriptions = true,
         series_book_summary = true,
         local_timeline_summary = true,
+        plot_recap = true,
         chapter_delta = true,
         batch_chapter_delta = true,
     }

@@ -58,6 +58,7 @@ safeRequireMixin("xray_anthology")
 safeRequireMixin("xray_booktype")
 safeRequireMixin("xray_style_cards")
 safeRequireMixin("xray_menu_builder")
+safeRequireMixin("xray_plot_recap")
 
 
 function XRayPlugin:init()
@@ -358,7 +359,14 @@ function XRayPlugin:onExit()
     self:destroy()
 end
 
+function XRayPlugin:onSaveSettings()
+    if self.recordPlotRecapReadTime then
+        pcall(function() self:recordPlotRecapReadTime() end)
+    end
+end
+
 function XRayPlugin:onSuspend()
+    if self.notePlotRecapSuspend then self:notePlotRecapSuspend() end
     if self.flushSeriesSync then
         pcall(function() self:flushSeriesSync() end)
     end
@@ -733,6 +741,11 @@ function XRayPlugin:onReaderReady()
             end
         end
     end)
+
+    -- Offer an AI plot recap when the book is reopened after a long break
+    if self.checkPlotRecapOnOpen then
+        pcall(function() self:checkPlotRecapOnOpen() end)
+    end
 
     -- Suggest switching to book language if appropriate (gated)
     local settings_lang = settings.language or "auto"
@@ -1162,6 +1175,9 @@ function XRayPlugin:onNetworkConnected()
 end
 
 function XRayPlugin:onResume()
+    if self.checkPlotRecapOnResume then
+        pcall(function() self:checkPlotRecapOnResume() end)
+    end
     local spoiler_setting = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting
     if self.pending_background_fetch or (spoiler_setting == "full_book" and self:isCatchUpNeeded()) then
         self.pending_background_fetch = true

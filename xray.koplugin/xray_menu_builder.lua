@@ -85,6 +85,12 @@ function M:getSubMenuItems()
     })
 
     table.insert(items, {
+        text = (self.loc:t("menu_plot_recap") or "Story So Far (AI Recap)"),
+        keep_menu_open = true,
+        callback = function() self:showPlotRecap() end,
+    })
+
+    table.insert(items, {
         text = self.loc:t("menu_author_info"),
         keep_menu_open = true,
         callback = function() self:showAuthorInfo() end,
@@ -281,6 +287,22 @@ function M:getSubMenuItems()
                                 keep_menu_open = true,
                                 callback = function() self:clearSeriesCache() end,
                             }
+                        }
+                    },
+                    {
+                        text = (self.loc:t("menu_plot_recap_settings") or "Story So Far (AI Recap)"),
+                        keep_menu_open = true,
+                        sub_item_table = {
+                            {
+                                text = (self.loc:t("plot_recap_length_title") or "Recap Length"),
+                                keep_menu_open = true,
+                                callback = function() self:showPlotRecapLengthSettings() end,
+                            },
+                            {
+                                text = (self.loc:t("plot_recap_auto_title") or "Offer Recap After a Break"),
+                                keep_menu_open = true,
+                                callback = function() self:showPlotRecapAutoSettings() end,
+                            },
                         }
                     },
                     {

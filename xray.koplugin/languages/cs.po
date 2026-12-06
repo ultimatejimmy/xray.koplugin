@@ -1241,6 +1241,12 @@ msgstr "Nastavení zmínek"
 msgid "menu_paste_clipboard"
 msgstr "Vložit klíč %s ze schránky"
 
+msgid "menu_plot_recap"
+msgstr ""
+
+msgid "menu_plot_recap_settings"
+msgstr ""
+
 # en-hash: f3ab2ad220b458e8cd144bc464038505
 msgid "menu_popup_font_size"
 msgstr "Velikost písma v oknech"
@@ -1509,6 +1515,9 @@ msgstr "V tomto dokumentu nebyl nalezen obsah."
 msgid "ok"
 msgstr "OK"
 
+msgid "page"
+msgstr ""
+
 # en-hash: 386b384e3eec6bf9bf55d32b5018de15
 msgid "pair_rejected"
 msgstr "Pár byl označen jako neduplicitní."
@@ -1540,6 +1549,72 @@ msgstr "Seznam"
 # en-hash: bec831129824662ffbf6183ac501aa11
 msgid "picker_no_books_found"
 msgstr "V této složce nebyly nalezeny žádné e-knihy."
+
+msgid "plot_recap_auto_about"
+msgstr ""
+
+msgid "plot_recap_auto_after_1_day"
+msgstr ""
+
+msgid "plot_recap_auto_after_days"
+msgstr ""
+
+msgid "plot_recap_auto_off"
+msgstr ""
+
+msgid "plot_recap_auto_title"
+msgstr ""
+
+msgid "plot_recap_generating"
+msgstr ""
+
+msgid "plot_recap_length_about"
+msgstr ""
+
+msgid "plot_recap_length_long"
+msgstr ""
+
+msgid "plot_recap_length_medium"
+msgstr ""
+
+msgid "plot_recap_length_short"
+msgstr ""
+
+msgid "plot_recap_length_title"
+msgstr ""
+
+msgid "plot_recap_no_text"
+msgstr ""
+
+msgid "plot_recap_offer_disable"
+msgstr ""
+
+msgid "plot_recap_offer_no"
+msgstr ""
+
+msgid "plot_recap_offer_text"
+msgstr ""
+
+msgid "plot_recap_offer_title"
+msgstr ""
+
+msgid "plot_recap_offer_yes"
+msgstr ""
+
+msgid "plot_recap_position"
+msgstr ""
+
+msgid "plot_recap_regenerate"
+msgstr ""
+
+msgid "plot_recap_text_only_note"
+msgstr ""
+
+msgid "plot_recap_title"
+msgstr ""
+
+msgid "plot_recap_too_early"
+msgstr ""
 
 # en-hash: d87f433b237815fa419a2ac953956c54
 msgid "plugin_description"

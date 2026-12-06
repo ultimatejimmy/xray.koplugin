@@ -932,6 +932,12 @@ msgstr "Mentions Settings"
 msgid "menu_paste_clipboard"
 msgstr "Paste %s Key from Clipboard"
 
+msgid "menu_plot_recap"
+msgstr "Story So Far (AI Recap)"
+
+msgid "menu_plot_recap_settings"
+msgstr "Story So Far (AI Recap)"
+
 msgid "menu_popup_font_size"
 msgstr "Popup Font Size"
 
@@ -1133,6 +1139,9 @@ msgstr "No table of contents found in this document."
 msgid "ok"
 msgstr "OK"
 
+msgid "page"
+msgstr "Page"
+
 msgid "pair_rejected"
 msgstr "Pair marked as not a duplicate."
 
@@ -1156,6 +1165,72 @@ msgstr "List"
 
 msgid "picker_no_books_found"
 msgstr "No ebook files found in this folder."
+
+msgid "plot_recap_auto_about"
+msgstr "When you open a book (or wake your device) after not reading it for a while, X-Ray offers a short AI recap of the story up to where you stopped.\n\nNothing is sent to the AI unless you accept. Each recap uses [B]one[/B] AI API call."
+
+msgid "plot_recap_auto_after_1_day"
+msgstr "After 1 day away"
+
+msgid "plot_recap_auto_after_days"
+msgstr "After %d days away"
+
+msgid "plot_recap_auto_off"
+msgstr "Never (menu only)"
+
+msgid "plot_recap_auto_title"
+msgstr "Offer Recap After a Break"
+
+msgid "plot_recap_generating"
+msgstr "Writing the story so far…"
+
+msgid "plot_recap_length_about"
+msgstr "Controls how long the AI plot recap is. Longer recaps cover more side plots but take a bit longer to generate."
+
+msgid "plot_recap_length_long"
+msgstr "Detailed (6-8 paragraphs)"
+
+msgid "plot_recap_length_medium"
+msgstr "Medium (3-4 paragraphs)"
+
+msgid "plot_recap_length_short"
+msgstr "Short (1 paragraph)"
+
+msgid "plot_recap_length_title"
+msgstr "Recap Length"
+
+msgid "plot_recap_no_text"
+msgstr "Could not read any text from this book to summarize."
+
+msgid "plot_recap_offer_disable"
+msgstr "Don't ask again"
+
+msgid "plot_recap_offer_no"
+msgstr "No thanks"
+
+msgid "plot_recap_offer_text"
+msgstr "You haven't read this book for %d days. Want a quick recap of the story so far?"
+
+msgid "plot_recap_offer_title"
+msgstr "Welcome back!"
+
+msgid "plot_recap_offer_yes"
+msgstr "Show recap"
+
+msgid "plot_recap_position"
+msgstr "Up to page %d of %d"
+
+msgid "plot_recap_regenerate"
+msgstr "Regenerate"
+
+msgid "plot_recap_text_only_note"
+msgstr "Tip: fetch X-Ray data for this book to give the recap the full chapter timeline, not just the most recent pages."
+
+msgid "plot_recap_title"
+msgstr "Story So Far"
+
+msgid "plot_recap_too_early"
+msgstr "You have only just started this book. There is nothing to recap yet."
 
 msgid "plugin_description"
 msgstr "Transform your reading experience with AI-powered book analysis, just like Amazon Kindle X-Ray!"

@@ -34,14 +34,6 @@ local LENGTH_GUIDANCE = {
     long = "6-8 paragraphs (about 600-800 words), covering every significant plot thread.",
 }
 
-local function _t(self, key, default)
-    if self and self.loc and self.loc.t then
-        local res = self.loc:t(key)
-        if res and res ~= key then return res end
-    end
-    return default
-end
-
 local function getSettings(self)
     return (self.ai_helper and self.ai_helper.settings) or {}
 end
@@ -217,7 +209,7 @@ local function showMessageDialog(self, text)
     dlg = ButtonDialog:new{
         modal = true,
         title = text,
-        buttons = {{{ text = _t(self, "ok", "OK"), callback = function() UIManager:close(dlg) end }}},
+        buttons = {{{ text = (self.loc:t("ok") or "OK"), callback = function() UIManager:close(dlg) end }}},
     }
     UIManager:show(dlg)
 end
@@ -252,13 +244,13 @@ function M:fetchPlotRecap(current_page)
     end
     if self.applyLanguageLogic then pcall(function() self:applyLanguageLogic() end) end
     if not self.ai_helper:hasApiKey() then
-        showMessageDialog(self, _t(self, "error_no_api_key", "API Key Required"))
+        showMessageDialog(self, (self.loc:t("error_no_api_key") or "API Key Required"))
         return
     end
 
     current_page = current_page or self:getCurrentDocPage()
     if current_page < MIN_RECAP_PAGE then
-        showMessageDialog(self, _t(self, "plot_recap_too_early", "You have only just started this book. There is nothing to recap yet."))
+        showMessageDialog(self, (self.loc:t("plot_recap_too_early") or "You have only just started this book. There is nothing to recap yet."))
         return
     end
 
@@ -293,17 +285,17 @@ function M:fetchPlotRecap(current_page)
 
     local function showError(err_code, err_msg)
         local friendly_title, friendly_text = utils:getFriendlyError(err_code, err_msg, self.loc)
-        local msg = friendly_title or _t(self, "error", "Error")
+        local msg = friendly_title or (self.loc:t("error") or "Error")
         if friendly_text and friendly_text ~= "" then msg = msg .. "\n\n" .. friendly_text end
         showMessageDialog(self, msg)
     end
 
     wait_msg = ButtonDialog:new{
         modal = true,
-        title = _t(self, "plot_recap_generating", "Writing the story so far…") .. "\n\n" .. title,
+        title = (self.loc:t("plot_recap_generating") or "Writing the story so far…") .. "\n\n" .. title,
         tap_close_callback = function() cancelRequest("Plot recap cancelled by user") end,
         buttons = {{{
-            text = _t(self, "cancel", "Cancel"),
+            text = (self.loc:t("cancel") or "Cancel"),
             is_enter_default = true,
             callback = function() cancelRequest("Plot recap cancelled by user") end,
         }}},
@@ -324,7 +316,7 @@ function M:fetchPlotRecap(current_page)
         if is_cancelled then return end
         if not context then
             finishRequest()
-            showMessageDialog(self, _t(self, ctx_err, "Could not read any text from this book to summarize."))
+            showMessageDialog(self, self.loc:t("plot_recap_no_text") or "Could not read any text from this book to summarize.")
             return
         end
 
@@ -347,7 +339,7 @@ function M:fetchPlotRecap(current_page)
             end
             if os.time() - started_at > timeout then
                 cancelRequest("Plot recap timed out")
-                showMessageDialog(self, _t(self, "error_timeout", "Request timed out"))
+                showMessageDialog(self, (self.loc:t("error_timeout") or "Request timed out"))
                 return
             end
             local res, err_code, res_err = self.ai_helper:checkAsyncResult(result_file, request_pid)
@@ -401,30 +393,29 @@ function M:displayPlotRecap(recap)
 
     local total_pages = nil
     pcall(function() total_pages = self.ui.document:getPageCount() end)
-    local header_fmt = _t(self, "plot_recap_position", "Up to page %d of %d")
+    local header_fmt = (self.loc:t("plot_recap_position") or "Up to page %d of %d")
     local header = total_pages and header_fmt:format(recap.page or 0, total_pages)
-        or ((_t(self, "page", "Page")) .. " " .. tostring(recap.page or "?"))
+        or (self.loc:t("plot_recap_position_short") or "Up to page %d"):format(recap.page or 0)
     local body = header .. "\n\n" .. recap.text
     if recap.used_timeline == false then
-        body = body .. "\n\n" .. _t(self, "plot_recap_text_only_note",
-            "Tip: fetch X-Ray data for this book to give the recap the full chapter timeline, not just the most recent pages.")
+        body = body .. "\n\n" .. (self.loc:t("plot_recap_text_only_note") or "Tip: fetch X-Ray data for this book to give the recap the full chapter timeline, not just the most recent pages.")
     end
 
     local viewer
     viewer = TextViewer:new{
         modal = true,
-        title = _t(self, "plot_recap_title", "Story So Far"),
+        title = (self.loc:t("plot_recap_title") or "Story So Far"),
         text = body,
         buttons_table = {{
             {
-                text = _t(self, "plot_recap_regenerate", "Regenerate"),
+                text = (self.loc:t("plot_recap_regenerate") or "Regenerate"),
                 callback = function()
                     UIManager:close(viewer)
                     UIManager:nextTick(function() self:showPlotRecap(true) end)
                 end,
             },
             {
-                text = _t(self, "close", "Close"),
+                text = (self.loc:t("close") or "Close"),
                 is_enter_default = true,
                 callback = function() UIManager:close(viewer) end,
             },
@@ -476,13 +467,13 @@ function M:offerPlotRecap(last_read_time)
     local dlg
     dlg = ButtonDialog:new{
         modal = true,
-        title = _t(self, "plot_recap_offer_title", "Welcome back!") .. "\n\n"
-            .. _t(self, "plot_recap_offer_text", "You haven't read this book for %d days. Want a quick recap of the story so far?"):format(days_away),
+        title = (self.loc:t("plot_recap_offer_title") or "Welcome back!") .. "\n\n"
+            .. (self.loc:t("plot_recap_offer_text") or "You haven't read this book for %d days. Want a quick recap of the story so far?"):format(days_away),
         buttons = {
             {
-                { text = _t(self, "plot_recap_offer_no", "No thanks"), callback = function() UIManager:close(dlg) end },
+                { text = (self.loc:t("plot_recap_offer_no") or "No thanks"), callback = function() UIManager:close(dlg) end },
                 {
-                    text = _t(self, "plot_recap_offer_yes", "Show recap"),
+                    text = (self.loc:t("plot_recap_offer_yes") or "Show recap"),
                     is_enter_default = true,
                     callback = function()
                         UIManager:close(dlg)
@@ -492,7 +483,7 @@ function M:offerPlotRecap(last_read_time)
             },
             {
                 {
-                    text = _t(self, "plot_recap_offer_disable", "Don't ask again"),
+                    text = (self.loc:t("plot_recap_offer_disable") or "Don't ask again"),
                     callback = function()
                         UIManager:close(dlg)
                         if self.ai_helper then self.ai_helper:saveSettings({ plot_recap_auto_days = 0 }) end
@@ -535,29 +526,29 @@ end
 function M:showPlotRecapLengthSettings()
     local XRaySettingsCard = require(plugin_path .. "xray_settings_card")
     XRaySettingsCard.show(self, {
-        title = _t(self, "plot_recap_length_title", "Recap Length"),
+        title = (self.loc:t("plot_recap_length_title") or "Recap Length"),
         options = {
-            { text = _t(self, "plot_recap_length_short", "Short (1 paragraph)"), value = "short" },
-            { text = _t(self, "plot_recap_length_medium", "Medium (3-4 paragraphs)"), value = "medium" },
-            { text = _t(self, "plot_recap_length_long", "Detailed (6-8 paragraphs)"), value = "long" },
+            { text = (self.loc:t("plot_recap_length_short") or "Short (1 paragraph)"), value = "short" },
+            { text = (self.loc:t("plot_recap_length_medium") or "Medium (3-4 paragraphs)"), value = "medium" },
+            { text = (self.loc:t("plot_recap_length_long") or "Detailed (6-8 paragraphs)"), value = "long" },
         },
         get_current_func = function() return self:getPlotRecapLength() end,
         save_func = function(val)
             self.ai_helper:saveSettings({ plot_recap_length = val })
             UIManager:setDirty(nil, "ui")
         end,
-        about_text = _t(self, "plot_recap_length_about", "Controls how long the AI plot recap is. Longer recaps cover more side plots but take a bit longer to generate."),
+        about_text = (self.loc:t("plot_recap_length_about") or "Controls how long the AI plot recap is. Longer recaps cover more side plots but take a bit longer to generate."),
     })
 end
 
 function M:showPlotRecapAutoSettings()
     local XRaySettingsCard = require(plugin_path .. "xray_settings_card")
-    local days_fmt = _t(self, "plot_recap_auto_after_days", "After %d days away")
+    local days_fmt = (self.loc:t("plot_recap_auto_after_days") or "After %d days away")
     XRaySettingsCard.show(self, {
-        title = _t(self, "plot_recap_auto_title", "Offer Recap After a Break"),
+        title = (self.loc:t("plot_recap_auto_title") or "Offer Recap After a Break"),
         options = {
-            { text = _t(self, "plot_recap_auto_off", "Never (menu only)"), value = 0 },
-            { text = _t(self, "plot_recap_auto_after_1_day", "After 1 day away"), value = 1 },
+            { text = (self.loc:t("plot_recap_auto_off") or "Never (menu only)"), value = 0 },
+            { text = (self.loc:t("plot_recap_auto_after_1_day") or "After 1 day away"), value = 1 },
             { text = days_fmt:format(3), value = 3 },
             { text = days_fmt:format(7), value = 7 },
             { text = days_fmt:format(14), value = 14 },
@@ -567,7 +558,7 @@ function M:showPlotRecapAutoSettings()
             self.ai_helper:saveSettings({ plot_recap_auto_days = val })
             UIManager:setDirty(nil, "ui")
         end,
-        about_text = _t(self, "plot_recap_auto_about", "When you open a book (or wake your device) after not reading it for a while, X-Ray offers a short AI recap of the story up to where you stopped.\n\nNothing is sent to the AI unless you accept. Each recap uses [B]one[/B] AI API call."),
+        about_text = (self.loc:t("plot_recap_auto_about") or "When you open a book (or wake your device) after not reading it for a while, X-Ray offers a short AI recap of the story up to where you stopped.\n\nNothing is sent to the AI unless you accept. Each recap uses [B]one[/B] AI API call."),
     })
 end
 

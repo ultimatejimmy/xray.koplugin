@@ -375,6 +375,39 @@ REQUIRED JSON FORMAT:
   ]
 }]],
 
+    -- Spoiler-free "story so far" recap up to the reader's current position
+    plot_recap = [[Book: %s
+Author: %s
+
+TASK:
+The reader is returning to this book after a break. Write a recap of everything that has happened in the story UP TO the reader's current position, so they can pick up reading again with confidence.
+
+SOURCES (use ONLY these two):
+1. CHAPTER EVENTS SO FAR: verified summaries of the chapters the reader has already finished.
+2. STORY TEXT: the raw text the reader read most recently. Its LAST WORD is exactly where the reader stopped.
+
+WRITING RULES:
+- SYNTHESIZE. Retell the story in your own words as one flowing narrative. Do NOT copy sentences from the story text and do NOT just list the chapter events one by one. Condense the story text to its plot-relevant essence.
+- Cover the main plot threads, the key characters (by name) and their goals or relationships, and any open questions or tension.
+- Finish with one or two sentences describing exactly where the story stands at the moment the reader stopped.
+- Length: %s
+- Plain prose only. Separate paragraphs with \n\n. No markdown, no headings, no bullet points, no chapter numbers.
+
+STRICT ANTI-SPOILER RULES:
+- Nothing after the last word of STORY TEXT may appear in the recap: no later events, deaths, twists, revealed identities, or outcomes, not even as hints or foreshadowing.
+- Do NOT use any outside knowledge of this book, its sequels, or adaptations, even if you recognize it. If the sources do not say it, leave it out.
+
+CHAPTER EVENTS SO FAR:
+%s
+
+STORY TEXT (ends at the reader's current position):
+%s
+
+REQUIRED JSON FORMAT:
+{
+  "recap": "The full recap text, with paragraphs separated by \n\n."
+}]],
+
     -- Single Chapter Delta Extraction (Sequential Horizon & Full Book Scan)
     chapter_delta = [[Book: %s
 Author: %s
