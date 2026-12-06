@@ -33,9 +33,22 @@ package.loaded["lfs"] = {
         if path:match("%.sdr$") or path:match("%.sdr/$") then
             return { mode = "directory", modification = 123456789 }
         end
-        local ok_dir = os.execute("test -d '" .. tostring(path):gsub("'", "'\\''") .. "' 2>/dev/null")
-        if ok_dir == 0 or ok_dir == true then
+        local quoted = "'" .. tostring(path):gsub("'", "'\\''") .. "'"
+        local function test(flag)
+            local rc = os.execute("test " .. flag .. " " .. quoted .. " 2>/dev/null")
+            return rc == 0 or rc == true
+        end
+        if test("-d") then
             return { mode = "directory", modification = 123456789 }
+        end
+        -- Only open regular files: opening a named pipe for reading blocks
+        -- until a writer appears. Tests scan real folders such as /tmp, and
+        -- GitHub's runners keep FIFOs there (e.g. .NET clr-debug-pipe-*).
+        if not test("-f") then
+            if test("-e") then
+                return { mode = "other", modification = 123456789 }
+            end
+            return nil
         end
         local f = io.open(path, "r")
         if f then
