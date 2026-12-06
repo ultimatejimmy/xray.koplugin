@@ -87,11 +87,51 @@ describe("X-Ray Plot Recap", function()
                 { title = "Chapter 1", page = 1 }, { title = "Chapter 2", page = 10 },
                 { title = "Chapter 3", page = 20 }, { title = "Chapter 4", page = 30 },
             }
-            local lines, last_page = p:collectPlotRecapEvents(25, toc, nil, nil)
+            local lines, covered_until = p:collectPlotRecapEvents(25, toc, nil, nil)
             assert.are.equal(2, #lines)
             assert.are.equal("- Chapter 1: Anna arrives in town.", lines[1])
             assert.are.equal("- Chapter 2: Anna meets Tom.", lines[2])
-            assert.are.equal(10, last_page)
+            -- Chapter 2 ends where Chapter 3 starts
+            assert.are.equal(20, covered_until)
+        end)
+
+        it("treats a part event as unfinished while the reader is inside that part", function()
+            local p = makePlugin({ page = 25, timeline = {
+                { chapter = "Part 1", event = "Part one events.", page = 1 },
+                { chapter = "Part 2", event = "Whole part two, including its ending.", page = 10 },
+            } })
+            local toc = {
+                { title = "Part 1", page = 1, depth = 1 },
+                { title = "Part 2", page = 10, depth = 1 },
+                { title = "Chapter 3", page = 10, depth = 2 },
+                { title = "Chapter 4", page = 20, depth = 2 },
+                { title = "Part 3", page = 40, depth = 1 },
+            }
+            local lines, covered_until = p:collectPlotRecapEvents(25, toc, nil, nil)
+            assert.are.equal(1, #lines)
+            assert.are.equal("- Part 1: Part one events.", lines[1])
+            assert.are.equal(10, covered_until)
+        end)
+
+        it("matches a chapter event to its own TOC entry in a nested TOC", function()
+            local p = makePlugin({ page = 25, timeline = {
+                { chapter = "Chapter 3", event = "Chapter three events.", page = 10 },
+            } })
+            local toc = {
+                { title = "Part 2", page = 10, depth = 1 },
+                { title = "Chapter 3", page = 10, depth = 2 },
+                { title = "Chapter 4", page = 20, depth = 2 },
+                { title = "Part 3", page = 40, depth = 1 },
+            }
+            local lines, covered_until = p:collectPlotRecapEvents(25, toc, nil, nil)
+            assert.are.equal(1, #lines)
+            assert.are.equal(20, covered_until)
+        end)
+
+        it("includes nothing when the book has no TOC", function()
+            local p = makePlugin({ page = 25, timeline = timeline() })
+            local lines = p:collectPlotRecapEvents(25, {}, nil, nil)
+            assert.are.equal(0, #lines)
         end)
 
         it("never includes the event of the chapter being read", function()
@@ -185,6 +225,30 @@ describe("X-Ray Plot Recap", function()
             p.book_data.plot_recap = { text = "Recap", page = 25, length = "short" }
             p:showPlotRecap()
             assert.are.equal(2, p.fetched)
+        end)
+
+        it("keeps the recap in memory only when the book has no X-Ray cache", function()
+            local p = makePlugin({ page = 25 })
+            local saved = 0
+            p.cache_manager = {
+                loadCache = function() return nil end,
+                asyncSaveCache = function() saved = saved + 1 end,
+            }
+            p:storePlotRecap({ text = "Recap", page = 25, length = "medium" })
+            assert.is_nil(p.book_data)
+            assert.are.equal(0, saved)
+            withStubs(p)
+            p:showPlotRecap()
+            assert.are.equal(1, p.displayed)
+        end)
+
+        it("saves the recap into an existing X-Ray cache", function()
+            local p = makePlugin({ page = 25 })
+            local saved_data = nil
+            p.cache_manager = { asyncSaveCache = function(_, _, data) saved_data = data end }
+            p.book_data = { characters = {} }
+            p:storePlotRecap({ text = "Recap", page = 25, length = "medium" })
+            assert.are.equal("Recap", saved_data.plot_recap.text)
         end)
 
         it("regenerates on explicit refresh", function()

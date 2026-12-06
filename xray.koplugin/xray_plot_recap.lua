@@ -51,7 +51,7 @@ function M:getPlotRecapAutoDays()
     return math.max(0, days)
 end
 
--- Flat TOC as a list of { title, page } sorted by page
+-- Flat TOC as a list of { title, page, depth } sorted by page, parents first
 local function getFlatToc(self)
     local raw_toc
     pcall(function()
@@ -66,45 +66,66 @@ local function getFlatToc(self)
         if not p and ch.xpointer and self.ui.document.getPageFromXPointer then
             pcall(function() p = self.ui.document:getPageFromXPointer(ch.xpointer) end)
         end
-        if p then table.insert(toc, { title = ch.title, page = p }) end
+        if p then table.insert(toc, { title = ch.title, page = p, depth = tonumber(ch.depth) or 1 }) end
     end
-    table.sort(toc, function(a, b) return a.page < b.page end)
+    table.sort(toc, function(a, b)
+        if a.page ~= b.page then return a.page < b.page end
+        return a.depth < b.depth
+    end)
     return toc, raw_toc
 end
 
--- Start page of the chapter containing `page` (1 when the book has no TOC)
-local function chapterStartForPage(toc, page)
-    local start = 1
-    for _, ch in ipairs(toc) do
-        if ch.page <= page then start = ch.page else break end
-    end
-    return start
+local function normTitle(s)
+    if type(s) ~= "string" then return "" end
+    return s:lower():gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
 end
 
--- First TOC page strictly after `page`, or nil
-local function nextChapterStart(toc, page)
+--[[
+    First page after the TOC section a timeline event summarizes, or nil when
+    that section runs to the end of the book (or the book has no TOC).
+    The section is the TOC entry at the event's page whose title matches the
+    event; otherwise the outermost entry there, which is the safe choice: in a
+    nested TOC ("Part 2" > "Chapter 5") the event may cover the whole part.
+--]]
+local function sectionEndPage(toc, ev_page, ev_title)
+    local anchor = nil
+    local want = normTitle(ev_title)
     for _, ch in ipairs(toc) do
-        if ch.page > page then return ch.page end
+        if ch.page == ev_page then
+            if want ~= "" and normTitle(ch.title) == want then anchor = ch; break end
+            if not anchor or ch.depth < anchor.depth then anchor = ch end
+        end
+    end
+    if not anchor then
+        -- Event page is not a TOC start: use the section it falls into
+        for _, ch in ipairs(toc) do
+            if ch.page < ev_page then anchor = ch else break end
+        end
+    end
+    if not anchor then return nil end
+    for _, ch in ipairs(toc) do
+        if ch.page > ev_page and ch.depth <= anchor.depth then return ch.page end
     end
     return nil
 end
 
 --[[
-    Timeline events the reader has fully read: their chapter starts before the
-    chapter the reader is in now. The current chapter's event is excluded on
-    purpose because it summarizes the whole chapter, including pages ahead.
-    Returns the event lines and the start page of the last covered chapter.
+    Timeline events the reader has fully read: the TOC section each event
+    summarizes must end at or before the current page. The event of the
+    section being read is excluded on purpose because it summarizes pages
+    that are still ahead.
+    Returns the event lines and the page where uncovered text begins.
 --]]
 function M:collectPlotRecapEvents(current_page, toc, raw_toc, cur_story)
     local lines = {}
-    local last_covered_page = nil
+    local covered_until = nil
     if not self.timeline or #self.timeline == 0 then return lines, nil end
 
     if self.assignTimelinePages and raw_toc then
         pcall(function() self:assignTimelinePages(self.timeline, raw_toc, false) end)
     end
 
-    local cur_chapter_start = chapterStartForPage(toc, current_page)
+    for _, ch in ipairs(toc) do ch.depth = ch.depth or 1 end
     local cur_chapter_idx = self.getCurrentChapterIndex and self:getCurrentChapterIndex(current_page)
 
     local events = {}
@@ -113,9 +134,10 @@ function M:collectPlotRecapEvents(current_page, toc, raw_toc, cur_story)
         local is_prior_book = ev.source == "series_prior" or ev.source_book ~= nil
         if type(text) == "string" and text ~= "" and text ~= "---" and not is_prior_book then
             local pg = tonumber(ev.page)
-            local finished
+            local finished, section_end = false, nil
             if pg then
-                finished = pg < cur_chapter_start
+                section_end = sectionEndPage(toc, pg, ev.chapter)
+                finished = section_end ~= nil and section_end <= current_page
             else
                 local ci = tonumber(ev.chapter_index)
                 finished = ci ~= nil and cur_chapter_idx ~= nil and ci < cur_chapter_idx
@@ -123,7 +145,10 @@ function M:collectPlotRecapEvents(current_page, toc, raw_toc, cur_story)
             if finished and cur_story and self.isEntityInCurrentStory then
                 finished = self:isEntityInCurrentStory(ev, cur_story)
             end
-            if finished then table.insert(events, ev) end
+            if finished then
+                ev._recap_end = section_end
+                table.insert(events, ev)
+            end
         end
     end
 
@@ -137,10 +162,11 @@ function M:collectPlotRecapEvents(current_page, toc, raw_toc, cur_story)
         local chapter = (type(ev.chapter) == "string" and ev.chapter ~= "") and ev.chapter or nil
         local text = (ev.event or ev.description):gsub("%s+", " ")
         table.insert(lines, chapter and ("- " .. chapter .. ": " .. text) or ("- " .. text))
-        local pg = tonumber(ev.page)
-        if pg and (not last_covered_page or pg > last_covered_page) then last_covered_page = pg end
+        local e = ev._recap_end
+        if e and (not covered_until or e > covered_until) then covered_until = e end
+        ev._recap_end = nil
     end
-    return lines, last_covered_page
+    return lines, covered_until
 end
 
 --[[
@@ -158,18 +184,16 @@ function M:buildPlotRecapContext(current_page)
     end
 
     local toc, raw_toc = getFlatToc(self)
-    local event_lines, last_covered_page = self:collectPlotRecapEvents(current_page, toc, raw_toc, cur_story)
+    local event_lines, covered_until = self:collectPlotRecapEvents(current_page, toc, raw_toc, cur_story)
 
-    -- Raw text starts right after the last chapter covered by the timeline, so
-    -- chapters read since the last X-Ray fetch are not lost.
-    local text_start = chapterStartForPage(toc, current_page)
+    -- Raw text starts where the timeline coverage ends, so chapters read since
+    -- the last X-Ray fetch are not lost. Without a timeline it starts at the
+    -- beginning of the book (getTextForAnalysis keeps the most recent part).
+    local text_start = nil
     local budget = TEXT_BUDGET_TEXT_ONLY
     if #event_lines > 0 then
         budget = TEXT_BUDGET_WITH_TIMELINE
-        local after_covered = last_covered_page and nextChapterStart(toc, last_covered_page)
-        if after_covered and after_covered < text_start then text_start = after_covered end
-    else
-        text_start = nil -- no timeline: take text from the start of the book
+        text_start = covered_until
     end
 
     if not self.chapter_analyzer then
@@ -218,7 +242,7 @@ end
 function M:showPlotRecap(force_refresh)
     if self.destroyed or not self.ui or not self.ui.document then return end
     local current_page = self:getCurrentDocPage()
-    local cached = self.book_data and self.book_data.plot_recap
+    local cached = (self.book_data and self.book_data.plot_recap) or self._plot_recap_session
     if not force_refresh and type(cached) == "table" and type(cached.text) == "string" and cached.text ~= "" then
         local cp = tonumber(cached.page)
         -- Never reuse a recap written further into the book than the reader is now
@@ -376,8 +400,12 @@ function M:storePlotRecap(recap)
     if not self.cache_manager then
         self.cache_manager = require(plugin_path .. "xray_cachemanager"):new()
     end
+    -- Without an X-Ray cache the recap stays in memory for this session, so a
+    -- cache file holding nothing but a recap is never created.
+    self._plot_recap_session = recap
     if not self.book_data then
-        self.book_data = self.cache_manager:loadCache(self.ui.document.file) or {}
+        self.book_data = self.cache_manager:loadCache(self.ui.document.file)
+        if not self.book_data then return end
     end
     self.book_data.plot_recap = recap
     if self.saveCurrentBookCache then
@@ -459,8 +487,6 @@ end
 function M:offerPlotRecap(last_read_time)
     if self.destroyed or not self.ui or not self.ui.document then return end
     if not self:shouldOfferPlotRecap(last_read_time) then return end
-    -- Only once per session; a later resume can offer again
-    self._plot_recap_offered_at = os.time()
 
     local days_away = math.floor((os.time() - last_read_time) / DAY_SECONDS)
     local ButtonDialog = require("ui/widget/buttondialog")
