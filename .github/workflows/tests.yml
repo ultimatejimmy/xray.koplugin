@@ -1,0 +1,46 @@
+name: Tests
+
+# Same checks as tools/wsl_test.ps1, run on GitHub's Linux runners:
+# translation sync, Luacheck (undeclared globals) and the unit tests on
+# KOReader's bundled LuaJIT.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Lint and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check translation sync
+        run: python3 -X utf8 tools/check_translations.py
+
+      - name: Install Luacheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua-check
+
+      - name: Luacheck (undeclared globals)
+        run: luacheck xray.koplugin/*.lua --only 113
+
+      - name: Download KOReader (for its bundled LuaJIT)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          url=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/koreader/koreader/releases/latest \
+            | jq -r '.assets[].browser_download_url | select(test("x86_64.*\\.AppImage$"))' | head -n1)
+          if [ -z "$url" ]; then echo "No KOReader x86_64 AppImage found"; exit 1; fi
+          echo "Using $url"
+          curl -fsSL -o koreader.AppImage "$url"
+          chmod +x koreader.AppImage
+          ./koreader.AppImage --appimage-extract > /dev/null
+          test -x squashfs-root/usr/lib/koreader/luajit
+
+      - name: Run unit tests
+        run: SQUASHFS_ROOT="$PWD/squashfs-root" ./squashfs-root/usr/lib/koreader/luajit tools/spec_runner.lua

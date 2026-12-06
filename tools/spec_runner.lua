@@ -212,6 +212,7 @@ local specs = {
     "spec/xray_log_viewer_spec.lua",
     "spec/xray_temporal_gates_spec.lua",
     "spec/xray_architecture_contract_spec.lua",
+    "spec/xray_plot_recap_spec.lua",
 }
 
 if arg and arg[1] then
