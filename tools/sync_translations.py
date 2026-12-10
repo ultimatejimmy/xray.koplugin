@@ -37,7 +37,8 @@ ALLOWLIST = {
 LANG_ALLOWLIST = {
     'cs': {'label_role', 'edit_field_role'},
     'de': {'illustration', 'label_definition', 'label_name', 'popup_font_size_normal',
-           'edit_field_definition', 'edit_field_status'},
+           'edit_field_definition', 'edit_field_status',
+           'edit_field_name'},
     'es': {'error', 'no', 'popup_font_size_normal', 'unit_underline_invisible'},
     'fr': {
         'book_mode_auto', 'book_mode_fiction', 'book_type_fiction',

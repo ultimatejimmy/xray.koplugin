@@ -32,6 +32,27 @@ msgstr "AI Scan"
 msgid "ai_scanning_duplicates"
 msgstr "AI is scanning for duplicates..."
 
+msgid "alias_add"
+msgstr "Add alias"
+
+msgid "alias_add_scope_title"
+msgstr "Add the alias %s?"
+
+msgid "alias_not_used"
+msgstr "No longer used from here"
+
+msgid "alias_page_title"
+msgstr "Aliases of %s"
+
+msgid "alias_remove_button"
+msgstr "Remove"
+
+msgid "alias_remove_title"
+msgstr "Remove the alias %s?"
+
+msgid "alias_was_wrong"
+msgstr "It was wrong"
+
 msgid "anthology_detected_status"
 msgstr "Currently active: Anthology Mode (%d stories detected)"
 
@@ -278,6 +299,9 @@ msgstr "Edit description"
 msgid "edit_entry"
 msgstr "Edit"
 
+msgid "edit_field_aliases"
+msgstr "Aliases"
+
 msgid "edit_field_biography"
 msgstr "Biography"
 
@@ -287,8 +311,14 @@ msgstr "Definition"
 msgid "edit_field_description"
 msgstr "Description"
 
+msgid "edit_field_event"
+msgstr "Event"
+
 msgid "edit_field_gender"
 msgstr "Gender"
+
+msgid "edit_field_name"
+msgstr "Name"
 
 msgid "edit_field_occupation"
 msgstr "Occupation"
@@ -1238,17 +1268,41 @@ msgstr "This will discard all cached X-Ray data for this book and fetch fresh da
 msgid "rebuild_confirm_title"
 msgstr "Rebuild X-Ray Data"
 
+msgid "rebuild_done"
+msgstr "Updated the later history of %s."
+
 msgid "refresh"
 msgstr "Refresh"
 
 msgid "regenerate_all"
 msgstr "Re-generate All"
 
+msgid "regenerate_busy"
+msgstr "X-Ray is busy with another request. Try again shortly."
+
+msgid "regenerate_button"
+msgstr "Regenerate"
+
+msgid "regenerate_failed"
+msgstr "The event could not be rewritten."
+
+msgid "regenerate_no_text"
+msgstr "The text for this event could not be read."
+
+msgid "regenerate_offline"
+msgstr "Regenerating needs a connection and an API key."
+
+msgid "regenerating_event"
+msgstr "Rewriting the event..."
+
 msgid "reject_pair"
 msgstr "Reject"
 
 msgid "relookup_button"
 msgstr "Re-lookup '%s'"
+
+msgid "rename_scope_title"
+msgstr "Change the name to %s?"
 
 msgid "restore_button"
 msgstr "Restore"
@@ -1264,6 +1318,15 @@ msgstr "Review"
 
 msgid "save"
 msgstr "Save Series"
+
+msgid "scope_correction"
+msgstr "Correction (whole book)"
+
+msgid "scope_revealed"
+msgstr "Revealed here (from this page)"
+
+msgid "scope_whole_book"
+msgstr "Applies to whole book"
 
 msgid "search"
 msgstr "search"

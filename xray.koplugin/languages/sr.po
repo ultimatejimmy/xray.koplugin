@@ -41,6 +41,34 @@ msgstr "AI skeniranje"
 msgid "ai_scanning_duplicates"
 msgstr "АИ скенира дупликате..."
 
+# en-hash: 58b4e7a2f46e7e703182ee83419b484f
+msgid "alias_add"
+msgstr "Додај алијас"
+
+# en-hash: ca30fa3d11c839c3fc8caaaa5616b17c
+msgid "alias_add_scope_title"
+msgstr "Додати алијас %s?"
+
+# en-hash: 8c1ac44fe2d5b4b9aaad54d81d470599
+msgid "alias_not_used"
+msgstr "Више се не користи одавде"
+
+# en-hash: e90458eeef54ea523cda6047af4a105c
+msgid "alias_page_title"
+msgstr "Алијаси за %s"
+
+# en-hash: 1063e38cb53d94d386f21227fcd84717
+msgid "alias_remove_button"
+msgstr "Ukloni"
+
+# en-hash: 2aaa727e1da445aa5dbdfff7900dfed5
+msgid "alias_remove_title"
+msgstr "Уклонити алијас %s?"
+
+# en-hash: 6f3a962d77054cb3966c9bdde92583c4
+msgid "alias_was_wrong"
+msgstr "Било је погрешно"
+
 # en-hash: 92bf6045d6ab18f624a09ab3db94e6e8
 msgid "anthology_detected_status"
 msgstr "Aktivno: Režim antologije (otkriveno %d priča)"
@@ -369,6 +397,10 @@ msgstr "Уреди опис"
 msgid "edit_entry"
 msgstr "Uredi"
 
+# en-hash: 9ab81f57823f6aeb02362291f23883e6
+msgid "edit_field_aliases"
+msgstr "Алијаси"
+
 # en-hash: 9100c7317c2f55730e163e7e710c0a52
 msgid "edit_field_biography"
 msgstr "Biografija"
@@ -381,9 +413,17 @@ msgstr "Definicija"
 msgid "edit_field_description"
 msgstr "Opis"
 
+# en-hash: a4ecfc70574394990cf17bd83df499f7
+msgid "edit_field_event"
+msgstr "Događaj"
+
 # en-hash: 019ec3132cdf8ee0f2e2a75cf5d3e459
 msgid "edit_field_gender"
 msgstr "Pol"
+
+# en-hash: 49ee3087348e8d44e1feda1917443987
+msgid "edit_field_name"
+msgstr "Име"
 
 # en-hash: 752a9c20f00cd77f7c2aab0a5f7e78d1
 msgid "edit_field_occupation"
@@ -1649,6 +1689,10 @@ msgstr "Ovo će odbaciti sve keširane X-Ray podatke za ovu knjigu i preuzeti sv
 msgid "rebuild_confirm_title"
 msgstr "Ponovo izgradi X-Ray podatke"
 
+# en-hash: 445b8eff716a54c54a3cf94b2297637c
+msgid "rebuild_done"
+msgstr "Ажурирана је каснија историја за %s."
+
 # en-hash: 63a6a88c066880c5ac42394a22803ca6
 msgid "refresh"
 msgstr "Osveži"
@@ -1657,6 +1701,30 @@ msgstr "Osveži"
 msgid "regenerate_all"
 msgstr "Поново генериши све"
 
+# en-hash: 122e72b4bdccc7d492ccb2834bd38395
+msgid "regenerate_busy"
+msgstr "X-Ray je zauzet drugim zahtevom. Pokušajte ponovo uskoro."
+
+# en-hash: b2326c3a3498ee50c8120fbaede6eeed
+msgid "regenerate_button"
+msgstr "Generiši ponovo"
+
+# en-hash: 93821f908deb1cc1f3f534ee8dc49760
+msgid "regenerate_failed"
+msgstr "Događaj nije mogao biti ponovo ispisan."
+
+# en-hash: 2873861f42e2b7fa45ca16ddfcd8e446
+msgid "regenerate_no_text"
+msgstr "Tekst za ovaj događaj se nije mogao pročitati."
+
+# en-hash: 856fafffc4785e7b25d7b4d4c1e868f9
+msgid "regenerate_offline"
+msgstr "Ponovno generisanje zahteva internet vezu i API ključ."
+
+# en-hash: 989e94191aee4aa70e7da4fcee13d741
+msgid "regenerating_event"
+msgstr "Prepisivanje događaja..."
+
 # en-hash: d98ac12774fca5c3cbaffe276840c55f
 msgid "reject_pair"
 msgstr "Odbaci"
@@ -1664,6 +1732,10 @@ msgstr "Odbaci"
 # en-hash: 88e790884cd8072ac5a804be29a0a287
 msgid "relookup_button"
 msgstr "Поново потражи '%s'"
+
+# en-hash: a7f560abc9152c89b830ffd6f78d98de
+msgid "rename_scope_title"
+msgstr "Променити име у %s?"
 
 # en-hash: 2bd339d85ee3b33e513359ce781b60cc
 msgid "restore_button"
@@ -1684,6 +1756,18 @@ msgstr "Прегледај"
 # en-hash: 1ab68556edc631c3b7691ceeae8134ab
 msgid "save"
 msgstr "Сачувај"
+
+# en-hash: a12a857b86629c9548467e16d6b5f0ba
+msgid "scope_correction"
+msgstr "Исправка (цела књига)"
+
+# en-hash: af0e4f63aa7b696aae7107b5b760bcfb
+msgid "scope_revealed"
+msgstr "Откривено овде (са ове странице)"
+
+# en-hash: 995b879238d790867175740d102b9085
+msgid "scope_whole_book"
+msgstr "Важи за целу књигу"
 
 # en-hash: 06a943c59f33a34bb5924aaf72cd2995
 msgid "search"

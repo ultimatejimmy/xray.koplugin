@@ -473,6 +473,7 @@ function XRayBottomPopup:_buildContent()
                     full_text_for_viewer = full_text_for_viewer .. "\n\n[" .. get_loc_t("label_reasoning", "AI Reasoning") .. "]\n" .. e.ai_reasoning
                 end
                 local viewer = TextViewer:new{
+                    modal = true, -- the list underneath is modal
                     title = e.name,
                     text = full_text_for_viewer,
                 }
@@ -537,6 +538,13 @@ function XRayBottomPopup:_buildContent()
         and plugin:getDeleteButton(self.list_entity)
     if delete_btn then
         table.insert(raw_button_defs, { label = delete_btn.label, cb = delete_btn.callback, icon = "trash-2.svg" })
+    end
+
+    if self.timeline_event and plugin and plugin.getTimelineButtons then
+        local icons = { "edit-3.svg", "trash-2.svg" }
+        for i, button in ipairs(plugin:getTimelineButtons(self.timeline_event, self.list_opts)) do
+            table.insert(raw_button_defs, { label = button.label, cb = button.callback, icon = icons[i] })
+        end
     end
 
     -- D. Highlight Menu button (when opened via auto-popup)
@@ -800,6 +808,9 @@ local function showBottomPopup(plugin, entity, opts)
     if plugin.getUnlockedAliases then
         normalized.aliases = plugin:getUnlockedAliases(entity)
     end
+    if plugin.getDisplayName and entity.name_history then
+        normalized.name = plugin:getDisplayName(entity)
+    end
 
     if plugin.resolveEntityState and (entity.states and #entity.states > 0) then
         local r_role, r_status, r_desc = plugin:resolveEntityState(entity)
@@ -848,6 +859,7 @@ local function showBottomPopup(plugin, entity, opts)
         -- The stored entry itself; `entity` above is a copy resolved for display
         list_entity     = opts and opts.source == "menu" and entity or nil,
         list_opts       = opts,
+        timeline_event  = opts and opts.source == "menu" and opts.timeline_event or nil,
     }
     plugin.active_details_dialog = popup
     UIManager:show(popup)

@@ -218,6 +218,51 @@ describe("xray_entity_edit field edits", function()
         end)
     end)
 
+    it("sends the edited text with an update, not the text it replaced", function()
+        hero.history = { { page = 5, description = "Early" }, { page = 45, description = "Wrong text" } }
+        plugin:applyFieldEdit(hero, "description", "My text")
+        local sent = plugin:getPromptEntries(plugin.characters)
+        assert.are.equal("My text", sent[1].description)
+        assert.is_nil(sent[1].history)
+        assert.are.equal("Latest text", hero.description) -- the stored entry is untouched
+    end)
+
+    it("tells chapter scans the whole correction", function()
+        local long = "My correction. " .. string.rep("More detail. ", 40) .. "The end of it."
+        plugin:applyFieldEdit(hero, "description", long)
+        local manifest = plugin:buildCompactEntityManifest()
+        assert.is_not_nil(manifest:find("READER'S CORRECTIONS", 1, true))
+        assert.is_not_nil(manifest:find("The end of it.", 1, true))
+    end)
+
+    it("leaves out corrections made further on than the reader", function()
+        plugin:applyFieldEdit(hero, "description", "My text")
+        page = 10
+        assert.are.equal("", plugin:getReaderCorrections())
+    end)
+
+    it("adds the corrections to a prompt", function()
+        local AIHelper = require("xray_aihelper")
+        local helper = setmetatable({
+            log = function() end,
+            settings = {},
+            prompts = { author_only = "Book %s" },
+            getTargetLanguageMandate = function() return "LANG" end,
+        }, { __index = AIHelper })
+        local prompt = helper:createPrompt("T", "A", { reader_corrections = "READER SAYS X" }, "author_only")
+        assert.is_not_nil(prompt:find("READER SAYS X", 1, true))
+    end)
+
+    it("keeps edited entries when the data is rebuilt", function()
+        local ui = require("xray_ui")
+        plugin:applyFieldEdit(hero, "description", "My text")
+        table.insert(plugin.characters, { name = "Unedited" })
+        ui._clearAIData(plugin)
+        assert.are.equal(1, #plugin.characters)
+        assert.are.equal("Alice", plugin.characters[1].name)
+        assert.are.equal(plugin.characters, plugin.book_data.characters)
+    end)
+
     it("keeps edits through a full fetch", function()
         plugin:applyFieldEdit(hero, "description", "My text")
         page = 80

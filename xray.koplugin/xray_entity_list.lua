@@ -824,7 +824,8 @@ function EntityListOverlay:prepareItems()
 
         if visible then
             unfiltered_visible_count = unfiltered_visible_count + 1
-            local name = (entity.name or entity.chapter or ""):lower()
+            local name = ((p and p.getDisplayName and p:getDisplayName(entity, cur_page))
+                or entity.name or entity.chapter or ""):lower()
             local desc_resolved = (p and p.resolveDescriptionForPage and p:resolveDescriptionForPage(entity, cur_page))
             if not desc_resolved or desc_resolved == "---" then
                 desc_resolved = entity.description or entity.definition or entity.biography or entity.event or entity.snippet or ""
@@ -862,8 +863,9 @@ function EntityListOverlay:prepareItems()
             table.sort(entries, function(a, b)
                 local ea = (self.mode == "linked_entries" and a.item.item) or a.item
                 local eb = (self.mode == "linked_entries" and b.item.item) or b.item
-                local na = (ea.name or ea.chapter or ""):lower()
-                local nb = (eb.name or eb.chapter or ""):lower()
+                local pl = self.plugin
+                local na = ((pl and pl.getDisplayName and pl:getDisplayName(ea)) or ea.name or ea.chapter or ""):lower()
+                local nb = ((pl and pl.getDisplayName and pl:getDisplayName(eb)) or eb.name or eb.chapter or ""):lower()
                 if na == nb then return a._orig_idx < b._orig_idx end
                 return na < nb
             end)
@@ -1821,7 +1823,7 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
             title_str = title_str .. " — " .. item.chapter
         end
     elseif is_linked then
-        title_str = actual_item.name or "???"
+        title_str = (p and p.getDisplayName and p:getDisplayName(actual_item)) or actual_item.name or "???"
 
         local type_lbl = "Entity"
         if item_type == "character" then
@@ -1877,7 +1879,7 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
             }
         end
     else
-        title_str = actual_item.name or "???"
+        title_str = (p and p.getDisplayName and p:getDisplayName(actual_item)) or actual_item.name or "???"
         if is_prior_item then
             local prior_lbl = (loc and loc:t("series_prior_label")) or "Series"
             prior_lbl = prior_lbl:gsub("^%[", ""):gsub("%]$", "")
@@ -2476,7 +2478,8 @@ function EntityListOverlay:buildEvolutionDetailUI()
     local pill_fs = 11
     local footer_fs = math.max(13, math.min(15, book_fs - 8))
 
-    local name_str = (self.entity and self.entity.name) or "Entity"
+    local name_str = (self.entity and self.plugin and self.plugin.getDisplayName
+        and self.plugin:getDisplayName(self.entity)) or (self.entity and self.entity.name) or "Entity"
     local name_w = TextWidget:new{
         text = name_str,
         face = Font:getFace("cfont", name_fs),
@@ -2881,7 +2884,8 @@ function EntityListOverlay:buildUI()
 
     local title_text_str = "Characters"
     if self.mode == "evolution" then
-        local ent_name = (self.entity and self.entity.name) or "Entity"
+        local ent_name = (self.entity and p and p.getDisplayName and p:getDisplayName(self.entity))
+            or (self.entity and self.entity.name) or "Entity"
         local title_tmpl = (loc and loc:t("evolution_title")) or "Story Arc: %s"
         if title_tmpl == "evolution_title" then title_tmpl = "Story Arc: %s" end
         title_text_str = title_tmpl:format(ent_name)
@@ -2894,7 +2898,8 @@ function EntityListOverlay:buildUI()
     elseif self.mode == "timeline" then
         title_text_str = (loc and loc:t("menu_timeline")) or "Timeline"
     elseif self.mode == "mentions" then
-        local ent_name = (self.entity and self.entity.name) or "Entity"
+        local ent_name = (self.entity and p and p.getDisplayName and p:getDisplayName(self.entity))
+            or (self.entity and self.entity.name) or "Entity"
         local title_tmpl = (loc and loc:t("mentions_title")) or "Mentions: %s"
         if title_tmpl == "mentions_title" then title_tmpl = "Mentions: %s" end
         title_text_str = title_tmpl:format(ent_name)

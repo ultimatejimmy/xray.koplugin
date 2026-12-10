@@ -58,6 +58,9 @@ safeRequireSubModule("xray_bottom_popup")
 safeRequireSubModule("xray_log_viewer")
 safeRequireSubModule("xray_series_ui")
 safeRequireSubModule("xray_entity_edit")
+safeRequireSubModule("xray_entity_names")
+safeRequireSubModule("xray_entity_rebuild")
+safeRequireSubModule("xray_timeline_edit")
 safeRequireSubModule("xray_edit_page")
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -1063,8 +1066,8 @@ function M:findRelatedEntities(text, exclude_name, source_entity)
                 if it_st ~= target_story_id then pass_story = false end
             end
             local pass_vis = not self.isEntityVisibleAtCurrentPosition or self:isEntityVisibleAtCurrentPosition(item)
-            local name = item.name
-            if pass_story and pass_vis and name and not seen[name:lower()] then
+            local name = (self.getDisplayName and self:getDisplayName(item)) or item.name
+            if item ~= source_entity and pass_story and pass_vis and name and not seen[name:lower()] then
                 local found = false
 
                 -- Strategy 1: Full name match
@@ -1213,7 +1216,7 @@ function M:showCharacterDetails(character, opts)
 
     -- 1. Bold Name (no label)
     table.insert(vg_components, TextBoxWidget:new{
-        text = character.name or "???",
+        text = ((self.getDisplayName and self:getDisplayName(character)) or character.name) or "???",
         face = Font:getFace("cfont", fs),
         width = title_group_width,
         bold = true,
@@ -1224,7 +1227,7 @@ function M:showCharacterDetails(character, opts)
     local meaningful_aliases = {}
     local char_aliases = self.getUnlockedAliases and self:getUnlockedAliases(character) or character.aliases
     if char_aliases and type(char_aliases) == "table" and #char_aliases > 0 then
-        local name_lower = (character.name or ""):lower()
+        local name_lower = (((self.getDisplayName and self:getDisplayName(character)) or character.name) or ""):lower()
         for _, alias in ipairs(char_aliases) do
             local al_lower = tostring(alias):lower()
             if #al_lower > 1 and not name_lower:find(al_lower, 1, true) then
@@ -1384,7 +1387,7 @@ function M:showCharacterDetails(character, opts)
             keep_menu_open = true,
             callback = function()
                 local TextViewer = require("ui/widget/textviewer")
-                local char_name = character.name or "???"
+                local char_name = ((self.getDisplayName and self:getDisplayName(character)) or character.name) or "???"
                 local full_text = char_name .. "\n"
                 if #attrs > 0 then
                     full_text = full_text .. table.concat(attrs, " | ") .. "\n"
@@ -1414,6 +1417,7 @@ function M:showCharacterDetails(character, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
 
@@ -1439,7 +1443,7 @@ function M:showLocationDetails(loc_item, opts)
 
     -- 1. Bold Name (no label)
     table.insert(vg_components, TextBoxWidget:new{
-        text = loc_item.name or "???",
+        text = ((self.getDisplayName and self:getDisplayName(loc_item)) or loc_item.name) or "???",
         face = Font:getFace("cfont", fs),
         width = title_group_width,
         bold = true,
@@ -1542,7 +1546,7 @@ function M:showLocationDetails(loc_item, opts)
             keep_menu_open = true,
             callback = function()
                 local TextViewer = require("ui/widget/textviewer")
-                local loc_name = loc_item.name or "???"
+                local loc_name = ((self.getDisplayName and self:getDisplayName(loc_item)) or loc_item.name) or "???"
                 local full_text = loc_name .. "\n\n" .. desc
                 local viewer = TextViewer:new{
                     modal = true,
@@ -1562,6 +1566,7 @@ function M:showLocationDetails(loc_item, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
 
@@ -1587,7 +1592,7 @@ function M:showTermDetails(term, opts)
 
     -- 1. Bold Name (no label)
     table.insert(vg_components, TextBoxWidget:new{
-        text = term.name or "???",
+        text = ((self.getDisplayName and self:getDisplayName(term)) or term.name) or "???",
         face = Font:getFace("cfont", fs),
         width = title_group_width,
         bold = true,
@@ -1598,7 +1603,7 @@ function M:showTermDetails(term, opts)
     local meaningful_aliases = {}
     local term_aliases = self.getUnlockedAliases and self:getUnlockedAliases(term) or term.aliases
     if term_aliases and type(term_aliases) == "table" and #term_aliases > 0 then
-        local name_lower = (term.name or ""):lower()
+        local name_lower = (((self.getDisplayName and self:getDisplayName(term)) or term.name) or ""):lower()
         for _, alias in ipairs(term_aliases) do
             local al_lower = tostring(alias):lower()
             if #al_lower > 1 and not name_lower:find(al_lower, 1, true) then
@@ -1756,7 +1761,7 @@ function M:showTermDetails(term, opts)
             keep_menu_open = true,
             callback = function()
                 local TextViewer = require("ui/widget/textviewer")
-                local term_name = term.name or "???"
+                local term_name = ((self.getDisplayName and self:getDisplayName(term)) or term.name) or "???"
                 local full_text = term_name .. "\n"
                 if #attrs > 0 then
                     full_text = full_text .. table.concat(attrs, " | ") .. "\n"
@@ -1786,6 +1791,7 @@ function M:showTermDetails(term, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
 
@@ -2709,20 +2715,28 @@ function M:showAbout()
 end
 
 function M:_clearAIData()
-    self.characters = {}
-    self.locations = {}
+    -- Entries the reader edited stay, so a rebuild can carry the edits onto the new data
+    local function edited(list)
+        local kept = {}
+        for _, item in ipairs(list or {}) do
+            if item.user_edits or item.name_backup then table.insert(kept, item) end
+        end
+        return kept
+    end
+    self.characters = edited(self.characters)
+    self.locations = edited(self.locations)
     self.timeline = {}
     self.chapters_fetched = {}
-    self.historical_figures = {}
-    self.terms = {}
+    self.historical_figures = edited(self.historical_figures)
+    self.terms = edited(self.terms)
     self.terms_fetched = false
     self.author_info = nil
     if self.book_data then
-        self.book_data.characters = {}
-        self.book_data.locations = {}
-        self.book_data.timeline = {}
-        self.book_data.historical_figures = {}
-        self.book_data.terms = {}
+        self.book_data.characters = self.characters
+        self.book_data.locations = self.locations
+        self.book_data.timeline = self.timeline
+        self.book_data.historical_figures = self.historical_figures
+        self.book_data.terms = self.terms
         self.book_data.last_fetch_page = nil
     end
 end
@@ -2928,7 +2942,7 @@ function M:showTimelineEventDetails(ev, opts)
             description = ev.event   or "",
             is_timeline = true,
         }
-        showBottomPopup(self, entity)
+        showBottomPopup(self, entity, { source = opts and opts.source, timeline_event = ev })
         return
     end
 
@@ -3048,11 +3062,14 @@ function M:showTimelineEventDetails(ev, opts)
         })
     end
 
+    if self.addTimelineButtons then self:addTimelineButtons(buttons, ev, opts) end
+
     self.active_details_dialog = ButtonDialog:new{
         modal          = true,
         _added_widgets = { vg },
         buttons        = buttons,
     }
+    if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
 
@@ -3078,7 +3095,7 @@ function M:showHistoricalFigureDetails(fig, opts)
 
     -- 1. Bold Name (no label)
     table.insert(vg_components, TextBoxWidget:new{
-        text = fig.name or "???",
+        text = ((self.getDisplayName and self:getDisplayName(fig)) or fig.name) or "???",
         face = Font:getFace("cfont", fs),
         width = title_group_width,
         bold = true,
@@ -3183,7 +3200,7 @@ function M:showHistoricalFigureDetails(fig, opts)
             keep_menu_open = true,
             callback = function()
                 local TextViewer = require("ui/widget/textviewer")
-                local fig_name = fig.name or "???"
+                local fig_name = ((self.getDisplayName and self:getDisplayName(fig)) or fig.name) or "???"
                 local full_text = fig_name .. "\n\n" .. bio
                 local viewer = TextViewer:new{
                     modal = true,
@@ -3203,6 +3220,7 @@ function M:showHistoricalFigureDetails(fig, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
 
@@ -3265,13 +3283,15 @@ function M:findCharacterByName(word)
     if not self.characters or not word then return nil end
     local word_lower = string.lower(word)
     for _, char in ipairs(self.characters) do
-        local name_lower = string.lower(char.name or "")
+        local shown = (self.getDisplayName and self:getDisplayName(char)) or char.name
+        local name_lower = string.lower(shown or "")
         if name_lower == word_lower or string.find(name_lower, word_lower, 1, true) then
             return char
         end
         -- Also check aliases if primary name doesn't match
-        if char.aliases and type(char.aliases) == "table" then
-            for _, alias in ipairs(char.aliases) do
+        local aliases = (self.getUnlockedAliases and self:getUnlockedAliases(char)) or char.aliases
+        if aliases and type(aliases) == "table" then
+            for _, alias in ipairs(aliases) do
                 local alias_lower = string.lower(tostring(alias))
                 if alias_lower == word_lower or string.find(alias_lower, word_lower, 1, true) then
                     return char

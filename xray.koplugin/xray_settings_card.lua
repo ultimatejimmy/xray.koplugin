@@ -284,6 +284,8 @@ function M.show(ui_instance, args)
             UIManager:setDirty(overlay, "ui")
         else
             overlay = InputContainer:new{
+                -- Needed when the card opens over a modal screen
+                modal = args.modal,
                 key_events = {
                     FocusUp = {
                         { "Up" },
@@ -397,6 +399,9 @@ function M.show(ui_instance, args)
     end
 
     refresh()
+    return function()
+        if overlay then overlay:onClose() end
+    end
 end
 
 function M.showAbout(ui_instance, title, text)

@@ -239,6 +239,8 @@ function M:fetchSingleWord(text, pos0, pos1)
                 book_text = book_text,
                 story_title = current_story and current_story.story_title or nil,
                 story_id = current_story and current_story.story_id or nil,
+                reader_corrections = self.getReaderCorrections
+                    and self:getReaderCorrections(current_story and current_story.story_id),
             }
 
             local DataStorage = require("datastorage")
@@ -423,8 +425,11 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                 end
             end
 
+            local category = item_type == "historical_figure" and "historical_figures" or (item_type .. "s")
+            if self.applyNameChoices then
+                item = self:applyNameChoices({ item }, category, item.story_id)[1]
+            end
             if self.restoreDeletedByLookup then
-                local category = item_type == "historical_figure" and "historical_figures" or (item_type .. "s")
                 self:restoreDeletedByLookup(item, category, item.story_id)
             end
 
@@ -905,9 +910,11 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
                 chapter_titles = chapter_titles,
                 annotations = annots,
                 book_text = book_text,
-                existing_characters = existing_chars,
-                existing_locations = existing_locs,
-                existing_historical_figures = existing_hist,
+                existing_characters = self.getPromptEntries and self:getPromptEntries(existing_chars) or existing_chars,
+                existing_locations = self.getPromptEntries and self:getPromptEntries(existing_locs) or existing_locs,
+                existing_historical_figures = self.getPromptEntries and self:getPromptEntries(existing_hist) or existing_hist,
+                reader_corrections = self.getReaderCorrections
+                    and self:getReaderCorrections(current_story and current_story.story_id),
                 book_type = is_anthology and "anthology" or self.book_type,
                 story_title = current_story and current_story.story_title or nil,
                 story_id = current_story and current_story.story_id or nil,
@@ -1657,6 +1664,13 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
     end
 
     if edited_before then self:carryEditsOver(edited_before) end
+    if self.applyTimelineChoices then
+        if not self.book_data then
+            local doc_file = (self.ui and self.ui.document) and self.ui.document.file
+            self.book_data = (doc_file and self.cache_manager and self.cache_manager:loadCache(doc_file)) or {}
+        end
+        self:applyTimelineChoices()
+    end
 
     if not self.book_data then
         local doc_file = (self.ui and self.ui.document) and self.ui.document.file
@@ -2688,7 +2702,7 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
         for _, item in ipairs(tbl or {}) do
             -- Untouched promoted copies are dropped too, so they are copied afresh below
             -- Entries the user edited are always kept
-            if item and (item.user_edits or (item.source ~= "series_prior"
+            if item and (item.user_edits or item.name_backup or (item.source ~= "series_prior"
                     and not (self.isUntouchedPriorCopy and self:isUntouchedPriorCopy(item)))) then
                 table.insert(filtered, item)
             end
@@ -2903,6 +2917,7 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
         self.timeline = self:filterOrphanTimelineEvents(self.timeline, toc)
     end
     self:sortTimelineByTOC(self.timeline)
+    if self.applyTimelineChoices then self:applyTimelineChoices() end
 
     -- Re-sort characters by frequency against current book text if provided
     local text_for_sort = book_text or self.book_text or ""
@@ -3381,6 +3396,8 @@ function M:buildCompactEntityManifest(story_id)
             table.insert(lines, string.format("- %s | %s", t.name or "?", desc_snippet))
         end
     end
+    local corrections = self.getReaderCorrections and self:getReaderCorrections(story_id) or ""
+    if corrections ~= "" then table.insert(lines, "\n" .. corrections) end
     if #lines == 0 then return "None" end
     return table.concat(lines, "\n")
 end
@@ -4173,6 +4190,8 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
             })
         end
     end
+
+    if self.applyTimelineChoices then self:applyTimelineChoices() end
 
     self:log(string.format("XRayPlugin: Merged delta for '%s' (Ch. %s) -> New: [%d chars, %d locs, %d terms], Updated states: [%d chars, %d locs, %d terms], Events: %d",
         ch_title, tostring(chapter_idx), new_chars, new_locs, new_terms, updated_chars, updated_locs, updated_terms, new_events))

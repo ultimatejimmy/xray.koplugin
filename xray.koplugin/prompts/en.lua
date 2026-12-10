@@ -594,6 +594,48 @@ CHAPTER TEXTS IN THIS BATCH:
 %s]],
 
     -- Anthology Structure Detection
+    -- Rewrite one entry's later history after the reader corrects it
+    entity_rebuild = [[Book: %s
+You maintain a reader's X-Ray notes. The reader corrected the notes for one %s, so its later history must be rewritten from the book text.
+
+ENTRY: %s
+
+NOTES SO FAR:
+%s
+
+THE READER'S CORRECTIONS (these are facts; keep what they say in every description, and never contradict or undo them):
+%s
+
+BOOK TEXT AFTER THE CORRECTION:
+%s
+
+For each section in which what is known about this entry changes, return one update, in reading order. Each description is cumulative: everything known up to that page, building on the notes and the corrections. Use only the notes, the corrections and the text up to that page; never use knowledge from later pages or from outside this text. Write only about this entry. If nothing about it changes, return an empty list.
+
+Respond with JSON only:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Narrative role (characters only)",
+      "status": "alive (characters only)",
+      "description": "Updated cumulative description",
+      "evidence": "Short excerpt"
+    }
+  ]
+}]],
+
+    -- Rewrite a single timeline event
+    timeline_event_rebuild = [[Book: %s
+Write the timeline entry for the chapter "%s".
+Summarise what happens in the text below in at most %d characters. Use only this text: no knowledge of later events or from outside it.
+
+TEXT:
+%s
+
+Respond with JSON only:
+{ "event": "..." }]],
+
     anthology_detect = [[Analyze the following book details and Table of Contents:
 
 Title: %s

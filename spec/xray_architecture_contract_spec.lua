@@ -67,7 +67,20 @@ describe("X-Ray Architecture Contract Spec", function()
                 "carryEditsOver", "getSeriesReadyEntry",
                 "isPositionAfter", "getUserEdit", "applyUserEdit", "resolveEntityDetail",
                 "resolveAIEntityState", "resolveAIDescription",
-                "showEditPage", "addEntryButtons"
+                "showEditPage", "addEntryButtons",
+                "getEditableEntry", "getCurrentPosition", "afterEntriesChanged", "isEditedEntry",
+                "getDisplayNameIndex", "getDisplayName", "getMentionNames", "isNameValidHere",
+                "getMentionView", "applyNameChoices", "renameEntity", "addEntityAlias",
+                "removeEntityAlias", "restoreEntityNames", "mergeNameChoices", "stripNameChoices",
+                "showNameEditor", "showAliasEditor", "getNameRows",
+                "onEntryContentEdited", "getGeneratedBound", "getRebuildSections", "buildRebuildPrompt",
+                "applyRebuild", "cancelEntityRebuild", "runPendingRebuilds",
+                "applyTimelineChoices", "editTimelineEvent", "resetTimelineEvent", "deleteTimelineEvent",
+                "getDeletedTimelineChoices", "restoreTimelineEvent", "getTimelineEventPages",
+                "cancelTimelineRegeneration", "regenerateTimelineEvent", "showTimelineEditor",
+                "confirmDeleteTimelineEvent", "getTimelineButtons", "addTimelineButtons",
+                "getPromptEntries", "getReaderCorrections", "addIconRow", "applyButtonIcons",
+                "showChoiceCard"
             }
             for _, m in ipairs(expected_ui_methods) do
                 assert.is_not_nil(xray_ui[m], "Missing method on xray_ui: " .. m)

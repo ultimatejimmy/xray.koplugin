@@ -80,7 +80,8 @@ end
 
 -- args: title, content, on_back, rtl
 -- content() returns fields = { { label, value, callback } },
---   description = { label, value, button, callback } and on_reset, and is read on every draw.
+--   description = { label, value, button, callback }, on_reset and footer = { text, callback },
+--   and is read on every draw.
 -- Returns the overlay: it stays open under any dialog, and refresh() redraws it afterwards.
 -- It also exposes fields, description, reset, back and close.
 function M:showEditPage(args)
@@ -126,7 +127,7 @@ function M:showEditPage(args)
         local label = TextWidget:new{
             text = field.label,
             face = Font:getFace("cfont", 18),
-            fgcolor = theme.color_label_dim,
+            fgcolor = Blitbuffer.COLOR_BLACK, -- grey is too faint on e-ink
         }
         local chevron = icon("chevron-right.svg", sc(18))
         local label_w, label_h = sizeOf(label)
@@ -157,13 +158,14 @@ function M:showEditPage(args)
     local function rule(thickness)
         return LineWidget:new{
             dimen = Geom:new{ w = width, h = thickness or sc(1) },
-            background = thickness and Blitbuffer.COLOR_BLACK or theme.color_section_rule,
+            background = thickness and Blitbuffer.COLOR_BLACK or theme.color_border,
         }
     end
 
     render = function()
-        local fields, description, on_reset = args.content()
+        local fields, description, on_reset, footer = args.content()
         overlay.fields, overlay.description, overlay.reset = fields, description, on_reset
+        overlay.footer = footer
         targets = {}
         local page = VerticalGroup:new{ align = "left" }
         local used = 0
@@ -180,7 +182,7 @@ function M:showEditPage(args)
         local back_button = headerButton("chevron-left.svg", back)
         local button_w = sc(40) + theme.border_focus * 2
         local title = TextWidget:new{
-            text = args.title or "",
+            text = (type(args.title) == "function" and args.title() or args.title) or "",
             face = Font:getFace("cfont", 22),
             bold = true,
             max_width = width - button_w * 2 - sc(16),
@@ -202,20 +204,34 @@ function M:showEditPage(args)
 
         if description then
             local text_focused = target(description.callback)
-            local button_focused = target(description.callback)
-            local button = Button:new{
-                text = description.button,
-                width = width,
-                bordersize = button_focused and theme.border_focus or theme.border_btn,
-                background = button_focused and theme.color_focus_bg or nil,
-                radius = theme.radius_btn,
-                callback = description.callback,
-            }
+            local function pageButton(text, button_width, callback)
+                local button_focused = target(callback)
+                return Button:new{
+                    text = text,
+                    width = button_width,
+                    bordersize = button_focused and theme.border_focus or theme.border_btn,
+                    background = button_focused and theme.color_focus_bg or nil,
+                    radius = theme.radius_btn,
+                    callback = callback,
+                }
+            end
+            local button
+            if description.extra then
+                local half = math.floor((width - sc(8)) / 2)
+                button = HorizontalGroup:new{
+                    align = "center",
+                    pageButton(description.button, half, description.callback),
+                    HorizontalSpan:new{ width = sc(8) },
+                    pageButton(description.extra.text, half, description.extra.callback),
+                }
+            else
+                button = pageButton(description.button, width, description.callback)
+            end
             gap(sc(8))
             local label = TextWidget:new{
                 text = description.label,
                 face = Font:getFace("cfont", 18),
-                fgcolor = theme.color_label_dim,
+                fgcolor = Blitbuffer.COLOR_BLACK, -- grey is too faint on e-ink
             }
             add(label)
 
@@ -246,6 +262,22 @@ function M:showEditPage(args)
             end
             add(tappable(focusFrame(text, width, text_focused), width, description.callback))
             gap(math.max(sc(8), room - text_h))
+            add(button)
+        end
+
+        if footer then
+            local focused = target(footer.callback)
+            local button = Button:new{
+                text = footer.text,
+                width = width,
+                bordersize = focused and theme.border_focus or theme.border_btn,
+                background = focused and theme.color_focus_bg or nil,
+                radius = theme.radius_btn,
+                callback = footer.callback,
+            }
+            local _, button_h = sizeOf(button)
+            if button_h == 0 then button_h = sc(44) end
+            gap(math.max(sc(12), sh - pad * 2 - used - button_h - sc(8)))
             add(button)
         end
 
