@@ -2330,6 +2330,10 @@ function AIHelper:createPrompt(title, author, context, section_name, targeted_wo
         chapter_delta = true,
         batch_chapter_delta = true,
     }
+    if context and context.reader_corrections and context.reader_corrections ~= "" then
+        final_prompt = final_prompt .. "\n\n" .. context.reader_corrections
+    end
+
     if mandate_sections[section_name] then
         final_prompt = final_prompt .. "\n\n" .. self:getTargetLanguageMandate()
     end

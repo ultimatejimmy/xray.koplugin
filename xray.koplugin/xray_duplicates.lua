@@ -12,6 +12,11 @@ local utils = require(plugin_path .. "xray_utils")
 
 local M = {}
 
+-- The name to show at this page; a later reveal stays hidden
+local function shownName(plugin, item)
+    return (plugin.getDisplayName and plugin:getDisplayName(item)) or item.name
+end
+
 function M:buildDuplicateCandidates(list, current_story)
     if not list then return {} end
     local is_anthology = self.isAnthologyMode and self:isAnthologyMode()
@@ -329,9 +334,9 @@ function M:walkDuplicatePairs(list, list_name, pairs_found)
                 "%s\n\n%s: %s\n%s: %s (%s)\n\n%s: %s",
                 self.loc:t("ai_link_confirm_title") or "Same entity in another story?",
                 self.loc:t("link_this_story_label") or "THIS STORY",
-                local_item.name,
+                shownName(self, local_item),
                 self.loc:t("link_same_as_label") or "SAME AS",
-                anchor.name,
+                shownName(self, anchor),
                 anchor.story_title or "?",
                 self.loc:t("reason") or "Reason",
                 pair.reason or "Similar entries"
@@ -412,7 +417,7 @@ function M:walkDuplicatePairs(list, list_name, pairs_found)
             local confirm_text = string.format(
                 "%s\n\nKEEP:   %s\nREMOVE: %s\n\n%s: %s",
                 self.loc:t("ai_merge_confirm_title") or "AI Duplicate Detected",
-                primary_item.name, secondary_item.name,
+                shownName(self, primary_item), shownName(self, secondary_item),
                 self.loc:t("reason") or "Reason",
                 pair.reason or "Similar entries"
             )
@@ -609,7 +614,7 @@ function M:showMergeFlow(list, list_name)
 
                 if allowed then
                     local secondary_item = item
-                    local secondary_name = item.name
+                    local secondary_name = shownName(self, item)
                     local display_label = secondary_name
                     local is_cross = is_anthology and (p_st ~= i_st)
                     if is_cross and item.story_title then
@@ -639,9 +644,9 @@ function M:showMergeFlow(list, list_name)
                                         "%s\n\n%s: %s\n%s: %s (%s)",
                                         self.loc:t("ai_link_confirm_title") or "Same entity in another story?",
                                         self.loc:t("link_this_story_label") or "THIS STORY",
-                                        local_item.name,
+                                        shownName(self, local_item),
                                         self.loc:t("link_same_as_label") or "SAME AS",
-                                        anchor.name,
+                                        shownName(self, anchor),
                                         anchor.story_title or "?"
                                     ),
                                     buttons = {{
@@ -710,7 +715,7 @@ function M:showMergeFlow(list, list_name)
                                     modal = true,
                                     title = string.format(
                                         self.loc:t("merge_confirm") or "Merge %s into %s? The secondary entry will be deleted and its aliases absorbed.",
-                                        secondary_name, primary_item.name
+                                        secondary_name, shownName(self, primary_item)
                                     ),
                                     buttons = {{
                                         {
@@ -828,9 +833,9 @@ function M:showMergeFlow(list, list_name)
         end
         for _, item in ipairs(candidates) do
             local primary_item = item
-            local display_text = item.name
+            local display_text = shownName(self, item)
             if is_anthology and self.anthology_show_all_stories and item.story_title then
-                display_text = string.format("%s (%s)", item.name, item.story_title)
+                display_text = string.format("%s (%s)", shownName(self, item), item.story_title)
             end
             table.insert(buttons, {{
                 text = display_text,

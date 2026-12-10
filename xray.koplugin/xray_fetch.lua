@@ -239,6 +239,8 @@ function M:fetchSingleWord(text, pos0, pos1)
                 book_text = book_text,
                 story_title = current_story and current_story.story_title or nil,
                 story_id = current_story and current_story.story_id or nil,
+                reader_corrections = self.getReaderCorrections
+                    and self:getReaderCorrections(current_story and current_story.story_id),
             }
 
             local DataStorage = require("datastorage")
@@ -908,9 +910,11 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
                 chapter_titles = chapter_titles,
                 annotations = annots,
                 book_text = book_text,
-                existing_characters = existing_chars,
-                existing_locations = existing_locs,
-                existing_historical_figures = existing_hist,
+                existing_characters = self.getPromptEntries and self:getPromptEntries(existing_chars) or existing_chars,
+                existing_locations = self.getPromptEntries and self:getPromptEntries(existing_locs) or existing_locs,
+                existing_historical_figures = self.getPromptEntries and self:getPromptEntries(existing_hist) or existing_hist,
+                reader_corrections = self.getReaderCorrections
+                    and self:getReaderCorrections(current_story and current_story.story_id),
                 book_type = is_anthology and "anthology" or self.book_type,
                 story_title = current_story and current_story.story_title or nil,
                 story_id = current_story and current_story.story_id or nil,
@@ -3392,6 +3396,8 @@ function M:buildCompactEntityManifest(story_id)
             table.insert(lines, string.format("- %s | %s", t.name or "?", desc_snippet))
         end
     end
+    local corrections = self.getReaderCorrections and self:getReaderCorrections(story_id) or ""
+    if corrections ~= "" then table.insert(lines, "\n" .. corrections) end
     if #lines == 0 then return "None" end
     return table.concat(lines, "\n")
 end

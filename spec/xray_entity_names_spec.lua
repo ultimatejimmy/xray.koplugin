@@ -139,12 +139,13 @@ describe("xray_entity_names", function()
         local UIManager = require("ui/uimanager")
         local InputDialog = require("ui/widget/inputdialog")
         local old_show, old_new = UIManager.show, InputDialog.new
-        local shown, typed = {}, nil
+        local shown, typed, choices = {}, nil, nil
         UIManager.show = function(_, widget) table.insert(shown, widget) end
         InputDialog.new = function(_, args)
             args.getInputText = function() return typed end
             return args
         end
+        plugin.showChoiceCard = function(_, _, _, list) choices = list end
         local ok, err = pcall(function()
             local editor = plugin:showEditMenu(hero, {})
             assert.are.equal("Jon Smyth", editor.fields[1].value)
@@ -152,24 +153,39 @@ describe("xray_entity_names", function()
             typed = "John Smith"
             editor.fields[1].callback()
             shown[#shown].buttons[1][2].callback() -- Save
-            shown[#shown].buttons[1][1].callback() -- Correction
+            choices[1][2]() -- Correction
             assert.are.equal("John Smith", editor.fields[1].value)
             assert.is_not_nil(editor.reset)
 
-            editor.fields[2].callback()
-            shown[#shown].buttons[1][1].callback() -- first alias
-            shown[#shown].buttons[1][1].callback() -- It was wrong
+            local list = plugin:showAliasEditor(hero, editor.refresh)
+            assert.are.equal(2, #list.fields)
+            list.fields[1].callback() -- Johnny
+            choices[1][2]() -- It was wrong
+            assert.are.equal(1, #list.fields)
             assert.are.equal("The Baker", editor.fields[2].value)
 
             typed = "Jack"
-            local list = shown[#shown] -- the list reopened
-            list.buttons[#list.buttons - 1][1].callback() -- Add alias
+            list.footer.callback() -- Add alias
             shown[#shown].buttons[1][2].callback()
-            shown[#shown].buttons[1][1].callback() -- Whole book
+            choices[1][2]() -- Whole book
             assert.are.equal("The Baker, Jack", editor.fields[2].value)
         end)
         UIManager.show, InputDialog.new = old_show, old_new
         if not ok then error(err) end
+    end)
+
+    it("shows the option card over the editor", function()
+        local UIManager = require("ui/uimanager")
+        local old_show = UIManager.show
+        local card
+        UIManager.show = function(_, widget) card = widget end
+        plugin.isRTL = function() return false end
+        local ok, err = pcall(function()
+            plugin:showChoiceCard("Name", "Change it?", { { "Yes", function() end } })
+        end)
+        UIManager.show = old_show
+        if not ok then error(err) end
+        assert.is_true(card.modal)
     end)
 
     it("blocks a deleted entry under any of its names", function()

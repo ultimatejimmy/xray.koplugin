@@ -9,6 +9,7 @@
 -- entity.name_backup          the AI's name and aliases, for undo
 
 local UIManager = require("ui/uimanager")
+local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 
 local M = {}
 
@@ -313,25 +314,24 @@ end
 
 -- ── Screens ─────────────────────────────────────────────────────────────────
 
--- A short list of choices, one per row, with Cancel last
-local function choose(self, title, choices, on_cancel)
-    local ButtonDialog = require("ui/widget/buttondialog")
-    local dialog
-    local buttons = {}
-    local function add(text, callback)
-        table.insert(buttons, {{
-            text = text,
-            callback = function()
-                UIManager:close(dialog)
-                if callback then callback() end
-            end,
-        }})
-    end
-    for _, choice in ipairs(choices) do add(choice[1], choice[2]) end
-    add(self.loc:t("cancel") or "Cancel", on_cancel)
-    dialog = ButtonDialog:new{ modal = true, title = title, buttons = buttons }
-    UIManager:show(dialog)
-    return dialog
+-- The standard X-Ray option card. choices = { { text, callback } }
+function M:showChoiceCard(title, message, choices)
+    local settings_card = require(plugin_path .. "xray_settings_card")
+    local options = {}
+    for i, choice in ipairs(choices) do options[i] = { text = choice[1], value = i } end
+    local close
+    close = settings_card.show(self, {
+        modal = true,
+        title = title,
+        description = message,
+        options = options,
+        get_current_func = function() return nil end,
+        save_func = function(value)
+            close()
+            choices[value][2]()
+            return true
+        end,
+    })
 end
 
 local function askText(self, title, text, on_save)
@@ -364,55 +364,70 @@ end
 
 function M:showNameEditor(entity, on_done)
     local shown = self:getDisplayName(entity)
-    askText(self, self.loc:t("edit_field_name") or "Name", shown, function(value)
+    local label = self.loc:t("edit_field_name") or "Name"
+    askText(self, label, shown, function(value)
         if value == shown then return end
         local function apply(scope)
             self:renameEntity(entity, value, scope)
             if on_done then on_done() end
         end
-        choose(self, self.loc:t("rename_scope_title", value) or "Change the name to %s?", {
+        self:showChoiceCard(label, self.loc:t("rename_scope_title", value) or "Change the name to %s?", {
             { self.loc:t("scope_correction") or "Correction (whole book)", function() apply("book") end },
             { self.loc:t("scope_revealed") or "Revealed here (from this page)", function() apply("here") end },
         })
     end)
 end
 
-local function addAliasFlow(self, entity, done)
-    askText(self, self.loc:t("alias_add") or "Add alias", "", function(value)
-        local function apply(scope)
-            self:addEntityAlias(entity, value, scope)
-            done()
-        end
-        choose(self, self.loc:t("alias_add_scope_title", value) or "Add the alias %s?", {
-            { self.loc:t("scope_whole_book") or "Applies to whole book", function() apply("book") end },
-            { self.loc:t("scope_revealed") or "Revealed here (from this page)", function() apply("here") end },
-        })
-    end)
-end
-
--- One button per alias; the list reopens after each change
+-- A page like the editor's: one row per alias, and a button to add another
 function M:showAliasEditor(entity, on_done)
-    local function reopen()
+    local label = self.loc:t("edit_field_aliases") or "Aliases"
+    local page
+    local function changed()
+        page.refresh()
         if on_done then on_done() end
-        self:showAliasEditor(entity, on_done)
     end
-    local choices = {}
-    for _, alias in ipairs(self:getUnlockedAliases(entity)) do
-        table.insert(choices, { alias, function()
-            local function remove(scope)
-                self:removeEntityAlias(entity, alias, scope)
-                reopen()
+    local function confirmRemove(alias)
+        local function remove(scope)
+            self:removeEntityAlias(entity, alias, scope)
+            changed()
+        end
+        self:showChoiceCard(label, self.loc:t("alias_remove_title", alias) or "Remove the alias %s?", {
+            { self.loc:t("alias_was_wrong") or "It was wrong", function() remove("book") end },
+            { self.loc:t("alias_not_used") or "No longer used from here", function() remove("here") end },
+        })
+    end
+    local function add()
+        askText(self, self.loc:t("alias_add") or "Add alias", "", function(value)
+            local function apply(scope)
+                self:addEntityAlias(entity, value, scope)
+                changed()
             end
-            choose(self, self.loc:t("alias_remove_title", alias) or "Remove the alias %s?", {
-                { self.loc:t("alias_was_wrong") or "It was wrong", function() remove("book") end },
-                { self.loc:t("alias_not_used") or "No longer used from here", function() remove("here") end },
+            self:showChoiceCard(label, self.loc:t("alias_add_scope_title", value) or "Add the alias %s?", {
+                { self.loc:t("scope_whole_book") or "Applies to whole book", function() apply("book") end },
+                { self.loc:t("scope_revealed") or "Revealed here (from this page)", function() apply("here") end },
             })
-        end })
+        end)
     end
-    table.insert(choices, { "+ " .. (self.loc:t("alias_add") or "Add alias"),
-        function() addAliasFlow(self, entity, reopen) end })
-    return choose(self, self.loc:t("alias_list_title", self:getDisplayName(entity))
-        or "Aliases of %s. Tap one to remove it.", choices)
+
+    page = self:showEditPage{
+        title = function()
+            return self.loc:t("alias_page_title", self:getDisplayName(entity)) or "Aliases of %s"
+        end,
+        rtl = self.isRTL and self:isRTL(),
+        content = function()
+            local rows = {}
+            for _, alias in ipairs(self:getUnlockedAliases(entity)) do
+                table.insert(rows, {
+                    label = alias,
+                    value = self.loc:t("alias_remove_button") or "Remove",
+                    callback = function() confirmRemove(alias) end,
+                })
+            end
+            return rows, nil, nil, { text = self.loc:t("alias_add") or "Add alias", callback = add }
+        end,
+        on_back = on_done,
+    }
+    return page
 end
 
 function M:getNameRows(entity, on_done)

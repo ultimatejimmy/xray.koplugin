@@ -49,13 +49,17 @@ msgstr "別名を追加"
 msgid "alias_add_scope_title"
 msgstr "別名「%s」を追加しますか？"
 
-# en-hash: 188ec27edee693767c90487c45a4c976
-msgid "alias_list_title"
-msgstr "%s の別名です。タップして削除します。"
-
 # en-hash: 8c1ac44fe2d5b4b9aaad54d81d470599
 msgid "alias_not_used"
 msgstr "ここ以降は使用しない"
+
+# en-hash: e90458eeef54ea523cda6047af4a105c
+msgid "alias_page_title"
+msgstr "%s のエイリアス"
+
+# en-hash: 1063e38cb53d94d386f21227fcd84717
+msgid "alias_remove_button"
+msgstr "削除"
 
 # en-hash: 2aaa727e1da445aa5dbdfff7900dfed5
 msgid "alias_remove_title"

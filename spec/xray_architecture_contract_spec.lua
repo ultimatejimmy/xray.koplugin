@@ -78,7 +78,9 @@ describe("X-Ray Architecture Contract Spec", function()
                 "applyTimelineChoices", "editTimelineEvent", "resetTimelineEvent", "deleteTimelineEvent",
                 "getDeletedTimelineChoices", "restoreTimelineEvent", "getTimelineEventPages",
                 "cancelTimelineRegeneration", "regenerateTimelineEvent", "showTimelineEditor",
-                "confirmDeleteTimelineEvent", "getTimelineButtons", "addTimelineButtons"
+                "confirmDeleteTimelineEvent", "getTimelineButtons", "addTimelineButtons",
+                "getPromptEntries", "getReaderCorrections", "addIconRow", "applyButtonIcons",
+                "showChoiceCard"
             }
             for _, m in ipairs(expected_ui_methods) do
                 assert.is_not_nil(xray_ui[m], "Missing method on xray_ui: " .. m)

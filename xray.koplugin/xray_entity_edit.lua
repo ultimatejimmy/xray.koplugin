@@ -7,16 +7,20 @@ local M = {}
 
 local CATEGORIES = { "characters", "historical_figures", "locations", "terms" }
 
+-- The fields each type lets the reader edit
+local FIELDS = {
+    characters = { "description", "role", "status", "occupation", "gender" },
+    historical_figures = { "description", "role" },
+    locations = { "description" },
+    terms = { "description" },
+}
+
 local LIST_MENUS = {
     characters = "char_menu",
     historical_figures = "hf_menu",
     locations = "loc_menu",
     terms = "terms_menu",
 }
-
--- Glyphs from KOReader's bundled symbol font
-local EDIT_ICON = "\239\129\132"
-local DELETE_ICON = "\239\135\184"
 
 local function categoryLabel(loc, category)
     if category == "characters" then return loc:t("entity_type_character") or "Character" end
@@ -315,13 +319,6 @@ function M:restoreDeletedByLookup(item, category, story_id)
 end
 
 -- ── Field edits ─────────────────────────────────────────────────────────────
-
-local FIELDS = {
-    characters = { "description", "role", "status", "occupation", "gender" },
-    historical_figures = { "description", "role" },
-    locations = { "description" },
-    terms = { "description" },
-}
 
 local function fieldLabel(loc, field, category)
     if field == "description" then
@@ -689,11 +686,65 @@ function M:showEditMenu(entity, opts)
     return page
 end
 
+-- ── What AI requests are told ───────────────────────────────────────────────
+
+-- Existing entries as sent with an update: edited ones carry the text the reader sees,
+-- not the stored AI text the edit replaced
+function M:getPromptEntries(list)
+    if type(list) ~= "table" then return list end
+    local result = {}
+    for i, item in ipairs(list) do
+        if item.user_edits then
+            local copy = {}
+            for k, v in pairs(item) do copy[k] = v end
+            local desc = self:getFieldValue(item, "description")
+            local key = (item.biography and "biography") or (item.definition and "definition") or "description"
+            copy[key], copy.description = desc, desc
+            local role = self:getFieldValue(item, "role")
+            if role ~= "" then copy.role = role end
+            copy.history = nil -- the prompt would otherwise quote the replaced text
+            result[i] = copy
+        else
+            result[i] = item
+        end
+    end
+    return result
+end
+
+-- The reader's corrections, in full, for any request that rewrites entries. Empty when none apply.
+function M:getReaderCorrections(story_id)
+    local lines = {}
+    local page = self:getCurrentDocPage()
+    local chapter = self:getCurrentChapterIndex(page)
+    for _, category in ipairs(CATEGORIES) do
+        for _, item in ipairs(self[category] or {}) do
+            if sameStory(item.story_id, story_id) then
+                local facts = {}
+                for _, field in ipairs(FIELDS[category]) do
+                    local edit = item.user_edits and self:getUserEdit(item, field, chapter, page)
+                    if edit then table.insert(facts, field .. ": " .. edit.fields[field]) end
+                end
+                for _, alias in ipairs(item.rejected_aliases or {}) do
+                    table.insert(facts, "is NOT known as \"" .. alias .. "\"")
+                end
+                if #facts > 0 then
+                    table.insert(lines, "- " .. tostring(item.name) .. " | " .. table.concat(facts, " | "))
+                end
+            end
+        end
+    end
+    if #lines == 0 then return "" end
+    return "READER'S CORRECTIONS:\nThe reader fixed the entries below. Treat these as facts. Every description "
+        .. "you write for them must keep this information, add new developments to it, and never contradict it.\n"
+        .. table.concat(lines, "\n")
+end
+
 -- Button for the detail card and list popup, or nil when the entry cannot be edited
 function M:getEditButton(entity, opts)
     if not self:canDeleteEntries() or not self:findEntityLocation(entity) then return nil end
     return {
-        text = EDIT_ICON,
+        id = "xray_edit",
+        text = " ",
         label = self.loc:t("edit_entry") or "Edit",
         callback = function()
             if self.active_details_dialog then
@@ -705,15 +756,46 @@ function M:getEditButton(entity, opts)
     }
 end
 
--- Put the Edit and Delete icons on the last row of a detail card, before Close
+-- Put Edit and Delete on a row of their own with Close
 function M:addEntryButtons(rows, entity, opts)
-    local last = rows[#rows]
-    if not last then return end
-    local at = #last
+    local icons = {}
     for _, button in ipairs({ self:getEditButton(entity, opts) or false, self:getDeleteButton(entity) or false }) do
-        if button then
-            table.insert(last, at, button)
-            at = at + 1
+        if button then table.insert(icons, button) end
+    end
+    self:addIconRow(rows, icons)
+end
+
+function M:addIconRow(rows, icons)
+    local last = rows[#rows]
+    if not last or #icons == 0 then return end
+    local close = table.remove(last)
+    if #last == 0 then table.remove(rows) end
+    table.insert(icons, close)
+    table.insert(rows, icons)
+end
+
+-- KOReader buttons only take its own icon names, so swap our SVGs in once the dialog exists
+function M:applyButtonIcons(dialog)
+    if not dialog or not dialog.getButtonById then return end
+    local ImageWidget = require("ui/widget/imagewidget")
+    local Screen = require("device").screen
+    local source = debug.getinfo(1, "S").source or ""
+    local dir = source:match("^@?(.*[/\\])") or "plugins/xray.koplugin/"
+    for id, file in pairs({ xray_edit = "edit-3.svg", xray_delete = "trash-2.svg" }) do
+        local button = dialog:getButtonById(id)
+        if button and button.label_container then
+            local size = Screen:scaleBySize(24)
+            local icon = ImageWidget:new{
+                file = dir .. "assets/" .. file,
+                width = size,
+                height = size,
+                scale_factor = 0,
+                is_icon = true,
+                alpha = true,
+            }
+            if button.label_widget and button.label_widget.free then button.label_widget:free() end
+            button.label_widget = icon
+            button.label_container[1] = icon
         end
     end
 end
@@ -757,7 +839,8 @@ end
 function M:getDeleteButton(entity)
     if not self:canDeleteEntries() or not self:findEntityLocation(entity) then return nil end
     return {
-        text = DELETE_ICON,
+        id = "xray_delete",
+        text = " ", -- replaced by an icon once the dialog is built
         label = self.loc:t("delete_entry") or "Delete",
         callback = function() self:confirmDeleteEntry(entity) end,
     }
@@ -783,15 +866,16 @@ function M:showDeletedEntries()
 
     local items = {}
     for _, tomb in ipairs(deleted) do
+        local shown = (tomb.entity and self.getDisplayName and self:getDisplayName(tomb.entity)) or tomb.name
         local detail = categoryLabel(self.loc, tomb.category)
         if tomb.story_title then detail = detail .. ", " .. tomb.story_title end
         table.insert(items, {
-            text = string.format("%s (%s)", tomb.name or "???", detail),
+            text = string.format("%s (%s)", shown or "???", detail),
             callback = function()
                 local dialog
                 dialog = ButtonDialog:new{
                     modal = true,
-                    title = self.loc:t("restore_entry_confirm", tomb.name) or "Restore %s?",
+                    title = self.loc:t("restore_entry_confirm", shown) or "Restore %s?",
                     buttons = {{
                         {
                             text = self.loc:t("cancel") or "Cancel",

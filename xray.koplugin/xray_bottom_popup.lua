@@ -473,6 +473,7 @@ function XRayBottomPopup:_buildContent()
                     full_text_for_viewer = full_text_for_viewer .. "\n\n[" .. get_loc_t("label_reasoning", "AI Reasoning") .. "]\n" .. e.ai_reasoning
                 end
                 local viewer = TextViewer:new{
+                    modal = true, -- the list underneath is modal
                     title = e.name,
                     text = full_text_for_viewer,
                 }

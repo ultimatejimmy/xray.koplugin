@@ -49,13 +49,17 @@ msgstr "Alias hinzufügen"
 msgid "alias_add_scope_title"
 msgstr "Alias %s hinzufügen?"
 
-# en-hash: 188ec27edee693767c90487c45a4c976
-msgid "alias_list_title"
-msgstr "Aliase von %s. Zum Entfernen antippen."
-
 # en-hash: 8c1ac44fe2d5b4b9aaad54d81d470599
 msgid "alias_not_used"
 msgstr "Ab hier nicht mehr verwendet"
+
+# en-hash: e90458eeef54ea523cda6047af4a105c
+msgid "alias_page_title"
+msgstr "Aliasse von %s"
+
+# en-hash: 1063e38cb53d94d386f21227fcd84717
+msgid "alias_remove_button"
+msgstr "Entfernen"
 
 # en-hash: 2aaa727e1da445aa5dbdfff7900dfed5
 msgid "alias_remove_title"

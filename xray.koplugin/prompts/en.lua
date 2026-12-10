@@ -603,7 +603,7 @@ ENTRY: %s
 NOTES SO FAR:
 %s
 
-THE READER'S CORRECTIONS (these are facts; never contradict or undo them):
+THE READER'S CORRECTIONS (these are facts; keep what they say in every description, and never contradict or undo them):
 %s
 
 BOOK TEXT AFTER THE CORRECTION:

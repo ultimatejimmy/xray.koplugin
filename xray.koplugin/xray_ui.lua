@@ -1417,6 +1417,7 @@ function M:showCharacterDetails(character, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
 
@@ -1565,6 +1566,7 @@ function M:showLocationDetails(loc_item, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
 
@@ -1789,6 +1791,7 @@ function M:showTermDetails(term, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
 
@@ -2712,20 +2715,28 @@ function M:showAbout()
 end
 
 function M:_clearAIData()
-    self.characters = {}
-    self.locations = {}
+    -- Entries the reader edited stay, so a rebuild can carry the edits onto the new data
+    local function edited(list)
+        local kept = {}
+        for _, item in ipairs(list or {}) do
+            if item.user_edits or item.name_backup then table.insert(kept, item) end
+        end
+        return kept
+    end
+    self.characters = edited(self.characters)
+    self.locations = edited(self.locations)
     self.timeline = {}
     self.chapters_fetched = {}
-    self.historical_figures = {}
-    self.terms = {}
+    self.historical_figures = edited(self.historical_figures)
+    self.terms = edited(self.terms)
     self.terms_fetched = false
     self.author_info = nil
     if self.book_data then
-        self.book_data.characters = {}
-        self.book_data.locations = {}
-        self.book_data.timeline = {}
-        self.book_data.historical_figures = {}
-        self.book_data.terms = {}
+        self.book_data.characters = self.characters
+        self.book_data.locations = self.locations
+        self.book_data.timeline = self.timeline
+        self.book_data.historical_figures = self.historical_figures
+        self.book_data.terms = self.terms
         self.book_data.last_fetch_page = nil
     end
 end
@@ -3058,6 +3069,7 @@ function M:showTimelineEventDetails(ev, opts)
         _added_widgets = { vg },
         buttons        = buttons,
     }
+    if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
 
@@ -3208,6 +3220,7 @@ function M:showHistoricalFigureDetails(fig, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
 

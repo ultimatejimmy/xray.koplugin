@@ -38,11 +38,14 @@ msgstr "Add alias"
 msgid "alias_add_scope_title"
 msgstr "Add the alias %s?"
 
-msgid "alias_list_title"
-msgstr "Aliases of %s. Tap one to remove it."
-
 msgid "alias_not_used"
 msgstr "No longer used from here"
+
+msgid "alias_page_title"
+msgstr "Aliases of %s"
+
+msgid "alias_remove_button"
+msgstr "Remove"
 
 msgid "alias_remove_title"
 msgstr "Remove the alias %s?"

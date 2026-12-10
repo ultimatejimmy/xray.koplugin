@@ -398,7 +398,8 @@ function M:getTimelineButtons(event, opts)
     if not self:canDeleteEntries() or not findEvent(self, event) then return {} end
     return {
         {
-            text = "\239\129\132",
+            id = "xray_edit",
+            text = " ",
             label = self.loc:t("edit_entry") or "Edit",
             callback = function()
                 closeDetails(self)
@@ -406,7 +407,8 @@ function M:getTimelineButtons(event, opts)
             end,
         },
         {
-            text = "\239\135\184",
+            id = "xray_delete",
+            text = " ",
             label = self.loc:t("delete_entry") or "Delete",
             callback = function() self:confirmDeleteTimelineEvent(event) end,
         },
@@ -414,13 +416,7 @@ function M:getTimelineButtons(event, opts)
 end
 
 function M:addTimelineButtons(rows, event, opts)
-    local last = rows[#rows]
-    if not last then return end
-    local at = #last
-    for _, button in ipairs(self:getTimelineButtons(event, opts)) do
-        table.insert(last, at, button)
-        at = at + 1
-    end
+    self:addIconRow(rows, self:getTimelineButtons(event, opts))
 end
 
 return M

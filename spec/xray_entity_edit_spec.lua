@@ -81,13 +81,22 @@ describe("xray_entity_edit", function()
             assert.are.equal("Alice Vance,Bob", names(plugin.characters))
         end)
 
-        it("puts the icons on the last row, before Close", function()
+        it("puts Edit and Delete on their own row with Close", function()
             local rows = { { { text = "Mentions" }, { text = "Close" } } }
             plugin:addEntryButtons(rows, plugin.characters[1])
-            assert.are.equal(4, #rows[1])
-            assert.are.equal(plugin.loc:t("edit_entry"), rows[1][2].label)
-            assert.are.equal(plugin.loc:t("delete_entry"), rows[1][3].label)
-            assert.are.equal("Close", rows[1][4].text)
+            assert.are.equal(2, #rows)
+            assert.are.equal("Mentions", rows[1][1].text)
+            assert.are.equal(1, #rows[1])
+            assert.are.equal("xray_edit", rows[2][1].id)
+            assert.are.equal("xray_delete", rows[2][2].id)
+            assert.are.equal("Close", rows[2][3].text)
+        end)
+
+        it("swaps its own icons into the built dialog", function()
+            local buttons = { xray_edit = { label_container = {} }, xray_delete = { label_container = {} } }
+            plugin:applyButtonIcons({ getButtonById = function(_, id) return buttons[id] end })
+            assert.is_not_nil(buttons.xray_edit.label_container[1])
+            assert.is_not_nil(buttons.xray_delete.label_container[1])
         end)
 
         it("offers a button for a known entry", function()
