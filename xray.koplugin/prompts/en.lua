@@ -636,6 +636,30 @@ TEXT:
 Respond with JSON only:
 { "event": "..." }]],
 
+    -- Summary of the timeline so far, built only from its events
+    timeline_summary = [[Book: %s
+Author: %s
+
+A reader wants to be reminded of the story so far. Summarize the CHAPTER EVENTS below, the way you would catch up a friend.
+
+Style:
+- Plain, direct language. Say who did what, and why if the events say so.
+- No scene-setting, mood, suspense or commentary. Not "tensions run high as the celebration unravels", just "Robin's family argued at the wedding reception".
+- Say each thing once. Never pad to reach a length: if there are only a few events, write only a few sentences.
+
+Rules:
+- Use only these events. Add no details, feelings or motives that are not in them. No outside knowledge of this book, its sequels or adaptations, even if you recognize it.
+- Do not hint at anything that happens later.
+- Name the key characters.
+- Plain prose, paragraphs separated by \n\n. No markdown, headings, bullet points or chapter numbers.
+- Length: %s
+
+CHAPTER EVENTS:
+%s
+
+Respond with JSON only:
+{ "summary": "..." }]],
+
     anthology_detect = [[Analyze the following book details and Table of Contents:
 
 Title: %s

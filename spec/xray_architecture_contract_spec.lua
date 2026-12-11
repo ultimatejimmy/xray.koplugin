@@ -278,6 +278,20 @@ describe("X-Ray Architecture Contract Spec", function()
                 assert.are.equal("function", type(xray_series_ui[m]), "Expected function for xray_series_ui." .. m)
             end
 
+            local expected_timeline_summary_methods = {
+                "getTimelineSummaryEvents", "getTimelineSummaryKey", "getSavedTimelineSummary",
+                "buildTimelineSummaryPrompt", "generateTimelineSummary", "cancelTimelineSummary",
+                "showTimelineSummaryPicker", "showTimelineSummary", "getTimelineBreakDays",
+                "captureTimelineReadTime", "recordTimelineReadTime", "shouldOfferTimeline",
+                "offerTimeline", "scheduleTimelineOffer", "cancelTimelineOffer",
+                "onTimelineReaderReady", "onTimelineSuspend", "onTimelineResume",
+                "showTimelineBreakSettings"
+            }
+            local xray_timeline_summary = require("xray_timeline_summary")
+            for _, m in ipairs(expected_timeline_summary_methods) do
+                assert.are.equal("function", type(xray_timeline_summary[m]), "Expected function for xray_timeline_summary." .. m)
+            end
+
             local expected_conductor_methods = {
                 "get", "isAvailable", "register", "runSlot", "reclaimMemory", "getMemoryStatus", "getStats"
             }
@@ -296,7 +310,9 @@ describe("X-Ray Architecture Contract Spec", function()
                 "isAnthologyMode", "getCurrentStory", "resolveEntityStory", "ensureAnthologyDecision",
                 "detectBookTypeHeuristic", "getEffectiveBookType", "triggerBookTypeDetection",
                 "showUnitStyleCard", "showEntityStyleCard", "checkPrefetchHorizon",
-                "isCacheOverwriteProtected"
+                "isCacheOverwriteProtected",
+                "stopBackgroundAIForManualRequest",
+                "onSaveSettings", "showTimelineSummaryPicker", "isTimelineEventVisible"
             }
             for _, m in ipairs(core_methods) do
                 assert.is_not_nil(main_plugin[m], "Missing method on XRayPlugin: " .. m)

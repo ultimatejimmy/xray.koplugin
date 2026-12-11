@@ -619,5 +619,71 @@ Pulangkan HANYA objek JSON dengan:
         no_description = "Tiada Penerangan",
         unnamed_person = "Individu Tanpa Nama",
         no_biography = "Tiada Biografi Tersedia"
+    },
+
+    entity_rebuild = [[
+Buku: %s
+Anda menyelenggara nota X-Ray pembaca. Pembaca telah membetulkan nota untuk satu %s, jadi sejarah seterusnya mesti ditulis semula daripada teks buku.
+
+ENTRI: %s
+
+NOTA SETAKAT INI:
+%s
+
+PEMBETULAN PEMBACA (ini adalah fakta; kekalkan apa yang mereka katakan dalam setiap huraian, dan jangan sesekali bercanggah atau membatalkannya):
+%s
+
+TEKS BUKU SELEPAS PEMBETULAN:
+%s
+
+Untuk setiap seksyen yang mana perkara yang diketahui tentang entri ini berubah, kembalikan satu kemas kini, mengikut urutan pembacaan. Setiap huraian adalah terkumpul: segala yang diketahui sehingga halaman tersebut, berdasarkan nota dan pembetulan. Gunakan hanya nota, pembetulan, dan teks sehingga halaman tersebut; jangan sekali-kali menggunakan pengetahuan daripada halaman kemudian atau dari luar teks ini. Tulis hanya mengenai entri ini. Jika tiada apa-apa mengenainya yang berubah, kembalikan senarai kosong.
+
+Balas dengan JSON sahaja:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Peranan naratif (watak sahaja)",
+      "status": "hidup (watak sahaja)",
+      "description": "Huraian terkumpul yang dikemas kini",
+      "evidence": "Ekspert pendek"
     }
+  ]
+}]],
+
+    timeline_event_rebuild = [[
+Buku: %s
+Tulis entri garis masa untuk bab "%s".
+Ringkaskan apa yang berlaku dalam teks di bawah dalam maksimum %d aksara. Gunakan hanya teks ini: tiada pengetahuan tentang peristiwa lewat atau dari luar mengenainya.
+
+TEKS:
+%s
+
+Balas dengan JSON sahaja:
+{ "event": "..." }]],
+
+    timeline_summary = [[
+Buku: %s
+Pengarang: %s
+
+Seorang pembaca ingin diingatkan tentang jalan cerita setakat ini. Rumuskan PERISTIWA BAB di bawah, seperti cara anda berkongsi cerita dengan seorang rakan.
+
+Gaya:
+- Bahasa yang bersahaja dan terus terang. Nyatakan siapa melakukan apa, dan sebabnya jika peristiwa tersebut menyatakannya.
+- Tiada tetapan babak, suasana, suspen atau ulasan. Bukan "ketegangan memuncak ketika sambungan diraikan", tetapi "keluarga Robin bertengkar di majlis resepsi perkahwinan".
+- Nyatakan setiap perkara sekali sahaja. Jangan memanjangkan ayat untuk memenuhi panjang tertentu: jika hanya terdapat beberapa peristiwa, tulis beberapa ayat sahaja.
+
+Peraturan:
+- Gunakan hanya peristiwa-peristiwa ini. Jangan tambah sebarang butiran, perasaan atau motif yang tiada di dalamnya. Tiada pengetahuan luar tentang buku ini, sekuel atau adaptasinya, walaupun anda mengenalinya.
+- Jangan berikan sebarang bayangan tentang apa yang berlaku kemudian.
+- Namakan watak-watak utama.
+- Prosa biasa, perenggan diasingkan dengan \n\n. Tiada markdown, tajuk, senarai bullet atau nombor bab.
+- Panjang: %s
+
+PERISTIWA BAB:
+%s
+
+Balas dengan JSON sahaja:
+{ "summary": "..." }]],
 }

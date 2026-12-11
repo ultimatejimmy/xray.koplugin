@@ -607,6 +607,75 @@ ELVÁRT JSON FORMÁTUM:
 A KÖTEGBEN LÉVŐ FEJEZETSZÖVEGEK:
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Könyv: %s
+Te fenntartod az olvasó X-Ray jegyzeteit. Az olvasó javította a jegyzeteket egy %s vonatkozásában, ezért a későbbi történetét újra kell írni a könyv szövege alapján.
+
+BEJEGYZÉS: %s
+
+EDDIGI JEGYZETEK:
+%s
+
+AZ OLVASÓ JAVÍTÁSAI (ezek tények; tartsd meg, amit minden leírásban mondanak, és soha ne mondj ellent nekik, illetve ne vond vissza őket):
+%s
+
+A KÖNYV SZÖVEGE A JAVÍTÁS UTÁN:
+%s
+
+Minden olyan szakaszhoz, amelyben a bejegyzésről eddig ismertek megváltoznak, adj vissza egy frissítést, olvasási sorrendben. Minden leírás kumulatív: minden, ami az adott oldadig ismert, a jegyzetekre és a javításokra épülve. Csak a jegyzeteket, a javításokat és az adott oldalig terjedő szöveget használd; soha ne használj ismereteket későbbi oldalakról vagy ezen szövegen kívülről. Csak erről a bejegyzésről írj. Ha semmi sem változik vele kapcsolatban, adj vissza egy üres listát.
+
+Csak JSON-nel válaszolj:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Narratív szerep (csak karakterek)",
+      "status": "él (csak karakterek)",
+      "description": "Frissített kumulatív leírás",
+      "evidence": "Rövid kivonat"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Könyv: %s
+Írd meg az idővonali bejegyzést a(z) "%s" fejezethez.
+Foglald össze legfeljebb %d karakterben, hogy mi történik az alábbi szövegben. Csak ezt a szöveget használd: ne támaszkodj későbbi eseményekre vagy külső ismeretekre.
+
+SZÖVEG:
+%s
+
+Kizárólag JSON-nel válaszolj:
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Könyv: %s
+Szerző: %s
+
+Egy olvasó szeretné feleleveníteni az eddig történteket. Foglald össze az alábbi FEJEZETESEMÉNYEKET úgy, mintha egy barátodnak mesélnéd el a lemaradásait.
+
+Stílus:
+- Egyszerű, közvetlen nyelvhasználat. Mondd meg, ki mit tett, és miért, ha az események ezt tartalmazzák.
+- Nincs helyszínfestés, hangulatkeltés, feszültségkeltés vagy kommentár. Ne írd, hogy „a feszültség a tetőfokára hág, ahogy az ünnepség félresiklik”, elég annyi, hogy „Robin családja veszekedett az eseményen”.
+- Mindenről csak egyszer beszélj. Soha ne töltsd ki a szöveget a hossz elérése érdekében: ha csak néhány esemény van, írj csak néhány mondatot.
+
+Szabályok:
+- Csak ezeket az eseményeket használd. Ne adj hozzá olyan részleteket, érzéseket vagy indítékokat, amelyek nincsenek bennük. Nincs szükség a könyvre, a folytatásaira vagy adaptációira vonatkozó külső ismeretekre, még akkor sem, ha felismered.
+- Ne utalj semmire, ami később történik.
+- Nevezd nevükön a kulcsszereplőket.
+- Egyszerű próza, a bekezdéseket \n\n válassza el. Nincs markdown, címsor, felsorolás vagy fejezetszám.
+- Hossz: %s
+
+FEJEZETESEMÉNYEK:
+%s
+
+Csak JSON-nel válaszolj:
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Elemezze az alábbi könyvadatokat és tartalomjegyzéket:

@@ -317,7 +317,7 @@ msgstr "是否为推理模型 (如 DeepSeek-R1)"
 msgid "custom_api_key_title"
 msgstr "自定义 API %d — API 密钥"
 
-# en-hash: df3771ce7d40ea58977a420365a9511c
+# en-hash: d7c4b561a1994ae02e4f72bc8150e4a8
 msgid "custom_api_model_hint"
 msgstr "例如：google/gemini-2.5-flash 或 openai/gpt-4o"
 
@@ -1932,6 +1932,74 @@ msgstr "本章"
 # en-hash: d2c24d59e0baff4d0155fbdf62590867
 msgid "this_page"
 msgstr "当前页"
+
+# en-hash: cdca48ec5dde79b84b395c0c557bb290
+msgid "timeline_break_days_n"
+msgstr "%d 天"
+
+# en-hash: d15305d7a4e34e02489c74a5ef542f36
+msgid "timeline_break_off"
+msgstr "关闭"
+
+# en-hash: f715bce51c0fd6cc3361d2c70c9cb4a7
+msgid "timeline_break_setting_desc"
+msgstr "当您中断阅读本书这么多天后再次打开时，X-Ray 会提示您打开时间线以方便回顾。此提醒本身不会调用 AI。"
+
+# en-hash: 13a316db3675f4874e911123e64fa5fa
+msgid "timeline_break_setting_title"
+msgstr "时间线提醒"
+
+# en-hash: 7be0e84edd4626f6b7d42f1e8174f118
+msgid "timeline_offer_never"
+msgstr "不再询问"
+
+# en-hash: 3049dacdbd8857b7f0d88d05364916bd
+msgid "timeline_offer_not_now"
+msgstr "暂不"
+
+# en-hash: 8d1ccb4da0cf164ff61758a9bee6caa7
+msgid "timeline_offer_open"
+msgstr "打开时间线"
+
+# en-hash: b8498583229f6cbf09f531c58234bd4d
+msgid "timeline_offer_text"
+msgstr "您已经 %d 天没有阅读本书了。要打开时间线吗？"
+
+# en-hash: 4042fcadbe61a3300451157e2c9fe651
+msgid "timeline_summary_detailed"
+msgstr "详细"
+
+# en-hash: 169fa8beccbc42e339ef92379dcb282d
+msgid "timeline_summary_failed"
+msgstr "无法生成摘要。"
+
+# en-hash: 986cc52d5ea9480869b073107283e3b9
+msgid "timeline_summary_generating"
+msgstr "正在撰写摘要..."
+
+# en-hash: 7bcd70c8dd784b3cbc6fb495093a22d3
+msgid "timeline_summary_no_events"
+msgstr "暂无时间线事件可供总结。"
+
+# en-hash: 79c6620e1cf8a2ff31fceb794dfaf97a
+msgid "timeline_summary_offline"
+msgstr "生成摘要需要网络连接和 API 密钥。"
+
+# en-hash: b2326c3a3498ee50c8120fbaede6eeed
+msgid "timeline_summary_regenerate"
+msgstr "重新生成"
+
+# en-hash: 30bb747c98bccdd11b3f89e644c4d0ad
+msgid "timeline_summary_short"
+msgstr "简短"
+
+# en-hash: 962677083e214f3f253bba1ea2333cb5
+msgid "timeline_summary_through"
+msgstr "摘要截至：%s"
+
+# en-hash: 18ef26fa3866e2ffbadb1882389aa50b
+msgid "timeline_summary_title"
+msgstr "生成时间线摘要"
 
 # en-hash: f61824b403008733ff955da48052ee04
 msgid "unit_action_configure"

@@ -777,32 +777,12 @@ function EntityListOverlay:prepareItems()
                 end
             end
         elseif self.mode == "timeline" then
-            if is_spoiler_free then
-                local gate = {
-                    chapter_index = it.chapter_index,
-                    page_hint = it.end_page or it.page,
-                    chapter_pct = it.chapter_pct,
-                    ch_start_page = it.page,
-                    ch_end_page = it.end_page,
-                }
-                if p and p.isPositionGateUnlocked then
-                    visible = p:isPositionGateUnlocked(gate, cur_chap, cur_page, { is_state_update = true })
-                else
-                    if it.chapter_index and cur_chap and it.chapter_index > cur_chap then
-                        visible = false
-                    elseif (it.end_page or it.page) and cur_page and tonumber(it.end_page or it.page) and tonumber(it.end_page or it.page) > cur_page then
-                        if not (it.chapter_index and cur_chap and it.chapter_index < cur_chap) then
-                            visible = false
-                        end
-                    end
-                end
-            end
-            if is_anthology and visible then
-                local st_role, in_cur = p.getEntityStoryRole and p:getEntityStoryRole(entity, cur_story and cur_story.story_id)
-                if not (in_cur or st_role == "current") and not show_all and is_spoiler_free and cur_story and p.isStoryAfterCurrent and p:isStoryAfterCurrent(entity, cur_story) then
-                    visible = false
-                end
-            end
+            local isVisible = (p and p.isTimelineEventVisible)
+                or require(plugin_path .. "xray_horizon").isTimelineEventVisible
+            visible = isVisible(p or {}, it, cur_chap, cur_page, {
+                is_spoiler_free = is_spoiler_free, is_anthology = is_anthology,
+                cur_story = cur_story, show_all = show_all,
+            })
         else
             if is_anthology then
                 local st_role, in_cur = p.getEntityStoryRole and p:getEntityStoryRole(entity, cur_story and cur_story.story_id)
@@ -2957,6 +2937,11 @@ function EntityListOverlay:buildUI()
     else
         -- A. Search button
         addHeaderAction("search", "search.svg", function() self:showSearchDialog() end)
+
+        -- Summarize button, once there is something to summarize
+        if self.mode == "timeline" and p and p.getTimelineSummaryEvents and #p:getTimelineSummaryEvents() > 0 then
+            addHeaderAction("summary", "book-open.svg", function() p:showTimelineSummaryPicker() end)
+        end
 
         if self.mode == "mentions" then
             -- Refresh mentions button

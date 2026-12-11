@@ -609,6 +609,75 @@ ERFORDERLICHES JSON-FORMAT:
 KAPITELTEXTE IN DIESEM STAPEL:
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Buch: %s
+Du pflegst die X-Ray-Notizen eines Lesers. Der Leser hat die Notizen für ein(en) %s korrigiert, weshalb die spätere Historie anhand des Buchtextes neu geschrieben werden muss.
+
+EINTRAG: %s
+
+BISHERIGE NOTIZEN:
+%s
+
+DIE KORREKTUREN DES LESERS (dies sind Fakten; behalte bei, was sie in jeder Beschreibung aussagen, und widerspreche ihnen niemals und mache sie nicht rückgängig):
+%s
+
+BUCHTEXT NACH DER KORREKTUR:
+%s
+
+Gib für jeden Abschnitt, in dem sich der Wissensstand über diesen Eintrag ändert, ein Update in Lesereihenfolge zurück. Jede Beschreibung ist kumulativ: alles, was bis zu dieser Seite bekannt ist, basierend auf den Notizen und den Korrekturen. Verwende ausschließlich die Notizen, die Korrekturen und den Text bis zu dieser Seite; ziehe niemals Wissen aus späteren Seiten oder von außerhalb dieses Textes heran. Schreibe nur über diesen Eintrag. Wenn sich nichts daran ändert, gib eine leere Liste zurück.
+
+Antworte nur mit JSON:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Narrative Rolle (nur Charaktere)",
+      "status": "am Leben (nur Charaktere)",
+      "description": "Aktualisierte kumulative Beschreibung",
+      "evidence": "Kurzer Auszug"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Buch: %s
+Schreibe den Zeitleisteneintrag für das Kapitel „%s“.
+Fasse zusammen, was im folgenden Text passiert, in höchstens %d Zeichen. Verwende nur diesen Text: kein Wissen über spätere Ereignisse oder von außerhalb.
+
+TEXT:
+%s
+
+Antworte nur mit JSON:
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Buch: %s
+Autor: %s
+
+Ein Leser möchte an die bisherige Geschichte erinnert werden. Fassen Sie die KAPITELEREIGNISSE unten so zusammen, wie Sie es einem Freund erzählen würden, der wieder auf den aktuellen Stand gebracht werden soll.
+
+Stil:
+- Einfache, direkte Sprache. Sagen Sie, wer was getan hat und warum, sofern die Ereignisse dies hergeben.
+- Keine Szenenbeschreibungen, keine Stimmung, keine Spannung und kein Kommentar. Nicht „Die Spannungen steigen, als das Fest aus dem Ruder läuft“, sondern „Robins Familie stritt auf dem Hochzeitsempfang“.
+- Erwähnen Sie jede Sache nur einmal. Füllen Sie den Text niemals künstlich auf, um eine bestimmte Länge zu erreichen: Wenn es nur wenige Ereignisse gibt, schreiben Sie nur wenige Sätze.
+
+Regeln:
+- Verwenden Sie ausschließlich diese Ereignisse. Fügen Sie keine Details, Gefühle oder Motive hinzu, die nicht darin enthalten sind. Kein Vorwissen über dieses Buch, seine Fortsetzungen oder Adaptionen, selbst wenn Sie es wiedererkennen.
+- Deuten Sie nichts an, was später passiert.
+- Nennen Sie die Hauptfiguren.
+- Fließtext, Absätze getrennt durch \n\n. Kein Markdown, keine Überschriften, Aufzählungszeichen oder Kapitelnummern.
+- Länge: %s
+
+KAPITELEREIGNISSE:
+%s
+
+Antworten Sie nur mit JSON:
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Analysieren Sie die folgenden Buchdetails und das Inhaltsverzeichnis:

@@ -234,10 +234,6 @@ function M:regenerateTimelineEvent(event, on_done)
     local helper = self.ai_helper
     local current = findEvent(self, event)
     if not current or not helper or not self.chapter_analyzer then return false end
-    if self._timeline_job or helper._async_child_pid then
-        notify(self.loc:t("regenerate_busy") or "X-Ray is busy with another request. Try again shortly.")
-        return false
-    end
     if (helper.hasApiKey and not helper:hasApiKey()) or not utils:isSilentNetworkAvailable() then
         notify(self.loc:t("regenerate_offline") or "Regenerating needs a connection and an API key.")
         return false
@@ -259,6 +255,10 @@ function M:regenerateTimelineEvent(event, on_done)
     local prompt = string.format(template, props.title or "Unknown", current.chapter or "", length, text)
     if helper.getTargetLanguageMandate then prompt = prompt .. "\n\n" .. helper:getTargetLanguageMandate() end
     if helper.sanitize_utf8 then prompt = helper:sanitize_utf8(prompt) end
+    if not self:stopBackgroundAIForManualRequest() then
+        notify(self.loc:t("regenerate_busy") or "X-Ray is busy with another request. Try again shortly.")
+        return false
+    end
     local request = helper:buildComprehensiveRequest(nil, nil, nil, prompt)
     if not request then return false end
 

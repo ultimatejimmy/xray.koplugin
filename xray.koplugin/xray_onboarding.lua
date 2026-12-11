@@ -513,7 +513,7 @@ function M:promptProviderKeyEntry(provider, provider_name)
             model_dialog = InputDialog:new{
                 title = self.loc:t("custom_api_model_title", provider:sub(-1)),
                 input = current_model,
-                input_hint = self.loc:t("custom_api_model_hint") or "e.g., google/gemini-2.5-flash or openai/gpt-4o",
+                input_hint = self.loc:t("custom_api_model_hint") or "e.g., google/gemini-3.8-flash or openai/gpt-6-luna",
                 buttons = {
                     {
                         { text = self.loc:t("cancel"), callback = function() UIManager:close(model_dialog) end },
@@ -1170,7 +1170,7 @@ function M:getProviderKeySubMenu(provider, provider_name)
                         model_dialog = InputDialog:new{
                             title = self.loc:t("custom_api_model_title", provider:sub(-1)),
                             input = current_model,
-                            input_hint = self.loc:t("custom_api_model_hint") or "e.g., google/gemini-2.5-flash or openai/gpt-4o",
+                            input_hint = self.loc:t("custom_api_model_hint") or "e.g., google/gemini-3.8-flash or openai/gpt-6-luna",
                             buttons = {
                                 {
                                     { text = self.loc:t("cancel"), callback = function() UIManager:close(model_dialog) end },
@@ -1517,21 +1517,19 @@ function M:getAIModelSelectionMenu(setting_type)
                 { id = "gemini-3.8-flash", cost = "free" },
                 { id = "gemini-3.6-flash", cost = "free" },
                 { id = "gemini-3.5-flash-lite", cost = "free" },
-                { id = "gemini-4-argon", cost = "paid" },
+                { id = "gemini-4-carbon", cost = "paid" },
+                { id = "gemini-4-neon", cost = "paid" },
                 { id = "gemini-3.1-pro-preview", cost = "paid" },
-                { id = "gemini-2.5-pro", cost = "paid" },
             }
         },
         {
             id = "chatgpt",
             display_name = "ChatGPT",
             models = {
+                { id = "gpt-6.2-astra", cost = "paid" },
+                { id = "gpt-6.2-sol", cost = "paid" },
+                { id = "gpt-6.1-terra", cost = "paid" },
                 { id = "gpt-6-luna", cost = "paid" },
-                { id = "gpt-5.6-terra", cost = "paid" },
-                { id = "gpt-5.6-luna", cost = "paid" },
-                { id = "gpt-5.5", cost = "paid" },
-                { id = "gpt-5.4-mini", cost = "paid" },
-                { id = "gpt-5.4-nano", cost = "paid" },
             }
         },
         {
@@ -1546,9 +1544,9 @@ function M:getAIModelSelectionMenu(setting_type)
             id = "claude",
             display_name = "Claude",
             models = {
+                { id = "claude-opus-5-5", cost = "paid" },
                 { id = "claude-sonnet-5-5", cost = "paid" },
                 { id = "claude-sonnet-5", cost = "paid" },
-                { id = "claude-sonnet-4-6", cost = "paid" },
                 { id = "claude-haiku-5-5", cost = "paid" },
                 { id = "claude-haiku-4-5", cost = "paid" },
             }
@@ -1645,7 +1643,7 @@ function M:getAIModelSelectionMenu(setting_type)
             input_dialog = InputDialog:new{
                 title = (self.loc:t("menu_custom_model_title") or "Custom %s Model"):format(setting_type:gsub("^%l", string.upper)),
                 input = current and current.model or "",
-                input_hint = "e.g., gemini-2.5-pro",
+                input_hint = "e.g., gemini-4-carbon",
                 buttons = {
                     {
                         {

@@ -609,6 +609,75 @@ FORMATO JSON RICHIESTO:
 TESTI DEI CAPITOLI IN QUESTO BATCH:
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Libro: %s
+Mantieni le note X-Ray di un lettore. Il lettore ha corretto le note per un %s, quindi la sua storia successiva deve essere riscritta dal testo del libro.
+
+VOCE: %s
+
+NOTE FINO AD ORA:
+%s
+
+LE CORREZIONI DEL LETTORE (questi sono fatti; mantieni ciò che dicono in ogni descrizione, e non contraddirle o annullarle mai):
+%s
+
+TESTO DEL LIBRO DOPO LA CORREZIONE:
+%s
+
+Per ciascuna sezione in cui ciò che si sa di questa voce cambia, restituisci un aggiornamento, in ordine di lettura. Ciascuna descrizione è cumulativa: tutto ciò che si sa fino a quella pagina, basandosi sulle note e sulle correzioni. Usa solo le note, le correzioni e il testo fino a quella pagina; non usare mai conoscenze provenienti da pagine successive o esterne a questo testo. Scrivi solo di questa voce. Se non cambia nulla al riguardo, restituisci un elenco vuoto.
+
+Rispondi solo con JSON:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Ruolo narrativo (solo personaggi)",
+      "status": "vivo (solo personaggi)",
+      "description": "Descrizione cumulativa aggiornata",
+      "evidence": "Breve estratto"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Libro: %s
+Scrivi la voce della cronologia per il capitolo "%s".
+Riassumi ciò che accade nel testo sottostante in massimo %d caratteri. Usa solo questo testo: nessuna conoscenza di eventi successivi o esterni ad esso.
+
+TESTO:
+%s
+
+Rispondi solo con JSON:
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Libro: %s
+Autore: %s
+
+Un lettore vuole un promemoria della storia finora. Riassumi gli EVENTI DEL CAPITOLO qui sotto, come faresti per mettere al corrente un amico.
+
+Stile:
+- Linguaggio semplice e diretto. Di' chi ha fatto cosa, e perché se gli eventi lo dicono.
+- Nessuna ambientazione di scena, atmosfera, suspense o commento. Non "la tensione sale mentre i festeggiamenti si dissolvono", ma "la famiglia di Robin ha litigato al ricevimento di matrimonio".
+- Di' ogni cosa una sola volta. Non allungare il testo per raggiungere una certa lunghezza: se ci sono solo pochi eventi, scrivi solo poche frasi.
+
+Regole:
+- Usa solo questi eventi. Non aggiungere dettagli, sentimenti o motivi che non sono presenti in essi. Nessuna conoscenza esterna di questo libro, dei suoi sequel o adattamenti, anche se lo riconosci.
+- Non accennare a nulla che accada dopo.
+- Nomina i personaggi chiave.
+- Prosa semplice, paragrafi separati da \n\n. Niente markdown, intestazioni, elenchi puntati o numeri di capitolo.
+- Lunghezza: %s
+
+EVENTI DEL CAPITOLO:
+%s
+
+Rispondi solo con JSON:
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Analizza i seguenti dettagli del libro e l'Indice:

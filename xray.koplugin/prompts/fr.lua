@@ -608,6 +608,75 @@ FORMAT JSON REQUIS :
 TEXTES DES CHAPITRES DE CE LOT :
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Livre : %s
+Vous gérez les notes X-Ray d'un lecteur. Le lecteur a corrigé les notes pour un %s, son historique ultérieur doit donc être réécrit à partir du texte du livre.
+
+ENTRÉE : %s
+
+NOTES JUSQU'À PRESENT :
+%s
+
+LES CORRECTIONS DU LECTEUR (ce sont des faits ; conservez ce qu'elles disent dans chaque description et ne les contredisez ni ne les annulez jamais) :
+%s
+
+TEXTE DU LIVRE APRÈS LA CORRECTION :
+%s
+
+Pour chaque section dans laquelle ce que l'on sait de cette entrée change, renvoyez une mise à jour, dans l'ordre de lecture. Chaque description est cumulative : tout ce que l'on sait jusqu'à cette page, en s'appuyant sur les notes et les corrections. N'utilisez que les notes, les corrections et le texte jusqu'à cette page ; n'utilisez jamais de connaissances provenant de pages ultérieures ou extérieures à ce texte. Écrivez uniquement sur cette entrée. Si rien n'y change, renvoyez une liste vide.
+
+Répondez uniquement en JSON :
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Rôle narratif (personnages uniquement)",
+      "status": "vivant (personnages uniquement)",
+      "description": "Description cumulative mise à jour",
+      "evidence": "Court extrait"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Livre : %s
+Rédigez l'élément de chronologie pour le chapitre "%s".
+Résumez ce qui se passe dans le texte ci-dessous en %d caractères au maximum. Utilisez uniquement ce texte : aucune connaissance des événements ultérieurs ou extérieurs.
+
+TEXTE :
+%s
+
+Répondez uniquement en JSON :
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Livre : %s
+Auteur : %s
+
+Un lecteur souhaite se remémorer l'histoire jusqu'à présent. Résumez les ÉVÉNEMENTS DU CHAPITRE ci-dessous, de la même manière que vous mettriez un(e) ami(e) au courant.
+
+Style :
+- Langage simple et direct. Dites qui a fait quoi, et pourquoi si les événements le mentionnent.
+- Pas de mise en scène, d'ambiance, de suspense ou de commentaire. Évitez « les tensions sont vives alors que la fête tourne au vinaigre », préférez « La famille de Robin s'est disputée lors de la réception de mariage ».
+- Dites chaque chose une seule fois. N'ajoutez jamais de remplissage pour atteindre une certaine longueur : s'il n'y a que peu d'événements, n'écrivez que quelques phrases.
+
+Règles :
+- Utilisez uniquement ces événements. N'ajoutez aucun détail, sentiment ou motif qui n'y figure pas. Aucune connaissance préalable de ce livre, de ses suites ou de ses adaptations, même si vous les reconnaissez.
+- Ne faites allusion à rien de ce qui se produit plus tard.
+- Nommez les personnages clés.
+- Prose simple, paragraphes séparés par \n\n. Pas de balisage markdown, de titres, de listes à puces ou de numéros de chapitre.
+- Longueur : %s
+
+ÉVÉNEMENTS DU CHAPITRE :
+%s
+
+Répondez uniquement avec un objet JSON :
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Analysez les détails du livre et la table des matières suivants :

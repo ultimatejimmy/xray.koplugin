@@ -606,6 +606,75 @@ ZAHTEVANI JSON FORMAT:
 TEKSTOVI POGLAVLJA U OVOJ GRUPI:
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Knjiga: %s
+Ti održavaš beleške čitaoca za X-Ray. Čitalac je ispravio beleške za jedan %s, tako da se njegova kasnija istorija mora ponovo napisati iz teksta knjige.
+
+UNOS: %s
+
+DOSADAŠNJE BELEŠKE:
+%s
+
+ISPRAVKE ČITAOCA (ovo su činjenice; zadrži ono što govore u svakom opisu i nikada ih nemoj poricati niti poništavati):
+%s
+
+TEKST KNJIGE NAKON ISPRAVKE:
+%s
+
+Za svaku sekciju u kojoj se ono što je poznato o ovom unosu menja, vrati jedno ažuriranje, redosledom čitanja. Svaki opis je kumulativan: sve što je poznato do te stranice, gradeći se na beleškama i ispravkama. Koristi samo beleške, ispravke i tekst do te stranice; nikada ne koristi znanje sa kasnijih stranica ili van ovog teksta. Piši samo o ovom unosu. Ako se ništa u vezi s njim ne menja, vrati praznu listu.
+
+Odgovori samo sa JSON-om:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Narrative role (characters only)",
+      "status": "alive (characters only)",
+      "description": "Updated cumulative description",
+      "evidence": "Short excerpt"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Knjiga: %s
+Napiši stavku vremenske linije za poglavlje „%s".
+Sažmi dešavanja u tekstu ispod u najviše %d karaktera. Koristi isključivo ovaj tekst: bez poznavanja kasnijih događaja ili informacija izvan njega.
+
+TEKST:
+%s
+
+Odgovori samo u JSON formatu:
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Knjiga: %s
+Autor: %s
+
+Čitalac želi da se podseti dosadašnjeg tok priče. Sumirajte DOGAĐAJE U POGLAVLJU u nastavku, onako kako biste prepričali radnju prijatelju.
+
+Stil:
+- Jednostavan, direktan jezik. Recite ko je šta uradio, i zašto, ako događaji tako nalažu.
+- Bez postavljanja scene, atmosfere, neizvesnosti ili komentara. Ne "tenzije rastu kako se proslava odmotava", već "Robinova porodica se posvađala na svadbenom prijemu".
+- Svaku stvar recite jednom. Nikada ne popunjavajte tekst da biste dostigli dužinu: ako ima samo nekoliko događaja, napišite samo nekoliko rečenica.
+
+Pravila:
+- Koristite samo ove događaje. Ne dodajite nikakve detalje, osećanja ili motive koji nisu u njima. Bez spoljašnjeg znanja o ovoj knjizi, njenim nastavcima ili adaptacijama, čak i ako ih prepoznajete.
+- Nemojte nagoveštavati ništa što se dešava kasnije.
+- Imenujte ključne likove.
+- Običan prozni tekst, pasusi odvojeni sa \n\n. Bez markdouna, naslova, stavki sa znakom nabrajanja ili brojeva poglavlja.
+- Dužina: %s
+
+DOGAĐAJI U POGLAVLJU:
+%s
+
+Odgovorite samo u JSON formatu:
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Analizirajte sledeće podatke o knjizi i sadržaj:

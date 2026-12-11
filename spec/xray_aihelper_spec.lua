@@ -853,8 +853,33 @@ describe("AIHelper", function()
             AIHelper:loadSettings()
             io.open = old_open
 
-            assert.are.equal("gemini-2.5-pro", AIHelper.settings.primary_ai.model)
+            assert.are.equal("gemini-3.1-pro-preview", AIHelper.settings.primary_ai.model)
             assert.are.equal("gemini-3.8-flash", AIHelper.settings.secondary_ai.model)
+        end)
+
+        it("should migrate deprecated Gemini 4 Argon and OpenAI nano/4o-mini models", function()
+            local json = require("json")
+            local mock_settings = {
+                primary_ai = { provider = "gemini", model = "gemini-4-argon" },
+                secondary_ai = { provider = "chatgpt", model = "gpt-5.4-nano" },
+            }
+
+            local old_open = io.open
+            io.open = function(path, mode)
+                if path:find("settings.json") and (mode == "r" or mode == nil) then
+                    return {
+                        read = function() return json.encode(mock_settings) end,
+                        close = function() end
+                    }
+                end
+                return old_open(path, mode)
+            end
+
+            AIHelper:loadSettings()
+            io.open = old_open
+
+            assert.are.equal("gemini-4-carbon", AIHelper.settings.primary_ai.model)
+            assert.are.equal("gpt-6-luna", AIHelper.settings.secondary_ai.model)
         end)
 
         it("should migrate gemini-3.7-flash to gemini-3.8-flash", function()
@@ -1108,7 +1133,7 @@ custom1_model = google/gemini-2.5-flash
 
             AIHelper.providers.claude.api_key = "sk-ant-testkey"
             
-            -- Case 1: Fallback to claude-haiku-4-5 when no Claude model is configured
+            -- Case 1: Fallback to claude-haiku-5-5 when no Claude model is configured
             AIHelper.settings.primary_ai = { provider = "gemini", model = "gemini-3.8-flash" }
             AIHelper.settings.secondary_ai = { provider = "gemini", model = "gemini-3.5-flash-lite" }
             AIHelper.settings.claude_model = nil
@@ -1117,7 +1142,7 @@ custom1_model = google/gemini-2.5-flash
             local res = AIHelper:validateProviderKey("claude")
             assert.is_true(res.ok)
             local req = json.decode(captured_body)
-            assert.are.equal("claude-haiku-4-5", req.model)
+            assert.are.equal("claude-haiku-5-5", req.model)
             assert.are.equal("sk-ant-testkey", captured_headers["x-api-key"])
 
             -- Case 2: Configured Claude model in primary_ai is respected

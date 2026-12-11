@@ -608,6 +608,75 @@ FORMATO JSON EXIGIDO:
 TEXTOS DOS CAPÍTULOS NESTE LOTE:
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Livro: %s
+Você mantém as anotações do Raio-X de um leitor. O leitor corrigiu as anotações para um %s, então o histórico posterior dele deve ser reescrito a partir do texto do livro.
+
+ENTRADA: %s
+
+ANOTAÇÕES ATÉ O MOMENTO:
+%s
+
+CORREÇÕES DO LEITOR (estes são fatos; mantenha o que eles dizem em cada descrição e nunca os contrarie ou desfaça):
+%s
+
+TEXTO DO LIVRO APÓS A CORREÇÃO:
+%s
+
+Para cada seção em que o que se sabe sobre esta entrada muda, retorne uma atualização, em ordem de leitura. Cada descrição é cumulativa: tudo o que é conhecido até aquela página, baseando-se nas anotações e correções. Use apenas as anotações, as correções e o texto até aquela página; nunca use conhecimento de páginas posteriores ou de fora deste texto. Escreva apenas sobre esta entrada. Se nada sobre ela mudar, retorne uma lista vazia.
+
+Responda apenas com JSON:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Narrative role (characters only)",
+      "status": "alive (characters only)",
+      "description": "Updated cumulative description",
+      "evidence": "Short excerpt"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Livro: %s
+Escreva a entrada da linha do tempo para o capítulo "%s".
+Resuma o que acontece no texto abaixo em no máximo %d caracteres. Use apenas este texto: nenhum conhecimento de eventos posteriores ou externos a ele.
+
+TEXTO:
+%s
+
+Responda apenas com JSON:
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Livro: %s
+Autor: %s
+
+Um leitor quer relembrar a história até agora. Resuma os EVENTOS DO CAPÍTULO abaixo, do jeito que você contaria para um amigo para situá-lo.
+
+Estilo:
+- Linguagem simples e direta. Diga quem fez o quê e o porquê, caso os eventos mencionem.
+- Sem ambientação de cena, clima, suspense ou comentários. Em vez de "a tensão aumenta com o desenrolar da celebração", use apenas "a família de Robin discutiu na recepção de casamento".
+- Diga cada coisa uma vez. Nunca encha linguiça para atingir um tamanho: se houver apenas alguns eventos, escreva apenas algumas frases.
+
+Regras:
+- Use apenas estes eventos. Não adicione detalhes, sentimentos ou motivos que não estejam neles. Sem conhecimento prévio deste livro, suas continuações ou adaptações, mesmo que você o reconheça.
+- Não dê dicas sobre nada que aconteça depois.
+- Nomeie os personagens principais.
+- Prosa simples, parágrafos separados por \n\n. Sem markdown, títulos, marcadores ou números de capítulos.
+- Tamanho: %s
+
+EVENTOS DO CAPÍTULO:
+%s
+
+Responda apenas com JSON:
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Analise os seguintes detalhes do livro e o Sumário:

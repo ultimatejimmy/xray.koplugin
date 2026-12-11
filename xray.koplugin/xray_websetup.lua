@@ -611,7 +611,7 @@ const providerDetails = {
     fields: [
       { id: 'key', label: 'API Key', placeholder: 'sk-or-... or custom key', type: 'text' },
       { id: 'endpoint', label: 'Endpoint URL', placeholder: 'https://openrouter.ai/api/v1/chat/completions', type: 'text', def: 'https://openrouter.ai/api/v1/chat/completions' },
-      { id: 'model', label: 'Default Model', placeholder: 'google/gemini-2.5-flash', type: 'text', def: 'google/gemini-2.5-flash' }
+      { id: 'model', label: 'Default Model', placeholder: 'google/gemini-3.8-flash', type: 'text', def: 'google/gemini-3.8-flash' }
     ]
   }
 };
