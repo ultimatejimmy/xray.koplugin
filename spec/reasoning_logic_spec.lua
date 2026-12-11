@@ -125,8 +125,8 @@ describe("AI Reasoning Logic", function()
             assert.is_nil(body.generationConfig.thinkingConfig.thinkingBudget)
         end)
 
-        it("should include thinkingLevel for gemini-4-argon", function()
-            AIHelper.settings.primary_ai = { provider = "gemini", model = "gemini-4-argon" }
+        it("should include thinkingLevel for gemini-4-carbon", function()
+            AIHelper.settings.primary_ai = { provider = "gemini", model = "gemini-4-carbon" }
             AIHelper.settings.reasoning_effort = "high"
             
             local requests = AIHelper:buildComprehensiveRequest("Title", "Author", {})

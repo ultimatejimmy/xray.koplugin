@@ -543,7 +543,7 @@ function AIHelper:buildComprehensiveRequest(title, author, context, prompt_overr
                 
                 body = json.encode(req_body)
             else
-                local model = resolved_model or "gpt-4o-mini"
+                local model = resolved_model or "gpt-6-luna"
                 url = config.endpoint or "https://api.openai.com/v1/chat/completions"
                 headers = { ["Content-Type"] = "application/json", ["Authorization"] = "Bearer " .. config.api_key }
                 local system_instruction_text = self:getSystemInstructionText()
@@ -1745,7 +1745,7 @@ function AIHelper:loadSettings()
         if def_prov == "gemini" then
             settings.primary_ai = { provider = "gemini", model = settings.gemini_primary_model or DEFAULT_AI.primary.model }
         else
-            settings.primary_ai = { provider = "chatgpt", model = settings.chatgpt_model or "gpt-5.4-mini" }
+            settings.primary_ai = { provider = "chatgpt", model = settings.chatgpt_model or "gpt-6-luna" }
         end
         migrated = true
     end
@@ -1760,6 +1760,7 @@ function AIHelper:loadSettings()
         ["deepseek-chat"]     = "deepseek-flash",
         ["deepseek-v4-flash"] = "deepseek-flash",
         ["deepseek-reasoner"] = "deepseek-v4-pro",
+        ["deepseek-v4-flash-vision-exp"] = "deepseek-flash",
     }
     local function migrate_deepseek_model(ai_slot)
         if type(settings[ai_slot]) == "table" and settings[ai_slot].provider == "deepseek" then
@@ -1796,14 +1797,17 @@ function AIHelper:loadSettings()
         ["gemini-2.5-flash-preview-05-20"]      = "gemini-3.8-flash",
         ["gemini-2.5-flash-preview-09-25"]      = "gemini-3.8-flash",
         ["gemini-2.5-flash-lite-preview-09-2025"] = "gemini-3.5-flash-lite",
+        ["gemini-2.5-pro"]                      = "gemini-3.1-pro-preview",
         ["gemini-2.5-pro-preview-03-25"]        = "gemini-3.1-pro-preview",
         ["gemini-2.5-pro-preview-05-06"]        = "gemini-3.1-pro-preview",
         ["gemini-2.5-pro-preview-06-05"]        = "gemini-3.1-pro-preview",
+        -- Gemini 4 Argon is deprecated (shutdown Dec 15, 2026); Google routes it to Carbon
+        ["gemini-4-argon"]                      = "gemini-4-carbon",
         -- Legacy 1.5/1.0 models
         ["gemini-1.5-flash"]                    = "gemini-3.8-flash",
         ["gemini-1.5-flash-latest"]             = "gemini-3.8-flash",
-        ["gemini-1.5-pro"]                      = "gemini-2.5-pro",
-        ["gemini-1.5-pro-latest"]               = "gemini-2.5-pro",
+        ["gemini-1.5-pro"]                      = "gemini-3.1-pro-preview",
+        ["gemini-1.5-pro-latest"]               = "gemini-3.1-pro-preview",
         ["gemini-1.0-pro"]                      = "gemini-3.8-flash",
     }
     local function migrate_gemini_model(ai_slot)
@@ -1838,6 +1842,24 @@ function AIHelper:loadSettings()
         ["claude-3-5-haiku"]         = "claude-haiku-4-5",
         ["claude-3-haiku-20240307"]  = "claude-haiku-4-5",
     }
+    -- Deprecated OpenAI models (gpt-5.4-nano shuts down Apr 2027, gpt-4o-mini Jan 2027)
+    -- route to gpt-6-luna, their replacement. gpt-5.4-mini is not deprecated and is left alone.
+    local openai_model_map = {
+        ["gpt-5.4-nano"]  = "gpt-6-luna",
+        ["gpt-4o-mini"]   = "gpt-6-luna",
+    }
+    local function migrate_openai_model(ai_slot)
+        if type(settings[ai_slot]) == "table" and settings[ai_slot].provider == "chatgpt" then
+            local old = settings[ai_slot].model
+            if old and openai_model_map[old] then
+                self:log(string.format("AIHelper: Migrating OpenAI model '%s' -> '%s' in %s", old, openai_model_map[old], ai_slot))
+                settings[ai_slot].model = openai_model_map[old]
+                migrated = true
+            end
+        end
+    end
+    migrate_openai_model("primary_ai")
+    migrate_openai_model("secondary_ai")
     local function migrate_claude_model(ai_slot)
         if type(settings[ai_slot]) == "table" and settings[ai_slot].provider == "claude" then
             local old = settings[ai_slot].model
@@ -2620,7 +2642,7 @@ function AIHelper:callGemini(prompt, config, current_model)
 end
 
 function AIHelper:callChatGPT(prompt, config, current_model)
-    local model = current_model or "gpt-4o-mini"
+    local model = current_model or "gpt-6-luna"
     self:log("AIHelper: Starting ChatGPT request for model: " .. model)
     
     local legacy_models = { ["gpt-4"] = true, ["gpt-3.5-turbo"] = true, ["gpt-4-32k"] = true }
@@ -3248,7 +3270,7 @@ function AIHelper:validateProviderKey(provider_id)
             or (self.settings and self.settings.primary_ai and self.settings.primary_ai.provider == "gemini" and self.settings.primary_ai.model)
             or prov.primary_model
             or DEFAULT_AI.primary.model
-        if model == "gemini-2.5-flash" or model == "gemini-2.5-flash-lite" or model == "gemini-3.5-flash" then
+        if model == "gemini-2.5-flash" or model == "gemini-2.5-flash-lite" or model == "gemini-3.5-flash" or model == "gemini-2.5-pro" or model == "gemini-4-argon" then
             model = DEFAULT_AI.primary.model
         end
         url = "https://generativelanguage.googleapis.com/v1beta/models/" .. model .. ":generateContent"
@@ -3262,7 +3284,7 @@ function AIHelper:validateProviderKey(provider_id)
             or (self.settings and self.settings.primary_ai and self.settings.primary_ai.provider == "claude" and self.settings.primary_ai.model)
             or (self.settings and self.settings.secondary_ai and self.settings.secondary_ai.provider == "claude" and self.settings.secondary_ai.model)
             or prov.model
-            or "claude-haiku-4-5"
+            or "claude-haiku-5-5"
         if model == "claude-3-5-haiku-20241022" or model == "claude-3-5-haiku-latest" or model == "claude-3-5-haiku" or model == "claude-3-haiku-20240307" then
             model = "claude-haiku-4-5"
         elseif model == "claude-3-7-sonnet-latest" or model == "claude-3-7-sonnet" or model == "claude-3.7-sonnet" then
@@ -3290,7 +3312,7 @@ function AIHelper:validateProviderKey(provider_id)
             headers["HTTP-Referer"] = "https://github.com/koreader/koreader-xray-plugin"
             headers["X-Title"] = "KOReader X-Ray"
         end
-        local model = prov.model or (provider_id == "deepseek" and "deepseek-flash" or "gpt-4o-mini")
+        local model = prov.model or (provider_id == "deepseek" and "deepseek-flash" or "gpt-6-luna")
         request_body = json.encode({
             model = model,
             max_tokens = 5,
