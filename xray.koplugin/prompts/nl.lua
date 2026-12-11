@@ -608,6 +608,75 @@ VEREIST JSON-FORMAT:
 HOOFDSTUKTEKSTEN IN DEZE BATCH:
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Boek: %s
+Je onderhoudt de X-Ray-notities van een lezer. De lezer heeft de notities voor één %s gecorrigeerd, dus de latere geschiedenis ervan moet worden hertaald vanuit de boektekst.
+
+VERMELDING: %s
+
+TOT ZOVER BEKENDE NOTITIES:
+%s
+
+DE CORRECTIES VAN DE LEZER (dit zijn feiten; behoud wat hierin staat in elke beschrijving en spreken deze nooit tegen of draai ze terug):
+%s
+
+BOEKTEKST NA DE CORRECTIE:
+%s
+
+Geef voor elke sectie waarin wat bekend is over deze vermelding verandert één update terug, in lezersvolgorde. Elke beschrijving is cumulatief: alles wat bekend is tot aan die pagina, voortbouwend op de notities en de correcties. Gebruik alleen de notities, de correcties en de tekst tot aan die pagina; gebruik nooit kennis van latere pagina's of van buiten deze tekst. Schrijf alleen over deze vermelding. Als hierin niets verandert, geef dan een lege lijst terug.
+
+Antwoord uitsluitend met JSON:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Verhalende rol (alleen personages)",
+      "status": "levend (alleen personages)",
+      "description": "Bijgewerkte cumulatieve beschrijving",
+      "evidence": "Kort citaat"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Boek: %s
+Schrijf het tijdlijnitem voor het hoofdstuk "%s".
+Vat wat er in onderstaande tekst gebeurt samen in maximaal %d tekens. Gebruik alleen deze tekst: geen kennis van latere gebeurtenissen of van buitenaf.
+
+TEKST:
+%s
+
+Antwoord alleen met JSON:
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Boek: %s
+Auteur: %s
+
+Een lezer wil een herinnering aan het verhaal tot nu toe. Vat de HOOFDSTUKGEBEURTENISSEN hieronder samen zoals je het aan een vriend zou vertellen.
+
+Stijl:
+- Eenvoudige, directe taal. Zeg wie wat deed, en waarom als de gebeurtenissen dat vermelden.
+- Geen sfeerschepping, stemming, spanning of commentaar. Niet "de spanning loopt hoog op wanneer het feest in het soep loopt", maar "Robins familie ruziede op de huwelijksreceptie".
+- Zeg elk ding één keer. Vul nooit aan om een bepaalde lengte te bereiken: als er maar een paar gebeurtenissen zijn, schrijf dan slechts een paar zinnen.
+
+Regels:
+- Gebruik alleen deze gebeurtenissen. Voeg geen details, gevoelens of motieven toe die hier niet in staan. Geen voorkennis van dit boek, vervolgen of bewerkingen, zelfs niet als je het herkent.
+- Zinspeel nergens op wat later gebeurt.
+- Noem de belangrijkste personages.
+- Vlotte proza, alinea's gescheiden door \n\n. Geen markdown, koppen, opsommingstekens of hoofdstuknummers.
+- Lengte: %s
+
+HOOFDSTUKGEBEURTENISSEN:
+%s
+
+Antwoord uitsluitend met JSON:
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Analyseer de volgende boekdetails en inhoudsopgave:

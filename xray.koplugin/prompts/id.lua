@@ -609,6 +609,75 @@ FORMAT JSON YANG DIPERLUKAN:
 TEKS BAB DALAM BATCH INI:
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Buku: %s
+Anda memelihara catatan X-Ray pembaca. Pembaca telah mengoreksi catatan untuk satu %s, sehingga riwayat selanjutnya harus ditulis ulang dari teks buku.
+
+ENTRI: %s
+
+CATATAN SEJAUH INI:
+%s
+
+KOREKSI PEMBACA (ini adalah fakta; pertahankan apa yang mereka katakan di setiap deskripsi, dan jangan pernah bertentangan atau membatalkannya):
+%s
+
+TEKS BUKU SETELAH KOREKSI:
+%s
+
+Untuk setiap bagian di mana apa yang diketahui tentang entri ini berubah, kembalikan satu pembaruan, sesuai urutan bacaan. Setiap deskripsi bersifat kumulatif: segala sesuatu yang diketahui hingga halaman tersebut, dibangun berdasarkan catatan dan koreksi. Gunakan hanya catatan, koreksi, dan teks hingga halaman tersebut; jangan pernah menggunakan pengetahuan dari halaman-halaman selanjutnya atau dari luar teks ini. Tulis hanya tentang entri ini. Jika tidak ada yang berubah mengenainya, kembalikan daftar kosong.
+
+Respons hanya dengan JSON:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Peran naratif (khusus karakter)",
+      "status": "hidup (khusus karakter)",
+      "description": "Deskripsi kumulatif yang diperbarui",
+      "evidence": "Kutipan pendek"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Buku: %s
+Tulis entri linimasa untuk bab "%s".
+Ringkaslah apa yang terjadi pada teks di bawah ini dalam maksimal %d karakter. Gunakan hanya teks ini: tanpa pengetahuan tentang peristiwa selanjutnya atau dari luar teks.
+
+TEKS:
+%s
+
+Respons hanya dengan JSON:
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Buku: %s
+Penulis: %s
+
+Seorang pembaca ingin diingatkan kembali tentang cerita sejauh ini. Buatlah ringkasan dari PERISTIWA BAB di bawah ini, seperti saat Anda menceritakan ulang kepada seorang teman.
+
+Gaya:
+- Bahasa yang lugas dan langsung. Sebutkan siapa melakukan apa, dan alasannya jika peristiwa tersebut menyatakannya.
+- Tanpa pengaturan adegan, suasana, ketegangan, atau komentar. Bukan "ketegangan meningkat saat perayaan buyar", melainkan "Keluarga Robin bertengkar di resepsi pernikahan".
+- Sampaikan setiap hal sekali saja. Jangan pernah memperpanjang kalimat demi mencapai panjang tertentu: jika hanya ada beberapa peristiwa, tuliskan hanya beberapa kalimat.
+
+Aturan:
+- Gunakan hanya peristiwa-peristiwa ini. Jangan tambahkan detail, perasaan, atau motif yang tidak ada di dalamnya. Tidak boleh menggunakan pengetahuan luar tentang buku ini, sekuelnya, atau adaptasinya, meskipun Anda mengenalinya.
+- Jangan memberikan petunjuk apa pun tentang hal yang terjadi kemudian.
+- Sebutkan karakter-karakter utama.
+- Prosa biasa, paragraf dipisahkan oleh \n\n. Tanpa markdown, judul, poin-poin, atau nomor bab.
+- Panjang: %s
+
+PERISTIWA BAB:
+%s
+
+Jawab hanya dengan JSON:
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Analisis detail buku dan Daftar Isi berikut ini:

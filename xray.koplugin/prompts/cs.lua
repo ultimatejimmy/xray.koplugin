@@ -613,6 +613,75 @@ POŽADOVANÝ FORMÁT JSON:
 TEXTY KAPITOL V TÉTO DÁVCE:
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Kniha: %s
+Spravuješ čtenářovy X-Ray poznámky. Čtenář opravil poznámky pro jeden prvek typu %s, takže jeho pozdější historie musí být přepsána podle textu knihy.
+
+POLOŽKA: %s
+
+DOSAVADNÍ POZNÁMKY:
+%s
+
+ČTENÁŘOVY OPRAVY (toto jsou faktická tvrzení; zachovej to, co uvádějí v každém popisu, a nikdy jim neodporuj ani je neruš):
+%s
+
+TEXT KKNHY PO OPRAVĚ:
+%s
+
+Pro každou část, ve které se změní to, co se o této položce ví, vrať jednu aktualizaci, a to v pořadí čtení. Každý popis je kumulativní: vše, co je známo až do dané stránky, navazuje na poznámky a opravy. Používej pouze poznámky, opravy a text až do dané stránky; nikdy nepoužívej znalosti z pozdějších stránek ani z vnějšku tohoto textu. Piš pouze o této položce. Pokud se na ní nic nemění, vrať prázdný seznam.
+
+Odpovězte pouze formou JSON:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Narrative role (characters only)",
+      "status": "alive (characters only)",
+      "description": "Updated cumulative description",
+      "evidence": "Short excerpt"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Kniha: %s
+Napište záznam na časové ose pro kapitolu „%s“.
+Shrňte, co se stane v textu níže, na nejvýše %d znaků. Pouze tento text: žádné znalosti pozdějších událostí ani z jiných zdrojů.
+
+TEXT:
+%s
+
+Odpovězte pouze ve formátu JSON:
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Kniha: %s
+Autor: %s
+
+Čtenář si chce připomenout dosavadní děj. Shrňte UDÁLOSTI KAPITOLY níže tak, jako byste svému příteli vyprávěli, co se stalo.
+
+Styl:
+- Jednoduchý, přímý jazyk. Řekněte, kdo co udělal, a případně proč, pokud to události uvádějí.
+- Žádné vykreslování scén, atmosféra, napětí ani komentáře. Místo „napětí roste, jak se oslava hroutí“ napište jen „Robinova rodina se pohádala na svatební hostině“.
+- Každou věc řekněte jen jednou. Nikdy text neprodlužujte, abyste dosáhli určité délky: pokud je zde jen pár událostí, napište jen pár vět.
+
+Pravidla:
+- Použijte pouze tyto události. Nevidávejte žádné podrobnosti, pocity ani motivy, které v nich nejsou obsaženy. Nepoužívejte žádné vnější znalosti o této knize, jejích pokračováních nebo adaptacích, i když je poznáváte.
+- Nic nenapovídejte o tom, co se stane později.
+- Jmenujte klíčové postavy.
+- Prostá próza, odstavce oddělené pomocí \n\n. Žádný markdown, nadpisy, odrážky ani čísla kapitol.
+- Délka: %s
+
+UDÁLOSTI KAPITOLY:
+%s
+
+Odpovězte pouze ve formátu JSON:
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Proanalyzujte následující podrobnosti o knize a obsah:

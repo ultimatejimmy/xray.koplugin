@@ -609,6 +609,75 @@ WYMAGANY FORMAT JSON:
 TEKSTY ROZDZIAŁÓW W TEJ PARTII:
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Książka: %s
+Prowadzisz notatki X-Ray czytelnika. Czytelnik poprawił notatki dla jednego elementu: %s, więc jego dalsza historia musi zostać napisana na nowo na podstawie tekstu książki.
+
+ELEMENT: %s
+
+DOTYCHCZASOWE NOTATKI:
+%s
+
+POPRAWKI CZYTELNIKA (to są fakty; uwzględnij to, co mówią, w każdym opisie i nigdy im nie zaprzeczaj ani ich nie cofaj):
+%s
+
+TEKST KSIĄŻKI PO POPRAWCE:
+%s
+
+Dla każdej sekcji, w której zmienia się wiedza na temat tego elementu, zwróć jedną aktualizację w kolejności czytania. Każdy opis jest kumulacyjny: obejmuje wszystko, co wiadomo do danej strony, opierając się na notatkach i poprawkach. Korzystaj wyłącznie z notatek, poprawek i tekstu do danej strony; nigdy nie używaj wiedzy z późniejszych stron ani spoza tego tekstu. Pisz tylko o tym elemencie. Jeśli nic się w nim nie zmienia, zwróć pustą listę.
+
+Odpowiedz wyłącznie w formacie JSON:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Rola narracyjna (tylko postacie)",
+      "status": "żyje (tylko postacie)",
+      "description": "Zaktualizowany opis kumulacyjny",
+      "evidence": "Krótki fragment"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Książka: %s
+Napisz wpis na osi czasu dla rozdziału „%s”.
+Podsumuj wydarzenia z poniższego tekstu w maksymalnie %d znakach. Korzystaj wyłącznie z tego tekstu: bez znajomości późniejszych wydarzeń lub informacji spoza niego.
+
+TEKST:
+%s
+
+Odpowiedz wyłącznie w formacie JSON:
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Książka: %s
+Autor: %s
+
+Czytelnik chce sobie przypomnieć dotychczasowy przebieg fabuły. Podsumuj poniższe WYDARZENIA Z ROZDZIAŁU w taki sposób, w jaki opowiedziałbyś o nich znajomemu, aby go wprowadzić w sytuację.
+
+Styl:
+- Prosty, bezpośredni język. Mów, kto co zrobił i dlaczego, jeśli wynika to z wydarzeń.
+- Bez opisu scenerii, nastroju, suspensu czy komentarza. Zamiast „napięcie rośnie, gdy uroczystość dobiega końca”, napisz po prostu „rodzina Robina kłóciła się na weselu”.
+- O każdym wydarzeniu powiedz raz. Nigdy nieowijaj w bawełnę, aby osiągnąć określoną długość: jeśli wydarzeń jest niewiele, napisz tylko kilka zdań.
+
+Zasady:
+- Korzystaj wyłącznie z tych wydarzeń. Nie dodawaj żadnych szczegółów, uczuć ani motywów, których w nich nie ma. Żadnej zewnętrznej wiedzy o tej książce, jej kontynuacjach czy adaptacjach, nawet jeśli ją rozpoznajesz.
+- Nie sugeruj niczego, co zdarzy się później.
+- Wymień kluczowe postacie.
+- Zwykła proza, akapity oddzielone znakami \n\n. Bez znaczników markdown, nagłówków, wypunktowań ani numerów rozdziałów.
+- Długość: %s
+
+WYDARZENIA Z ROZDZIAŁU:
+%s
+
+Odpowiedz wyłącznie w formacie JSON:
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Przeanalizuj poniższe szczegóły książki i Spis treści:

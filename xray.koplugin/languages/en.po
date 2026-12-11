@@ -240,7 +240,7 @@ msgid "custom_api_key_title"
 msgstr "Custom API %d — API Key"
 
 msgid "custom_api_model_hint"
-msgstr "e.g., google/gemini-2.5-flash or openai/gpt-4o"
+msgstr "e.g., google/gemini-3.8-flash or openai/gpt-6-luna"
 
 msgid "custom_api_model_title"
 msgstr "Custom API %d — Default Model"
@@ -1450,6 +1450,57 @@ msgstr "This Chapter"
 
 msgid "this_page"
 msgstr "Section"
+
+msgid "timeline_break_days_n"
+msgstr "%d days"
+
+msgid "timeline_break_off"
+msgstr "Off"
+
+msgid "timeline_break_setting_desc"
+msgstr "When you come back to a book after this many days, X-Ray offers to open its Timeline so you can catch up. The reminder itself makes no AI calls."
+
+msgid "timeline_break_setting_title"
+msgstr "Timeline Reminder"
+
+msgid "timeline_offer_never"
+msgstr "Don't ask again"
+
+msgid "timeline_offer_not_now"
+msgstr "Not now"
+
+msgid "timeline_offer_open"
+msgstr "Open timeline"
+
+msgid "timeline_offer_text"
+msgstr "You haven't read this book in %d days. Open the timeline?"
+
+msgid "timeline_summary_detailed"
+msgstr "Detailed"
+
+msgid "timeline_summary_failed"
+msgstr "The summary could not be written."
+
+msgid "timeline_summary_generating"
+msgstr "Writing the summary..."
+
+msgid "timeline_summary_no_events"
+msgstr "There are no timeline events to summarize yet."
+
+msgid "timeline_summary_offline"
+msgstr "Summaries need a connection and an API key."
+
+msgid "timeline_summary_regenerate"
+msgstr "Regenerate"
+
+msgid "timeline_summary_short"
+msgstr "Short"
+
+msgid "timeline_summary_through"
+msgstr "Summary through: %s"
+
+msgid "timeline_summary_title"
+msgstr "Summarize the Timeline"
 
 msgid "unit_action_configure"
 msgstr "Configure Settings..."

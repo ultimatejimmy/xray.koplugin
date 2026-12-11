@@ -58,6 +58,7 @@ safeRequireMixin("xray_anthology")
 safeRequireMixin("xray_booktype")
 safeRequireMixin("xray_style_cards")
 safeRequireMixin("xray_menu_builder")
+safeRequireMixin("xray_timeline_summary")
 
 
 function XRayPlugin:init()
@@ -282,6 +283,9 @@ function XRayPlugin:destroy()
     if self.cancelEntityRebuild then
         pcall(function() self:cancelEntityRebuild() end)
     end
+    if self.cancelTimelineSummary then
+        pcall(function() self:cancelTimelineOffer() self:cancelTimelineSummary() end)
+    end
     if self.cancelTimelineRegeneration then
         pcall(function() self:cancelTimelineRegeneration() end)
     end
@@ -364,7 +368,16 @@ function XRayPlugin:onExit()
     self:destroy()
 end
 
+function XRayPlugin:onSaveSettings()
+    if self.recordTimelineReadTime then
+        pcall(function() self:recordTimelineReadTime() end)
+    end
+end
+
 function XRayPlugin:onSuspend()
+    if self.onTimelineSuspend then
+        pcall(function() self:onTimelineSuspend() end)
+    end
     if self.cancelEntityRebuild then
         pcall(function() self:cancelEntityRebuild() end)
     end
@@ -654,6 +667,9 @@ function XRayPlugin:onReaderReady()
     self._cached_toc = nil
     self:clearPendingBackgroundFetch()
     self:autoLoadCache()
+    if self.onTimelineReaderReady then
+        pcall(function() self:onTimelineReaderReady() end)
+    end
     -- Reset per-session chapter fetch tracking
     self.last_auto_chapter = nil
     self.last_bg_fetch_page = nil
@@ -1183,6 +1199,9 @@ function XRayPlugin:onNetworkConnected()
 end
 
 function XRayPlugin:onResume()
+    if self.onTimelineResume then
+        pcall(function() self:onTimelineResume() end)
+    end
     local spoiler_setting = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting
     if self.pending_background_fetch or (spoiler_setting == "full_book" and self:isCatchUpNeeded()) then
         self.pending_background_fetch = true

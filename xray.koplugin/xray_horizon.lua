@@ -108,7 +108,8 @@ end
 function M:isPositionGateUnlocked(gate, cur_chap, cur_page, opts)
     if not gate or type(gate) ~= "table" then return true end
     local is_full_book = (self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book")
-    if is_full_book then return true end
+    -- enforce_position gates at the reading position whatever the spoiler setting
+    if is_full_book and not (opts and opts.enforce_position) then return true end
 
     cur_page = tonumber(cur_page) or tonumber(self:getCurrentDocPage())
     cur_chap = tonumber(cur_chap) or tonumber(self:getCurrentChapterIndex(cur_page)) or 1
@@ -157,6 +158,43 @@ function M:isPositionGateUnlocked(gate, cur_chap, cur_page, opts)
     end
 
     return true
+end
+
+-- Whether the Timeline shows this event. The list and the timeline summary
+-- both use this, so a summary never covers an event the list hides.
+-- opts: is_spoiler_free, is_anthology, cur_story, show_all, enforce_position
+function M:isTimelineEventVisible(ev, cur_chap, cur_page, opts)
+    opts = opts or {}
+    local visible = true
+    if opts.is_spoiler_free then
+        local gate = {
+            chapter_index = ev.chapter_index,
+            page_hint = ev.end_page or ev.page,
+            chapter_pct = ev.chapter_pct,
+            ch_start_page = ev.page,
+            ch_end_page = ev.end_page,
+        }
+        if self.isPositionGateUnlocked then
+            visible = self:isPositionGateUnlocked(gate, cur_chap, cur_page,
+                { is_state_update = true, enforce_position = opts.enforce_position })
+        else
+            if ev.chapter_index and cur_chap and ev.chapter_index > cur_chap then
+                visible = false
+            elseif (ev.end_page or ev.page) and cur_page and tonumber(ev.end_page or ev.page) and tonumber(ev.end_page or ev.page) > cur_page then
+                if not (ev.chapter_index and cur_chap and ev.chapter_index < cur_chap) then
+                    visible = false
+                end
+            end
+        end
+    end
+    if opts.is_anthology and visible then
+        local cur_story = opts.cur_story
+        local st_role, in_cur = self.getEntityStoryRole and self:getEntityStoryRole(ev, cur_story and cur_story.story_id)
+        if not (in_cur or st_role == "current") and not opts.show_all and opts.is_spoiler_free and cur_story and self.isStoryAfterCurrent and self:isStoryAfterCurrent(ev, cur_story) then
+            visible = false
+        end
+    end
+    return visible
 end
 
 function M:getUnlockedAliases(entity, cur_chap, cur_page)

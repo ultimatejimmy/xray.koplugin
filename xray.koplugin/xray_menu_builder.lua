@@ -289,6 +289,11 @@ function M:getSubMenuItems()
                         callback = function() self:showSpoilerSettings() end,
                     },
                     {
+                        text = self.loc:t("timeline_break_setting_title") or "Timeline Reminder",
+                        keep_menu_open = true,
+                        callback = function() if self.showTimelineBreakSettings then self:showTimelineBreakSettings() end end,
+                    },
+                    {
                         text = self.loc:t("menu_prefetch_horizon") or "Prefetch Horizon (Offline Readers)",
                         keep_menu_open = true,
                         callback = function() self:showPrefetchHorizonSettings() end,

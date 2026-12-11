@@ -608,6 +608,75 @@ GEREKLİ JSON FORMATI:
 BU GRUPTAKİ BÖLÜM METİNLERİ:
 %s]],
 
+    -- Entity Rebuild
+    entity_rebuild = [[
+Kitap: %s
+Bir okurun X-Ray notlarını güncel tutuyorsunuz. Okur, %s öğesinden birinin notlarını düzeltti, bu nedenle sonraki geçmişi kitap metninden yeniden yazılmalıdır.
+
+GİRİŞ: %s
+
+ŞU ANA KADAR Kİ NOTLAR:
+%s
+
+OKURUN DÜZELTMELERİ (bunlar birer gerçektir; her açıklamada söylediklerini koruyun, bunlarla asla çelişmeyin veya bunları geçersiz kılmayın):
+%s
+
+DÜZELTMEDEN SONRAKİ KİTAP METNİ:
+%s
+
+Bu giriş hakkında bilinenlerin değiştiği her bölüm için okuma sırasıyla bir güncelleme döndürün. Her açıklama kümülatiftir: o sayfaya kadar bilinen her şey, notlar ve düzeltmeler üzerine inşa edilir. Yalnızca notları, düzeltmeleri ve o sayfaya kadar olan metni kullanın; daha sonraki sayfalardan veya bu metnin dışından hiçbir bilgiyi asla kullanmayın. Yalnızca bu giriş hakkında yazın. Bu girişle ilgili hiçbir şey değişmezse boş bir liste döndürün.
+
+Yalnızca JSON ile yanıt verin:
+{
+  "updates": [
+    {
+      "section": 1,
+      "page": 42,
+      "role": "Narrative role (characters only)",
+      "status": "alive (characters only)",
+      "description": "Updated cumulative description",
+      "evidence": "Short excerpt"
+    }
+  ]
+}]],
+
+    -- Timeline Event Rebuild
+    timeline_event_rebuild = [[
+Kitap: %s
+"%s" bölümü için zaman çizelgesi girdisini yaz.
+Aşağıdaki metinde ne olduğunu en fazla %d karakterle özetle. Sadece bu metni kullan: daha sonraki olaylara veya dışarıdan bilgilere yer verme.
+
+METİN:
+%s
+
+Sadece JSON ile yanıt ver:
+{ "event": "..." }]],
+
+    -- Timeline Summary
+    timeline_summary = [[
+Kitap: %s
+Yazar: %s
+
+Bir okur, buraya kadarki hikayeyi hatırlamak istiyor. Aşağıdaki BÖLÜM OLAYLARINI, bir arkadaşınıza anlatır gibi özetleyin.
+
+Stil:
+- Sade, doğrudan bir dil kullanın. Olaylar öyle gerektiriyorsa kimin neyi neden yaptığını söyleyin.
+- Sahne tasarımı, atmosfer, gerilim veya yorum yapmayın. "Kutlama bozuldukça gerilim tırmanıyor" demeyin, sadece "Robin'in ailesi düğün resepsiyonunda tartııştı" deyin.
+- Her şeyi bir kez söyleyin. Uzunluğa ulaşmak için asla dolgu yapmayın: eğer yalnızca birkaç olay varsa, yalnızca birkaç cümle yazın.
+- Sadece bu olayları kullanın. İçlerinde olmayan hiçbir ayrıntıyı, duyguyu veya motifi eklemeyin. Tanısanız bile bu kitap, devam kitapları veya uyarlamaları hakkında dışarıdan bilgi kullanmayın.
+- Daha sonra gerçekleşen hiçbir şeye üstü kapalı değinmeyin.
+- Kilit karakterleri adlandırın.
+- Düz metin, 
+
+ ile ayrılmış paragraflar. Hiçbir markdown, başlık, madde işaretleri veya bölüm numaraları kullanmayın.
+- Uzunluk: %s
+
+BÖLÜM OLAYLARI:
+%s
+
+Yalnızca JSON ile yanıt verin:
+{ "summary": "..." }]],
+
     -- Anthology Detect
     anthology_detect = [[
 Aşağıdaki kitap ayrıntılarını ve İçindekiler tablosunu analiz edin:

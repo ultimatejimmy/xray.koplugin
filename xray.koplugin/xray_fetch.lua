@@ -60,6 +60,25 @@ function M:cancelActiveAIRequest(reason)
     self.bg_fetch_pending = false
 end
 
+-- Frees the AI helper for something the reader just asked for by stopping
+-- background work. Returns false if the reader's own request is still running.
+function M:stopBackgroundAIForManualRequest()
+    if self._active_ai_dialog or self._timeline_job or self._timeline_summary_job
+        or (self.is_sequential_scan_active and self.active_sequential_is_manual) then
+        return false
+    end
+    if self.clearPendingBackgroundFetch then self:clearPendingBackgroundFetch() end
+    if self.is_sequential_scan_active and self.cancelSequentialChapterScan then
+        self:cancelSequentialChapterScan()
+    end
+    -- The rebuild stays queued on its entry and runs again later
+    if self.cancelEntityRebuild then self:cancelEntityRebuild() end
+    if self.bg_fetch_active or (self.ai_helper and self.ai_helper._async_child_pid) then
+        self:cancelActiveAIRequest("Background request replaced by a manual one")
+    end
+    return not (self.ai_helper and self.ai_helper._async_child_pid)
+end
+
 local function sanitizeMetadata(val)
     return utils:sanitizeMetadata(val)
 end

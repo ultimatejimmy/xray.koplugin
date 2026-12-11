@@ -317,7 +317,7 @@ msgstr "Модель рассуждения (например, DeepSeek-R1)"
 msgid "custom_api_key_title"
 msgstr "Кастомный API %d — API-ключ"
 
-# en-hash: df3771ce7d40ea58977a420365a9511c
+# en-hash: d7c4b561a1994ae02e4f72bc8150e4a8
 msgid "custom_api_model_hint"
 msgstr "например, google/gemini-2.5-flash или openai/gpt-4o"
 
@@ -1932,6 +1932,74 @@ msgstr "Эта глава"
 # en-hash: d2c24d59e0baff4d0155fbdf62590867
 msgid "this_page"
 msgstr "Эта страница"
+
+# en-hash: cdca48ec5dde79b84b395c0c557bb290
+msgid "timeline_break_days_n"
+msgstr "%d дн."
+
+# en-hash: d15305d7a4e34e02489c74a5ef542f36
+msgid "timeline_break_off"
+msgstr "Выкл."
+
+# en-hash: f715bce51c0fd6cc3361d2c70c9cb4a7
+msgid "timeline_break_setting_desc"
+msgstr "Если вы возвращаетесь к книге спустя указанное количество дней, X-Ray предлагает открыть таймлайн, чтобы освежить память. Напоминание не использует запросы к ИИ."
+
+# en-hash: 13a316db3675f4874e911123e64fa5fa
+msgid "timeline_break_setting_title"
+msgstr "Напоминание о таймлайне"
+
+# en-hash: 7be0e84edd4626f6b7d42f1e8174f118
+msgid "timeline_offer_never"
+msgstr "Больше не спрашивать"
+
+# en-hash: 3049dacdbd8857b7f0d88d05364916bd
+msgid "timeline_offer_not_now"
+msgstr "Не сейчас"
+
+# en-hash: 8d1ccb4da0cf164ff61758a9bee6caa7
+msgid "timeline_offer_open"
+msgstr "Открыть таймлайн"
+
+# en-hash: b8498583229f6cbf09f531c58234bd4d
+msgid "timeline_offer_text"
+msgstr "Вы не читали эту книгу %d дн. Открыть таймлайн?"
+
+# en-hash: 4042fcadbe61a3300451157e2c9fe651
+msgid "timeline_summary_detailed"
+msgstr "Подробно"
+
+# en-hash: 169fa8beccbc42e339ef92379dcb282d
+msgid "timeline_summary_failed"
+msgstr "Не удалось создать краткое содержание."
+
+# en-hash: 986cc52d5ea9480869b073107283e3b9
+msgid "timeline_summary_generating"
+msgstr "Создание краткого содержания..."
+
+# en-hash: 7bcd70c8dd784b3cbc6fb495093a22d3
+msgid "timeline_summary_no_events"
+msgstr "Пока нет событий таймлайна для обобщения."
+
+# en-hash: 79c6620e1cf8a2ff31fceb794dfaf97a
+msgid "timeline_summary_offline"
+msgstr "Для создания сводки требуется подключение к сети и ключ API."
+
+# en-hash: b2326c3a3498ee50c8120fbaede6eeed
+msgid "timeline_summary_regenerate"
+msgstr "Пересоздать"
+
+# en-hash: 30bb747c98bccdd11b3f89e644c4d0ad
+msgid "timeline_summary_short"
+msgstr "Кратко"
+
+# en-hash: 962677083e214f3f253bba1ea2333cb5
+msgid "timeline_summary_through"
+msgstr "Сводка по: %s"
+
+# en-hash: 18ef26fa3866e2ffbadb1882389aa50b
+msgid "timeline_summary_title"
+msgstr "Сводка по таймлайну"
 
 # en-hash: f61824b403008733ff955da48052ee04
 msgid "unit_action_configure"
