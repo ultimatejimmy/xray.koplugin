@@ -730,6 +730,85 @@ describe("xray_entityscanner async background scanning & overlay", function()
             xray_utils.getDocumentDomFingerprint = orig_fp
         end)
 
+        describe("order-insensitive cache signature (#182)", function()
+            local xray_utils, orig_fp, cache_dir
+            local function ents(...)
+                local t = {}
+                for _, n in ipairs({ ... }) do t[#t + 1] = { name = n } end
+                return t
+            end
+            local row = { {
+                start_xp = "a", end_xp = "b", matched_text = "Zed",
+                category = "character", entity_name = "Zed", page = 1,
+            } }
+
+            before_each(function()
+                xray_utils = require("xray_utils")
+                orig_fp = xray_utils.getDocumentDomFingerprint
+                xray_utils.getDocumentDomFingerprint = function() return "1:2" end
+                plugin.characters = ents("Zed", "Smith, John", "Amy")
+                plugin.historical_figures = ents("Cato", "Brutus")
+                plugin.locations = ents("York", "Bath")
+                plugin.terms = {}
+                cache_dir = "/tmp/test_xray_sig_order_" .. tostring(os.time())
+                os.execute("mkdir -p " .. cache_dir)
+            end)
+
+            after_each(function()
+                xray_utils.getDocumentDomFingerprint = orig_fp
+                os.execute("rm -rf " .. cache_dir)
+            end)
+
+            it("keeps the cache when entities are reordered (tied sort_order restore)", function()
+                assert.is_true(plugin:saveEntityCache(cache_dir, row, "t"))
+                plugin.characters = ents("Amy", "Zed", "Smith, John")
+                plugin.historical_figures = ents("Brutus", "Cato")
+                assert.is_true(plugin:loadEntityCache(cache_dir))
+                assert.is_false(plugin._entity_cache_needs_refresh)
+            end)
+
+            it("accepts an unsorted v7 cache written by earlier versions", function()
+                local sig = "v7|true|true|true|true|Zed,Smith, John,Amy|Cato,Brutus|York,Bath||1:2"
+                assert.is_true(plugin:saveEntityCache(cache_dir, row, "t", sig))
+                assert.is_true(plugin:loadEntityCache(cache_dir))
+                assert.is_false(plugin._entity_cache_needs_refresh)
+            end)
+
+            it("still invalidates on added, removed, moved or re-aliased entities", function()
+                assert.is_true(plugin:saveEntityCache(cache_dir, row, "t"))
+                local base = plugin.characters
+
+                plugin.characters = ents("Zed", "Smith, John", "Amy", "Bob")
+                assert.is_false(plugin:loadEntityCache(cache_dir))
+
+                plugin.characters = ents("Zed", "Smith, John")
+                assert.is_false(plugin:loadEntityCache(cache_dir))
+
+                plugin.characters = ents("Zed", "Smith, John", "York")
+                plugin.locations = ents("Bath", "Amy")
+                assert.is_false(plugin:loadEntityCache(cache_dir))
+
+                plugin.characters = base
+                plugin.locations = ents("York", "Bath")
+                plugin.characters[1].aliases = { "Zedd" }
+                assert.is_false(plugin:loadEntityCache(cache_dir))
+            end)
+
+            it("does not rescan on repeated opens with tied sort_order values", function()
+                plugin.characters = {
+                    { name = "A", sort_order = 1 }, { name = "B", sort_order = 1 },
+                    { name = "C", sort_order = 2 }, { name = "D", sort_order = 2 },
+                }
+                plugin.historical_figures, plugin.locations, plugin.terms = {}, {}, {}
+                assert.is_true(plugin:saveEntityCache(cache_dir, row, "t"))
+                for _ = 1, 4 do
+                    table.sort(plugin.characters, function(a, b) return a.sort_order < b.sort_order end)
+                    assert.is_true(plugin:loadEntityCache(cache_dir))
+                    assert.is_false(plugin._entity_cache_needs_refresh)
+                end
+            end)
+        end)
+
         it("does not run in-process fallback when auto-scan subprocess fails", function()
             local inproc_called = false
             local orig_inproc = plugin._runEntityScanInProcess
