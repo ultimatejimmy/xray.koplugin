@@ -395,6 +395,44 @@ describe("xray_chapteranalyzer", function()
         end)
     end)
 
+    describe("findMentionsInChapter in the last chapter", function()
+        local entity = { name = "Frodo", role = "Ring-bearer" }
+        local toc_entry = { title = "The Only Chapter", page = 1, xpointer = "100" }
+        local text = "Frodo left the Shire. " .. string.rep("He walked. ", 50) .. "Frodo came back."
+
+        -- Like CreDocument: no end-of-document or total-pages call, and a TOC xpointer is only the heading
+        local function creUi()
+            local next_word = { ["300"] = "310", ["310"] = "320" }
+            return {
+                document = {
+                    getPageCount = function() return 30 end,
+                    getPageXPointer = function(_, page) return page == 30 and "300" or nil end,
+                    getNextVisibleWordEnd = function(_, xp) return next_word[xp] end,
+                    compareXPointers = function(_, a, b)
+                        a, b = tonumber(a), tonumber(b)
+                        if a == b then return 0 end
+                        return a < b and 1 or -1
+                    end,
+                    getTextFromXPointer = function() return "The Only Chapter" end,
+                    getTextFromXPointers = function(_, _, end_xp) return end_xp == "320" and text or "" end,
+                }
+            }
+        end
+
+        it("reads up to the last word of the book", function()
+            local mentions = analyzer:findMentionsInChapter(creUi(), entity, toc_entry, nil)
+
+            assert.are.equal(2, #mentions)
+        end)
+
+        it("spreads estimated pages over the chapter", function()
+            local mentions = analyzer:findMentionsInChapter(creUi(), entity, toc_entry, nil)
+
+            assert.are.equal(1, mentions[1].page)
+            assert.is_true(mentions[2].page > 25)
+        end)
+    end)
+
     describe("findMentionsInChapter and scanMentionsAsync", function()
         it("findMentionsInChapter extracts mentions with valid UTF-8 snippets", function()
             local mock_text = "The journey was arduous. Frodo Baggins carried the One Ring to Mordor. The weight was unbearable."

@@ -29,6 +29,9 @@ end
 
 local M = {}
 
+-- Bump when a scan can find different mentions, so that cached results are rescanned.
+local MENTION_SCAN_VERSION = 2
+
 function M:showHighlightOverlay(boxes)
     self.scroll_highlight_boxes = boxes
     if self.ui and self.ui.view then
@@ -212,6 +215,9 @@ function M:showMentionsForEntity(entity)
     end
     if self.getMentionView then self:getMentionView(entity) end
     local name = entity.name or "???"
+    if self.ui.rolling and entity.last_mention_page and entity.mention_scan_version ~= MENTION_SCAN_VERSION then
+        entity.mentions, entity.last_mention_page = {}, nil
+    end
     if (self.active_mention_scan and self.active_mention_scan.entity_name == name) then
         self:showMentionsMenu(entity); return
     end
@@ -306,6 +312,7 @@ function M:showMentionsForEntity(entity)
             table.sort(entity.mentions, function(a, b) return (a.page or 0) < (b.page or 0) end)
             
             entity.last_mention_page = target_end
+            entity.mention_scan_version = MENTION_SCAN_VERSION
             
             self:saveMentionsToCache()
             if self.mentions_menu then self:updateMentionsMenuInPlace(entity) end

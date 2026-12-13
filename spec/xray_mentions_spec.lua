@@ -410,4 +410,25 @@ describe("xray_mentions", function()
             assert.is_true(ok)
         end)
     end)
+
+    describe("Cached scan results", function()
+        it("rescans results from an earlier scan, but only once", function()
+            local scans = 0
+            plugin.ui.rolling = {}
+            plugin.showMentionsMenu = function() end
+            plugin.saveMentionsToCache = function() end
+            plugin.ai_helper = { settings = { spoiler_setting = "full_book" } }
+            plugin.chapter_analyzer = { scanMentionsAsync = function(_, _, _, _, _, _, _, on_complete)
+                scans = scans + 1
+                on_complete({})
+                return { cancel = function() end }
+            end }
+            local entity = { name = "Frodo", mentions = {}, last_mention_page = math.huge }
+
+            plugin:showMentionsForEntity(entity)
+            plugin:showMentionsForEntity(entity)
+
+            assert.are.equal(1, scans)
+        end)
+    end)
 end)

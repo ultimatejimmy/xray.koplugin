@@ -1577,6 +1577,20 @@ local function extractSentenceSnippet(text, match_pos, max_len)
 end
 
 
+-- CreDocument has no end-of-document call, so step word by word through the last page.
+local function getDocumentEndXPointer(doc)
+    if not (doc.getPageCount and doc.getPageXPointer and doc.getNextVisibleWordEnd and doc.compareXPointers) then
+        return nil
+    end
+    local xp = doc:getPageXPointer(doc:getPageCount())
+    while xp do
+        local next_xp = doc:getNextVisibleWordEnd(xp)
+        if not next_xp or doc:compareXPointers(xp, next_xp) ~= 1 then break end
+        xp = next_xp
+    end
+    return xp
+end
+
 -- Scan a single TOC entry for occurrences of `name`.
 -- Returns a list of { chapter, page, snippet } tables.
 function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_entry, yield_fn)
@@ -1617,10 +1631,7 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
                 end
             end
             if ui.document.getTextFromXPointers then
-                local end_xp = next_toc_entry and next_toc_entry.xpointer
-                if not end_xp and ui.document.getEndXPointer then
-                    end_xp = ui.document:getEndXPointer()
-                end
+                local end_xp = next_toc_entry and next_toc_entry.xpointer or getDocumentEndXPointer(ui.document)
                 if end_xp then
                     return ui.document:getTextFromXPointers(toc_entry.xpointer, end_xp) or ""
                 end
@@ -1904,7 +1915,9 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
         local match_pos = min_p
 
         local start_page = tonumber(toc_entry.page) or 1
-        local end_page = next_toc_entry and tonumber(next_toc_entry.page) or (ui.document.getTotalPages and ui.document:getTotalPages()) or start_page
+        local end_page = next_toc_entry and tonumber(next_toc_entry.page)
+            or (ui.document.getPageCount and ui.document:getPageCount())
+            or (ui.document.getTotalPages and ui.document:getTotalPages()) or start_page
         if end_page < start_page then end_page = start_page end
         
         local est_page = start_page
