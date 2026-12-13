@@ -500,7 +500,21 @@ end
 
 -- Accept legacy v6 caches or v7 caches with trailing :b0/:b1 bionic fingerprint
 -- when entity lists, categories, and file size/mtime match, so underlines show immediately.
+-- Entity lists can be reordered between opens (ties in the sort_order restore are
+-- unstable), so compare each |-field's comma-separated parts regardless of order.
+local function _canonicalSignature(sig)
+    local fields = {}
+    for field in (sig .. "|"):gmatch("([^|]*)|") do
+        local parts = {}
+        for part in (field .. ","):gmatch("([^,]*),") do table.insert(parts, part) end
+        table.sort(parts)
+        table.insert(fields, table.concat(parts, ","))
+    end
+    return table.concat(fields, "|")
+end
+
 local function _isCompatibleCacheSignature(signature, expected_sig)
+    signature, expected_sig = _canonicalSignature(signature), _canonicalSignature(expected_sig)
     if signature == expected_sig then
         return true, false
     end
