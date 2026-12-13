@@ -1883,6 +1883,88 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
         end
     end
 
+    -- Exact mention locations (reflowable docs): the k-th match of a term in this
+    -- chapter's text is the k-th findAllText hit of that term inside the chapter.
+    local doc = ui.document
+    local ch_start_xp = toc_entry.xpointer
+    local ch_end_xp = next_toc_entry and next_toc_entry.xpointer
+    if type(ch_end_xp) == "string" and ch_end_xp:sub(1, 5) == "page:" then ch_end_xp = nil end
+    local can_locate = type(ch_start_xp) == "string" and ch_start_xp:sub(1, 5) ~= "page:"
+        and doc.findAllText and doc.getPageFromXPointer and doc.compareXPointers
+    self._mention_hit_cache = self._mention_hit_cache or {}
+
+    local function chapterHits(t)
+        if t.hits ~= nil then return t.hits end
+        t.hits = false
+        if not can_locate or t.inflect then return false end
+        local all = self._mention_hit_cache[t.s]
+        if all == nil then
+            all = {}
+            local bounded = not t.s:find("[%s%-]") and t.s:sub(1, 1):match("%w") and t.s:sub(-1):match("%w")
+            local ok_find, res = pcall(doc.findAllText, doc, t.s, true, 0, 5000, false)
+            if ok_find and type(res) == "table" then
+                for _, r in ipairs(res) do
+                    local prev_c = r.matched_word_prefix and r.matched_word_prefix:sub(-1) or ""
+                    local next_c = r.matched_word_suffix and r.matched_word_suffix:sub(1, 1) or ""
+                    if r.start and not (bounded and (prev_c:match("%w") or next_c:match("%w"))) then
+                        table.insert(all, { xp = r.start })
+                    end
+                end
+            end
+            self._mention_hit_cache[t.s] = all
+        end
+        -- Hits are in document order: binary-search the chapter's slice.
+        local function firstAtOrAfter(xp)
+            local lo, hi = 1, #all + 1
+            while lo < hi do
+                local mid = math.floor((lo + hi) / 2)
+                local c = doc:compareXPointers(xp, all[mid].xp)
+                if c and c >= 0 then hi = mid else lo = mid + 1 end
+            end
+            return lo
+        end
+        local i0 = firstAtOrAfter(ch_start_xp)
+        local i1 = ch_end_xp and (firstAtOrAfter(ch_end_xp) - 1) or #all
+        local hits = {}
+        for i = i0, i1 do
+            local h = all[i]
+            if not h.page then
+                local ok_p, pg = pcall(doc.getPageFromXPointer, doc, h.xp)
+                h.page = ok_p and pg or false
+            end
+            if h.page then table.insert(hits, h) end
+        end
+        local raw, raw_index, from = 0, {}, 1
+        while true do
+            local s, e
+            if t.pattern then s, e = text_lower:find(t.pattern, from) else s, e = text_lower:find(t.s, from, true) end
+            if not s then break end
+            raw = raw + 1
+            raw_index[s] = raw
+            from = e + 1
+        end
+        t.raw_index = raw_index
+        t.ordinal_ok = (raw == #hits)
+        if not t.ordinal_ok and self.plugin and self.plugin.log then
+            self.plugin:log(string.format("MentionLocate: '%s' in '%s': text=%d hits=%d (nearest-page fallback)",
+                t.s, tostring(toc_entry.title), raw, #hits))
+        end
+        t.hits = #hits > 0 and hits or false
+        return t.hits
+    end
+
+    local function locate(t, match_pos, est_page)
+        local hits = chapterHits(t)
+        if not hits then return nil end
+        local k = t.raw_index[match_pos]
+        if t.ordinal_ok and k and hits[k] then return hits[k] end
+        local best
+        for _, h in ipairs(hits) do
+            if not best or math.abs(h.page - est_page) < math.abs(best.page - est_page) then best = h end
+        end
+        return best
+    end
+
 
     local last_yield = os.clock()
     
@@ -1913,10 +1995,13 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
             local fraction = match_pos / total_chars
             est_page = math.floor(start_page + ((end_page - start_page) * fraction))
         end
+        local hit = locate(best_term, match_pos, est_page)
 
         table.insert(chapter_mentions, {
             chapter = toc_entry.title or "???",
-            page    = est_page,
+            page    = hit and hit.page or est_page,
+            xpointer = hit and hit.xp or nil,
+            located = hit ~= nil,
             snippet = extractSentenceSnippet(raw_text, match_pos, 300),
         })
         
@@ -1948,6 +2033,7 @@ function ChapterAnalyzer:scanMentionsAsync(ui, entity, toc, min_page, max_page, 
         end
         return { cancel = function() end } 
     end
+    self._mention_hit_cache = {}
 
     local scan_toc = toc
     if not scan_toc or #scan_toc == 0 then
@@ -2019,6 +2105,7 @@ function ChapterAnalyzer:scanMentionsAsync(ui, entity, toc, min_page, max_page, 
             coroutine.yield()
         end
         
+        self._mention_hit_cache = nil
         collectgarbage("collect")
 
         if on_complete and not cancel_handle._cancelled then 

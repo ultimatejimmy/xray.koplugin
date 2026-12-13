@@ -395,6 +395,66 @@ describe("xray_chapteranalyzer", function()
         end)
     end)
 
+    describe("findMentionsInChapter exact locations (#183)", function()
+        -- XPointers are numeric strings here, so document order is numeric order
+        local function compare(_, a, b)
+            a, b = tonumber(a), tonumber(b)
+            if a == b then return 0 end
+            return a < b and 1 or -1
+        end
+        local toc_entry = { title = "Chapter 1", page = 10, xpointer = "100" }
+        local next_entry = { title = "Chapter 2", page = 20, xpointer = "200" }
+        local entity = { name = "Frodo", role = "Ring-bearer" }
+
+        local function scanUi(text, hits, pages)
+            -- Hits are cached per scan, and these tests call below scanMentionsAsync
+            analyzer._mention_hit_cache = nil
+            return {
+                document = {
+                    getTextFromXPointers = function() return text end,
+                    getTotalPages = function() return 100 end,
+                    findAllText = function() return hits end,
+                    getPageFromXPointer = function(_, xp) return pages[xp] end,
+                    compareXPointers = compare,
+                }
+            }
+        end
+
+        it("places each mention on the page of its own hit", function()
+            local ui = scanUi("Frodo left the Shire. Much later Frodo came back.",
+                { { start = "50" }, { start = "110" }, { start = "120", matched_word_suffix = "s" },
+                    { start = "130", matched_word_prefix = "x" }, { start = "150" }, { start = "250" } },
+                { ["110"] = 13, ["120"] = 14, ["130"] = 15, ["150"] = 17 })
+
+            local mentions = analyzer:findMentionsInChapter(ui, entity, toc_entry, next_entry)
+
+            assert.are.equal(2, #mentions)
+            assert.are.equal(13, mentions[1].page)
+            assert.are.equal("110", mentions[1].xpointer)
+            assert.are.equal(17, mentions[2].page)
+            assert.is_true(mentions[2].located)
+        end)
+
+        it("takes the hit nearest the estimate when the counts differ", function()
+            local ui = scanUi("Frodo left the Shire.", { { start = "110" }, { start = "150" } }, { ["110"] = 11, ["150"] = 18 })
+
+            local mentions = analyzer:findMentionsInChapter(ui, entity, toc_entry, next_entry)
+
+            assert.are.equal(1, #mentions)
+            assert.are.equal(11, mentions[1].page)
+        end)
+
+        it("keeps the estimate when the document cannot be searched", function()
+            local ui = scanUi("Frodo left the Shire.")
+            ui.document.findAllText = nil
+
+            local mentions = analyzer:findMentionsInChapter(ui, entity, toc_entry, next_entry)
+
+            assert.are.equal(10, mentions[1].page)
+            assert.is_false(mentions[1].located)
+        end)
+    end)
+
     describe("findMentionsInChapter and scanMentionsAsync", function()
         it("findMentionsInChapter extracts mentions with valid UTF-8 snippets", function()
             local mock_text = "The journey was arduous. Frodo Baggins carried the One Ring to Mordor. The weight was unbearable."

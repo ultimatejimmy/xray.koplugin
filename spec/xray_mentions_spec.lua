@@ -410,4 +410,99 @@ describe("xray_mentions", function()
             assert.is_true(ok)
         end)
     end)
+
+    describe("Exact mention locations (#183)", function()
+        -- XPointers are numbers here, so document order is numeric order
+        local function compare(_, a, b)
+            if a == b then return 0 end
+            return a < b and 1 or -1
+        end
+        it("drops cached estimates and re-derives pages of located mentions", function()
+            plugin.ui.rolling = {}
+            plugin.ui.document.getPageFromXPointer = function() return 42 end
+            plugin.showMentionsMenu = function() end
+            plugin.saveMentionsToCache = function() end
+            plugin.chapter_analyzer = { scanMentionsAsync = function() return { cancel = function() end } end }
+
+            local located = { name = "Frodo", last_mention_page = math.huge,
+                mentions = { { page = 40, xpointer = 110, located = true } } }
+            plugin.ai_helper = { settings = { spoiler_setting = "full_book" } }
+            plugin:showMentionsForEntity(located)
+            assert.are.equal(42, located.mentions[1].page)
+
+            local estimated = { name = "Sam", last_mention_page = math.huge, mentions = { { page = 40 } } }
+            plugin:showMentionsForEntity(estimated)
+            assert.are.equal(0, #estimated.mentions)
+            assert.is_nil(estimated.last_mention_page)
+        end)
+
+        it("adds the reading position to the location history only for the first jump", function()
+            local EntityListOverlay = require("xray_entity_list")
+            local pushes = 0
+            plugin.ui.link = { addCurrentLocationToStack = function() pushes = pushes + 1 end }
+            plugin.ui.handleEvent = function() end
+            local function tap()
+                local overlay = EntityListOverlay:new{ mode = "mentions", entity = { name = "Frodo" }, plugin = plugin }
+                overlay:onItemSelect({ page = 12 })
+            end
+
+            tap()
+            assert.are.equal(1, pushes)
+
+            plugin.return_banner = {}
+            tap()
+            assert.are.equal(1, pushes)
+        end)
+
+        local function highlightDoc(searched, boxed)
+            plugin.ui.rolling = {}
+            plugin.ui.view = { view_mode = "page" }
+            plugin.showHighlightOverlay = function() end
+            plugin.ui.document = {
+                getPageCount = function() return 100 end,
+                getPageXPointer = function(_, page) return page * 10 end,
+                compareXPointers = compare,
+                getTextFromXPointers = function() return "Frodo sat by the fire." end,
+                findAllText = function(_, name)
+                    table.insert(searched, name)
+                    return { { start = 45, ["end"] = 46 }, { start = 52, ["end"] = 53 }, { start = 60, ["end"] = 61 } }
+                end,
+                getScreenBoxesFromPositions = function(_, start)
+                    table.insert(boxed, start)
+                    return { { x = 0, y = 0, w = 1, h = 1 } }
+                end,
+            }
+        end
+
+        it("highlights only names and hits on the current page", function()
+            local searched, boxed = {}, {}
+            highlightDoc(searched, boxed)
+
+            plugin:highlightMentionsOnPage(5, { name = "Frodo", aliases = { "Underhill" } })
+
+            assert.are.same({ "Frodo" }, searched)
+            assert.are.same({ 52 }, boxed)
+        end)
+
+        it("covers both pages of a two-page spread", function()
+            local searched, boxed = {}, {}
+            highlightDoc(searched, boxed)
+            plugin.ui.document.getVisiblePageNumberCount = function() return 2 end
+
+            plugin:highlightMentionsOnPage(5, { name = "Frodo" })
+
+            assert.are.same({ 52, 60 }, boxed)
+        end)
+
+        it("does not filter in scroll view", function()
+            local searched, boxed = {}, {}
+            highlightDoc(searched, boxed)
+            plugin.ui.view.view_mode = "scroll"
+
+            plugin:highlightMentionsOnPage(5, { name = "Frodo", aliases = { "Underhill" } })
+
+            assert.are.same({ "Frodo", "Underhill" }, searched)
+            assert.are.equal(6, #boxed)
+        end)
+    end)
 end)

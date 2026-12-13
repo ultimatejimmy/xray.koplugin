@@ -2138,6 +2138,9 @@ function EntityListOverlay:onItemSelect(item)
             entity = self.entity,
             mentions = self.raw_items or {}
         }
+        if not p.return_banner and p.ui and p.ui.link then
+            p.ui.link:addCurrentLocationToStack()
+        end
         self:close()
         p:closeAllMenus()
         local Event = require("ui/event")

@@ -212,6 +212,24 @@ function M:showMentionsForEntity(entity)
     end
     if self.getMentionView then self:getMentionView(entity) end
     local name = entity.name or "???"
+    -- Reflowable docs: cached mentions without a location are rescanned; pages follow the current layout.
+    if self.ui.rolling and entity.mentions and #entity.mentions > 0 then
+        local stale = false
+        for _, m in ipairs(entity.mentions) do
+            if m.located == nil then stale = true; break end
+        end
+        if stale then
+            entity.mentions = {}
+            entity.last_mention_page = nil
+        else
+            for _, m in ipairs(entity.mentions) do
+                if m.xpointer then
+                    local ok, pg = pcall(self.ui.document.getPageFromXPointer, self.ui.document, m.xpointer)
+                    if ok and pg then m.page = pg end
+                end
+            end
+        end
+    end
     if (self.active_mention_scan and self.active_mention_scan.entity_name == name) then
         self:showMentionsMenu(entity); return
     end
@@ -400,6 +418,9 @@ function M:buildMentionsMenuItems(entity)
                     mentions = mentions
                 }
                 
+                if not self.return_banner and self.ui.link then
+                    self.ui.link:addCurrentLocationToStack()
+                end
                 self:closeAllMenus()
                 UIManager:nextTick(function()
                     self.ui:handleEvent(Event:new("GotoPage", pg))
@@ -534,13 +555,37 @@ function M:highlightMentionsOnPage(page, entity)
             table.insert(names_to_search, entity)
         end
 
+        -- Page view of a reflowable doc: only search names on screen and keep only hits there.
+        -- Scroll view shows parts of two pages, so it is left unfiltered.
+        local doc = self.ui.document
+        local page_xp0, page_xp1, page_text
+        if self.ui.rolling and self.ui.view.view_mode == "page" and doc.getPageXPointer and doc.compareXPointers then
+            pcall(function()
+                page_xp0 = doc:getPageXPointer(page)
+                local next_page = page + (doc.getVisiblePageNumberCount and doc:getVisiblePageNumberCount() or 1)
+                if next_page <= doc:getPageCount() then page_xp1 = doc:getPageXPointer(next_page) end
+                if page_xp0 and page_xp1 and doc.getTextFromXPointers then
+                    page_text = (doc:getTextFromXPointers(page_xp0, page_xp1, false) or ""):lower()
+                end
+            end)
+        end
+        local function onPage(r)
+            if not page_xp0 or not r.start then return true end
+            local a = doc:compareXPointers(page_xp0, r.start)
+            if not a or a < 0 then return false end
+            return not page_xp1 or doc:compareXPointers(r.start, page_xp1) == 1
+        end
+
         local combined_res = {}
         for _, name in ipairs(names_to_search) do
-            if self.log then self:log("XRayPlugin: highlightMentionsOnPage searching for name/alias: " .. tostring(name)) end
-            local res = self.ui.document:findAllText(name, true, 0, 500, false)
-            if res and #res > 0 then
-                for _, r in ipairs(res) do
-                    table.insert(combined_res, r)
+            -- lower() only folds ASCII, so other names are always searched
+            if not page_text or name:find("[\128-\255]") or page_text:find(name:lower(), 1, true) then
+                if self.log then self:log("XRayPlugin: highlightMentionsOnPage searching for name/alias: " .. tostring(name)) end
+                local res = doc:findAllText(name, true, 0, 500, false)
+                if res and #res > 0 then
+                    for _, r in ipairs(res) do
+                        if onPage(r) then table.insert(combined_res, r) end
+                    end
                 end
             end
         end
