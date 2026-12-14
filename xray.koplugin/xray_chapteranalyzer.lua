@@ -1753,13 +1753,13 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
         local last_name  = name:match("(%S+)$")
         if first_name and first_name ~= name then
             local fl = first_name:lower()
-            if not honorifics[fl] and not isTooGeneric(fl) then
+            if not honorifics[fl] and not xray_utils:isGenericNameWord(fl) and not isTooGeneric(fl) then
                 table.insert(terms, { s = fl, l = #fl })
             end
         end
         if last_name and last_name ~= first_name and last_name ~= name then
             local ll = last_name:lower()
-            if not honorifics[ll] and not isTooGeneric(ll) then
+            if not honorifics[ll] and not xray_utils:isGenericNameWord(ll) and not isTooGeneric(ll) then
                 table.insert(terms, { s = ll, l = #ll })
             end
         end

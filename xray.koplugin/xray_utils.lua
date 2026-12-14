@@ -823,4 +823,47 @@ function M:getDocumentDomFingerprint(doc)
     return string.format("%s:%s", tostring(size), tostring(mtime))
 end
 
+-- ── Name words ──────────────────────────────────────────────────────────────
+-- Words that must never stand for a person on their own when a name or alias is
+-- split into parts ("His Majesty" must not underline every "His").
+
+local function wordSet(list)
+    local set = {}
+    for word in list:gmatch("%S+") do set[word] = true end
+    return set
+end
+
+M.PERSON_HONORIFICS = wordSet([[
+    mr mrs ms miss master dr sir lady lord dame captain capt general colonel col major
+    father mother brother sister uncle aunt cousin king queen prince princess
+    professor prof reverend rev saint st majesty highness excellency lordship ladyship
+    madam madame mistress monsieur herr frau
+]])
+
+M.PERSON_STOP_WORDS = wordSet([[
+    the of and in at to for from with by on old young little great first second third
+    ghost spirit man woman boy girl child yet come present past future
+    his her hers him she they them you your yours our ours their theirs its mine
+    one ones two three four five six seven eight nine ten some any other another
+    this that these those big small tiny dear poor
+    der die das ein eine sein seine ihre ihr euer unser mein dein
+    les des une son ses leur mon ton notre votre petit petite grand grande
+    los las una sus mis tus pequeño
+    gli suo sua uno uma seu het een zijn haar hun
+]])
+
+-- True for a lone word that is a title, pronoun, number or similar filler
+function M:isGenericNameWord(word)
+    if type(word) ~= "string" then return true end
+    local low = word:gsub("['’][sS]$", ""):gsub("^%p+", ""):gsub("%p+$", ""):lower()
+    return low == "" or M.PERSON_HONORIFICS[low] == true or M.PERSON_STOP_WORDS[low] == true
+end
+
+-- True when `word` was written in lower case: such a part of a name ("one" in
+-- "Little one") is a common word, never a name of its own
+function M:isLowerCaseWord(word)
+    local first = type(word) == "string" and word:gsub("^%p+", ""):sub(1, 1) or ""
+    return first:match("%l") ~= nil
+end
+
 return M

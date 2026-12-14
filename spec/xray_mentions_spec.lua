@@ -638,6 +638,14 @@ describe("xray_mentions", function()
             assert.is_true(cleared >= 1)
         end)
 
+        it("does not highlight titles or pronouns taken from a name or alias (#184)", function()
+            page_text = "Edward and Your Majesty and His Majesty and Little one."
+            plugin:highlightMentionsOnPage(10, { name = "Edward", aliases = { "Your Majesty", "His Majesty", "Little one" } })
+            run_queue()
+            table.sort(find_calls)
+            assert.are.same({ "Edward", "His Majesty", "Little one", "Your Majesty" }, find_calls)
+        end)
+
         it("does not search names that are not on the page", function()
             plugin:highlightMentionsOnPage(10, { name = "Zebediah" })
             run_queue()
