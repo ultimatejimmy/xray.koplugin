@@ -21,6 +21,7 @@ local OverlapGroup = require("ui/widget/overlapgroup")
 local Widget = require("ui/widget/widget")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local XRayLogger = require(plugin_path .. "xray_logger")
 local xray_utils = require(plugin_path .. "xray_utils")
 local xray_theme = require(plugin_path .. "xray_theme")
@@ -909,7 +910,7 @@ function M:_onEntityScanFinished(resolved_dir, ok, manual)
                 local Notification = require("ui/widget/notification")
                 local count = self.entity_xp_matches and #self.entity_xp_matches or 0
                 UIManager:show(Notification:new{
-                    text = string.format("X-Ray: Found %d entity underline(s).", count),
+                    text = _L("ui_entity_underlines_found", count),
                     timeout = 3
                 })
             end
@@ -1719,7 +1720,8 @@ function EntityTooltip:init()
     local body_fs = math.max(12, math.min(fs - 2, 17))
     local cat_fs = math.max(10, math.min(fs - 5, 14))
 
-    local category_label = CATEGORY_LABELS[self.category] or self.category or "Entity"
+    local CATEGORY_KEYS = { character = "entity_type_character", historical_figure = "entity_type_historical", location = "entity_type_location", term = "entity_type_term" }
+    local category_label = (CATEGORY_KEYS[self.category] and _L(CATEGORY_KEYS[self.category])) or CATEGORY_LABELS[self.category] or self.category or _L("ui_entity")
 
     local vg = VerticalGroup:new{ align = "left", width = card_w - pad_h * 2 }
     table.insert(vg, TextBoxWidget:new{

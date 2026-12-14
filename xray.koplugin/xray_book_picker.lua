@@ -22,6 +22,7 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local theme = require(plugin_path .. "xray_theme")
 
 local M = {}
@@ -754,7 +755,7 @@ function M.show(options)
         local prev_btn = createCustomBtn{
             icon = "chevron-left.svg",
             icon_size = sc(14),
-            text = "Prev",
+            text = _L("prev"),
             text_size = 13,
             bold = true,
             enabled = (current_page > 1),
@@ -767,7 +768,7 @@ function M.show(options)
         }
 
         local next_btn = createCustomBtn{
-            text = "Next",
+            text = _L("next"),
             icon = "chevron-right.svg",
             icon_size = sc(14),
             text_size = 13,

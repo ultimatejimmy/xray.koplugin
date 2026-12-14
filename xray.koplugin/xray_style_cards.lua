@@ -7,6 +7,7 @@ local ok_ui, UIManager = pcall(require, "ui/uimanager")
 local _, Device = pcall(require, "device")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 
 local M = {}
 
@@ -1429,7 +1430,7 @@ function M:showEntityPopupStyleCard()
     local XRaySettingsCard = require(plugin_path .. "xray_settings_card")
     XRaySettingsCard.show(self, {
         title = self.loc:t("entity_popup_style_title") or "Popup Display Style",
-        description = "Select how entity details are displayed when tapping an underlined entity in the book:",
+        description = _L("style_popup_desc"),
         options = {
             { text = self.loc:t("entity_popup_style_footnote") or "Footnote Panel (Full Actions)", value = "footnote" },
             { text = self.loc:t("entity_popup_style_tooltip") or "Compact Tooltip (Bubble)", value = "tooltip" },
@@ -1440,7 +1441,7 @@ function M:showEntityPopupStyleCard()
         save_func = function(val)
             self.ai_helper:saveSettings({ entity_popup_style = val })
         end,
-        about_text = "• [B]Footnote Panel (Full Actions):[/B] Opens the standard X-Ray bottom panel with actions for Occurrences, Timeline, Story Arc, Wikipedia, and AI Ask.\n\n• [B]Compact Tooltip (Bubble):[/B] Displays a pointing arrow bubble directly over/under the tapped name with an auto-dismiss timer.",
+        about_text = _L("style_popup_about"),
     })
 end
 
@@ -1448,7 +1449,7 @@ function M:showEntityMentionModeCard()
     local XRaySettingsCard = require(plugin_path .. "xray_settings_card")
     XRaySettingsCard.show(self, {
         title = self.loc:t("entity_mention_mode_title") or "Mention Display Mode",
-        description = "Select how often entity mentions are underlined on each page:",
+        description = _L("style_mention_desc"),
         options = {
             { text = self.loc:t("entity_mention_mode_all") or "All Mentions per Page", value = "all" },
             { text = self.loc:t("entity_mention_mode_first") or "First Mention per Page Only", value = "first" },
@@ -1463,7 +1464,7 @@ function M:showEntityMentionModeCard()
                 UIManager:setDirty(self.ui.view.dialog, "ui")
             end
         end,
-        about_text = "• [B]All Mentions per Page:[/B] Underlines every occurrence of recognized characters, locations, and terms on each page.\n\n• [B]First Mention per Page Only:[/B] Underlines only the first appearance of each unique entity per page, preventing repeated names from cluttering paragraphs.",
+        about_text = _L("style_mention_about"),
     })
 end
 
@@ -2173,7 +2174,7 @@ function M:showEntityFootnotesNewFeatureCard()
                 },
                 VerticalSpan:new{ width = sc(2) },
                 TextBoxWidget:new{
-                    text = "Consulting detective in London",
+                    text = _L("style_preview_desc"),
                     face = Font:getFace("cfont", ui_font_size - 4),
                     width = popup_w - sc(20),
                 },

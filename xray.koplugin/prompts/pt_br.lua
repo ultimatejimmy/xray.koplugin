@@ -89,11 +89,11 @@ Passo 1. Extraia {NUM_LOCS} localizações significativas. SEM SPOILERS: Pare ex
 
 ALGORITMO PARA TERMOS:
 Passo 0. Declare "book_type" como "fiction", "non_fiction" ou "anthology" na raiz do JSON.
-Passo 1. Se non_fiction: extraia {NUM_TERMS} termos técnicos significativos, acrônimos, jargões ou conceitos que os leitores não saberiam sem conhecimento especializado. Use categorias apropriadas como Acronym, Technical Term, Concept ou Jargon.
+Passo 1. Se non_fiction: extraia {NUM_TERMS} termos técnicos significativos, acrônimos, jargões ou conceitos que os leitores não saberiam sem conhecimento especializado. Use categorias apropriadas como Acrônimo, Termo técnico, Conceito ou Jargão.
 Passo 2. Se fiction ou anthology: extraia {NUM_TERMS} elementos significativos de construção de mundo que um novo leitor precisaria que fossem explicados — como facções inventadas, organizações, sistemas de magia, tecnologias, criaturas, idiomas ou folclore (lore) do universo.
    - NÃO inclua nomes de personagens ou nomes de localizações (esses são rastreados separadamente).
    - NÃO extraia palavras ou conceitos comuns do mundo real.
-   - Use categorias apropriadas: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
+   - Use categorias apropriadas: Facção, Sistema de magia, Tecnologia, Criatura, Organização, Tradição, Idioma.
 Passo 3. Inclua o significado do acrônimo/frase em "expanded". Se não for um acrônimo/frase, repita o nome.
 Passo 4. NÃO inclua palavras comuns do dia a dia.
 
@@ -213,7 +213,7 @@ FORMATO JSON REQUERIDO:
     {
       "name": "Termo ou Acrônimo",
       "expanded": "Expansão completa ou igual ao nome",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / Acrônimo / Termo Técnico / Conceito / Jargão",
+      "category": "Facção / Sistema de magia / Tecnologia / Criatura / Organização / Tradição / Idioma / Acrônimo / Termo Técnico / Conceito / Jargão",
       "definition": "Definição concisa no contexto (MÁX {MAX_TERM_DEF} caracteres)"
     }
   ]
@@ -224,10 +224,10 @@ FORMATO JSON REQUERIDO:
 O usuário destacou a palavra "%s".
 TAREFA: Determine se esta palavra é um Personagem, Local, Figura Histórica ou Termo Técnico/Acrônimo no livro.
  
-CRITICAL FOR CHARACTERS AND LOCATIONS: Use ONLY the provided "BOOK TEXT CONTEXT". Outside knowledge is strictly forbidden. Do not hallucinate.
+CRÍTICO PARA PERSONAGENS E LOCAIS: Use o "BOOK TEXT CONTEXT" fornecido para identificar a entidade. Se a palavra for fornecida em uma dica "SEARCH TARGET" ou "DIRECT REFERENCE", ela ESTÁ presente no livro na posição atual. Não a rejeite só porque não foi encontrada exatamente no texto narrativo amostrado. Nomes curtos (de até 2 letras, ex.: "Oz", "Al", "Jo") são válidos e devem ser analisados.
 CRÍTICO PARA PERSONAGENS DE FICÇÃO: Descreva APENAS o que o texto do livro fornecido revela. NÃO use conhecimento prévio do seu treinamento sobre este personagem, mesmo se você o reconhecer de uma série conhecida. Se o texto apenas menciona brevemente este personagem, sua descrição deve refletir essa informação limitada.
-CRITICAL FOR HISTORICAL FIGURES: You MAY use your internal knowledge to verify their identity and provide their biography/role, ONLY if they are a real, notable historical figure. You MUST still use the text context for their relevance in the book.
-CRITICAL FOR TERMS: Se o livro for de não ficção, verifique se a palavra é um termo técnico, um acrônimo ou um conceito-chave. Forneça sua definição no contexto.
+CRÍTICO PARA FIGURAS HISTÓRICAS: Você PODE usar seu conhecimento interno para verificar a identidade e fornecer a biografia/papel, SOMENTE se for uma figura histórica real e notável. Você DEVE ainda usar o contexto do texto para a relevância dela no livro.
+CRÍTICO PARA TERMOS: Se o livro for de não ficção, verifique se a palavra é um termo técnico, um acrônimo ou um conceito-chave. Forneça sua definição no contexto.
 Se a palavra NÃO for um personagem, local, figura histórica ou termo técnico no texto, defina `is_valid` como false.
  
 FORMATO JSON OBRIGATÓRIO:
@@ -430,7 +430,7 @@ FORMATO JSON OBRIGATÓRIO:
       "intro_description": "Impressão inicial de 1-2 frases estritamente na primeira introdução, sem spoilers das páginas seguintes.",
       "page": 99,
       "role": "Papel narrativo / importância (ex.: Protagonista, Investigador Particular, Parceiro, Antagonista, Vítima, Cliente, Suspeito, Personagem Secundária, Personagem Menor)",
-      "status": "viva",
+      "status": "alive",
       "description": "Descrição rica e específica da personagem (origem, relacionamentos, interesses narrativos). Evite textos genéricos e registros de tarefas triviais.",
       "evidence": "Trecho curto"
     }
@@ -440,7 +440,7 @@ FORMATO JSON OBRIGATÓRIO:
       "name": "Nome correspondente ao manifesto conhecido",
       "page": 95,
       "role": "Papel narrativo / importância atualizado (ex.: Protagonista, Parceiro, Antagonista, Personagem Secundária, etc.)",
-      "status": "viva",
+      "status": "alive",
       "change": "Uma frase curta nomeando o que mudou desde o estado anterior (ex.: 'Promovido a sócio após o caso Shacklewell')",
       "description": "Descrição rica e cumulativa atualizada da personagem refletindo seu novo status e interesses na história",
       "evidence": "Trecho curto"
@@ -632,10 +632,10 @@ Responda apenas com JSON:
     {
       "section": 1,
       "page": 42,
-      "role": "Narrative role (characters only)",
-      "status": "alive (characters only)",
-      "description": "Updated cumulative description",
-      "evidence": "Short excerpt"
+      "role": "Papel narrativo (apenas personagens)",
+      "status": "alive (apenas personagens)",
+      "description": "Descrição cumulativa atualizada",
+      "evidence": "Trecho curto"
     }
   ]
 }]],

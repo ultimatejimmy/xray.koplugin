@@ -637,10 +637,10 @@ Odpovězte pouze formou JSON:
     {
       "section": 1,
       "page": 42,
-      "role": "Narrative role (characters only)",
-      "status": "alive (characters only)",
-      "description": "Updated cumulative description",
-      "evidence": "Short excerpt"
+      "role": "Narativní role (pouze postavy)",
+      "status": "alive (pouze postavy)",
+      "description": "Aktualizovaný kumulativní popis",
+      "evidence": "Krátký úryvek"
     }
   ]
 }]],

@@ -189,6 +189,43 @@ describe("xray_data", function()
     end)
 
     describe("sortDataByFrequency", function()
+        it("counts declined Polish name forms when the output language is Polish", function()
+            local plugin = setmetatable({ ai_helper = { getEffectiveOutputLanguage = function() return "pl" end } },
+                { __index = xray_data })
+            local list = {
+                { name = "Bartek", role = "Postać drugoplanowa" },
+                { name = "Kasia", role = "Postać drugoplanowa" },
+            }
+            -- "Kasia" appears once in the nominative but four more times declined;
+            -- "martwy" must not count for a stem like "mart" and similar.
+            local text = "Bartek i Kasia. Bartek widzi Kasię. Bez Kasi. Z Kasią. Bartek woła: Kasiu!"
+            plugin:sortDataByFrequency(list, text, "name")
+            assert.are.equal("Kasia", list[1].name)
+        end)
+
+        it("does not apply Polish inflection to other languages", function()
+            local plugin = setmetatable({ ai_helper = { getEffectiveOutputLanguage = function() return "en" end } },
+                { __index = xray_data })
+            local list = {
+                { name = "Bartek", role = "Supporting" },
+                { name = "Kasia", role = "Supporting" },
+            }
+            plugin:sortDataByFrequency(list, "Bartek i Kasia. Bartek widzi Kasię. Bez Kasi. Z Kasią. Bartek woła: Kasiu!", "name")
+            assert.are.equal("Bartek", list[1].name)
+        end)
+
+        it("scores Polish role labels", function()
+            local list = {
+                { name = "Epizod", role = "Postać epizodyczna" },
+                { name = "Bohater", role = "Główny bohater" },
+                { name = "Druga", role = "Postać drugoplanowa" },
+            }
+            xray_data:sortDataByFrequency(list, "", "name")
+            assert.are.equal("Bohater", list[1].name)
+            assert.are.equal("Druga", list[2].name)
+            assert.are.equal("Epizod", list[3].name)
+        end)
+
         it("should rank protagonists higher", function()
             local list = {
                 { name = "Sidekick", role = "Supporting" },

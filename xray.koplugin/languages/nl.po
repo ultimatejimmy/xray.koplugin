@@ -5,6 +5,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+# en-hash: 414ebe03697fd2450d114aa5764b8051
+msgid "ai_config_header"
+msgstr "[B]AI-modelconfiguratie[/B]"
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "AI-fout: "
@@ -81,9 +85,81 @@ msgstr "Overige entiteiten"
 msgid "anthology_this_story_header"
 msgstr "Dit verhaal"
 
+# en-hash: 890c507c08f8fdf2bf196a6de80c32b6
+msgid "api_credentials_header"
+msgstr "[B]API-sleutels[/B]"
+
 # en-hash: ad608bec35300c1dbb0180723f2f6b9f
 msgid "ask_later"
 msgstr "Vraag later"
+
+# en-hash: 909313d98f36003f4db34cbd5e1d0f65
+msgid "attr_cat_acronym"
+msgstr "Acroniem"
+
+# en-hash: d99a604c79ce3c2e76a2f43488d5d4c3
+msgid "attr_cat_concept"
+msgstr "Concept"
+
+# en-hash: 35a88e03e6699907873597f5549e0b7a
+msgid "attr_cat_creature"
+msgstr "Wezen"
+
+# en-hash: 3dcd53a8339c060c69c660b1b89b5201
+msgid "attr_cat_faction"
+msgstr "Factie"
+
+# en-hash: 0c505b3ed4f9f19fb2b5d1b964eb4cb8
+msgid "attr_cat_jargon"
+msgstr "Jargon"
+
+# en-hash: 4994a8ffeba4ac3140beb89e8d41f174
+msgid "attr_cat_language"
+msgstr "Taal"
+
+# en-hash: 0361e273cc3995c053ca01a845e4ddc3
+msgid "attr_cat_lore"
+msgstr "Overlevering"
+
+# en-hash: 7c740f148599f1811b81c8cf779fb464
+msgid "attr_cat_magic_system"
+msgstr "Magiesysteem"
+
+# en-hash: d6b258792ff06f82933c74eeb8aef591
+msgid "attr_cat_organization"
+msgstr "Organisatie"
+
+# en-hash: dee29910a2cf7c99288e7918796db10c
+msgid "attr_cat_technical_term"
+msgstr "Vakterm"
+
+# en-hash: e7e767d7c0e58b16e57d3ab16150db80
+msgid "attr_cat_technology"
+msgstr "Technologie"
+
+# en-hash: b719ce180ec7bd9641fece2f920f4817
+msgid "attr_gender_female"
+msgstr "Vrouw"
+
+# en-hash: 63889cfb9d3cbe05d1bd2be5cc9953fd
+msgid "attr_gender_male"
+msgstr "Man"
+
+# en-hash: bd9f7c5d6ab4201b138a3e51dab7056f
+msgid "attr_status_alive"
+msgstr "Leeft"
+
+# en-hash: 42749e74b037d1780c04a8173a5d1307
+msgid "attr_status_dead"
+msgstr "Overleden"
+
+# en-hash: 2aee0be2678ee90fd327cc186826438e
+msgid "attr_status_missing"
+msgstr "Vermist"
+
+# en-hash: 88183b946cc5f0e8c96b2e66e1c74a7e
+msgid "attr_unknown"
+msgstr "Onbekend"
 
 # en-hash: bff74eab9088ad053737e6f0d424ea7e
 msgid "author_born"
@@ -389,6 +465,10 @@ msgstr "Document niet beschikbaar"
 msgid "dont_ask_again"
 msgstr "Niet opnieuw vragen"
 
+# en-hash: 046763a0d64321194477604b7751c8e4
+msgid "dup_locations_prompt"
+msgstr "De AI vond %d mogelijke dubbele locatie(s) bij de laatste ophaling. Nu bekijken?"
+
 # en-hash: af07ea0d50ed8cbb5a3f147085866792
 msgid "edit_description_button"
 msgstr "Beschrijving bewerken"
@@ -633,6 +713,10 @@ msgstr "Aanvraag in behandeling"
 msgid "error_extract_text"
 msgstr "Fout: Kan boektekst niet extraheren."
 
+# en-hash: d9b5b59f79511d5dc738466cb6e49735
+msgid "error_html_response_desc"
+msgstr "De AI-server gaf een webpagina (HTML) terug in plaats van een antwoord. Dit wijst meestal op een gateway- of proxyfout (bijv. Cloudflare 502/524) of een overbelaste provider. Probeer het over een paar minuten opnieuw.\n\nDetails: %s"
+
 # en-hash: 0f09bc754e4c901533fa9bcdb6e41926
 msgid "error_model_access_desc"
 msgstr "Uw API-sleutel heeft geen toegang tot het geselecteerde model. U moet mogelijk een ander model of andere provider gebruiken."
@@ -789,6 +873,10 @@ msgstr "3 hoofdstukken vooruit"
 msgid "horizon_5"
 msgstr "5 hoofdstukken vooruit"
 
+# en-hash: ed66b368770a92017b65033c2ede8919
+msgid "horizon_about"
+msgstr "Bij offline lezen (vliegtuigmodus of onderweg) kan X-Ray de AI niet raadplegen. De vooruitlaadhorizon analyseert op de achtergrond N hoofdstukken vooruit zolang er wifi is. Alle toekomstige personagestatussen en gebeurtenissen blijven strikt verborgen tot je de betreffende hoofdstukken bereikt."
+
 # en-hash: 0ebfde96e47052f9ce95f781fada228a
 msgid "horizon_off"
 msgstr "Uit (alleen huidig hoofdstuk)"
@@ -800,6 +888,38 @@ msgstr "Illustratie"
 # en-hash: fe63191987f62b9e4806e376671ed335
 msgid "img_extract_failed"
 msgstr "Kan afbeeldingsbestand niet uitpakken."
+
+# en-hash: 782d6b28dce4e5d0b2ac92142c6624ba
+msgid "img_fav_add"
+msgstr "Toevoegen aan favorieten"
+
+# en-hash: 6c7e59f8f1a119484c8e13217773a0ed
+msgid "img_fav_add_desc"
+msgstr "Deze afbeelding vastzetten in het tabblad favorieten"
+
+# en-hash: 4f9b5fa08f2ef86fdc5d0ceefc271981
+msgid "img_fav_remove"
+msgstr "Verwijderen uit favorieten"
+
+# en-hash: 8ed41a217e1d246f5e006d5e6dc720a9
+msgid "img_fav_remove_desc"
+msgstr "Losmaken uit het tabblad favorieten"
+
+# en-hash: d9b6af11964350ce99559d071f68d73e
+msgid "img_hide"
+msgstr "Afbeelding verbergen"
+
+# en-hash: 6bc8c2a96ddfce1c60f55e1eeb88e80c
+msgid "img_hide_desc"
+msgstr "Decoratieve afbeelding uit de galerij verwijderen"
+
+# en-hash: de51ec39df0e42f73543d894cf2dd6db
+msgid "img_jump_desc"
+msgstr "Direct naar deze illustratie in de lezer gaan"
+
+# en-hash: c53e29ade0d34397a82744ec5b8097dc
+msgid "img_jump_page"
+msgstr "Ga naar pagina %d"
 
 # en-hash: 30936c8b483b8b104a4ad7821ce2262b
 msgid "img_no_favorites"
@@ -821,6 +941,18 @@ msgstr "Geen serie-referenties opgeslagen.\n\nGebruik het menu ⋮ bij een kaart
 msgid "img_no_series_detected"
 msgstr "Dit boek maakt geen deel uit van een herkende serie.\n\nSerie-referenties zijn alleen beschikbaar voor boeken in een serie."
 
+# en-hash: a95e43536640c2b7abce832f054ffb72
+msgid "img_open_gallery"
+msgstr "Afbeeldingengalerij openen"
+
+# en-hash: a50f3ff390f46e70291599089fc7a28f
+msgid "img_open_gallery_desc"
+msgstr "Alle illustraties en kaarten in het boek bekijken"
+
+# en-hash: 170312311cae4b48bf42e16b55d1c096
+msgid "img_rename_desc"
+msgstr "Eigen titel en beschrijving van de afbeelding bewerken"
+
 # en-hash: 52366b2ac097fd22d80d475b8b125d8c
 msgid "img_rename_title"
 msgstr "Label hernoemen"
@@ -828,6 +960,22 @@ msgstr "Label hernoemen"
 # en-hash: 393c3f5ea8ad35c02691d507bdbb31b0
 msgid "img_reveal"
 msgstr "Tonen"
+
+# en-hash: 5ced6776d46c591ed73c49ef1e3db24b
+msgid "img_series_add"
+msgstr "Toevoegen aan seriereferenties"
+
+# en-hash: 1a82279710f12499d980f50ba4a21fe4
+msgid "img_series_add_desc"
+msgstr "Kaart beschikbaar houden in alle delen van %s"
+
+# en-hash: 3b391ed3592bb0bb85c751f81875aad1
+msgid "img_series_remove"
+msgstr "Verwijderen uit seriereferenties"
+
+# en-hash: b0b09da56e58434298de7e45842ad082
+msgid "img_series_remove_desc"
+msgstr "Deze kaart verwijderen uit de seriebrede collectie"
 
 # en-hash: 646ef4f9024779f1a04ee945deffb8d5
 msgid "img_spoiler_confirm"
@@ -848,6 +996,14 @@ msgstr "Favorieten"
 # en-hash: 9d948e617b083222afc868add2f50ec2
 msgid "img_tab_series"
 msgstr "Reeksen"
+
+# en-hash: 3a98d08bfbe19be2cf6b914aba5acc75
+msgid "img_unhide"
+msgstr "Afbeelding tonen"
+
+# en-hash: 4e9a3ec4e0500093b3197941a6c20534
+msgid "img_unhide_desc"
+msgstr "Afbeelding terugzetten in de hoofdgalerij"
 
 # en-hash: 911af7aa209e00b49f3d6fd2afa92564
 msgid "img_untitled"
@@ -1545,6 +1701,90 @@ msgstr "Nog geen tijdlijngegevens.\n\nGebruik eerst 'X-Ray-gegevens ophalen'.\n\
 msgid "no_toc_found"
 msgstr "Geen inhoudsopgave gevonden in dit document."
 
+# en-hash: 23e539dd2edaf4160e72a342ba13ed8c
+msgid "ob_ai_set_to"
+msgstr "%s AI ingesteld op %s"
+
+# en-hash: 101d5ea7ece5e9c2287383e95c9a7f32
+msgid "ob_api_key_title"
+msgstr "%s API-sleutel"
+
+# en-hash: dc403251d810d4f8a63f4a4af4783e57
+msgid "ob_configure_in_keys"
+msgstr "(instellen bij API-sleutels)"
+
+# en-hash: cc6011f665381f07f3879163fd67ef8b
+msgid "ob_connected_ms"
+msgstr "Verbonden (%d ms)"
+
+# en-hash: 184b0865027174543c2d1479fd9b0434
+msgid "ob_connected_ok"
+msgstr "Verbinding geslaagd!"
+
+# en-hash: 1be415f041c0d8f2e10093a7b4236694
+msgid "ob_connection_failed"
+msgstr "Verbinding mislukt"
+
+# en-hash: e105dacac920c6a3fbfb772b633d518b
+msgid "ob_custom_api_n"
+msgstr "Eigen API %d: %s"
+
+# en-hash: a67a450ad16a6f361998bce941dd06d2
+msgid "ob_enter_claude_key"
+msgstr "Voer je Anthropic Claude API-sleutel in (begint met sk-ant-...):"
+
+# en-hash: 243c9d1e982f4ea623287e0ca953961b
+msgid "ob_enter_deepseek_key"
+msgstr "Voer je DeepSeek API-sleutel in (begint met sk-...):"
+
+# en-hash: c77fe37893ce2992c5aa11357fe58041
+msgid "ob_enter_openai_key"
+msgstr "Voer je OpenAI API-sleutel in (begint met sk-...):"
+
+# en-hash: d98139f37c01544fcdf222a3e2864c89
+msgid "ob_failed"
+msgstr "Mislukt: %s"
+
+# en-hash: 1bd007602450e0b5a0b9658a67eeb4d9
+msgid "ob_gemini_recommended"
+msgstr "Google Gemini (gratis / aanbevolen)"
+
+# en-hash: 3bc05055cca067674664e07e23254146
+msgid "ob_imported_keys"
+msgstr "%d API-sleutel(s) geïmporteerd uit %s"
+
+# en-hash: 8d845485c30fec1098315ba42448414a
+msgid "ob_key_saved"
+msgstr "%s API-sleutel opgeslagen!"
+
+# en-hash: 62de5aa446c313d20888126b52f1e50b
+msgid "ob_model_hint"
+msgstr "bijv. %s"
+
+# en-hash: b65e3dbe064fefc452b8d89515d84a3f
+msgid "ob_no_key_configured"
+msgstr "Geen API-sleutel geconfigureerd."
+
+# en-hash: db3f921088947d83680a80a0285ef414
+msgid "ob_not_configured"
+msgstr "Niet geconfigureerd"
+
+# en-hash: b151615d85affb3a174b21d4cf491a45
+msgid "ob_not_set"
+msgstr "(niet ingesteld)"
+
+# en-hash: aee9784c03b80d38d3271cde2b252b8d
+msgid "ob_unknown_error"
+msgstr "Onbekende fout"
+
+# en-hash: a86c33cbbf2a114f1366d10fa6501725
+msgid "ob_use_config_key"
+msgstr "Sleutel uit config.lua gebruiken: %s"
+
+# en-hash: d0286c6c08fac5cf3a041411059244e4
+msgid "ob_use_ui_key"
+msgstr "In de interface ingestelde sleutel gebruiken: %s"
+
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
 msgstr "OK"
@@ -1617,6 +1857,46 @@ msgstr "Extra groot"
 msgid "prefetch_horizon_desc"
 msgstr "Genereer aankomende hoofdstukken op de achtergrond terwijl je online bent, zonder spoilers totdat je ze bereikt:"
 
+# en-hash: 87ad7e70a6d54017a933389a756211ed
+msgid "pregen_ai_failed"
+msgstr "AI-verzoek mislukt"
+
+# en-hash: eb7513af226034eb148da679a48e10c8
+msgid "pregen_all_done_prompt"
+msgstr "Alle %d hoofdstukken (%d segmenten) zijn al geanalyseerd en opgeslagen in de X-Ray-cache.\n\nWil je het hele boek opnieuw genereren? (Alle hoofdstukken worden opnieuw geanalyseerd met bijgewerkte prompts en paginabeperking)"
+
+# en-hash: 7a13664889002f44317c5f71600eec91
+msgid "pregen_failed"
+msgstr "Vooraf genereren kon niet worden voltooid: %s"
+
+# en-hash: 6d06c32370070d8b4d0ab3de4d716a26
+msgid "pregen_preparing_batch"
+msgstr "Volgende batch voorbereiden..."
+
+# en-hash: 9b27a605a99aad2684f075bc9ddb7385
+msgid "pregen_progress_chapters"
+msgstr "• Voortgang: %d van %d hoofdstukken verwerkt"
+
+# en-hash: ed9c2e861da8526bfbe612965fefa3d8
+msgid "pregen_progress_segments"
+msgstr "• Voortgang: hoofdstuk %d van %d (%d van %d segmenten verwerkt)"
+
+# en-hash: cb151edbd5dc2b3142993bf13542d592
+msgid "pregen_resume_prompt"
+msgstr "%d van %d hoofdstukken zijn al geanalyseerd (%d resterend).\n\nWil je de resterende hoofdstukken verder analyseren of alles opnieuw genereren?"
+
+# en-hash: 554f361e2b48ca83a84ba6c2fb0d3ce2
+msgid "pregen_start_segments_prompt"
+msgstr "Alle %d hoofdstukken (%d segmenten) worden op de achtergrond na elkaar geanalyseerd. Nieuw ontdekte personagestatussen, locaties en woordenlijsttermen blijven spoilervrij tot je ze bereikt.\n\nDoorgaan?"
+
+# en-hash: e13e7c8b1b9b25da608f29accda7209f
+msgid "pregen_status_text"
+msgstr "Het vooraf genereren loopt op de achtergrond.\n\n%s\n• Huidige batch:\n  • %s\n• Status: %s (%ds verstreken)\n"
+
+# en-hash: 9c8a77ee3bca206e3dfab19d94eb5127
+msgid "pregen_working"
+msgstr "Bezig..."
+
 # en-hash: dca66de2b9060580aeee1ad0b51381ac
 msgid "pregenerate_confirm_text"
 msgstr "Dit zal alle %d hoofdstukken op de achtergrond scannen en analyseren. Nieuw ontdekte personagestatussen, locaties en begrippen blijven spoilervrij totdat je ze bereikt.\n\nDoorgaan?"
@@ -1660,6 +1940,10 @@ msgstr "Reden"
 # en-hash: 1ec7919a887b228482b4fd9a80fcd324
 msgid "reasoning_about"
 msgstr "Regelt de 'denkdiepte' voor redeneermodellen:\n\n• Niet ingesteld: Geen specifieke instructie verzonden; model gebruikt zijn interne standaardwaarden.\n• Laag: Snelle, zuinige extractie voor eenvoudige boeken.\n• Medium: Gebalanceerde diepte voor de meeste verhalen.\n• Hoog: Gedetailleerde analyse voor complexe relatienetwerken.\n\nVan toepassing op: GPT-5.x (o1/o3/gpt-5), Claude (sonnet/opus/haiku), en Gemini 2.5+.\n\nOpmerking: DeepSeek V4 redeneert inherent — deze instelling heeft er geen invloed op."
+
+# en-hash: 81ad8178ce83cbd1efc18f033f34073e
+msgid "reasoning_desc"
+msgstr "Bepaalt de interne ‘denktijd’ van ondersteunde redeneermodellen."
 
 # en-hash: 655d20c1ca69519ca647684edbb2db35
 msgid "reasoning_high"
@@ -1893,6 +2177,10 @@ msgstr "Stoppen"
 msgid "stop_pregeneration"
 msgstr "Stop pre-generatie"
 
+# en-hash: d021f1b08618fb543af3abfd95e1782a
+msgid "story_depth_about"
+msgstr "Bepaalt welk niveau van de inhoudsopgave de grenzen van afzonderlijke verhalen bepaalt in de bloemlezingmodus.\n\n[B]• Automatisch detecteren (aanbevolen):[/B] Detecteert automatisch of items op het hoogste niveau verhalen zijn of structurele delen/banden.\n[B]• Niveau 1:[/B] Elk item op het hoogste niveau is een verhaal.\n[B]• Niveau 2:[/B] Items onder delen/banden op het hoogste niveau zijn verhalen.\n[B]• Niveau 3:[/B] Voor diep geneste verzamelingen."
+
 # en-hash: 582ff616b727759a2208c65b27b0d309
 msgid "story_recurring_pill"
 msgstr "Terugkerend"
@@ -1916,6 +2204,26 @@ msgstr "Automatisch detecteren (Aanbevolen)"
 # en-hash: d5ab485b1eaa22b6fb5e355f48859545
 msgid "story_toc_depth_desc"
 msgstr "Selecteer welk niveau van de Inhoudsopgave de individuele verhalen vertegenwoordigt:"
+
+# en-hash: 341faec0fb39bc478367a920aac0d0ba
+msgid "style_mention_about"
+msgstr "• [B]Alle vermeldingen per pagina:[/B] Onderstreept elke vermelding van herkende personages, locaties en termen op elke pagina.\n\n• [B]Alleen eerste vermelding per pagina:[/B] Onderstreept alleen de eerste vermelding van elk item per pagina, zodat herhaalde namen de alinea's niet overladen."
+
+# en-hash: 029d61c3c452a7983c4fc832991e8e68
+msgid "style_mention_desc"
+msgstr "Kies hoe vaak vermeldingen op elke pagina worden onderstreept:"
+
+# en-hash: cfb93c9847f186a33ae4c5ef38f56135
+msgid "style_popup_about"
+msgstr "• [B]Voetnootpaneel (alle acties):[/B] Opent het standaard X-Ray-paneel onderaan met acties voor Vermeldingen, Tijdlijn, Verhaalverloop, Wikipedia en Vraag AI.\n\n• [B]Compacte tooltip (ballon):[/B] Toont een ballon met pijl direct boven/onder de aangetikte naam, die automatisch verdwijnt."
+
+# en-hash: 50d6bf6a2f4bd291b640a0b17a4a8227
+msgid "style_popup_desc"
+msgstr "Kies hoe details worden getoond als je op een onderstreept item in het boek tikt:"
+
+# en-hash: 5c36c23bc035570cc787d1d85fda9e5d
+msgid "style_preview_desc"
+msgstr "Raadgevend detective in Londen"
 
 # en-hash: d7c6deb856024d209d52d833b9f4c95d
 msgid "term_not_found"
@@ -2000,6 +2308,186 @@ msgstr "Samenvatting tot en met: %s"
 # en-hash: 18ef26fa3866e2ffbadb1882389aa50b
 msgid "timeline_summary_title"
 msgstr "Tijdlijn samenvatten"
+
+# en-hash: d1d44fec15ce848e721d9d99fe5d83df
+msgid "ui_all_images"
+msgstr "Alle afbeeldingen"
+
+# en-hash: 1d9451014cde262c4fb17d68b28d0aac
+msgid "ui_at_this_point"
+msgstr "OP DIT PUNT"
+
+# en-hash: 6150f3c5814b8e5917cf87ffdb8a9e6e
+msgid "ui_book_n"
+msgstr "Boek %d"
+
+# en-hash: d22db41a9d78a3f7419c6b6c2974276b
+msgid "ui_chapter"
+msgstr "Hoofdstuk"
+
+# en-hash: 6a4efca47ce0aae9a2fb91d426405a0e
+msgid "ui_chapter_abbr"
+msgstr "Hfst. %s"
+
+# en-hash: 2925359a11ebf344ccd1a5b8f99a8efe
+msgid "ui_chapter_n"
+msgstr "Hoofdstuk %s"
+
+# en-hash: c795dfff10a7c952f4c5438951e9ece9
+msgid "ui_cover"
+msgstr "Omslag"
+
+# en-hash: bf525aae61fb59e365c6947b8e388623
+msgid "ui_cover_image"
+msgstr "Omslagafbeelding"
+
+# en-hash: 7e8d50ff033b1565fc29ac2f054aee63
+msgid "ui_current_book_prefix"
+msgstr "Huidig boek: %s"
+
+# en-hash: 8ce1978e7d28982555442643628e5409
+msgid "ui_current_book_timeline"
+msgstr "Tijdlijn van het huidige boek"
+
+# en-hash: e8fbc7a98a364964ec4c82eaa63022ad
+msgid "ui_current_story"
+msgstr "Huidig verhaal"
+
+# en-hash: ea58ed5880ddb10b5fefc97c0aa27fdb
+msgid "ui_edit_book"
+msgstr "Boek bewerken"
+
+# en-hash: 1a434befae3f49ae09347ded52032f6f
+msgid "ui_entity"
+msgstr "Item"
+
+# en-hash: 78d9654bb37203e2a7eeb0bb139b5074
+msgid "ui_entity_underlines_found"
+msgstr "X-Ray: %d item-onderstreping(en) gevonden."
+
+# en-hash: 5d690862ddecfee3e49d4cf782f5fe3a
+msgid "ui_future_hidden_all"
+msgstr "Spoilerbescherming actief (alle %d mijlpalen liggen al binnen de huidige leespositie%s)."
+
+# en-hash: 05f94baef32e250a657f9d85be01648d
+msgid "ui_future_hidden_locked"
+msgstr "Toekomstige mijlpalen verborgen (spoilerbescherming actief)."
+
+# en-hash: a358c23d3c765a54513edb31f75eedcc
+msgid "ui_future_revealed_all"
+msgstr "Toekomstige mijlpalen getoond (alle %d mijlpalen liggen al binnen de huidige leespositie%s)."
+
+# en-hash: 03071e422b7afa33346a3812f173face
+msgid "ui_future_revealed_locked"
+msgstr "Toekomstige mijlpalen getoond (spoilerbescherming uitgeschakeld)."
+
+# en-hash: 5f075ae3e1f9d0382bb8c4632991f96f
+msgid "ui_go"
+msgstr "Ga"
+
+# en-hash: 1d4d9852d98701123588ff8d61eed722
+msgid "ui_go_to_page"
+msgstr "Ga naar pagina"
+
+# en-hash: be53a0541a6d36f6ecb879fa2c584b08
+msgid "ui_image"
+msgstr "Afbeelding"
+
+# en-hash: 3f2b730e4832ca6d3fad2590af0a0da8
+msgid "ui_image_load_failed"
+msgstr "Afbeelding laden mislukt"
+
+# en-hash: 37b69707b21cb17a0bea907799e1c893
+msgid "ui_initial_intro"
+msgstr "Eerste introductie van het personage."
+
+# en-hash: 620ca521b371ec97155f34bb14a4bf46
+msgid "ui_maps_only"
+msgstr "Alleen kaarten & diagrammen"
+
+# en-hash: 1f887bc38d17e08d8609a9b30f2a5dec
+msgid "ui_milestone_locked_label"
+msgstr "%s · Verborgen door spoilerbescherming"
+
+# en-hash: c7492802fe8ee7ad4e8098965fd2206b
+msgid "ui_milestone_locked_msg"
+msgstr "Deze mijlpaal is verborgen door spoilerbescherming omdat hij voorbij je huidige leespositie ligt.\n\nTik hieronder om toekomstige mijlpalen te tonen om te testen."
+
+# en-hash: d0ed410393489b727b1ece3ef8ed4c5c
+msgid "ui_milestone_locked_toast"
+msgstr "Vergrendeld door spoilerbescherming. Lees verder om deze mijlpaal te ontgrendelen."
+
+# en-hash: a5d4b7134f2af1d8d9acdf86256c347d
+msgid "ui_milestone_n"
+msgstr "Mijlpaal %s"
+
+# en-hash: ba0a5fe31cbbdb70433b6035c90546aa
+msgid "ui_milestone_of"
+msgstr "Mijlpaal %d van %d"
+
+# en-hash: b9937c9bb436ef265ee0c36d6e1574c6
+msgid "ui_no_items_matching"
+msgstr "Geen items die overeenkomen met \"%s\""
+
+# en-hash: 8399a9ba6296c56ef2493e1ef1f955eb
+msgid "ui_page_abbr"
+msgstr "blz. %s"
+
+# en-hash: ec2e9a76f283943d0ccde5352785731c
+msgid "ui_page_n"
+msgstr "Pagina %s"
+
+# en-hash: b8065ad2628f1f82f3167af0947b3e43
+msgid "ui_page_of"
+msgstr "Pagina %d van %d"
+
+# en-hash: c4c0e1f89fbb17e5d563f016a2ef6028
+msgid "ui_part_n_of"
+msgstr "%s (deel %d/%d)"
+
+# en-hash: 43e8e2c9ce3305e99f4ba5c5eb25bba3
+msgid "ui_prior_books_in_series"
+msgstr "Eerdere boeken in de serie"
+
+# en-hash: f6072af1741a8eb45caa112fe83fa055
+msgid "ui_read_full_desc"
+msgstr "Volledige beschrijving lezen..."
+
+# en-hash: 8912c5512db9003e5c8ce07b7ff36a88
+msgid "ui_recap"
+msgstr "Samenvatting"
+
+# en-hash: 50c0a46a06c1ccac23deb9d14788c388
+msgid "ui_reworded_only"
+msgstr "Alleen herschreven: geen nieuwe feiten sinds de vorige mijlpaal."
+
+# en-hash: d2c24d59e0baff4d0155fbdf62590867
+msgid "ui_section"
+msgstr "Sectie"
+
+# en-hash: 786f0c8f037afbc7e7d327c066338367
+msgid "ui_story_arc_error"
+msgstr "Kan het verhaalverloop niet tonen: %s"
+
+# en-hash: eb0c4500e5978edadba964742280d6a2
+msgid "ui_story_n"
+msgstr "Verhaal %s"
+
+# en-hash: 03c812f40bff3efa1bc3e1ff38c7dfe6
+msgid "ui_unit_conversion"
+msgstr "Eenheidsomrekening"
+
+# en-hash: 9642fc4f2df04a7068e2c40af6a8271b
+msgid "ui_unit_conversions_found"
+msgstr "%d eenheidsomrekeningen gevonden"
+
+# en-hash: 911af7aa209e00b49f3d6fd2afa92564
+msgid "ui_untitled"
+msgstr "Zonder titel"
+
+# en-hash: 5247d26748c46c246ad20ba1a697bee3
+msgid "ui_what_changed"
+msgstr "WAT IS VERANDERD"
 
 # en-hash: f61824b403008733ff955da48052ee04
 msgid "unit_action_configure"
@@ -2096,6 +2584,30 @@ msgstr "Reisgidsen"
 # en-hash: ccc1d907334fda22583f0023f90d05d5
 msgid "unit_book_type_unknown"
 msgstr "Onbekend / overig"
+
+# en-hash: 1bec555e5e5c43d1202c68302b4fd0a5
+msgid "unit_cat_area_label"
+msgstr "Oppervlakte (acre, hectare, m², sq ft...)"
+
+# en-hash: 70e87a7b2ec8024b8580709c4489e20a
+msgid "unit_cat_length_label"
+msgstr "Lengte (mijl, voet, inch, m, km...)"
+
+# en-hash: 01fe3dd0a4255617517928134cef8bce
+msgid "unit_cat_speed_label"
+msgstr "Snelheid (mph, km/u)"
+
+# en-hash: c1faa2358c32fc4fcf32b9bf070f8eda
+msgid "unit_cat_temperature_label"
+msgstr "Temperatuur (Fahrenheit, Celsius)"
+
+# en-hash: 9db7fbf52ab4309cf1b656e71668e737
+msgid "unit_cat_volume_label"
+msgstr "Volume (gallon, kop, liter, ml...)"
+
+# en-hash: 5ef40e7386ad41af86fd78a01c76cbd0
+msgid "unit_cat_weight_label"
+msgstr "Gewicht / massa (pond, ons, kg, g...)"
 
 # en-hash: 5b2e3a633a4d820d64aa4356495ab188
 msgid "unit_conv_direction"
@@ -2452,6 +2964,46 @@ msgstr "Selecteer AI-provider"
 # en-hash: b88c7d8b4f064676524e945ceb6fc35c
 msgid "welcome_tag"
 msgstr "WELKOM BIJ X-RAY"
+
+# en-hash: 092eaa7c2f6f84f50a21a3c5d1d86641
+msgid "ws_invalid_response"
+msgstr "Ongeldig antwoord van Cloud Relay."
+
+# en-hash: 51e5c8dbe2b0cdd0137636f20941098f
+msgid "ws_launch_error"
+msgstr "Fout bij starten van webinstelling: %s"
+
+# en-hash: 2c3ab7be38abfe37aed3ec9dab3a4ace
+msgid "ws_local_launch_error"
+msgstr "Fout bij starten van lokale webinstelling: %s"
+
+# en-hash: 7c97c0741e6bc9a1534c32e535c9ca85
+msgid "ws_local_port_error"
+msgstr "Kan lokale server niet starten op poort 8088–8095."
+
+# en-hash: c6100030bd6edfbd414d12030fa8a4c0
+msgid "ws_local_steps"
+msgstr "1. Verbind telefoon/pc met hetzelfde wifinetwerk.\n2. Scan de QR-code hierboven of open de URL in je browser.\n3. Plak je API-sleutel op de webpagina en tik op Opslaan."
+
+# en-hash: 42cd08444ffd9823bf4a06c4e5f8dec6
+msgid "ws_network_error"
+msgstr "Netwerkfout"
+
+# en-hash: 8419666b9d5a2d3533727ca2d0f734e0
+msgid "ws_relay_steps"
+msgstr "1. Scan de QR-code of open de link op je telefoon/pc.\n2. Plak je API-sleutel op de webpagina en tik op Opslaan."
+
+# en-hash: 80e42078e13457f72f5cab43a3fd5982
+msgid "ws_relay_unreachable"
+msgstr "Kan Cloud Relay niet bereiken (%s). Controleer je wifiverbinding."
+
+# en-hash: 7a5668b6aafe0f9653a8d371f0b846cd
+msgid "ws_relay_unreachable_local"
+msgstr "Kan Cloud Relay niet bereiken (%s). Controleer je wifi of probeer de lokale wifimodus."
+
+# en-hash: ec80f9911a895ce496b41173b83a28f6
+msgid "ws_timeout"
+msgstr "Koppelsessie verlopen. Probeer het opnieuw."
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "xray_disabled_label"

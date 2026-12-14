@@ -18,6 +18,7 @@ local TextBoxWidget = require("ui/widget/textboxwidget")
 local LineWidget = require("ui/widget/linewidget")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local xray_theme = require(plugin_path .. "xray_theme")
 
 local M = {}
@@ -423,7 +424,7 @@ function M.showAbout(ui_instance, title, text)
     end
 
     local title_label = TextWidget:new{
-        text = (title or "About"):upper(),
+        text = (title or _L("menu_about")):upper(),
         face = Font:getFace("infofont", title_font_size),
         fgcolor = Blitbuffer.COLOR_BLACK,
     }

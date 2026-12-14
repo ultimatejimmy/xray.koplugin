@@ -77,11 +77,11 @@ Adım 1. Her iki metin bloğunu da kullanarak önemli karakterleri çıkar. (Nor
 Adım 2. Karakterlerin TAM resmi isimlerini kullanmalısın (örn. "Abraham Van Helsing"). Gündelik takma adları ana isim olarak kullanma.
 Adım 3. Bu karakterin bilindiği 3 adede kadar alternatif isim, unvan veya takma adı bir `aliases` dizisinde sağla. Kullanılıyorsa ortak adlarını ve soyadlarını dahil et. ÖNEMLİ: Eğer bir soyadı birden fazla karakter (örn. aile üyeleri) tarafından paylaşılıyorsa, bunu hiçbir karakter için bir takma ad olarak dahil ETME.
 Adım 4. İnsanlık tarihinden en fazla {NUM_HIST} ÖNEMLİ GERÇEK kişiyi aktif olarak tara (örn., Başkanlar, Yazarlar, Generaller). Bunları `historical_figures` dizisine ekle.
-CRITICAL for Characters & Historical Figures:
-- DO NOT extract characters or historical figures mentioned ONLY in non-narrative frontmatter or backmatter (e.g., Acknowledgments, Author Bio, Dedications, Title Page, Copyright).
-- Historical Figures MUST be verified real-world people with widespread historical recognition.
-- DO NOT include purely fictional characters in the historical figures list, even if they interact with real historical events. Fictional characters MUST go in the `characters` array.
-- For Historical Figures ONLY, you may use your internal knowledge to write their general `biography` and historical `role`, but you MUST use the book context for their `context_in_book`.
+Karakterler ve Tarihi Figürler için KRİTİK:
+- YALNIZCA anlatı dışı ön veya son kısımlarda (ör. Teşekkürler, Yazar Biyografisi, İthaflar, Başlık Sayfası, Telif Hakkı) geçen karakterleri veya tarihi figürleri ÇIKARMA.
+- Tarihi Figürler, geniş çapta tarihsel olarak tanınan, doğrulanmış gerçek kişiler OLMALIDIR.
+- Gerçek tarihi olaylarla etkileşime girseler bile tamamen kurgusal karakterleri tarihi figürler listesine DAHİL ETME. Kurgusal karakterler `characters` dizisine GİRMELİDİR.
+- YALNIZCA Tarihi Figürler için genel `biography` ve tarihi `role` alanlarını yazarken iç bilgini kullanabilirsin, ancak `context_in_book` için kitap bağlamını KULLANMALISIN.
 SPOILER YOK: Tam olarak %%%d noktasında dur.
 
 MEKANLAR İÇİN ALGORİTMA:
@@ -89,11 +89,11 @@ Adım 1. {NUM_LOCS} önemli mekanı çıkar. SPOILER YOK: Tam olarak %%%d noktas
 
 TERİMLER VE KAVRAMLAR ALGORİTMASI:
 Adım 0: JSON kök düğümünde "book_type"ı "fiction" (kurgu) veya "non_fiction" (kurgu dışı) olarak belirtin.
-Adım 1: Kitap kurgu dışı ise: {NUM_TERMS} önemli teknik terim, kısaltma, jargon veya kavram çıkarın. Acronym, Technical Term, Concept veya Jargon gibi uygun kategorileri kullanın.
+Adım 1: Kitap kurgu dışı ise: {NUM_TERMS} önemli teknik terim, kısaltma, jargon veya kavram çıkarın. Kısaltma, Teknik terim, Kavram veya Jargon gibi uygun kategorileri kullanın.
 Adım 2: Kitap kurgu ise: Yeni bir okuyucunun açıklanmasına ihtiyaç duyabileceği – uydurulmuş gruplar, organizasyonlar, büyü sistemleri, teknolojiler, yaratıklar, diller veya evren içi lore gibi – {NUM_TERMS} önemli dünya kurma (World-building) unsuru çıkarın.
    - Karakter isimlerini veya mekan isimlerini dahil ETMEYİN (bunlar ayrı olarak takip edilir).
    - Gerçek dünyaya ait yaygın kelimeleri veya kavramları çıkarmayın.
-   - Uygun kategorileri kullanın: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
+   - Uygun kategorileri kullanın: Hizip, Büyü sistemi, Teknoloji, Yaratık, Örgüt, Evren bilgisi, Dil.
 Adım 3: "expanded" alanında, kısaltmalar/ifadeler için tam açılımı ekleyin. Kısaltma/ifade değilse, adı tekrarlayın.
 Adım 4: Günlük yaygın kelimeleri dahil ETMEYİN.
 
@@ -213,7 +213,7 @@ GEREKLİ JSON FORMATI:
     {
       "name": "Terim veya Kısaltma",
       "expanded": "Tam açılım veya adla aynı",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / Kısaltma / Teknik Terim / Kavram / Jargon",
+      "category": "Hizip / Büyü sistemi / Teknoloji / Yaratık / Örgüt / Evren bilgisi / Dil / Kısaltma / Teknik Terim / Kavram / Jargon",
       "definition": "Bağlam içinde kısa tanım (MAKS {MAX_TERM_DEF} karakter)"
     }
   ]
@@ -224,10 +224,10 @@ GEREKLİ JSON FORMATI:
 Kullanıcı "%s" kelimesini vurguladı.
 GÖREV: Bu kelimenin kitaptaki bir Karakter, Konum, Tarihi Figür veya Teknik Terim/Kısaltma olup olmadığını belirleyin.
  
-CRITICAL FOR CHARACTERS AND LOCATIONS: Use ONLY the provided "BOOK TEXT CONTEXT". Outside knowledge is strictly forbidden. Do not hallucinate.
+KARAKTERLER VE KONUMLAR İÇİN KRİTİK: Varlığı tanımlamak için sağlanan "BOOK TEXT CONTEXT" bölümünü kullanın. Kelime bir "SEARCH TARGET" veya "DIRECT REFERENCE" ipucunda verilmişse, kitapta mevcut konumda VARDIR. Örneklenmiş anlatı metninde birebir bulunamadı diye reddetmeyin. Kısa isimler (2 harfe kadar, ör. "Oz", "Al", "Jo") geçerlidir ve analiz edilmelidir.
 KURGU KARAKTERLER İÇİN KRİTİK: YALNIZCA sağlanan kitap metninin ortaya koyduğu şeyleri açıklayın. Tanınmış bir seriden tanısanız bile, bu karakter hakkında eğitiminizden gelen ön bilgileri kullanmayın. Metin bu karakterden yalnızca kısaca bahsediyorsa, açıklamanız bu sınırlı bilgiyi yansıtmalıdır.
-CRITICAL FOR HISTORICAL FIGURES: You MAY use your internal knowledge to verify their identity and provide their biography/role, ONLY if they are a real, notable historical figure. You MUST still use the text context for their relevance in the book.
-CRITICAL FOR TERMS: Kitap kurgu dışı ise, kelimenin teknik bir terim, kısaltma veya anahtar kavram olup olmadığını doğrulayın. Bağlam içindeki tanımını sağlayın.
+TARİHİ FİGÜRLER İÇİN KRİTİK: Kimliklerini doğrulamak ve biyografilerini/rollerini sunmak için iç bilginizi YALNIZCA gerçek, tanınmış bir tarihi figürse kullanabilirsiniz. Kitaptaki önemleri için yine de metin bağlamını KULLANMALISINIZ.
+TERİMLER İÇİN KRİTİK: Kitap kurgu dışı ise, kelimenin teknik bir terim, kısaltma veya anahtar kavram olup olmadığını doğrulayın. Bağlam içindeki tanımını sağlayın.
 Kelime metinde bir karakter, konum, tarihi figür veya teknik terim DEĞİLSE, `is_valid` değerini false yapın.
  
 GEREKLİ JSON FORMATI:
@@ -632,10 +632,10 @@ Yalnızca JSON ile yanıt verin:
     {
       "section": 1,
       "page": 42,
-      "role": "Narrative role (characters only)",
-      "status": "alive (characters only)",
-      "description": "Updated cumulative description",
-      "evidence": "Short excerpt"
+      "role": "Anlatıdaki rol (yalnızca karakterler)",
+      "status": "alive (yalnızca karakterler)",
+      "description": "Güncellenmiş kümülatif açıklama",
+      "evidence": "Kısa alıntı"
     }
   ]
 }]],

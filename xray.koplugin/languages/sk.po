@@ -5,6 +5,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+# en-hash: 414ebe03697fd2450d114aa5764b8051
+msgid "ai_config_header"
+msgstr "[B]Konfigurácia modelov AI[/B]"
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "Chyba AI: "
@@ -81,9 +85,81 @@ msgstr "Iné entity"
 msgid "anthology_this_story_header"
 msgstr "Tento príbeh"
 
+# en-hash: 890c507c08f8fdf2bf196a6de80c32b6
+msgid "api_credentials_header"
+msgstr "[B]API kľúče[/B]"
+
 # en-hash: ad608bec35300c1dbb0180723f2f6b9f
 msgid "ask_later"
 msgstr "Opýtať sa neskôr"
+
+# en-hash: 909313d98f36003f4db34cbd5e1d0f65
+msgid "attr_cat_acronym"
+msgstr "Skratka"
+
+# en-hash: d99a604c79ce3c2e76a2f43488d5d4c3
+msgid "attr_cat_concept"
+msgstr "Koncept"
+
+# en-hash: 35a88e03e6699907873597f5549e0b7a
+msgid "attr_cat_creature"
+msgstr "Tvor"
+
+# en-hash: 3dcd53a8339c060c69c660b1b89b5201
+msgid "attr_cat_faction"
+msgstr "Frakcia"
+
+# en-hash: 0c505b3ed4f9f19fb2b5d1b964eb4cb8
+msgid "attr_cat_jargon"
+msgstr "Žargón"
+
+# en-hash: 4994a8ffeba4ac3140beb89e8d41f174
+msgid "attr_cat_language"
+msgstr "Jazyk"
+
+# en-hash: 0361e273cc3995c053ca01a845e4ddc3
+msgid "attr_cat_lore"
+msgstr "Mytológia sveta"
+
+# en-hash: 7c740f148599f1811b81c8cf779fb464
+msgid "attr_cat_magic_system"
+msgstr "Magický systém"
+
+# en-hash: d6b258792ff06f82933c74eeb8aef591
+msgid "attr_cat_organization"
+msgstr "Organizácia"
+
+# en-hash: dee29910a2cf7c99288e7918796db10c
+msgid "attr_cat_technical_term"
+msgstr "Odborný termín"
+
+# en-hash: e7e767d7c0e58b16e57d3ab16150db80
+msgid "attr_cat_technology"
+msgstr "Technológia"
+
+# en-hash: b719ce180ec7bd9641fece2f920f4817
+msgid "attr_gender_female"
+msgstr "Žena"
+
+# en-hash: 63889cfb9d3cbe05d1bd2be5cc9953fd
+msgid "attr_gender_male"
+msgstr "Muž"
+
+# en-hash: bd9f7c5d6ab4201b138a3e51dab7056f
+msgid "attr_status_alive"
+msgstr "Žije"
+
+# en-hash: 42749e74b037d1780c04a8173a5d1307
+msgid "attr_status_dead"
+msgstr "Zomrel"
+
+# en-hash: 2aee0be2678ee90fd327cc186826438e
+msgid "attr_status_missing"
+msgstr "Nezvestný"
+
+# en-hash: 88183b946cc5f0e8c96b2e66e1c74a7e
+msgid "attr_unknown"
+msgstr "Neznáme"
 
 # en-hash: bff74eab9088ad053737e6f0d424ea7e
 msgid "author_born"
@@ -389,6 +465,10 @@ msgstr "Dokument nie je dostupný"
 msgid "dont_ask_again"
 msgstr "Už sa nepýtať"
 
+# en-hash: 046763a0d64321194477604b7751c8e4
+msgid "dup_locations_prompt"
+msgstr "AI pri poslednom načítaní našla možné duplicitné lokácie: %d. Skontrolovať teraz?"
+
 # en-hash: af07ea0d50ed8cbb5a3f147085866792
 msgid "edit_description_button"
 msgstr "Upraviť popis"
@@ -633,6 +713,10 @@ msgstr "Požiadavka prebieha"
 msgid "error_extract_text"
 msgstr "Chyba: Nepodarilo sa extrahovať text knihy."
 
+# en-hash: d9b5b59f79511d5dc738466cb6e49735
+msgid "error_html_response_desc"
+msgstr "Server AI vrátil namiesto odpovede webovú stránku (HTML). Zvyčajne to znamená chybu brány alebo proxy (napr. Cloudflare 502/524) alebo preťaženého poskytovateľa. Skúste to znova o niekoľko minút.\n\nPodrobnosti: %s"
+
 # en-hash: 0f09bc754e4c901533fa9bcdb6e41926
 msgid "error_model_access_desc"
 msgstr "Váš API kľúč nemá prístup k zvolenému modelu. Možno budete musieť použiť iný model alebo poskytovateľa."
@@ -789,6 +873,10 @@ msgstr "3 kapitoly dopredu"
 msgid "horizon_5"
 msgstr "5 kapitol dopredu"
 
+# en-hash: ed66b368770a92017b65033c2ede8919
+msgid "horizon_about"
+msgstr "Pri čítaní offline (režim lietadlo alebo cestovanie) sa X-Ray nemôže pýtať AI. Horizont predbežného načítania analyzuje na pozadí N kapitol dopredu, kým je k dispozícii Wi-Fi. Všetky budúce stavy postáv a udalosti zostávajú prísne skryté, kým nedôjdete k príslušným kapitolám."
+
 # en-hash: 0ebfde96e47052f9ce95f781fada228a
 msgid "horizon_off"
 msgstr "Vypnuté (iba aktuálna)"
@@ -800,6 +888,38 @@ msgstr "Ilustrácia"
 # en-hash: fe63191987f62b9e4806e376671ed335
 msgid "img_extract_failed"
 msgstr "Súbor obrázka sa nepodarilo extrahovať."
+
+# en-hash: 782d6b28dce4e5d0b2ac92142c6624ba
+msgid "img_fav_add"
+msgstr "Pridať do obľúbených"
+
+# en-hash: 6c7e59f8f1a119484c8e13217773a0ed
+msgid "img_fav_add_desc"
+msgstr "Pripnúť tento obrázok na kartu obľúbených"
+
+# en-hash: 4f9b5fa08f2ef86fdc5d0ceefc271981
+msgid "img_fav_remove"
+msgstr "Odobrať z obľúbených"
+
+# en-hash: 8ed41a217e1d246f5e006d5e6dc720a9
+msgid "img_fav_remove_desc"
+msgstr "Odopnúť z karty obľúbených"
+
+# en-hash: d9b6af11964350ce99559d071f68d73e
+msgid "img_hide"
+msgstr "Skryť obrázok"
+
+# en-hash: 6bc8c2a96ddfce1c60f55e1eeb88e80c
+msgid "img_hide_desc"
+msgstr "Odobrať dekoratívny obrázok z galérie"
+
+# en-hash: de51ec39df0e42f73543d894cf2dd6db
+msgid "img_jump_desc"
+msgstr "Prejsť priamo na túto ilustráciu v čítačke"
+
+# en-hash: c53e29ade0d34397a82744ec5b8097dc
+msgid "img_jump_page"
+msgstr "Prejsť na stranu %d"
 
 # en-hash: 30936c8b483b8b104a4ad7821ce2262b
 msgid "img_no_favorites"
@@ -821,6 +941,18 @@ msgstr "Žiadne uložené referencie série.\n\nMapu uložíte do referencií s�
 msgid "img_no_series_detected"
 msgstr "Táto kniha nie je súčasťou rozpoznanej série.\n\nReferencie série sú dostupné iba pre knihy zo série."
 
+# en-hash: a95e43536640c2b7abce832f054ffb72
+msgid "img_open_gallery"
+msgstr "Otvoriť galériu obrázkov"
+
+# en-hash: a50f3ff390f46e70291599089fc7a28f
+msgid "img_open_gallery_desc"
+msgstr "Prehliadať všetky ilustrácie a mapy v knihe"
+
+# en-hash: 170312311cae4b48bf42e16b55d1c096
+msgid "img_rename_desc"
+msgstr "Upraviť vlastný názov a opis obrázka"
+
 # en-hash: 52366b2ac097fd22d80d475b8b125d8c
 msgid "img_rename_title"
 msgstr "Premenovať popis"
@@ -828,6 +960,22 @@ msgstr "Premenovať popis"
 # en-hash: 393c3f5ea8ad35c02691d507bdbb31b0
 msgid "img_reveal"
 msgstr "Odkryť"
+
+# en-hash: 5ced6776d46c591ed73c49ef1e3db24b
+msgid "img_series_add"
+msgstr "Pridať do podkladov série"
+
+# en-hash: 1a82279710f12499d980f50ba4a21fe4
+msgid "img_series_add_desc"
+msgstr "Ponechať mapu dostupnú vo všetkých zväzkoch: %s"
+
+# en-hash: 3b391ed3592bb0bb85c751f81875aad1
+msgid "img_series_remove"
+msgstr "Odobrať z podkladov série"
+
+# en-hash: b0b09da56e58434298de7e45842ad082
+msgid "img_series_remove_desc"
+msgstr "Odobrať túto mapu zo zbierky celej série"
 
 # en-hash: 646ef4f9024779f1a04ee945deffb8d5
 msgid "img_spoiler_confirm"
@@ -848,6 +996,14 @@ msgstr "Obľúbené"
 # en-hash: 9d948e617b083222afc868add2f50ec2
 msgid "img_tab_series"
 msgstr "Séria"
+
+# en-hash: 3a98d08bfbe19be2cf6b914aba5acc75
+msgid "img_unhide"
+msgstr "Zobraziť obrázok"
+
+# en-hash: 4e9a3ec4e0500093b3197941a6c20534
+msgid "img_unhide_desc"
+msgstr "Vrátiť obrázok do hlavnej galérie"
 
 # en-hash: 911af7aa209e00b49f3d6fd2afa92564
 msgid "img_untitled"
@@ -1545,6 +1701,90 @@ msgstr "Zatiaľ žiadna časová os.\n\nNajprv použite 'Načítať dáta X-Ray'
 msgid "no_toc_found"
 msgstr "V tomto dokumente nebol nájdený obsah."
 
+# en-hash: 23e539dd2edaf4160e72a342ba13ed8c
+msgid "ob_ai_set_to"
+msgstr "%s AI nastavená na %s"
+
+# en-hash: 101d5ea7ece5e9c2287383e95c9a7f32
+msgid "ob_api_key_title"
+msgstr "API kľúč %s"
+
+# en-hash: dc403251d810d4f8a63f4a4af4783e57
+msgid "ob_configure_in_keys"
+msgstr "(nastavte v API kľúčoch)"
+
+# en-hash: cc6011f665381f07f3879163fd67ef8b
+msgid "ob_connected_ms"
+msgstr "Pripojené (%d ms)"
+
+# en-hash: 184b0865027174543c2d1479fd9b0434
+msgid "ob_connected_ok"
+msgstr "Úspešne pripojené!"
+
+# en-hash: 1be415f041c0d8f2e10093a7b4236694
+msgid "ob_connection_failed"
+msgstr "Pripojenie zlyhalo"
+
+# en-hash: e105dacac920c6a3fbfb772b633d518b
+msgid "ob_custom_api_n"
+msgstr "Vlastné API %d: %s"
+
+# en-hash: a67a450ad16a6f361998bce941dd06d2
+msgid "ob_enter_claude_key"
+msgstr "Zadajte svoj API kľúč Anthropic Claude (začína sk-ant-...):"
+
+# en-hash: 243c9d1e982f4ea623287e0ca953961b
+msgid "ob_enter_deepseek_key"
+msgstr "Zadajte svoj API kľúč DeepSeek (začína sk-...):"
+
+# en-hash: c77fe37893ce2992c5aa11357fe58041
+msgid "ob_enter_openai_key"
+msgstr "Zadajte svoj API kľúč OpenAI (začína sk-...):"
+
+# en-hash: d98139f37c01544fcdf222a3e2864c89
+msgid "ob_failed"
+msgstr "Chyba: %s"
+
+# en-hash: 1bd007602450e0b5a0b9658a67eeb4d9
+msgid "ob_gemini_recommended"
+msgstr "Google Gemini (zadarmo / odporúčané)"
+
+# en-hash: 3bc05055cca067674664e07e23254146
+msgid "ob_imported_keys"
+msgstr "Importované API kľúče: %d z %s"
+
+# en-hash: 8d845485c30fec1098315ba42448414a
+msgid "ob_key_saved"
+msgstr "API kľúč %s uložený!"
+
+# en-hash: 62de5aa446c313d20888126b52f1e50b
+msgid "ob_model_hint"
+msgstr "napr. %s"
+
+# en-hash: b65e3dbe064fefc452b8d89515d84a3f
+msgid "ob_no_key_configured"
+msgstr "Nie je nastavený žiadny API kľúč."
+
+# en-hash: db3f921088947d83680a80a0285ef414
+msgid "ob_not_configured"
+msgstr "Nenastavené"
+
+# en-hash: b151615d85affb3a174b21d4cf491a45
+msgid "ob_not_set"
+msgstr "(nenastavené)"
+
+# en-hash: aee9784c03b80d38d3271cde2b252b8d
+msgid "ob_unknown_error"
+msgstr "Neznáma chyba"
+
+# en-hash: a86c33cbbf2a114f1366d10fa6501725
+msgid "ob_use_config_key"
+msgstr "Použiť kľúč z config.lua: %s"
+
+# en-hash: d0286c6c08fac5cf3a041411059244e4
+msgid "ob_use_ui_key"
+msgstr "Použiť kľúč nastavený v rozhraní: %s"
+
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
 msgstr "OK"
@@ -1617,6 +1857,46 @@ msgstr "Veľmi veľké"
 msgid "prefetch_horizon_desc"
 msgstr "Predgenerujte nadchádzajúce kapitoly na pozadí, kým ste online. Popisy zostanú bez spoilerov, kým sa k nim nedostanete:"
 
+# en-hash: 87ad7e70a6d54017a933389a756211ed
+msgid "pregen_ai_failed"
+msgstr "Požiadavka na AI zlyhala"
+
+# en-hash: eb7513af226034eb148da679a48e10c8
+msgid "pregen_all_done_prompt"
+msgstr "Všetky kapitoly (%d, segmenty: %d) už boli analyzované a sú uložené vo vyrovnávacej pamäti X-Ray.\n\nChcete celú knihu vygenerovať znova? (Všetky kapitoly budú znova analyzované s aktualizovanými promptmi a obmedzením podľa strán)"
+
+# en-hash: 7a13664889002f44317c5f71600eec91
+msgid "pregen_failed"
+msgstr "Predbežné generovanie sa nepodarilo dokončiť: %s"
+
+# en-hash: 6d06c32370070d8b4d0ab3de4d716a26
+msgid "pregen_preparing_batch"
+msgstr "Príprava ďalšej dávky..."
+
+# en-hash: 9b27a605a99aad2684f075bc9ddb7385
+msgid "pregen_progress_chapters"
+msgstr "• Priebeh: spracované kapitoly: %d z %d"
+
+# en-hash: ed9c2e861da8526bfbe612965fefa3d8
+msgid "pregen_progress_segments"
+msgstr "• Priebeh: kapitola %d z %d (spracované segmenty: %d z %d)"
+
+# en-hash: cb151edbd5dc2b3142993bf13542d592
+msgid "pregen_resume_prompt"
+msgstr "Už bolo analyzovaných %d z %d kapitol (zostáva %d).\n\nChcete pokračovať v analýze zvyšných kapitol, alebo všetko vygenerovať znova?"
+
+# en-hash: 554f361e2b48ca83a84ba6c2fb0d3ce2
+msgid "pregen_start_segments_prompt"
+msgstr "Všetky kapitoly (%d, segmenty: %d) budú postupne analyzované na pozadí. Novo zistené stavy postáv, miesta a pojmy zo slovníčka zostanú bez spoilerov, kým k nim nedôjdete.\n\nPokračovať?"
+
+# en-hash: e13e7c8b1b9b25da608f29accda7209f
+msgid "pregen_status_text"
+msgstr "Predbežné generovanie beží na pozadí.\n\n%s\n• Aktuálna dávka:\n  • %s\n• Stav: %s (uplynulo %ds)\n"
+
+# en-hash: 9c8a77ee3bca206e3dfab19d94eb5127
+msgid "pregen_working"
+msgstr "Pracujem..."
+
 # en-hash: dca66de2b9060580aeee1ad0b51381ac
 msgid "pregenerate_confirm_text"
 msgstr "Toto sekvenčne skenuje a analyzuje všetkých %d kapitol na pozadí. Nové stavy postáv, miesta a glosáre zostanú bez spoilerov, kým sa k nim nedostanete.\n\nPokračovať?"
@@ -1660,6 +1940,10 @@ msgstr "Dôvod"
 # en-hash: 1ec7919a887b228482b4fd9a80fcd324
 msgid "reasoning_about"
 msgstr "Určuje hĺbku [B]uvažovania[/B] pre modely s uvažovaním:\n\n• Nenastavené: Neposiela sa žiadny pokyn; model použije svoje predvolené hodnoty.\n• Nízka: Rýchla a úsporná extrakcia pre jednoduché knihy.\n• Stredná: Vyvážená hĺbka pre väčšinu príbehov.\n• Vysoká: Podrobná analýza pre zložité siete postáv.\n\n[B]Platí pre:[/B] GPT-5.x (o1/o3/gpt-5), Claude (sonnet/opus/haiku) a Gemini 2.5+.\n\n[B]Poznámka:[/B] DeepSeek V4 uvažuje [B]vždy[/B] — toto nastavenie naň nemá vplyv."
+
+# en-hash: 81ad8178ce83cbd1efc18f033f34073e
+msgid "reasoning_desc"
+msgstr "Určuje čas vnútorného „premýšľania“ podporovaných uvažujúcich modelov."
 
 # en-hash: 655d20c1ca69519ca647684edbb2db35
 msgid "reasoning_high"
@@ -1893,6 +2177,10 @@ msgstr "Zastaviť"
 msgid "stop_pregeneration"
 msgstr "Zastaviť predbežnú generáciu"
 
+# en-hash: d021f1b08618fb543af3abfd95e1782a
+msgid "story_depth_about"
+msgstr "Určuje, ktorá úroveň obsahu vymedzuje hranice jednotlivých poviedok v režime antológie.\n\n[B]• Automaticky (odporúčané):[/B] Automaticky zistí, či sú položky najvyššej úrovne poviedky, alebo štrukturálne časti/zväzky.\n[B]• Úroveň 1:[/B] Každá položka najvyššej úrovne obsahu je poviedka.\n[B]• Úroveň 2:[/B] Poviedkami sú položky vnorené pod časťami/zväzkami najvyššej úrovne.\n[B]• Úroveň 3:[/B] Pre hlboko vnorené zbierky."
+
 # en-hash: 582ff616b727759a2208c65b27b0d309
 msgid "story_recurring_pill"
 msgstr "Opakujúci sa"
@@ -1916,6 +2204,26 @@ msgstr "Auto-detekcia (odporúčané)"
 # en-hash: d5ab485b1eaa22b6fb5e355f48859545
 msgid "story_toc_depth_desc"
 msgstr "Vyberte úroveň obsahu, ktorá predstavuje jednotlivé príbehy:"
+
+# en-hash: 341faec0fb39bc478367a920aac0d0ba
+msgid "style_mention_about"
+msgstr "• [B]Všetky zmienky na strane:[/B] Podčiarkne každý výskyt rozpoznaných postáv, miest a pojmov na každej strane.\n\n• [B]Iba prvá zmienka na strane:[/B] Podčiarkne iba prvý výskyt každej položky na strane, aby opakované mená nezahlcovali odseky."
+
+# en-hash: 029d61c3c452a7983c4fc832991e8e68
+msgid "style_mention_desc"
+msgstr "Zvoľte, ako často sa majú na každej strane podčiarkovať zmienky:"
+
+# en-hash: cfb93c9847f186a33ae4c5ef38f56135
+msgid "style_popup_about"
+msgstr "• [B]Panel poznámky (všetky akcie):[/B] Otvorí štandardný spodný panel X-Ray s akciami Výskyty, Časová os, Vývoj príbehu, Wikipédia a Opýtať sa AI.\n\n• [B]Kompaktná bublina:[/B] Zobrazí bublinu so šípkou priamo nad/pod ťuknutým menom, ktorá sa sama zavrie."
+
+# en-hash: 50d6bf6a2f4bd291b640a0b17a4a8227
+msgid "style_popup_desc"
+msgstr "Zvoľte, ako sa majú zobraziť podrobnosti po ťuknutí na podčiarknutú položku v knihe:"
+
+# en-hash: 5c36c23bc035570cc787d1d85fda9e5d
+msgid "style_preview_desc"
+msgstr "Detektív-konzultant v Londýne"
 
 # en-hash: d7c6deb856024d209d52d833b9f4c95d
 msgid "term_not_found"
@@ -2000,6 +2308,186 @@ msgstr "Súhrn do: %s"
 # en-hash: 18ef26fa3866e2ffbadb1882389aa50b
 msgid "timeline_summary_title"
 msgstr "Zhrnúť časovú os"
+
+# en-hash: d1d44fec15ce848e721d9d99fe5d83df
+msgid "ui_all_images"
+msgstr "Všetky obrázky"
+
+# en-hash: 1d9451014cde262c4fb17d68b28d0aac
+msgid "ui_at_this_point"
+msgstr "V TOMTO BODE"
+
+# en-hash: 6150f3c5814b8e5917cf87ffdb8a9e6e
+msgid "ui_book_n"
+msgstr "Kniha %d"
+
+# en-hash: d22db41a9d78a3f7419c6b6c2974276b
+msgid "ui_chapter"
+msgstr "Kapitola"
+
+# en-hash: 6a4efca47ce0aae9a2fb91d426405a0e
+msgid "ui_chapter_abbr"
+msgstr "Kap. %s"
+
+# en-hash: 2925359a11ebf344ccd1a5b8f99a8efe
+msgid "ui_chapter_n"
+msgstr "Kapitola %s"
+
+# en-hash: c795dfff10a7c952f4c5438951e9ece9
+msgid "ui_cover"
+msgstr "Obálka"
+
+# en-hash: bf525aae61fb59e365c6947b8e388623
+msgid "ui_cover_image"
+msgstr "Obálka"
+
+# en-hash: 7e8d50ff033b1565fc29ac2f054aee63
+msgid "ui_current_book_prefix"
+msgstr "Aktuálna kniha: %s"
+
+# en-hash: 8ce1978e7d28982555442643628e5409
+msgid "ui_current_book_timeline"
+msgstr "Časová os aktuálnej knihy"
+
+# en-hash: e8fbc7a98a364964ec4c82eaa63022ad
+msgid "ui_current_story"
+msgstr "Aktuálna poviedka"
+
+# en-hash: ea58ed5880ddb10b5fefc97c0aa27fdb
+msgid "ui_edit_book"
+msgstr "Upraviť knihu"
+
+# en-hash: 1a434befae3f49ae09347ded52032f6f
+msgid "ui_entity"
+msgstr "Položka"
+
+# en-hash: 78d9654bb37203e2a7eeb0bb139b5074
+msgid "ui_entity_underlines_found"
+msgstr "X-Ray: nájdené podčiarknutia položiek: %d."
+
+# en-hash: 5d690862ddecfee3e49d4cf782f5fe3a
+msgid "ui_future_hidden_all"
+msgstr "Ochrana pred spoilermi aktívna (všetkých %d míľnikov je už v rozsahu aktuálnej pozície čítania%s)."
+
+# en-hash: 05f94baef32e250a657f9d85be01648d
+msgid "ui_future_hidden_locked"
+msgstr "Budúce míľniky skryté (ochrana pred spoilermi aktívna)."
+
+# en-hash: a358c23d3c765a54513edb31f75eedcc
+msgid "ui_future_revealed_all"
+msgstr "Budúce míľniky odhalené (všetkých %d míľnikov je už v rozsahu aktuálnej pozície čítania%s)."
+
+# en-hash: 03071e422b7afa33346a3812f173face
+msgid "ui_future_revealed_locked"
+msgstr "Budúce míľniky odhalené (ochrana pred spoilermi vypnutá)."
+
+# en-hash: 5f075ae3e1f9d0382bb8c4632991f96f
+msgid "ui_go"
+msgstr "Prejsť"
+
+# en-hash: 1d4d9852d98701123588ff8d61eed722
+msgid "ui_go_to_page"
+msgstr "Prejsť na stranu"
+
+# en-hash: be53a0541a6d36f6ecb879fa2c584b08
+msgid "ui_image"
+msgstr "Obrázok"
+
+# en-hash: 3f2b730e4832ca6d3fad2590af0a0da8
+msgid "ui_image_load_failed"
+msgstr "Obrázok sa nepodarilo načítať"
+
+# en-hash: 37b69707b21cb17a0bea907799e1c893
+msgid "ui_initial_intro"
+msgstr "Prvé predstavenie postavy."
+
+# en-hash: 620ca521b371ec97155f34bb14a4bf46
+msgid "ui_maps_only"
+msgstr "Iba mapy a diagramy"
+
+# en-hash: 1f887bc38d17e08d8609a9b30f2a5dec
+msgid "ui_milestone_locked_label"
+msgstr "%s · Skryté ochranou pred spoilermi"
+
+# en-hash: c7492802fe8ee7ad4e8098965fd2206b
+msgid "ui_milestone_locked_msg"
+msgstr "Tento míľnik je skrytý ochranou pred spoilermi, pretože leží za vašou aktuálnou pozíciou čítania.\n\nŤuknutím nižšie zobrazíte budúce míľniky na testovanie."
+
+# en-hash: d0ed410393489b727b1ece3ef8ed4c5c
+msgid "ui_milestone_locked_toast"
+msgstr "Uzamknuté ochranou pred spoilermi. Čítajte ďalej a míľnik sa odomkne."
+
+# en-hash: a5d4b7134f2af1d8d9acdf86256c347d
+msgid "ui_milestone_n"
+msgstr "Míľnik %s"
+
+# en-hash: ba0a5fe31cbbdb70433b6035c90546aa
+msgid "ui_milestone_of"
+msgstr "Míľnik %d z %d"
+
+# en-hash: b9937c9bb436ef265ee0c36d6e1574c6
+msgid "ui_no_items_matching"
+msgstr "Žiadne položky zodpovedajúce \"%s\""
+
+# en-hash: 8399a9ba6296c56ef2493e1ef1f955eb
+msgid "ui_page_abbr"
+msgstr "s. %s"
+
+# en-hash: ec2e9a76f283943d0ccde5352785731c
+msgid "ui_page_n"
+msgstr "Strana %s"
+
+# en-hash: b8065ad2628f1f82f3167af0947b3e43
+msgid "ui_page_of"
+msgstr "Strana %d z %d"
+
+# en-hash: c4c0e1f89fbb17e5d563f016a2ef6028
+msgid "ui_part_n_of"
+msgstr "%s (časť %d/%d)"
+
+# en-hash: 43e8e2c9ce3305e99f4ba5c5eb25bba3
+msgid "ui_prior_books_in_series"
+msgstr "Predchádzajúce knihy série"
+
+# en-hash: f6072af1741a8eb45caa112fe83fa055
+msgid "ui_read_full_desc"
+msgstr "Čítať celý opis..."
+
+# en-hash: 8912c5512db9003e5c8ce07b7ff36a88
+msgid "ui_recap"
+msgstr "Zhrnutie"
+
+# en-hash: 50c0a46a06c1ccac23deb9d14788c388
+msgid "ui_reworded_only"
+msgstr "Iba preformulované: od predchádzajúceho míľnika neboli zaznamenané nové skutočnosti."
+
+# en-hash: d2c24d59e0baff4d0155fbdf62590867
+msgid "ui_section"
+msgstr "Oddiel"
+
+# en-hash: 786f0c8f037afbc7e7d327c066338367
+msgid "ui_story_arc_error"
+msgstr "Vývoj príbehu sa nedá zobraziť: %s"
+
+# en-hash: eb0c4500e5978edadba964742280d6a2
+msgid "ui_story_n"
+msgstr "Poviedka %s"
+
+# en-hash: 03c812f40bff3efa1bc3e1ff38c7dfe6
+msgid "ui_unit_conversion"
+msgstr "Prevod jednotiek"
+
+# en-hash: 9642fc4f2df04a7068e2c40af6a8271b
+msgid "ui_unit_conversions_found"
+msgstr "Nájdené prevody jednotiek: %d"
+
+# en-hash: 911af7aa209e00b49f3d6fd2afa92564
+msgid "ui_untitled"
+msgstr "Bez názvu"
+
+# en-hash: 5247d26748c46c246ad20ba1a697bee3
+msgid "ui_what_changed"
+msgstr "ČO SA ZMENILO"
 
 # en-hash: f61824b403008733ff955da48052ee04
 msgid "unit_action_configure"
@@ -2096,6 +2584,30 @@ msgstr "Cestovní sprievodcovia"
 # en-hash: ccc1d907334fda22583f0023f90d05d5
 msgid "unit_book_type_unknown"
 msgstr "Neznáme/iné"
+
+# en-hash: 1bec555e5e5c43d1202c68302b4fd0a5
+msgid "unit_cat_area_label"
+msgstr "Plocha (aker, hektár, m², štv. stopa...)"
+
+# en-hash: 70e87a7b2ec8024b8580709c4489e20a
+msgid "unit_cat_length_label"
+msgstr "Dĺžka (míľa, stopa, palec, m, km...)"
+
+# en-hash: 01fe3dd0a4255617517928134cef8bce
+msgid "unit_cat_speed_label"
+msgstr "Rýchlosť (mph, km/h)"
+
+# en-hash: c1faa2358c32fc4fcf32b9bf070f8eda
+msgid "unit_cat_temperature_label"
+msgstr "Teplota (Fahrenheit, Celzius)"
+
+# en-hash: 9db7fbf52ab4309cf1b656e71668e737
+msgid "unit_cat_volume_label"
+msgstr "Objem (galón, hrnček, liter, ml...)"
+
+# en-hash: 5ef40e7386ad41af86fd78a01c76cbd0
+msgid "unit_cat_weight_label"
+msgstr "Hmotnosť (libra, unca, kg, g...)"
 
 # en-hash: 5b2e3a633a4d820d64aa4356495ab188
 msgid "unit_conv_direction"
@@ -2452,6 +2964,46 @@ msgstr "Vyberte poskytovateľa AI"
 # en-hash: b88c7d8b4f064676524e945ceb6fc35c
 msgid "welcome_tag"
 msgstr "VITAJTE V X-RAY"
+
+# en-hash: 092eaa7c2f6f84f50a21a3c5d1d86641
+msgid "ws_invalid_response"
+msgstr "Neplatná odpoveď od Cloud Relay."
+
+# en-hash: 51e5c8dbe2b0cdd0137636f20941098f
+msgid "ws_launch_error"
+msgstr "Chyba pri spustení webového nastavenia: %s"
+
+# en-hash: 2c3ab7be38abfe37aed3ec9dab3a4ace
+msgid "ws_local_launch_error"
+msgstr "Chyba pri spustení miestneho webového nastavenia: %s"
+
+# en-hash: 7c97c0741e6bc9a1534c32e535c9ca85
+msgid "ws_local_port_error"
+msgstr "Na portoch 8088–8095 sa nedá spustiť miestny server."
+
+# en-hash: c6100030bd6edfbd414d12030fa8a4c0
+msgid "ws_local_steps"
+msgstr "1. Pripojte telefón/počítač k rovnakej Wi-Fi.\n2. Naskenujte QR kód vyššie alebo otvorte URL v prehliadači.\n3. Vložte svoj API kľúč na webovej stránke a ťuknite na Uložiť."
+
+# en-hash: 42cd08444ffd9823bf4a06c4e5f8dec6
+msgid "ws_network_error"
+msgstr "Chyba siete"
+
+# en-hash: 8419666b9d5a2d3533727ca2d0f734e0
+msgid "ws_relay_steps"
+msgstr "1. Naskenujte QR kód alebo otvorte odkaz v telefóne/počítači.\n2. Vložte svoj API kľúč na webovej stránke a ťuknite na Uložiť."
+
+# en-hash: 80e42078e13457f72f5cab43a3fd5982
+msgid "ws_relay_unreachable"
+msgstr "Nedá sa spojiť s Cloud Relay (%s). Skontrolujte pripojenie Wi-Fi."
+
+# en-hash: 7a5668b6aafe0f9653a8d371f0b846cd
+msgid "ws_relay_unreachable_local"
+msgstr "Nedá sa spojiť s Cloud Relay (%s). Skontrolujte Wi-Fi alebo skúste režim miestnej Wi-Fi."
+
+# en-hash: ec80f9911a895ce496b41173b83a28f6
+msgid "ws_timeout"
+msgstr "Relácia párovania vypršala. Skúste to znova."
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "xray_disabled_label"

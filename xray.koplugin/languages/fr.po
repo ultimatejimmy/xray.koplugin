@@ -5,6 +5,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+# en-hash: 414ebe03697fd2450d114aa5764b8051
+msgid "ai_config_header"
+msgstr "[B]Configuration des modèles d'IA[/B]"
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "Error IA : "
@@ -81,9 +85,81 @@ msgstr "Autres entités"
 msgid "anthology_this_story_header"
 msgstr "Cette histoire"
 
+# en-hash: 890c507c08f8fdf2bf196a6de80c32b6
+msgid "api_credentials_header"
+msgstr "[B]Clés API[/B]"
+
 # en-hash: ad608bec35300c1dbb0180723f2f6b9f
 msgid "ask_later"
 msgstr "Demander plus tard"
+
+# en-hash: 909313d98f36003f4db34cbd5e1d0f65
+msgid "attr_cat_acronym"
+msgstr "Acronyme"
+
+# en-hash: d99a604c79ce3c2e76a2f43488d5d4c3
+msgid "attr_cat_concept"
+msgstr "Concept"
+
+# en-hash: 35a88e03e6699907873597f5549e0b7a
+msgid "attr_cat_creature"
+msgstr "Créature"
+
+# en-hash: 3dcd53a8339c060c69c660b1b89b5201
+msgid "attr_cat_faction"
+msgstr "Faction"
+
+# en-hash: 0c505b3ed4f9f19fb2b5d1b964eb4cb8
+msgid "attr_cat_jargon"
+msgstr "Jargon"
+
+# en-hash: 4994a8ffeba4ac3140beb89e8d41f174
+msgid "attr_cat_language"
+msgstr "Langue"
+
+# en-hash: 0361e273cc3995c053ca01a845e4ddc3
+msgid "attr_cat_lore"
+msgstr "Légende"
+
+# en-hash: 7c740f148599f1811b81c8cf779fb464
+msgid "attr_cat_magic_system"
+msgstr "Système de magie"
+
+# en-hash: d6b258792ff06f82933c74eeb8aef591
+msgid "attr_cat_organization"
+msgstr "Organisation"
+
+# en-hash: dee29910a2cf7c99288e7918796db10c
+msgid "attr_cat_technical_term"
+msgstr "Terme technique"
+
+# en-hash: e7e767d7c0e58b16e57d3ab16150db80
+msgid "attr_cat_technology"
+msgstr "Technologie"
+
+# en-hash: b719ce180ec7bd9641fece2f920f4817
+msgid "attr_gender_female"
+msgstr "Femme"
+
+# en-hash: 63889cfb9d3cbe05d1bd2be5cc9953fd
+msgid "attr_gender_male"
+msgstr "Homme"
+
+# en-hash: bd9f7c5d6ab4201b138a3e51dab7056f
+msgid "attr_status_alive"
+msgstr "Vivant"
+
+# en-hash: 42749e74b037d1780c04a8173a5d1307
+msgid "attr_status_dead"
+msgstr "Décédé"
+
+# en-hash: 2aee0be2678ee90fd327cc186826438e
+msgid "attr_status_missing"
+msgstr "Disparu"
+
+# en-hash: 88183b946cc5f0e8c96b2e66e1c74a7e
+msgid "attr_unknown"
+msgstr "Inconnu"
 
 # en-hash: bff74eab9088ad053737e6f0d424ea7e
 msgid "author_born"
@@ -389,6 +465,10 @@ msgstr "Document indisponible"
 msgid "dont_ask_again"
 msgstr "Ne plus demander pour ce livre"
 
+# en-hash: 046763a0d64321194477604b7751c8e4
+msgid "dup_locations_prompt"
+msgstr "L'IA a trouvé %d doublon(s) possible(s) de lieux lors de la dernière récupération. Vérifier maintenant ?"
+
 # en-hash: af07ea0d50ed8cbb5a3f147085866792
 msgid "edit_description_button"
 msgstr "Modifier la description"
@@ -633,6 +713,10 @@ msgstr "Requête en cours"
 msgid "error_extract_text"
 msgstr "Erreur : Impossible d'extraire le texte du livre."
 
+# en-hash: d9b5b59f79511d5dc738466cb6e49735
+msgid "error_html_response_desc"
+msgstr "Le serveur d'IA a renvoyé une page web (HTML) au lieu d'une réponse. Cela indique généralement une erreur de passerelle ou de proxy (par ex. Cloudflare 502/524) ou un fournisseur surchargé. Réessayez dans quelques minutes.\n\nDétails : %s"
+
 # en-hash: 0f09bc754e4c901533fa9bcdb6e41926
 msgid "error_model_access_desc"
 msgstr "Votre clé API n'a pas accès au modèle sélectionné. Vous devrez peut-être utiliser un modèle ou un fournisseur différent."
@@ -789,6 +873,10 @@ msgstr "3 chapitres à l'avance"
 msgid "horizon_5"
 msgstr "5 chapitres à l'avance"
 
+# en-hash: ed66b368770a92017b65033c2ede8919
+msgid "horizon_about"
+msgstr "En lecture hors ligne (mode avion ou trajets), X-Ray ne peut pas interroger l'IA. L'horizon de préchargement analyse N chapitres à l'avance en arrière-plan lorsque le Wi-Fi est disponible. Tous les états futurs des personnages et les événements restent strictement masqués jusqu'à ce que vous atteigniez les chapitres correspondants."
+
 # en-hash: 0ebfde96e47052f9ce95f781fada228a
 msgid "horizon_off"
 msgstr "Désactivé (actuel uniquement)"
@@ -800,6 +888,38 @@ msgstr "Illustration"
 # en-hash: fe63191987f62b9e4806e376671ed335
 msgid "img_extract_failed"
 msgstr "Impossible d'extraire le fichier image."
+
+# en-hash: 782d6b28dce4e5d0b2ac92142c6624ba
+msgid "img_fav_add"
+msgstr "Ajouter aux favoris"
+
+# en-hash: 6c7e59f8f1a119484c8e13217773a0ed
+msgid "img_fav_add_desc"
+msgstr "Épingler cette image dans l'onglet favoris"
+
+# en-hash: 4f9b5fa08f2ef86fdc5d0ceefc271981
+msgid "img_fav_remove"
+msgstr "Retirer des favoris"
+
+# en-hash: 8ed41a217e1d246f5e006d5e6dc720a9
+msgid "img_fav_remove_desc"
+msgstr "Désépingler de l'onglet favoris"
+
+# en-hash: d9b6af11964350ce99559d071f68d73e
+msgid "img_hide"
+msgstr "Masquer l'image"
+
+# en-hash: 6bc8c2a96ddfce1c60f55e1eeb88e80c
+msgid "img_hide_desc"
+msgstr "Retirer l'image décorative de la galerie"
+
+# en-hash: de51ec39df0e42f73543d894cf2dd6db
+msgid "img_jump_desc"
+msgstr "Aller directement à cette illustration dans le lecteur"
+
+# en-hash: c53e29ade0d34397a82744ec5b8097dc
+msgid "img_jump_page"
+msgstr "Aller à la page %d"
 
 # en-hash: 30936c8b483b8b104a4ad7821ce2262b
 msgid "img_no_favorites"
@@ -821,6 +941,18 @@ msgstr "Aucune référence de série enregistrée.\n\nUtilisez le menu ⋮ sur n
 msgid "img_no_series_detected"
 msgstr "Ce livre ne fait pas partie d'une série reconnue.\n\nLes références de série ne sont disponibles que pour les livres faisant partie d'une série."
 
+# en-hash: a95e43536640c2b7abce832f054ffb72
+msgid "img_open_gallery"
+msgstr "Ouvrir la galerie d'images"
+
+# en-hash: a50f3ff390f46e70291599089fc7a28f
+msgid "img_open_gallery_desc"
+msgstr "Parcourir toutes les illustrations et cartes du livre"
+
+# en-hash: 170312311cae4b48bf42e16b55d1c096
+msgid "img_rename_desc"
+msgstr "Modifier le titre et la description de l'image"
+
 # en-hash: 52366b2ac097fd22d80d475b8b125d8c
 msgid "img_rename_title"
 msgstr "Renommer l'étiquette"
@@ -828,6 +960,22 @@ msgstr "Renommer l'étiquette"
 # en-hash: 393c3f5ea8ad35c02691d507bdbb31b0
 msgid "img_reveal"
 msgstr "Révéler"
+
+# en-hash: 5ced6776d46c591ed73c49ef1e3db24b
+msgid "img_series_add"
+msgstr "Ajouter aux références de la série"
+
+# en-hash: 1a82279710f12499d980f50ba4a21fe4
+msgid "img_series_add_desc"
+msgstr "Garder la carte accessible dans tous les volumes de %s"
+
+# en-hash: 3b391ed3592bb0bb85c751f81875aad1
+msgid "img_series_remove"
+msgstr "Retirer des références de la série"
+
+# en-hash: b0b09da56e58434298de7e45842ad082
+msgid "img_series_remove_desc"
+msgstr "Retirer cette carte de la collection de la série"
 
 # en-hash: 646ef4f9024779f1a04ee945deffb8d5
 msgid "img_spoiler_confirm"
@@ -848,6 +996,14 @@ msgstr "Favoris"
 # en-hash: 9d948e617b083222afc868add2f50ec2
 msgid "img_tab_series"
 msgstr "Séries"
+
+# en-hash: 3a98d08bfbe19be2cf6b914aba5acc75
+msgid "img_unhide"
+msgstr "Afficher l'image"
+
+# en-hash: 4e9a3ec4e0500093b3197941a6c20534
+msgid "img_unhide_desc"
+msgstr "Rétablir l'image dans la galerie principale"
 
 # en-hash: 911af7aa209e00b49f3d6fd2afa92564
 msgid "img_untitled"
@@ -1545,6 +1701,90 @@ msgstr "Pas encore de données sur la chronologie.\n\nVeuillez d'abord 'Récupé
 msgid "no_toc_found"
 msgstr "Aucune table des matières trouvée dans ce document."
 
+# en-hash: 23e539dd2edaf4160e72a342ba13ed8c
+msgid "ob_ai_set_to"
+msgstr "IA %s définie sur %s"
+
+# en-hash: 101d5ea7ece5e9c2287383e95c9a7f32
+msgid "ob_api_key_title"
+msgstr "Clé API %s"
+
+# en-hash: dc403251d810d4f8a63f4a4af4783e57
+msgid "ob_configure_in_keys"
+msgstr "(à configurer dans Clés API)"
+
+# en-hash: cc6011f665381f07f3879163fd67ef8b
+msgid "ob_connected_ms"
+msgstr "Connecté (%d ms)"
+
+# en-hash: 184b0865027174543c2d1479fd9b0434
+msgid "ob_connected_ok"
+msgstr "Connexion réussie !"
+
+# en-hash: 1be415f041c0d8f2e10093a7b4236694
+msgid "ob_connection_failed"
+msgstr "Échec de la connexion"
+
+# en-hash: e105dacac920c6a3fbfb772b633d518b
+msgid "ob_custom_api_n"
+msgstr "API personnalisée %d : %s"
+
+# en-hash: a67a450ad16a6f361998bce941dd06d2
+msgid "ob_enter_claude_key"
+msgstr "Saisissez votre clé API Anthropic Claude (commence par sk-ant-...) :"
+
+# en-hash: 243c9d1e982f4ea623287e0ca953961b
+msgid "ob_enter_deepseek_key"
+msgstr "Saisissez votre clé API DeepSeek (commence par sk-...) :"
+
+# en-hash: c77fe37893ce2992c5aa11357fe58041
+msgid "ob_enter_openai_key"
+msgstr "Saisissez votre clé API OpenAI (commence par sk-...) :"
+
+# en-hash: d98139f37c01544fcdf222a3e2864c89
+msgid "ob_failed"
+msgstr "Échec : %s"
+
+# en-hash: 1bd007602450e0b5a0b9658a67eeb4d9
+msgid "ob_gemini_recommended"
+msgstr "Google Gemini (gratuit / recommandé)"
+
+# en-hash: 3bc05055cca067674664e07e23254146
+msgid "ob_imported_keys"
+msgstr "%d clé(s) API importée(s) depuis %s"
+
+# en-hash: 8d845485c30fec1098315ba42448414a
+msgid "ob_key_saved"
+msgstr "Clé API %s enregistrée !"
+
+# en-hash: 62de5aa446c313d20888126b52f1e50b
+msgid "ob_model_hint"
+msgstr "ex. : %s"
+
+# en-hash: b65e3dbe064fefc452b8d89515d84a3f
+msgid "ob_no_key_configured"
+msgstr "Aucune clé API configurée."
+
+# en-hash: db3f921088947d83680a80a0285ef414
+msgid "ob_not_configured"
+msgstr "Non configuré"
+
+# en-hash: b151615d85affb3a174b21d4cf491a45
+msgid "ob_not_set"
+msgstr "(non définie)"
+
+# en-hash: aee9784c03b80d38d3271cde2b252b8d
+msgid "ob_unknown_error"
+msgstr "Erreur inconnue"
+
+# en-hash: a86c33cbbf2a114f1366d10fa6501725
+msgid "ob_use_config_key"
+msgstr "Utiliser la clé de config.lua : %s"
+
+# en-hash: d0286c6c08fac5cf3a041411059244e4
+msgid "ob_use_ui_key"
+msgstr "Utiliser la clé définie dans l'interface : %s"
+
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
 msgstr "OK"
@@ -1617,6 +1857,46 @@ msgstr "Très grand"
 msgid "prefetch_horizon_desc"
 msgstr "Pré-génère les chapitres à venir en arrière-plan en étant en ligne, en gardant les descriptions sans spoilers jusqu'à ce que vous les atteigniez :"
 
+# en-hash: 87ad7e70a6d54017a933389a756211ed
+msgid "pregen_ai_failed"
+msgstr "La requête IA a échoué"
+
+# en-hash: eb7513af226034eb148da679a48e10c8
+msgid "pregen_all_done_prompt"
+msgstr "Les %d chapitres (%d segments) ont déjà été analysés et sont enregistrés dans le cache X-Ray.\n\nVoulez-vous régénérer tout le livre ? (Tous les chapitres seront réanalysés avec les prompts et le filtrage par page mis à jour)"
+
+# en-hash: 7a13664889002f44317c5f71600eec91
+msgid "pregen_failed"
+msgstr "La prégénération n'a pas pu être terminée : %s"
+
+# en-hash: 6d06c32370070d8b4d0ab3de4d716a26
+msgid "pregen_preparing_batch"
+msgstr "Préparation du lot suivant..."
+
+# en-hash: 9b27a605a99aad2684f075bc9ddb7385
+msgid "pregen_progress_chapters"
+msgstr "• Progression : %d chapitres traités sur %d"
+
+# en-hash: ed9c2e861da8526bfbe612965fefa3d8
+msgid "pregen_progress_segments"
+msgstr "• Progression : chapitre %d sur %d (%d segments traités sur %d)"
+
+# en-hash: cb151edbd5dc2b3142993bf13542d592
+msgid "pregen_resume_prompt"
+msgstr "%d chapitres sur %d ont déjà été analysés (%d restants).\n\nVoulez-vous reprendre l'analyse des chapitres restants ou tout régénérer ?"
+
+# en-hash: 554f361e2b48ca83a84ba6c2fb0d3ce2
+msgid "pregen_start_segments_prompt"
+msgstr "Les %d chapitres (%d segments) seront analysés successivement en arrière-plan. Les nouveaux états de personnages, lieux et termes du glossaire resteront sans spoilers jusqu'à ce que vous les atteigniez.\n\nContinuer ?"
+
+# en-hash: e13e7c8b1b9b25da608f29accda7209f
+msgid "pregen_status_text"
+msgstr "La prégénération est en cours en arrière-plan.\n\n%s\n• Lot en cours :\n  • %s\n• Statut : %s (%ds écoulées)\n"
+
+# en-hash: 9c8a77ee3bca206e3dfab19d94eb5127
+msgid "pregen_working"
+msgstr "En cours..."
+
 # en-hash: dca66de2b9060580aeee1ad0b51381ac
 msgid "pregenerate_confirm_text"
 msgstr "Ceci va scanner et analyser séquentiellement les %d chapitres en arrière-plan. Les états de personnages, lieux et termes de glossaire nouvellement découverts resteront sans spoilers jusqu'à ce que vous les atteigniez.\n\nContinuer ?"
@@ -1660,6 +1940,10 @@ msgstr "Motif"
 # en-hash: 1ec7919a887b228482b4fd9a80fcd324
 msgid "reasoning_about"
 msgstr "Controls 'thinking' depth for reasoning models:\n\n• Unset: No specific instruction sent; model uses its internal defaults.\n• Low: Fast, economical extraction for simple books.\n• Medium: Balanced depth for most narratives.\n• High: Detailed analysis for complex character webs.\n\nApplies to: GPT-5.x, DeepSeek Reasoner, Claude 4.5+ (extended thinking), and Gemini 2.5+."
+
+# en-hash: 81ad8178ce83cbd1efc18f033f34073e
+msgid "reasoning_desc"
+msgstr "Contrôle le temps de « réflexion » interne des modèles de raisonnement compatibles."
 
 # en-hash: 655d20c1ca69519ca647684edbb2db35
 msgid "reasoning_high"
@@ -1893,6 +2177,10 @@ msgstr "Arrêter"
 msgid "stop_pregeneration"
 msgstr "Arrêter la pré-génération"
 
+# en-hash: d021f1b08618fb543af3abfd95e1782a
+msgid "story_depth_about"
+msgstr "Détermine quel niveau de la table des matières définit les limites de chaque histoire en mode anthologie.\n\n[B]• Détection automatique (recommandé) :[/B] Détecte automatiquement si les entrées de premier niveau sont des histoires ou des parties/volumes structurels.\n[B]• Niveau 1 :[/B] Chaque entrée de premier niveau est une histoire.\n[B]• Niveau 2 :[/B] Les entrées imbriquées sous les parties/volumes de premier niveau sont des histoires.\n[B]• Niveau 3 :[/B] Pour les recueils profondément imbriqués."
+
 # en-hash: 582ff616b727759a2208c65b27b0d309
 msgid "story_recurring_pill"
 msgstr "Récurrent"
@@ -1916,6 +2204,26 @@ msgstr "Détection automatique (recommandé)"
 # en-hash: d5ab485b1eaa22b6fb5e355f48859545
 msgid "story_toc_depth_desc"
 msgstr "Sélectionnez le niveau de table des matières représentant les histoires individuelles :"
+
+# en-hash: 341faec0fb39bc478367a920aac0d0ba
+msgid "style_mention_about"
+msgstr "• [B]Toutes les mentions par page :[/B] Souligne chaque occurrence des personnages, lieux et termes reconnus sur chaque page.\n\n• [B]Première mention par page uniquement :[/B] Souligne seulement la première apparition de chaque entité par page, pour éviter que les noms répétés n'encombrent les paragraphes."
+
+# en-hash: 029d61c3c452a7983c4fc832991e8e68
+msgid "style_mention_desc"
+msgstr "Choisissez à quelle fréquence les mentions sont soulignées sur chaque page :"
+
+# en-hash: cfb93c9847f186a33ae4c5ef38f56135
+msgid "style_popup_about"
+msgstr "• [B]Panneau de note (actions complètes) :[/B] Ouvre le panneau X-Ray inférieur standard avec les actions Occurrences, Chronologie, Arc narratif, Wikipédia et Demander à l'IA.\n\n• [B]Infobulle compacte (bulle) :[/B] Affiche une bulle fléchée juste au-dessus/en dessous du nom touché, qui disparaît automatiquement."
+
+# en-hash: 50d6bf6a2f4bd291b640a0b17a4a8227
+msgid "style_popup_desc"
+msgstr "Choisissez comment afficher les détails lorsque vous touchez une entité soulignée dans le livre :"
+
+# en-hash: 5c36c23bc035570cc787d1d85fda9e5d
+msgid "style_preview_desc"
+msgstr "Détective consultant à Londres"
 
 # en-hash: d7c6deb856024d209d52d833b9f4c95d
 msgid "term_not_found"
@@ -2000,6 +2308,186 @@ msgstr "Résumé jusqu'à : %s"
 # en-hash: 18ef26fa3866e2ffbadb1882389aa50b
 msgid "timeline_summary_title"
 msgstr "Résumer la chronologie"
+
+# en-hash: d1d44fec15ce848e721d9d99fe5d83df
+msgid "ui_all_images"
+msgstr "Toutes les images"
+
+# en-hash: 1d9451014cde262c4fb17d68b28d0aac
+msgid "ui_at_this_point"
+msgstr "À CE STADE"
+
+# en-hash: 6150f3c5814b8e5917cf87ffdb8a9e6e
+msgid "ui_book_n"
+msgstr "Livre %d"
+
+# en-hash: d22db41a9d78a3f7419c6b6c2974276b
+msgid "ui_chapter"
+msgstr "Chapitre"
+
+# en-hash: 6a4efca47ce0aae9a2fb91d426405a0e
+msgid "ui_chapter_abbr"
+msgstr "Chap. %s"
+
+# en-hash: 2925359a11ebf344ccd1a5b8f99a8efe
+msgid "ui_chapter_n"
+msgstr "Chapitre %s"
+
+# en-hash: c795dfff10a7c952f4c5438951e9ece9
+msgid "ui_cover"
+msgstr "Couverture"
+
+# en-hash: bf525aae61fb59e365c6947b8e388623
+msgid "ui_cover_image"
+msgstr "Image de couverture"
+
+# en-hash: 7e8d50ff033b1565fc29ac2f054aee63
+msgid "ui_current_book_prefix"
+msgstr "Livre actuel : %s"
+
+# en-hash: 8ce1978e7d28982555442643628e5409
+msgid "ui_current_book_timeline"
+msgstr "Chronologie du livre actuel"
+
+# en-hash: e8fbc7a98a364964ec4c82eaa63022ad
+msgid "ui_current_story"
+msgstr "Histoire actuelle"
+
+# en-hash: ea58ed5880ddb10b5fefc97c0aa27fdb
+msgid "ui_edit_book"
+msgstr "Modifier le livre"
+
+# en-hash: 1a434befae3f49ae09347ded52032f6f
+msgid "ui_entity"
+msgstr "Entité"
+
+# en-hash: 78d9654bb37203e2a7eeb0bb139b5074
+msgid "ui_entity_underlines_found"
+msgstr "X-Ray : %d soulignement(s) d'entité trouvé(s)."
+
+# en-hash: 5d690862ddecfee3e49d4cf782f5fe3a
+msgid "ui_future_hidden_all"
+msgstr "Protection anti-spoilers active (les %d étapes sont déjà dans la position de lecture actuelle%s)."
+
+# en-hash: 05f94baef32e250a657f9d85be01648d
+msgid "ui_future_hidden_locked"
+msgstr "Étapes futures masquées (protection anti-spoilers active)."
+
+# en-hash: a358c23d3c765a54513edb31f75eedcc
+msgid "ui_future_revealed_all"
+msgstr "Étapes futures révélées (les %d étapes sont déjà dans la position de lecture actuelle%s)."
+
+# en-hash: 03071e422b7afa33346a3812f173face
+msgid "ui_future_revealed_locked"
+msgstr "Étapes futures révélées (protection anti-spoilers désactivée)."
+
+# en-hash: 5f075ae3e1f9d0382bb8c4632991f96f
+msgid "ui_go"
+msgstr "Aller"
+
+# en-hash: 1d4d9852d98701123588ff8d61eed722
+msgid "ui_go_to_page"
+msgstr "Aller à la page"
+
+# en-hash: be53a0541a6d36f6ecb879fa2c584b08
+msgid "ui_image"
+msgstr "Image"
+
+# en-hash: 3f2b730e4832ca6d3fad2590af0a0da8
+msgid "ui_image_load_failed"
+msgstr "Impossible de charger l'image"
+
+# en-hash: 37b69707b21cb17a0bea907799e1c893
+msgid "ui_initial_intro"
+msgstr "Première présentation du personnage."
+
+# en-hash: 620ca521b371ec97155f34bb14a4bf46
+msgid "ui_maps_only"
+msgstr "Cartes et schémas uniquement"
+
+# en-hash: 1f887bc38d17e08d8609a9b30f2a5dec
+msgid "ui_milestone_locked_label"
+msgstr "%s · Masqué par la protection anti-spoilers"
+
+# en-hash: c7492802fe8ee7ad4e8098965fd2206b
+msgid "ui_milestone_locked_msg"
+msgstr "Cette étape est masquée par la protection anti-spoilers car elle se situe au-delà de votre position de lecture actuelle.\n\nTouchez ci-dessous pour révéler les étapes futures à des fins de test."
+
+# en-hash: d0ed410393489b727b1ece3ef8ed4c5c
+msgid "ui_milestone_locked_toast"
+msgstr "Verrouillé par la protection anti-spoilers. Continuez à lire pour débloquer cette étape."
+
+# en-hash: a5d4b7134f2af1d8d9acdf86256c347d
+msgid "ui_milestone_n"
+msgstr "Étape %s"
+
+# en-hash: ba0a5fe31cbbdb70433b6035c90546aa
+msgid "ui_milestone_of"
+msgstr "Étape %d sur %d"
+
+# en-hash: b9937c9bb436ef265ee0c36d6e1574c6
+msgid "ui_no_items_matching"
+msgstr "Aucun élément ne correspond à « %s »"
+
+# en-hash: 8399a9ba6296c56ef2493e1ef1f955eb
+msgid "ui_page_abbr"
+msgstr "p. %s"
+
+# en-hash: ec2e9a76f283943d0ccde5352785731c
+msgid "ui_page_n"
+msgstr "Page %s"
+
+# en-hash: b8065ad2628f1f82f3167af0947b3e43
+msgid "ui_page_of"
+msgstr "Page %d sur %d"
+
+# en-hash: c4c0e1f89fbb17e5d563f016a2ef6028
+msgid "ui_part_n_of"
+msgstr "%s (partie %d/%d)"
+
+# en-hash: 43e8e2c9ce3305e99f4ba5c5eb25bba3
+msgid "ui_prior_books_in_series"
+msgstr "Livres précédents de la série"
+
+# en-hash: f6072af1741a8eb45caa112fe83fa055
+msgid "ui_read_full_desc"
+msgstr "Lire la description complète..."
+
+# en-hash: 8912c5512db9003e5c8ce07b7ff36a88
+msgid "ui_recap"
+msgstr "Récap"
+
+# en-hash: 50c0a46a06c1ccac23deb9d14788c388
+msgid "ui_reworded_only"
+msgstr "Reformulation uniquement : aucun nouveau fait depuis l'étape précédente."
+
+# en-hash: d2c24d59e0baff4d0155fbdf62590867
+msgid "ui_section"
+msgstr "Section"
+
+# en-hash: 786f0c8f037afbc7e7d327c066338367
+msgid "ui_story_arc_error"
+msgstr "Impossible d'afficher l'arc narratif : %s"
+
+# en-hash: eb0c4500e5978edadba964742280d6a2
+msgid "ui_story_n"
+msgstr "Histoire %s"
+
+# en-hash: 03c812f40bff3efa1bc3e1ff38c7dfe6
+msgid "ui_unit_conversion"
+msgstr "Conversion d'unités"
+
+# en-hash: 9642fc4f2df04a7068e2c40af6a8271b
+msgid "ui_unit_conversions_found"
+msgstr "%d conversions d'unités trouvées"
+
+# en-hash: 911af7aa209e00b49f3d6fd2afa92564
+msgid "ui_untitled"
+msgstr "Sans titre"
+
+# en-hash: 5247d26748c46c246ad20ba1a697bee3
+msgid "ui_what_changed"
+msgstr "CE QUI A CHANGÉ"
 
 # en-hash: f61824b403008733ff955da48052ee04
 msgid "unit_action_configure"
@@ -2096,6 +2584,30 @@ msgstr "Guides de voyage"
 # en-hash: ccc1d907334fda22583f0023f90d05d5
 msgid "unit_book_type_unknown"
 msgstr "Inconnu / Autre"
+
+# en-hash: 1bec555e5e5c43d1202c68302b4fd0a5
+msgid "unit_cat_area_label"
+msgstr "Surface (acre, hectare, m², pi²...)"
+
+# en-hash: 70e87a7b2ec8024b8580709c4489e20a
+msgid "unit_cat_length_label"
+msgstr "Longueur (mile, pied, pouce, m, km...)"
+
+# en-hash: 01fe3dd0a4255617517928134cef8bce
+msgid "unit_cat_speed_label"
+msgstr "Vitesse (mph, km/h)"
+
+# en-hash: c1faa2358c32fc4fcf32b9bf070f8eda
+msgid "unit_cat_temperature_label"
+msgstr "Température (Fahrenheit, Celsius)"
+
+# en-hash: 9db7fbf52ab4309cf1b656e71668e737
+msgid "unit_cat_volume_label"
+msgstr "Volume (gallon, tasse, litre, ml...)"
+
+# en-hash: 5ef40e7386ad41af86fd78a01c76cbd0
+msgid "unit_cat_weight_label"
+msgstr "Poids / masse (livre, once, kg, g...)"
 
 # en-hash: 5b2e3a633a4d820d64aa4356495ab188
 msgid "unit_conv_direction"
@@ -2452,6 +2964,46 @@ msgstr "Sélectionner le fournisseur d'IA"
 # en-hash: b88c7d8b4f064676524e945ceb6fc35c
 msgid "welcome_tag"
 msgstr "BIENVENUE DANS X-RAY"
+
+# en-hash: 092eaa7c2f6f84f50a21a3c5d1d86641
+msgid "ws_invalid_response"
+msgstr "Réponse invalide de Cloud Relay."
+
+# en-hash: 51e5c8dbe2b0cdd0137636f20941098f
+msgid "ws_launch_error"
+msgstr "Erreur au lancement de la configuration web : %s"
+
+# en-hash: 2c3ab7be38abfe37aed3ec9dab3a4ace
+msgid "ws_local_launch_error"
+msgstr "Erreur au lancement de la configuration web locale : %s"
+
+# en-hash: 7c97c0741e6bc9a1534c32e535c9ca85
+msgid "ws_local_port_error"
+msgstr "Impossible de démarrer le serveur local sur les ports 8088–8095."
+
+# en-hash: c6100030bd6edfbd414d12030fa8a4c0
+msgid "ws_local_steps"
+msgstr "1. Connectez le téléphone/PC au même Wi-Fi.\n2. Scannez le QR code ci-dessus ou ouvrez l'URL dans votre navigateur.\n3. Collez votre clé API sur la page web et touchez Enregistrer."
+
+# en-hash: 42cd08444ffd9823bf4a06c4e5f8dec6
+msgid "ws_network_error"
+msgstr "Erreur réseau"
+
+# en-hash: 8419666b9d5a2d3533727ca2d0f734e0
+msgid "ws_relay_steps"
+msgstr "1. Scannez le QR code ou ouvrez le lien sur votre téléphone/PC.\n2. Collez votre clé API sur la page web et touchez Enregistrer."
+
+# en-hash: 80e42078e13457f72f5cab43a3fd5982
+msgid "ws_relay_unreachable"
+msgstr "Impossible de joindre Cloud Relay (%s). Vérifiez votre connexion Wi-Fi."
+
+# en-hash: 7a5668b6aafe0f9653a8d371f0b846cd
+msgid "ws_relay_unreachable_local"
+msgstr "Impossible de joindre Cloud Relay (%s). Vérifiez votre Wi-Fi ou essayez le mode Wi-Fi local."
+
+# en-hash: ec80f9911a895ce496b41173b83a28f6
+msgid "ws_timeout"
+msgstr "La session d'appairage a expiré. Veuillez réessayer."
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "xray_disabled_label"

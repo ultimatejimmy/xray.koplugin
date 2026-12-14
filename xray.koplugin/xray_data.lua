@@ -42,6 +42,16 @@ function M:sortDataByFrequency(list, text, key)
         if not role or type(role) ~= "string" then return 0 end
         local r = role:lower()
 
+        -- Polish role labels (the Polish prompts ask for them). "protagonist"/"antagonist"
+        -- below already cover "Protagonista"/"Antagonista(-ka)".
+        if r:find("g\197\130\195\179wn") and (r:find("bohater") or r:find("posta")) then return 100 end -- główny bohater / główna postać
+        if r:find("detektyw") or r:find("\197\155ledcz") then return 90 end -- detektyw, śledczy
+        if r:find("z\197\130oczy\197\132c") or r:find("zab\195\179jc") or r:find("morderc") then return 70 end -- złoczyńca, zabójca, morderca
+        if r:find("ofiar") or r:find("klient") then return 40 end
+        if r:find("podejrzan") then return 35 end
+        if r:find("epizodyczn") or r:find("trzecioplanow") or r:find("z t\197\130a") or r:find("statyst") then return 5 end -- epizodyczna, (postać z) tła, statysta
+        if r:find("drugoplanow") or r:find("poboczn") or r:find("przyjaci") or r:find("matk") or r:find("ojciec") or r:find("brat") or r:find("siostr") then return 30 end
+
         if r:find("protagonist") or r:find("main character") or r:find("lead character") or r:find("hero") then
             return 100
         end
@@ -135,6 +145,34 @@ function M:sortDataByFrequency(list, text, key)
 
     local lower_text = text and string.lower(text) or ""
 
+    -- Polish declines names, so "Kasia" also appears as "Kasi", "Kasię", "Kasią"...
+    -- A plain substring count of "kasia" misses those and under-ranks every
+    -- character whose name ends in -a. For Polish text, count whole-word forms
+    -- built from the stem with the common case endings instead.
+    local text_lang
+    pcall(function()
+        local props = self and self.ui and self.ui.document and self.ui.document.getProps and self.ui.document:getProps()
+        text_lang = props and props.language
+    end)
+    if (type(text_lang) ~= "string" or text_lang == "") and self and self.ai_helper and self.ai_helper.getEffectiveOutputLanguage then
+        pcall(function() text_lang = self.ai_helper:getEffectiveOutputLanguage() end)
+    end
+    local inflect_pl = type(text_lang) == "string" and text_lang:lower():match("^pl") ~= nil
+    local PL_ENDINGS = { "", "a", "i", "y", "e", "o", "u", "\196\153", "\196\133" } -- "", a, i, y, e, o, u, ę, ą
+    local WORD = "[%w\128-\255]"
+    local function countInflected(word)
+        if not inflect_pl or not word or #word < 5 then return 0 end
+        local lw = string.lower(word)
+        if lw:sub(-1) ~= "a" then return 0 end
+        local stem = lw:sub(1, -2):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
+        local total = 0
+        for _, ending in ipairs(PL_ENDINGS) do
+            local _, n = string.gsub(lower_text, "%f" .. WORD .. stem .. ending .. "%f[^%w\128-\255]", "")
+            total = total + n
+        end
+        return total
+    end
+
     for _, item in ipairs(list) do
         local name = item[key or "name"]
         if name then
@@ -150,6 +188,7 @@ function M:sortDataByFrequency(list, text, key)
             if lower_text ~= "" then
                 local _
                 _, count = string.gsub(lower_text, lower_name, "")
+                count = math.max(count, countInflected(name))
                 
                 -- Signal 2.1: Always check first and last name fallbacks (very common in prose)
                 local first_name = name:match("^(%S+)")
@@ -158,12 +197,14 @@ function M:sortDataByFrequency(list, text, key)
                 if first_name and #first_name > 3 and first_name ~= name then
                     local lower_first = string.lower(first_name):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
                     local _, first_count = string.gsub(lower_text, lower_first, "")
+                    first_count = math.max(first_count, countInflected(first_name))
                     count = math.max(count, math.floor(first_count / 2))
                 end
                 
                 if last_name and #last_name > 3 and last_name ~= name and last_name ~= first_name then
                     local lower_last = string.lower(last_name):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
                     local _, last_count = string.gsub(lower_text, lower_last, "")
+                    last_count = math.max(last_count, countInflected(last_name))
                     -- Last names are often strong identifiers in many book styles
                     count = math.max(count, math.floor(last_count / 1.5))
                 end
@@ -174,6 +215,7 @@ function M:sortDataByFrequency(list, text, key)
                         if type(alias) == "string" and #alias > 3 then
                             local lower_alias = string.lower(alias):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
                             local _, alias_count = string.gsub(lower_text, lower_alias, "")
+                            alias_count = math.max(alias_count, countInflected(alias))
                             count = count + alias_count
                         end
                     end

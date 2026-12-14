@@ -90,11 +90,11 @@ return {
 
 术语与概念算法：
 步骤 0：在 JSON 根节点声明 "book_type" 为 "fiction"（虚构）或 "non_fiction"（非虚构）。
-步骤 1：如果是非虚构类书籍：提取 {NUM_TERMS} 个重要的技术术语、缩写、行业术语或概念。使用合适的类别，如 Acronym、Technical Term、Concept 或 Jargon。
+步骤 1：如果是非虚构类书籍：提取 {NUM_TERMS} 个重要的技术术语、缩写、行业术语或概念。使用合适的类别，如 缩写、技术术语、概念 或 行业术语。
 步骤 2：如果是虚构类书籍：提取 {NUM_TERMS} 个重要的世界构建（World-building）元素，这些元素是新读者需要解释的——例如虚构的阵营、组织、魔法系统、技术、生物、语言或宇宙设定（Lore）。
    - 不要包含角色名称或地点名称（这些是单独跟踪的）。
    - 不要提取现实世界的普通词汇或概念。
-   - 使用合适的类别：Faction, Magic System, Technology, Creature, Organization, Lore, Language。
+   - 使用合适的类别：派系, 魔法体系, 科技, 生物, 组织, 世界观设定, 语言。
 步骤 3：在 "expanded" 中包含缩写/短语的全称。如果不是缩写/短语，则重复名称。
 步骤 4：不要包含日常普通词汇。
 
@@ -213,7 +213,7 @@ return {
     {
       "name": "术语或缩写",
       "expanded": "全称或与名称相同",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / 缩写 / 技术术语 / 概念 / 行业术语",
+      "category": "派系 / 魔法体系 / 科技 / 生物 / 组织 / 世界观设定 / 语言 / 缩写 / 技术术语 / 概念 / 行业术语",
       "definition": "结合上下文的简要定义（最多 {MAX_TERM_DEF} 个字符）"
     }
   ]
@@ -631,7 +631,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
       "section": 1,
       "page": 42,
       "role": "叙事角色（仅限角色）",
-      "status": "存活（仅限角色）",
+      "status": "alive（仅限角色）",
       "description": "更新后的累积描述",
       "evidence": "简短摘录"
     }

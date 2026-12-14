@@ -407,8 +407,9 @@ function XRayBottomPopup:_buildContent()
     if e.occupation and e.occupation ~= "" and e.occupation ~= "---" then
         table.insert(attrs, e.occupation)
     end
-    if e.gender and e.gender ~= "" and e.gender ~= "---" then
-        table.insert(attrs, e.gender)
+    local gender = require(plugin_path .. "xray_utils").localizeAttribute("gender", e.gender, self.plugin and self.plugin.loc)
+    if gender then
+        table.insert(attrs, gender)
     end
 
     if #attrs > 0 then
@@ -841,7 +842,8 @@ local function showBottomPopup(plugin, entity, opts)
         normalized.description = normalized.definition
     end
     if not normalized.role and normalized.category and normalized.category ~= "" then
-        normalized.role = normalized.category
+        normalized.role = require(plugin_path .. "xray_utils").localizeAttribute("category", normalized.category, plugin and plugin.loc)
+            or normalized.category
     end
 
     local fs  = _getPopupFontSize(plugin)

@@ -90,11 +90,11 @@ Stap 1. Extraheer {NUM_LOCS} belangrijke locaties. GEEN SPOILERS: Stop exact bij
 
 ALGORITME VOOR TERMEN:
 Stap 0. Declareer "book_type" als "fiction", "non_fiction" of "anthology" in de JSON-root.
-Stap 1. Indien non_fiction: extraheer {NUM_TERMS} belangrijke technische termen, acroniemen, jargon of concepten die lezers niet zouden kennen zonder gespecialiseerde kennis. Gebruik geschikte categorieën zoals Acronym, Technical Term, Concept of Jargon.
+Stap 1. Indien non_fiction: extraheer {NUM_TERMS} belangrijke technische termen, acroniemen, jargon of concepten die lezers niet zouden kennen zonder gespecialiseerde kennis. Gebruik geschikte categorieën zoals Acroniem, Vakterm, Concept of Jargon.
 Stap 2. Indien fiction of anthology: extraheer {NUM_TERMS} belangrijke world-buildingelementen die voor een nieuwe lezer uitgelegd moeten worden—zoals verzonnen facties, organisaties, magiesystemen, technologieën, wezens, talen of in-universe lore.
    - Voeg GEEN namen van personages of locaties toe (die worden afzonderlijk bijgehouden).
    - Extraheer GEEN alledaagse woorden of concepten uit de echte wereld.
-   - Gebruik geschikte categorieën: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
+   - Gebruik geschikte categorieën: Factie, Magiesysteem, Technologie, Wezen, Organisatie, Overlevering, Taal.
 Stap 3. Vermeld waar het acroniem/de uitdrukking voor staat in "expanded". Herhaal de naam als het geen acroniem/uitdrukking is.
 Stap 4. Neem GEEN alledaagse woorden op.
 
@@ -141,7 +141,7 @@ VEREIST JSON-FORMAT:
     {
       "name": "Term of acroniem",
       "expanded": "Volledige betekenis of hetzelfde als naam",
-      "category": "Acronym / Technical Term / Concept / Jargon",
+      "category": "Acroniem / Vakterm / Concept / Jargon",
       "definition": "Beknopte definitie in context (MAX {MAX_TERM_DEF} tekens)"
     }
   ],
@@ -214,7 +214,7 @@ VEREIST JSON-FORMAAT:
     {
       "name": "Term of afkorting",
       "expanded": "Volledige uitgeschreven vorm of hetzelfde als naam",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / Acronym / Technical Term / Concept / Jargon",
+      "category": "Factie / Magiesysteem / Technologie / Wezen / Organisatie / Overlevering / Taal / Acroniem / Vakterm / Concept / Jargon",
       "definition": "Beknopte definitie in context (MAXIMAAL {MAX_TERM_DEF} tekens)"
     }
   ]
@@ -633,7 +633,7 @@ Antwoord uitsluitend met JSON:
       "section": 1,
       "page": 42,
       "role": "Verhalende rol (alleen personages)",
-      "status": "levend (alleen personages)",
+      "status": "alive (alleen personages)",
       "description": "Bijgewerkte cumulatieve beschrijving",
       "evidence": "Kort citaat"
     }

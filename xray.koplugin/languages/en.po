@@ -5,6 +5,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "ai_config_header"
+msgstr "[B]AI Model Configurations[/B]"
+
 msgid "ai_error"
 msgstr "AI Error: "
 
@@ -62,8 +65,62 @@ msgstr "Other Entities"
 msgid "anthology_this_story_header"
 msgstr "This story"
 
+msgid "api_credentials_header"
+msgstr "[B]API Key Credentials[/B]"
+
 msgid "ask_later"
 msgstr "Ask Later"
+
+msgid "attr_cat_acronym"
+msgstr "Acronym"
+
+msgid "attr_cat_concept"
+msgstr "Concept"
+
+msgid "attr_cat_creature"
+msgstr "Creature"
+
+msgid "attr_cat_faction"
+msgstr "Faction"
+
+msgid "attr_cat_jargon"
+msgstr "Jargon"
+
+msgid "attr_cat_language"
+msgstr "Language"
+
+msgid "attr_cat_lore"
+msgstr "Lore"
+
+msgid "attr_cat_magic_system"
+msgstr "Magic System"
+
+msgid "attr_cat_organization"
+msgstr "Organization"
+
+msgid "attr_cat_technical_term"
+msgstr "Technical Term"
+
+msgid "attr_cat_technology"
+msgstr "Technology"
+
+msgid "attr_gender_female"
+msgstr "Female"
+
+msgid "attr_gender_male"
+msgstr "Male"
+
+msgid "attr_status_alive"
+msgstr "Alive"
+
+msgid "attr_status_dead"
+msgstr "Deceased"
+
+msgid "attr_status_missing"
+msgstr "Missing"
+
+msgid "attr_unknown"
+msgstr "Unknown"
 
 msgid "author_born"
 msgstr "Born: "
@@ -293,6 +350,9 @@ msgstr "Document unavailable"
 msgid "dont_ask_again"
 msgstr "Don't ask again"
 
+msgid "dup_locations_prompt"
+msgstr "AI found %d possible duplicate location(s) from the last fetch. Review now?"
+
 msgid "edit_description_button"
 msgstr "Edit description"
 
@@ -476,6 +536,9 @@ msgstr "Request in Progress"
 msgid "error_extract_text"
 msgstr "Error: Could not extract book text."
 
+msgid "error_html_response_desc"
+msgstr "The AI server returned a web page (HTML) instead of a response. This usually means a gateway or proxy error (e.g. Cloudflare 502/524) or an overloaded provider. Please try again in a few minutes.\n\nDetails: %s"
+
 msgid "error_model_access_desc"
 msgstr "Your API key does not have access to the selected model. You might need to use a different model or provider."
 
@@ -593,6 +656,9 @@ msgstr "3 Chapters Ahead"
 msgid "horizon_5"
 msgstr "5 Chapters Ahead"
 
+msgid "horizon_about"
+msgstr "When reading offline (airplane mode or commuting), X-Ray cannot query the AI. The Prefetch Horizon scans N chapters ahead in the background while connected to Wi-Fi. All future character states and events remain strictly hidden until you reach their respective chapters."
+
 msgid "horizon_off"
 msgstr "Off (Current Only)"
 
@@ -601,6 +667,30 @@ msgstr "Illustration"
 
 msgid "img_extract_failed"
 msgstr "Could not extract image file."
+
+msgid "img_fav_add"
+msgstr "Add to Favorites"
+
+msgid "img_fav_add_desc"
+msgstr "Pin this image to the favorites tab"
+
+msgid "img_fav_remove"
+msgstr "Remove from Favorites"
+
+msgid "img_fav_remove_desc"
+msgstr "Unpin from the favorites tab"
+
+msgid "img_hide"
+msgstr "Hide Image"
+
+msgid "img_hide_desc"
+msgstr "Remove decorative image from gallery"
+
+msgid "img_jump_desc"
+msgstr "Navigate directly to this illustration in reader"
+
+msgid "img_jump_page"
+msgstr "Jump to Page %d"
 
 msgid "img_no_favorites"
 msgstr "No favorites yet.\n\nUse the ⋮ menu on any image to add it to your favorites."
@@ -617,11 +707,32 @@ msgstr "No series references saved.\n\nUse the ⋮ menu on any map to save it to
 msgid "img_no_series_detected"
 msgstr "This book is not part of a recognized series.\n\nSeries references are only available for books in a series."
 
+msgid "img_open_gallery"
+msgstr "Open Image Gallery"
+
+msgid "img_open_gallery_desc"
+msgstr "Browse all illustrations and maps in book"
+
+msgid "img_rename_desc"
+msgstr "Edit custom image title and description"
+
 msgid "img_rename_title"
 msgstr "Rename Label"
 
 msgid "img_reveal"
 msgstr "Reveal"
+
+msgid "img_series_add"
+msgstr "Add to Series References"
+
+msgid "img_series_add_desc"
+msgstr "Keep map accessible across all %s volumes"
+
+msgid "img_series_remove"
+msgstr "Remove from Series References"
+
+msgid "img_series_remove_desc"
+msgstr "Remove this map from the series-wide collection"
 
 msgid "img_spoiler_confirm"
 msgstr "This image appears on page %d (past your current reading progress). Reveal image?"
@@ -637,6 +748,12 @@ msgstr "Favorites"
 
 msgid "img_tab_series"
 msgstr "Series"
+
+msgid "img_unhide"
+msgstr "Unhide Image"
+
+msgid "img_unhide_desc"
+msgstr "Restore image to main gallery"
 
 msgid "img_untitled"
 msgstr "Untitled"
@@ -1160,6 +1277,69 @@ msgstr "No timeline data yet.\n\nPlease use 'Fetch X-Ray Data' first.\n\nAI will
 msgid "no_toc_found"
 msgstr "No table of contents found in this document."
 
+msgid "ob_ai_set_to"
+msgstr "%s AI set to %s"
+
+msgid "ob_api_key_title"
+msgstr "%s API Key"
+
+msgid "ob_configure_in_keys"
+msgstr "(configure in API Keys)"
+
+msgid "ob_connected_ms"
+msgstr "Connected (%d ms)"
+
+msgid "ob_connected_ok"
+msgstr "Connected successfully!"
+
+msgid "ob_connection_failed"
+msgstr "Connection failed"
+
+msgid "ob_custom_api_n"
+msgstr "Custom API %d: %s"
+
+msgid "ob_enter_claude_key"
+msgstr "Enter your Anthropic Claude API key (starts with sk-ant-...):"
+
+msgid "ob_enter_deepseek_key"
+msgstr "Enter your DeepSeek API key (starts with sk-...):"
+
+msgid "ob_enter_openai_key"
+msgstr "Enter your OpenAI API key (starts with sk-...):"
+
+msgid "ob_failed"
+msgstr "Failed: %s"
+
+msgid "ob_gemini_recommended"
+msgstr "Google Gemini (Free / Recommended)"
+
+msgid "ob_imported_keys"
+msgstr "Imported %d API key(s) from %s"
+
+msgid "ob_key_saved"
+msgstr "Saved %s API key!"
+
+msgid "ob_model_hint"
+msgstr "e.g., %s"
+
+msgid "ob_no_key_configured"
+msgstr "No API key configured."
+
+msgid "ob_not_configured"
+msgstr "Not configured"
+
+msgid "ob_not_set"
+msgstr "(Not set)"
+
+msgid "ob_unknown_error"
+msgstr "Unknown error"
+
+msgid "ob_use_config_key"
+msgstr "Use key from config.lua: %s"
+
+msgid "ob_use_ui_key"
+msgstr "Use UI override key: %s"
+
 msgid "ok"
 msgstr "OK"
 
@@ -1214,6 +1394,36 @@ msgstr "Extra Large"
 msgid "prefetch_horizon_desc"
 msgstr "Pre-generate upcoming chapters in the background while online, keeping descriptions spoiler-free until you reach them:"
 
+msgid "pregen_ai_failed"
+msgstr "AI request failed"
+
+msgid "pregen_all_done_prompt"
+msgstr "All %d chapters (%d segments) have already been scanned and are stored in the X-Ray cache.\n\nWould you like to re-generate the entire book from scratch? (This will re-analyze all chapters with updated prompts and page gating)"
+
+msgid "pregen_failed"
+msgstr "Pre-generation could not be completed: %s"
+
+msgid "pregen_preparing_batch"
+msgstr "Preparing next batch..."
+
+msgid "pregen_progress_chapters"
+msgstr "• Progress: %d of %d chapters processed"
+
+msgid "pregen_progress_segments"
+msgstr "• Progress: Chapter %d of %d (%d of %d segments processed)"
+
+msgid "pregen_resume_prompt"
+msgstr "%d of %d chapters have already been scanned (%d remaining).\n\nWould you like to resume scanning the remaining chapters, or re-generate all chapters from scratch?"
+
+msgid "pregen_start_segments_prompt"
+msgstr "This will sequentially scan and analyze all %d chapters (%d segments) in the background. Newly discovered character states, locations, and glossary terms will remain spoiler-free until you reach them.\n\nContinue?"
+
+msgid "pregen_status_text"
+msgstr "Pre-generation is currently running in the background.\n\n%s\n• Current Batch:\n  • %s\n• Status: %s (%ds elapsed)\n"
+
+msgid "pregen_working"
+msgstr "Working..."
+
 msgid "pregenerate_confirm_text"
 msgstr "This will sequentially scan and analyze all %d chapters in the background. Newly discovered character states, locations, and glossary terms will remain spoiler-free until you reach them.\n\nContinue?"
 
@@ -1246,6 +1456,9 @@ msgstr "Reason"
 
 msgid "reasoning_about"
 msgstr "Controls [B]thinking[/B] depth for reasoning models:\n\n• Unset: No specific instruction sent; model uses its internal defaults.\n• Low: Fast, economical extraction for simple books.\n• Medium: Balanced depth for most narratives.\n• High: Detailed analysis for complex character webs.\n\n[B]Applies to:[/B] GPT-5.x (o1/o3/gpt-5), Claude (sonnet/opus/haiku), and Gemini 2.5+.\n\n[B]Note:[/B] DeepSeek V4 reasons [B]inherently[/B] — this setting has no effect on it."
+
+msgid "reasoning_desc"
+msgstr "Controls internal 'thinking' time for supported reasoning models."
 
 msgid "reasoning_high"
 msgstr "High"
@@ -1421,6 +1634,9 @@ msgstr "Stop"
 msgid "stop_pregeneration"
 msgstr "Stop Pre-generation"
 
+msgid "story_depth_about"
+msgstr "Controls which level of the Table of Contents defines individual story boundaries in Anthology mode.\n\n[B]• Auto-Detect (Recommended):[/B] Automatically detects whether top-level entries are stories or structural wrapper parts/volumes.\n[B]• Level 1:[/B] Top-level ToC entries are each treated as a story.\n[B]• Level 2:[/B] Entries nested under top-level parts/volumes are treated as stories.\n[B]• Level 3:[/B] For deeply nested collections."
+
 msgid "story_recurring_pill"
 msgstr "Recurring"
 
@@ -1438,6 +1654,21 @@ msgstr "Auto-Detect (Recommended)"
 
 msgid "story_toc_depth_desc"
 msgstr "Select which Table of Contents level represents individual stories:"
+
+msgid "style_mention_about"
+msgstr "• [B]All Mentions per Page:[/B] Underlines every occurrence of recognized characters, locations, and terms on each page.\n\n• [B]First Mention per Page Only:[/B] Underlines only the first appearance of each unique entity per page, preventing repeated names from cluttering paragraphs."
+
+msgid "style_mention_desc"
+msgstr "Select how often entity mentions are underlined on each page:"
+
+msgid "style_popup_about"
+msgstr "• [B]Footnote Panel (Full Actions):[/B] Opens the standard X-Ray bottom panel with actions for Occurrences, Timeline, Story Arc, Wikipedia, and AI Ask.\n\n• [B]Compact Tooltip (Bubble):[/B] Displays a pointing arrow bubble directly over/under the tapped name with an auto-dismiss timer."
+
+msgid "style_popup_desc"
+msgstr "Select how entity details are displayed when tapping an underlined entity in the book:"
+
+msgid "style_preview_desc"
+msgstr "Consulting detective in London"
 
 msgid "term_not_found"
 msgstr "No term found matching '%s'"
@@ -1501,6 +1732,141 @@ msgstr "Summary through: %s"
 
 msgid "timeline_summary_title"
 msgstr "Summarize the Timeline"
+
+msgid "ui_all_images"
+msgstr "All Images"
+
+msgid "ui_at_this_point"
+msgstr "AT THIS POINT"
+
+msgid "ui_book_n"
+msgstr "Book %d"
+
+msgid "ui_chapter"
+msgstr "Chapter"
+
+msgid "ui_chapter_abbr"
+msgstr "Ch. %s"
+
+msgid "ui_chapter_n"
+msgstr "Chapter %s"
+
+msgid "ui_cover"
+msgstr "Cover"
+
+msgid "ui_cover_image"
+msgstr "Cover Image"
+
+msgid "ui_current_book_prefix"
+msgstr "Current Book: %s"
+
+msgid "ui_current_book_timeline"
+msgstr "Current Book Timeline"
+
+msgid "ui_current_story"
+msgstr "Current Story"
+
+msgid "ui_edit_book"
+msgstr "Edit Book"
+
+msgid "ui_entity"
+msgstr "Entity"
+
+msgid "ui_entity_underlines_found"
+msgstr "X-Ray: Found %d entity underline(s)."
+
+msgid "ui_future_hidden_all"
+msgstr "Spoiler protection active (all %d milestones are already within current reading position%s)."
+
+msgid "ui_future_hidden_locked"
+msgstr "Future milestones hidden (spoiler protection active)."
+
+msgid "ui_future_revealed_all"
+msgstr "Future milestones revealed (all %d milestones are already within current reading position%s)."
+
+msgid "ui_future_revealed_locked"
+msgstr "Revealed future milestones (spoiler protection disabled)."
+
+msgid "ui_go"
+msgstr "Go"
+
+msgid "ui_go_to_page"
+msgstr "Go to page"
+
+msgid "ui_image"
+msgstr "Image"
+
+msgid "ui_image_load_failed"
+msgstr "Failed to load image"
+
+msgid "ui_initial_intro"
+msgstr "Initial character introduction."
+
+msgid "ui_maps_only"
+msgstr "Maps & Diagrams Only"
+
+msgid "ui_milestone_locked_label"
+msgstr "%s · Hidden by spoiler protection"
+
+msgid "ui_milestone_locked_msg"
+msgstr "This milestone is hidden by spoiler protection because it occurs beyond your current reading position.\n\nTap below to reveal future milestones for testing."
+
+msgid "ui_milestone_locked_toast"
+msgstr "Locked by spoiler protection. Keep reading to unlock this milestone."
+
+msgid "ui_milestone_n"
+msgstr "Milestone %s"
+
+msgid "ui_milestone_of"
+msgstr "Milestone %d of %d"
+
+msgid "ui_no_items_matching"
+msgstr "No items matching \"%s\""
+
+msgid "ui_page_abbr"
+msgstr "p. %s"
+
+msgid "ui_page_n"
+msgstr "Page %s"
+
+msgid "ui_page_of"
+msgstr "Page %d of %d"
+
+msgid "ui_part_n_of"
+msgstr "%s (Part %d/%d)"
+
+msgid "ui_prior_books_in_series"
+msgstr "Prior Books in Series"
+
+msgid "ui_read_full_desc"
+msgstr "Read Full Description..."
+
+msgid "ui_recap"
+msgstr "Recap"
+
+msgid "ui_reworded_only"
+msgstr "Reworded only: no new facts recorded since the previous milestone."
+
+msgid "ui_section"
+msgstr "Section"
+
+msgid "ui_story_arc_error"
+msgstr "Could not display story arc: %s"
+
+msgid "ui_story_n"
+msgstr "Story %s"
+
+msgid "ui_unit_conversion"
+msgstr "Unit Conversion"
+
+msgid "ui_unit_conversions_found"
+msgstr "%d unit conversions found"
+
+msgid "ui_untitled"
+msgstr "Untitled"
+
+msgid "ui_what_changed"
+msgstr "WHAT CHANGED"
 
 msgid "unit_action_configure"
 msgstr "Configure Settings..."
@@ -1573,6 +1939,24 @@ msgstr "Travel Guides"
 
 msgid "unit_book_type_unknown"
 msgstr "Unknown/Other"
+
+msgid "unit_cat_area_label"
+msgstr "Area (acre, hectare, m², sq ft...)"
+
+msgid "unit_cat_length_label"
+msgstr "Length (mile, feet, inch, m, km...)"
+
+msgid "unit_cat_speed_label"
+msgstr "Speed (mph, km/h)"
+
+msgid "unit_cat_temperature_label"
+msgstr "Temperature (fahrenheit, celsius)"
+
+msgid "unit_cat_volume_label"
+msgstr "Volume (gallon, cup, liter, ml...)"
+
+msgid "unit_cat_weight_label"
+msgstr "Weight / Mass (pound, ounce, kg, g...)"
 
 msgid "unit_conv_direction"
 msgstr "Conversion Direction"
@@ -1840,6 +2224,36 @@ msgstr "Select AI Provider"
 
 msgid "welcome_tag"
 msgstr "WELCOME TO X-RAY"
+
+msgid "ws_invalid_response"
+msgstr "Invalid response from Cloud Relay."
+
+msgid "ws_launch_error"
+msgstr "Error launching Web Setup: %s"
+
+msgid "ws_local_launch_error"
+msgstr "Error launching Local Web Setup: %s"
+
+msgid "ws_local_port_error"
+msgstr "Could not start local server on port 8088–8095."
+
+msgid "ws_local_steps"
+msgstr "1. Connect phone/PC to the same Wi-Fi.\n2. Scan the QR code above or open the URL in your browser.\n3. Paste your API key on the web page and tap Save."
+
+msgid "ws_network_error"
+msgstr "Network error"
+
+msgid "ws_relay_steps"
+msgstr "1. Scan the QR code or visit the link on your phone/PC.\n2. Paste your API key on the web page and tap Save."
+
+msgid "ws_relay_unreachable"
+msgstr "Could not reach Cloud Relay (%s). Check your Wi-Fi connection."
+
+msgid "ws_relay_unreachable_local"
+msgstr "Could not reach Cloud Relay (%s). Check your Wi-Fi or try Local Wi-Fi mode."
+
+msgid "ws_timeout"
+msgstr "Pairing session timed out. Please try again."
 
 msgid "xray_disabled_label"
 msgstr "Disabled"

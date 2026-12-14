@@ -5,6 +5,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+# en-hash: 414ebe03697fd2450d114aa5764b8051
+msgid "ai_config_header"
+msgstr "[B]Konfigurasi model AI[/B]"
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "Kesalahan AI: "
@@ -81,9 +85,81 @@ msgstr "Entitas Lain"
 msgid "anthology_this_story_header"
 msgstr "Cerita ini"
 
+# en-hash: 890c507c08f8fdf2bf196a6de80c32b6
+msgid "api_credentials_header"
+msgstr "[B]Kunci API[/B]"
+
 # en-hash: ad608bec35300c1dbb0180723f2f6b9f
 msgid "ask_later"
 msgstr "Tanya Nanti"
+
+# en-hash: 909313d98f36003f4db34cbd5e1d0f65
+msgid "attr_cat_acronym"
+msgstr "Akronim"
+
+# en-hash: d99a604c79ce3c2e76a2f43488d5d4c3
+msgid "attr_cat_concept"
+msgstr "Konsep"
+
+# en-hash: 35a88e03e6699907873597f5549e0b7a
+msgid "attr_cat_creature"
+msgstr "Makhluk"
+
+# en-hash: 3dcd53a8339c060c69c660b1b89b5201
+msgid "attr_cat_faction"
+msgstr "Faksi"
+
+# en-hash: 0c505b3ed4f9f19fb2b5d1b964eb4cb8
+msgid "attr_cat_jargon"
+msgstr "Jargon"
+
+# en-hash: 4994a8ffeba4ac3140beb89e8d41f174
+msgid "attr_cat_language"
+msgstr "Bahasa"
+
+# en-hash: 0361e273cc3995c053ca01a845e4ddc3
+msgid "attr_cat_lore"
+msgstr "Pengetahuan dunia"
+
+# en-hash: 7c740f148599f1811b81c8cf779fb464
+msgid "attr_cat_magic_system"
+msgstr "Sistem sihir"
+
+# en-hash: d6b258792ff06f82933c74eeb8aef591
+msgid "attr_cat_organization"
+msgstr "Organisasi"
+
+# en-hash: dee29910a2cf7c99288e7918796db10c
+msgid "attr_cat_technical_term"
+msgstr "Istilah teknis"
+
+# en-hash: e7e767d7c0e58b16e57d3ab16150db80
+msgid "attr_cat_technology"
+msgstr "Teknologi"
+
+# en-hash: b719ce180ec7bd9641fece2f920f4817
+msgid "attr_gender_female"
+msgstr "Perempuan"
+
+# en-hash: 63889cfb9d3cbe05d1bd2be5cc9953fd
+msgid "attr_gender_male"
+msgstr "Laki-laki"
+
+# en-hash: bd9f7c5d6ab4201b138a3e51dab7056f
+msgid "attr_status_alive"
+msgstr "Hidup"
+
+# en-hash: 42749e74b037d1780c04a8173a5d1307
+msgid "attr_status_dead"
+msgstr "Meninggal"
+
+# en-hash: 2aee0be2678ee90fd327cc186826438e
+msgid "attr_status_missing"
+msgstr "Hilang"
+
+# en-hash: 88183b946cc5f0e8c96b2e66e1c74a7e
+msgid "attr_unknown"
+msgstr "Tidak diketahui"
 
 # en-hash: bff74eab9088ad053737e6f0d424ea7e
 msgid "author_born"
@@ -389,6 +465,10 @@ msgstr "Dokumen tidak tersedia"
 msgid "dont_ask_again"
 msgstr "Jangan tanya lagi"
 
+# en-hash: 046763a0d64321194477604b7751c8e4
+msgid "dup_locations_prompt"
+msgstr "AI menemukan %d kemungkinan lokasi duplikat dari pengambilan terakhir. Tinjau sekarang?"
+
 # en-hash: af07ea0d50ed8cbb5a3f147085866792
 msgid "edit_description_button"
 msgstr "Ubah deskripsi"
@@ -633,6 +713,10 @@ msgstr "Permintaan sedang Berlangsung"
 msgid "error_extract_text"
 msgstr "Kesalahan: Tidak dapat mengekstrak teks buku."
 
+# en-hash: d9b5b59f79511d5dc738466cb6e49735
+msgid "error_html_response_desc"
+msgstr "Server AI mengembalikan halaman web (HTML) alih-alih respons. Ini biasanya menandakan kesalahan gateway atau proxy (mis. Cloudflare 502/524) atau penyedia yang kelebihan beban. Silakan coba lagi dalam beberapa menit.\n\nDetail: %s"
+
 # en-hash: 0f09bc754e4c901533fa9bcdb6e41926
 msgid "error_model_access_desc"
 msgstr "Kunci API Anda tidak memiliki akses ke model yang dipilih. Anda mungkin perlu menggunakan model atau penyedia yang berbeda."
@@ -789,6 +873,10 @@ msgstr "3 Bab Ke Depan"
 msgid "horizon_5"
 msgstr "5 Bab Ke Depan"
 
+# en-hash: ed66b368770a92017b65033c2ede8919
+msgid "horizon_about"
+msgstr "Saat membaca offline (mode pesawat atau dalam perjalanan), X-Ray tidak dapat menghubungi AI. Cakrawala pramuat menganalisis N bab ke depan di latar belakang selama Wi-Fi tersedia. Semua keadaan tokoh dan peristiwa di masa depan tetap tersembunyi sepenuhnya hingga Anda mencapai bab terkait."
+
 # en-hash: 0ebfde96e47052f9ce95f781fada228a
 msgid "horizon_off"
 msgstr "Mati (Hanya Saat Ini)"
@@ -800,6 +888,38 @@ msgstr "Ilustrasi"
 # en-hash: fe63191987f62b9e4806e376671ed335
 msgid "img_extract_failed"
 msgstr "Gagal mengekstrak file gambar."
+
+# en-hash: 782d6b28dce4e5d0b2ac92142c6624ba
+msgid "img_fav_add"
+msgstr "Tambahkan ke favorit"
+
+# en-hash: 6c7e59f8f1a119484c8e13217773a0ed
+msgid "img_fav_add_desc"
+msgstr "Sematkan gambar ini di tab favorit"
+
+# en-hash: 4f9b5fa08f2ef86fdc5d0ceefc271981
+msgid "img_fav_remove"
+msgstr "Hapus dari favorit"
+
+# en-hash: 8ed41a217e1d246f5e006d5e6dc720a9
+msgid "img_fav_remove_desc"
+msgstr "Lepas dari tab favorit"
+
+# en-hash: d9b6af11964350ce99559d071f68d73e
+msgid "img_hide"
+msgstr "Sembunyikan gambar"
+
+# en-hash: 6bc8c2a96ddfce1c60f55e1eeb88e80c
+msgid "img_hide_desc"
+msgstr "Hapus gambar dekoratif dari galeri"
+
+# en-hash: de51ec39df0e42f73543d894cf2dd6db
+msgid "img_jump_desc"
+msgstr "Langsung buka ilustrasi ini di pembaca"
+
+# en-hash: c53e29ade0d34397a82744ec5b8097dc
+msgid "img_jump_page"
+msgstr "Lompat ke halaman %d"
 
 # en-hash: 30936c8b483b8b104a4ad7821ce2262b
 msgid "img_no_favorites"
@@ -821,6 +941,18 @@ msgstr "Tidak ada referensi seri yang disimpan.\n\nGunakan menu ⋮ pada peta ap
 msgid "img_no_series_detected"
 msgstr "Buku ini bukan bagian dari seri yang dikenali.\n\nReferensi seri hanya tersedia untuk buku dalam sebuah seri."
 
+# en-hash: a95e43536640c2b7abce832f054ffb72
+msgid "img_open_gallery"
+msgstr "Buka galeri gambar"
+
+# en-hash: a50f3ff390f46e70291599089fc7a28f
+msgid "img_open_gallery_desc"
+msgstr "Jelajahi semua ilustrasi dan peta dalam buku"
+
+# en-hash: 170312311cae4b48bf42e16b55d1c096
+msgid "img_rename_desc"
+msgstr "Edit judul dan deskripsi khusus gambar"
+
 # en-hash: 52366b2ac097fd22d80d475b8b125d8c
 msgid "img_rename_title"
 msgstr "Ubah Nama Label"
@@ -828,6 +960,22 @@ msgstr "Ubah Nama Label"
 # en-hash: 393c3f5ea8ad35c02691d507bdbb31b0
 msgid "img_reveal"
 msgstr "Tampilkan"
+
+# en-hash: 5ced6776d46c591ed73c49ef1e3db24b
+msgid "img_series_add"
+msgstr "Tambahkan ke referensi seri"
+
+# en-hash: 1a82279710f12499d980f50ba4a21fe4
+msgid "img_series_add_desc"
+msgstr "Pertahankan peta agar dapat diakses di semua jilid %s"
+
+# en-hash: 3b391ed3592bb0bb85c751f81875aad1
+msgid "img_series_remove"
+msgstr "Hapus dari referensi seri"
+
+# en-hash: b0b09da56e58434298de7e45842ad082
+msgid "img_series_remove_desc"
+msgstr "Hapus peta ini dari koleksi seluruh seri"
 
 # en-hash: 646ef4f9024779f1a04ee945deffb8d5
 msgid "img_spoiler_confirm"
@@ -848,6 +996,14 @@ msgstr "Favorit"
 # en-hash: 9d948e617b083222afc868add2f50ec2
 msgid "img_tab_series"
 msgstr "Seri"
+
+# en-hash: 3a98d08bfbe19be2cf6b914aba5acc75
+msgid "img_unhide"
+msgstr "Tampilkan gambar"
+
+# en-hash: 4e9a3ec4e0500093b3197941a6c20534
+msgid "img_unhide_desc"
+msgstr "Kembalikan gambar ke galeri utama"
 
 # en-hash: 911af7aa209e00b49f3d6fd2afa92564
 msgid "img_untitled"
@@ -1545,6 +1701,90 @@ msgstr "Belum ada data lini masa.\n\nSilakan gunakan 'Ambil Data X-Ray' terlebih
 msgid "no_toc_found"
 msgstr "Daftar isi tidak ditemukan dalam dokumen ini."
 
+# en-hash: 23e539dd2edaf4160e72a342ba13ed8c
+msgid "ob_ai_set_to"
+msgstr "AI %s diatur ke %s"
+
+# en-hash: 101d5ea7ece5e9c2287383e95c9a7f32
+msgid "ob_api_key_title"
+msgstr "Kunci API %s"
+
+# en-hash: dc403251d810d4f8a63f4a4af4783e57
+msgid "ob_configure_in_keys"
+msgstr "(atur di Kunci API)"
+
+# en-hash: cc6011f665381f07f3879163fd67ef8b
+msgid "ob_connected_ms"
+msgstr "Terhubung (%d md)"
+
+# en-hash: 184b0865027174543c2d1479fd9b0434
+msgid "ob_connected_ok"
+msgstr "Berhasil terhubung!"
+
+# en-hash: 1be415f041c0d8f2e10093a7b4236694
+msgid "ob_connection_failed"
+msgstr "Koneksi gagal"
+
+# en-hash: e105dacac920c6a3fbfb772b633d518b
+msgid "ob_custom_api_n"
+msgstr "API kustom %d: %s"
+
+# en-hash: a67a450ad16a6f361998bce941dd06d2
+msgid "ob_enter_claude_key"
+msgstr "Masukkan kunci API Anthropic Claude Anda (diawali sk-ant-...):"
+
+# en-hash: 243c9d1e982f4ea623287e0ca953961b
+msgid "ob_enter_deepseek_key"
+msgstr "Masukkan kunci API DeepSeek Anda (diawali sk-...):"
+
+# en-hash: c77fe37893ce2992c5aa11357fe58041
+msgid "ob_enter_openai_key"
+msgstr "Masukkan kunci API OpenAI Anda (diawali sk-...):"
+
+# en-hash: d98139f37c01544fcdf222a3e2864c89
+msgid "ob_failed"
+msgstr "Gagal: %s"
+
+# en-hash: 1bd007602450e0b5a0b9658a67eeb4d9
+msgid "ob_gemini_recommended"
+msgstr "Google Gemini (gratis / disarankan)"
+
+# en-hash: 3bc05055cca067674664e07e23254146
+msgid "ob_imported_keys"
+msgstr "%d kunci API diimpor dari %s"
+
+# en-hash: 8d845485c30fec1098315ba42448414a
+msgid "ob_key_saved"
+msgstr "Kunci API %s disimpan!"
+
+# en-hash: 62de5aa446c313d20888126b52f1e50b
+msgid "ob_model_hint"
+msgstr "mis. %s"
+
+# en-hash: b65e3dbe064fefc452b8d89515d84a3f
+msgid "ob_no_key_configured"
+msgstr "Tidak ada kunci API yang dikonfigurasi."
+
+# en-hash: db3f921088947d83680a80a0285ef414
+msgid "ob_not_configured"
+msgstr "Belum dikonfigurasi"
+
+# en-hash: b151615d85affb3a174b21d4cf491a45
+msgid "ob_not_set"
+msgstr "(belum diatur)"
+
+# en-hash: aee9784c03b80d38d3271cde2b252b8d
+msgid "ob_unknown_error"
+msgstr "Kesalahan tidak diketahui"
+
+# en-hash: a86c33cbbf2a114f1366d10fa6501725
+msgid "ob_use_config_key"
+msgstr "Gunakan kunci dari config.lua: %s"
+
+# en-hash: d0286c6c08fac5cf3a041411059244e4
+msgid "ob_use_ui_key"
+msgstr "Gunakan kunci yang diatur di antarmuka: %s"
+
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
 msgstr "OK"
@@ -1617,6 +1857,46 @@ msgstr "Sangat Besar"
 msgid "prefetch_horizon_desc"
 msgstr "Pra-generasi bab mendatang di latar belakang saat online, menjaga deskripsi bebas spoiler hingga Anda mencapainya:"
 
+# en-hash: 87ad7e70a6d54017a933389a756211ed
+msgid "pregen_ai_failed"
+msgstr "Permintaan AI gagal"
+
+# en-hash: eb7513af226034eb148da679a48e10c8
+msgid "pregen_all_done_prompt"
+msgstr "Semua %d bab (%d segmen) sudah dipindai dan disimpan di cache X-Ray.\n\nApakah Anda ingin membuat ulang seluruh buku dari awal? (Semua bab akan dianalisis ulang dengan prompt dan pembatasan halaman yang diperbarui)"
+
+# en-hash: 7a13664889002f44317c5f71600eec91
+msgid "pregen_failed"
+msgstr "Pra-pembuatan tidak dapat diselesaikan: %s"
+
+# en-hash: 6d06c32370070d8b4d0ab3de4d716a26
+msgid "pregen_preparing_batch"
+msgstr "Menyiapkan kelompok berikutnya..."
+
+# en-hash: 9b27a605a99aad2684f075bc9ddb7385
+msgid "pregen_progress_chapters"
+msgstr "• Kemajuan: %d dari %d bab diproses"
+
+# en-hash: ed9c2e861da8526bfbe612965fefa3d8
+msgid "pregen_progress_segments"
+msgstr "• Kemajuan: Bab %d dari %d (%d dari %d segmen diproses)"
+
+# en-hash: cb151edbd5dc2b3142993bf13542d592
+msgid "pregen_resume_prompt"
+msgstr "%d dari %d bab sudah dipindai (%d tersisa).\n\nApakah Anda ingin melanjutkan pemindaian bab yang tersisa atau membuat ulang semuanya dari awal?"
+
+# en-hash: 554f361e2b48ca83a84ba6c2fb0d3ce2
+msgid "pregen_start_segments_prompt"
+msgstr "Semua %d bab (%d segmen) akan dipindai dan dianalisis secara berurutan di latar belakang. Keadaan tokoh, lokasi, dan istilah glosarium yang baru ditemukan tetap bebas spoiler hingga Anda mencapainya.\n\nLanjutkan?"
+
+# en-hash: e13e7c8b1b9b25da608f29accda7209f
+msgid "pregen_status_text"
+msgstr "Pra-pembuatan sedang berjalan di latar belakang.\n\n%s\n• Kelompok saat ini:\n  • %s\n• Status: %s (%d dtk berlalu)\n"
+
+# en-hash: 9c8a77ee3bca206e3dfab19d94eb5127
+msgid "pregen_working"
+msgstr "Sedang bekerja..."
+
 # en-hash: dca66de2b9060580aeee1ad0b51381ac
 msgid "pregenerate_confirm_text"
 msgstr "Ini akan memindai dan menganalisis semua %d bab secara berurutan di latar belakang. Status karakter, lokasi, dan istilah glosarium yang baru ditemukan akan tetap bebas spoiler hingga Anda mencapainya.\n\nLanjutkan?"
@@ -1660,6 +1940,10 @@ msgstr "Alasan"
 # en-hash: 1ec7919a887b228482b4fd9a80fcd324
 msgid "reasoning_about"
 msgstr "Mengontrol kedalaman 'berpikir' untuk model penalaran:\n\n• Belum diatur: Tidak ada instruksi khusus yang dikirim; model menggunakan default internalnya.\n• Rendah: Ekstraksi cepat dan ekonomis untuk buku-buku sederhana.\n• Sedang: Kedalaman seimbang untuk sebagian besar narasi.\n• Tinggi: Analisis detail untuk jaringan karakter yang kompleks.\n\nBerlaku untuk: GPT-5.x (o1/o3/gpt-5), Claude (sonnet/opus/haiku), dan Gemini 2.5+.\n\nCatatan: DeepSeek V4 menalar secara inheren — pengaturan ini tidak berpengaruh padanya."
+
+# en-hash: 81ad8178ce83cbd1efc18f033f34073e
+msgid "reasoning_desc"
+msgstr "Mengatur waktu “berpikir” internal untuk model penalaran yang didukung."
 
 # en-hash: 655d20c1ca69519ca647684edbb2db35
 msgid "reasoning_high"
@@ -1893,6 +2177,10 @@ msgstr "Berhenti"
 msgid "stop_pregeneration"
 msgstr "Hentikan pra-generasi"
 
+# en-hash: d021f1b08618fb543af3abfd95e1782a
+msgid "story_depth_about"
+msgstr "Menentukan tingkat Daftar Isi mana yang menjadi batas setiap cerita dalam mode antologi.\n\n[B]• Deteksi otomatis (disarankan):[/B] Mendeteksi secara otomatis apakah entri tingkat atas adalah cerita atau bagian/jilid struktural.\n[B]• Tingkat 1:[/B] Setiap entri tingkat atas di Daftar Isi adalah cerita.\n[B]• Tingkat 2:[/B] Entri di bawah bagian/jilid tingkat atas adalah cerita.\n[B]• Tingkat 3:[/B] Untuk kumpulan yang bersarang dalam."
+
 # en-hash: 582ff616b727759a2208c65b27b0d309
 msgid "story_recurring_pill"
 msgstr "Berulang"
@@ -1916,6 +2204,26 @@ msgstr "Deteksi Otomatis (Direkomendasikan)"
 # en-hash: d5ab485b1eaa22b6fb5e355f48859545
 msgid "story_toc_depth_desc"
 msgstr "Pilih level Daftar Isi yang mewakili cerita individual:"
+
+# en-hash: 341faec0fb39bc478367a920aac0d0ba
+msgid "style_mention_about"
+msgstr "• [B]Semua penyebutan per halaman:[/B] Menggarisbawahi setiap kemunculan tokoh, lokasi, dan istilah yang dikenali di setiap halaman.\n\n• [B]Hanya penyebutan pertama per halaman:[/B] Hanya menggarisbawahi kemunculan pertama setiap entri per halaman agar nama yang berulang tidak memenuhi paragraf."
+
+# en-hash: 029d61c3c452a7983c4fc832991e8e68
+msgid "style_mention_desc"
+msgstr "Pilih seberapa sering penyebutan entri digarisbawahi di setiap halaman:"
+
+# en-hash: cfb93c9847f186a33ae4c5ef38f56135
+msgid "style_popup_about"
+msgstr "• [B]Panel catatan kaki (semua tindakan):[/B] Membuka panel bawah X-Ray standar dengan tindakan Kemunculan, Linimasa, Alur cerita, Wikipedia, dan Tanya AI.\n\n• [B]Gelembung ringkas:[/B] Menampilkan gelembung berpanah tepat di atas/bawah nama yang diketuk, yang tertutup otomatis."
+
+# en-hash: 50d6bf6a2f4bd291b640a0b17a4a8227
+msgid "style_popup_desc"
+msgstr "Pilih cara menampilkan detail saat Anda mengetuk entri bergaris bawah di buku:"
+
+# en-hash: 5c36c23bc035570cc787d1d85fda9e5d
+msgid "style_preview_desc"
+msgstr "Detektif konsultan di London"
 
 # en-hash: d7c6deb856024d209d52d833b9f4c95d
 msgid "term_not_found"
@@ -2000,6 +2308,186 @@ msgstr "Ringkasan hingga: %s"
 # en-hash: 18ef26fa3866e2ffbadb1882389aa50b
 msgid "timeline_summary_title"
 msgstr "Ringkas Linimasa"
+
+# en-hash: d1d44fec15ce848e721d9d99fe5d83df
+msgid "ui_all_images"
+msgstr "Semua gambar"
+
+# en-hash: 1d9451014cde262c4fb17d68b28d0aac
+msgid "ui_at_this_point"
+msgstr "PADA TITIK INI"
+
+# en-hash: 6150f3c5814b8e5917cf87ffdb8a9e6e
+msgid "ui_book_n"
+msgstr "Buku %d"
+
+# en-hash: d22db41a9d78a3f7419c6b6c2974276b
+msgid "ui_chapter"
+msgstr "Bab"
+
+# en-hash: 6a4efca47ce0aae9a2fb91d426405a0e
+msgid "ui_chapter_abbr"
+msgstr "Bab %s"
+
+# en-hash: 2925359a11ebf344ccd1a5b8f99a8efe
+msgid "ui_chapter_n"
+msgstr "Bab %s"
+
+# en-hash: c795dfff10a7c952f4c5438951e9ece9
+msgid "ui_cover"
+msgstr "Sampul"
+
+# en-hash: bf525aae61fb59e365c6947b8e388623
+msgid "ui_cover_image"
+msgstr "Gambar sampul"
+
+# en-hash: 7e8d50ff033b1565fc29ac2f054aee63
+msgid "ui_current_book_prefix"
+msgstr "Buku saat ini: %s"
+
+# en-hash: 8ce1978e7d28982555442643628e5409
+msgid "ui_current_book_timeline"
+msgstr "Linimasa buku saat ini"
+
+# en-hash: e8fbc7a98a364964ec4c82eaa63022ad
+msgid "ui_current_story"
+msgstr "Cerita saat ini"
+
+# en-hash: ea58ed5880ddb10b5fefc97c0aa27fdb
+msgid "ui_edit_book"
+msgstr "Edit buku"
+
+# en-hash: 1a434befae3f49ae09347ded52032f6f
+msgid "ui_entity"
+msgstr "Entri"
+
+# en-hash: 78d9654bb37203e2a7eeb0bb139b5074
+msgid "ui_entity_underlines_found"
+msgstr "X-Ray: Ditemukan %d garis bawah entri."
+
+# en-hash: 5d690862ddecfee3e49d4cf782f5fe3a
+msgid "ui_future_hidden_all"
+msgstr "Perlindungan spoiler aktif (semua %d tahap sudah berada dalam posisi baca saat ini%s)."
+
+# en-hash: 05f94baef32e250a657f9d85be01648d
+msgid "ui_future_hidden_locked"
+msgstr "Tahap mendatang disembunyikan (perlindungan spoiler aktif)."
+
+# en-hash: a358c23d3c765a54513edb31f75eedcc
+msgid "ui_future_revealed_all"
+msgstr "Tahap mendatang ditampilkan (semua %d tahap sudah berada dalam posisi baca saat ini%s)."
+
+# en-hash: 03071e422b7afa33346a3812f173face
+msgid "ui_future_revealed_locked"
+msgstr "Tahap mendatang ditampilkan (perlindungan spoiler dinonaktifkan)."
+
+# en-hash: 5f075ae3e1f9d0382bb8c4632991f96f
+msgid "ui_go"
+msgstr "Buka"
+
+# en-hash: 1d4d9852d98701123588ff8d61eed722
+msgid "ui_go_to_page"
+msgstr "Buka halaman"
+
+# en-hash: be53a0541a6d36f6ecb879fa2c584b08
+msgid "ui_image"
+msgstr "Gambar"
+
+# en-hash: 3f2b730e4832ca6d3fad2590af0a0da8
+msgid "ui_image_load_failed"
+msgstr "Gagal memuat gambar"
+
+# en-hash: 37b69707b21cb17a0bea907799e1c893
+msgid "ui_initial_intro"
+msgstr "Pengenalan awal tokoh."
+
+# en-hash: 620ca521b371ec97155f34bb14a4bf46
+msgid "ui_maps_only"
+msgstr "Hanya peta & diagram"
+
+# en-hash: 1f887bc38d17e08d8609a9b30f2a5dec
+msgid "ui_milestone_locked_label"
+msgstr "%s · Disembunyikan oleh perlindungan spoiler"
+
+# en-hash: c7492802fe8ee7ad4e8098965fd2206b
+msgid "ui_milestone_locked_msg"
+msgstr "Tahap ini disembunyikan oleh perlindungan spoiler karena berada setelah posisi baca Anda saat ini.\n\nKetuk di bawah untuk menampilkan tahap mendatang untuk pengujian."
+
+# en-hash: d0ed410393489b727b1ece3ef8ed4c5c
+msgid "ui_milestone_locked_toast"
+msgstr "Dikunci oleh perlindungan spoiler. Terus membaca untuk membuka tahap ini."
+
+# en-hash: a5d4b7134f2af1d8d9acdf86256c347d
+msgid "ui_milestone_n"
+msgstr "Tahap %s"
+
+# en-hash: ba0a5fe31cbbdb70433b6035c90546aa
+msgid "ui_milestone_of"
+msgstr "Tahap %d dari %d"
+
+# en-hash: b9937c9bb436ef265ee0c36d6e1574c6
+msgid "ui_no_items_matching"
+msgstr "Tidak ada item yang cocok dengan \"%s\""
+
+# en-hash: 8399a9ba6296c56ef2493e1ef1f955eb
+msgid "ui_page_abbr"
+msgstr "hlm. %s"
+
+# en-hash: ec2e9a76f283943d0ccde5352785731c
+msgid "ui_page_n"
+msgstr "Halaman %s"
+
+# en-hash: b8065ad2628f1f82f3167af0947b3e43
+msgid "ui_page_of"
+msgstr "Halaman %d dari %d"
+
+# en-hash: c4c0e1f89fbb17e5d563f016a2ef6028
+msgid "ui_part_n_of"
+msgstr "%s (Bagian %d/%d)"
+
+# en-hash: 43e8e2c9ce3305e99f4ba5c5eb25bba3
+msgid "ui_prior_books_in_series"
+msgstr "Buku sebelumnya dalam seri"
+
+# en-hash: f6072af1741a8eb45caa112fe83fa055
+msgid "ui_read_full_desc"
+msgstr "Baca deskripsi lengkap..."
+
+# en-hash: 8912c5512db9003e5c8ce07b7ff36a88
+msgid "ui_recap"
+msgstr "Ringkasan"
+
+# en-hash: 50c0a46a06c1ccac23deb9d14788c388
+msgid "ui_reworded_only"
+msgstr "Hanya diubah susunan katanya: tidak ada fakta baru sejak tahap sebelumnya."
+
+# en-hash: d2c24d59e0baff4d0155fbdf62590867
+msgid "ui_section"
+msgstr "Bagian"
+
+# en-hash: 786f0c8f037afbc7e7d327c066338367
+msgid "ui_story_arc_error"
+msgstr "Tidak dapat menampilkan alur cerita: %s"
+
+# en-hash: eb0c4500e5978edadba964742280d6a2
+msgid "ui_story_n"
+msgstr "Cerita %s"
+
+# en-hash: 03c812f40bff3efa1bc3e1ff38c7dfe6
+msgid "ui_unit_conversion"
+msgstr "Konversi satuan"
+
+# en-hash: 9642fc4f2df04a7068e2c40af6a8271b
+msgid "ui_unit_conversions_found"
+msgstr "Ditemukan %d konversi satuan"
+
+# en-hash: 911af7aa209e00b49f3d6fd2afa92564
+msgid "ui_untitled"
+msgstr "Tanpa judul"
+
+# en-hash: 5247d26748c46c246ad20ba1a697bee3
+msgid "ui_what_changed"
+msgstr "APA YANG BERUBAH"
 
 # en-hash: f61824b403008733ff955da48052ee04
 msgid "unit_action_configure"
@@ -2096,6 +2584,30 @@ msgstr "Panduan Perjalanan"
 # en-hash: ccc1d907334fda22583f0023f90d05d5
 msgid "unit_book_type_unknown"
 msgstr "Tidak Diketahui / Lainnya"
+
+# en-hash: 1bec555e5e5c43d1202c68302b4fd0a5
+msgid "unit_cat_area_label"
+msgstr "Luas (acre, hektare, m², kaki²...)"
+
+# en-hash: 70e87a7b2ec8024b8580709c4489e20a
+msgid "unit_cat_length_label"
+msgstr "Panjang (mil, kaki, inci, m, km...)"
+
+# en-hash: 01fe3dd0a4255617517928134cef8bce
+msgid "unit_cat_speed_label"
+msgstr "Kecepatan (mph, km/j)"
+
+# en-hash: c1faa2358c32fc4fcf32b9bf070f8eda
+msgid "unit_cat_temperature_label"
+msgstr "Suhu (Fahrenheit, Celsius)"
+
+# en-hash: 9db7fbf52ab4309cf1b656e71668e737
+msgid "unit_cat_volume_label"
+msgstr "Volume (galon, cangkir, liter, ml...)"
+
+# en-hash: 5ef40e7386ad41af86fd78a01c76cbd0
+msgid "unit_cat_weight_label"
+msgstr "Berat / massa (pon, ons, kg, g...)"
 
 # en-hash: 5b2e3a633a4d820d64aa4356495ab188
 msgid "unit_conv_direction"
@@ -2452,6 +2964,46 @@ msgstr "Pilih Penyedia AI"
 # en-hash: b88c7d8b4f064676524e945ceb6fc35c
 msgid "welcome_tag"
 msgstr "SELAMAT DATANG DI X-RAY"
+
+# en-hash: 092eaa7c2f6f84f50a21a3c5d1d86641
+msgid "ws_invalid_response"
+msgstr "Respons tidak valid dari Cloud Relay."
+
+# en-hash: 51e5c8dbe2b0cdd0137636f20941098f
+msgid "ws_launch_error"
+msgstr "Kesalahan saat memulai Penyiapan Web: %s"
+
+# en-hash: 2c3ab7be38abfe37aed3ec9dab3a4ace
+msgid "ws_local_launch_error"
+msgstr "Kesalahan saat memulai Penyiapan Web Lokal: %s"
+
+# en-hash: 7c97c0741e6bc9a1534c32e535c9ca85
+msgid "ws_local_port_error"
+msgstr "Tidak dapat memulai server lokal di port 8088–8095."
+
+# en-hash: c6100030bd6edfbd414d12030fa8a4c0
+msgid "ws_local_steps"
+msgstr "1. Hubungkan ponsel/PC ke Wi-Fi yang sama.\n2. Pindai kode QR di atas atau buka URL di peramban Anda.\n3. Tempelkan kunci API Anda di halaman web lalu ketuk Simpan."
+
+# en-hash: 42cd08444ffd9823bf4a06c4e5f8dec6
+msgid "ws_network_error"
+msgstr "Kesalahan jaringan"
+
+# en-hash: 8419666b9d5a2d3533727ca2d0f734e0
+msgid "ws_relay_steps"
+msgstr "1. Pindai kode QR atau buka tautan di ponsel/PC Anda.\n2. Tempelkan kunci API Anda di halaman web lalu ketuk Simpan."
+
+# en-hash: 80e42078e13457f72f5cab43a3fd5982
+msgid "ws_relay_unreachable"
+msgstr "Tidak dapat menghubungi Cloud Relay (%s). Periksa koneksi Wi-Fi Anda."
+
+# en-hash: 7a5668b6aafe0f9653a8d371f0b846cd
+msgid "ws_relay_unreachable_local"
+msgstr "Tidak dapat menghubungi Cloud Relay (%s). Periksa Wi-Fi Anda atau coba mode Wi-Fi Lokal."
+
+# en-hash: ec80f9911a895ce496b41173b83a28f6
+msgid "ws_timeout"
+msgstr "Sesi pemasangan kedaluwarsa. Silakan coba lagi."
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "xray_disabled_label"

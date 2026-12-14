@@ -90,11 +90,11 @@ Schritt 1. Extrahieren Sie {NUM_LOCS} bedeutende Orte. KEINE SPOILER: Stoppen Si
 
 ALGORITHMUS FÜR BEGRIFFE:
 Schritt 0. Deklarieren Sie „book_type“ als „fiction“, „non_fiction“ oder „anthology“ im JSON-Root.
-Schritt 1. Falls non_fiction: Extrahieren Sie {NUM_TERMS} bedeutende Fachbegriffe, Akronyme, Jargon oder Konzepte, die Leser ohne Fachwissen nicht kennen würden. Verwenden Sie geeignete Kategorien wie Acronym, Technical Term, Concept oder Jargon.
+Schritt 1. Falls non_fiction: Extrahieren Sie {NUM_TERMS} bedeutende Fachbegriffe, Akronyme, Jargon oder Konzepte, die Leser ohne Fachwissen nicht kennen würden. Verwenden Sie geeignete Kategorien wie Akronym, Fachbegriff, Konzept oder Jargon.
 Schritt 2. Falls fiction oder anthology: Extrahieren Sie {NUM_TERMS} bedeutende Elemente des World-Buildings, die einem neuen Leser erklärt werden müssten – wie erfundene Fraktionen, Organisationen, Magiesysteme, Technologien, Kreaturen, Sprachen oder In-Universe-Lore.
    - Fügen Sie KEINE Charakternamen oder Ortsnamen ein (diese werden separat erfasst).
    - Extrahieren Sie KEINE alltagsgebräuchlichen Wörter oder Konzepte der realen Welt.
-   - Verwenden Sie geeignete Kategorien: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
+   - Verwenden Sie geeignete Kategorien: Fraktion, Magiesystem, Technologie, Kreatur, Organisation, Überlieferung, Sprache.
 Schritt 3. Geben Sie unter „expanded“ an, wofür das Akronym/die Phrase steht. Wenn es sich nicht um ein Akronym/eine Phrase handelt, wiederholen Sie den Namen.
 Schritt 4. Fügen Sie KEINE alltäglichen Wörter ein.
 
@@ -141,7 +141,7 @@ ERFORDERLICHES JSON-FORMAT:
     {
       "name": "Begriff oder Akronym",
       "expanded": "Vollständige Form oder identisch mit dem Namen",
-      "category": "Acronym / Technical Term / Concept / Jargon",
+      "category": "Akronym / Fachbegriff / Konzept / Jargon",
       "definition": "Prägnante Definition im Kontext (MAX. {MAX_TERM_DEF} Zeichen)"
     }
   ],
@@ -214,7 +214,7 @@ ERFORDERLICHES JSON-FORMAT:
     {
       "name": "Fachbegriff oder Akronym",
       "expanded": "Vollständige Form oder identisch mit Name",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / Acronym / Fachbegriff / Konzept / Jargon",
+      "category": "Fraktion / Magiesystem / Technologie / Kreatur / Organisation / Überlieferung / Sprache / Akronym / Fachbegriff / Konzept / Jargon",
       "definition": "Präzise Definition im Kontext (MAX. {MAX_TERM_DEF} Zeichen)"
     }
   ]
@@ -548,7 +548,7 @@ ERFORDERLICHES JSON-FORMAT:
           "intro_description": "Erster Eindruck in 1–2 Sätzen, strikt nach der ersten Einführung, keine Spoiler von späteren Seiten.",
           "page": 99,
           "role": "Erzählerische Rolle / Bedeutung (z. B. Protagonist, Privatdetektiv, Partner, Antagonist, Opfer, Klient, Verdächtiger, Nebencharakter, Randfigur)",
-          "status": "lebendig",
+          "status": "alive",
           "description": "Gehaltvolle, spezifische Charakterbeschreibung (Hintergrund, Beziehungen, erzählerische Relevanz). Vermeide allgemeine Floskeln und Protokolle trivialer Erledigungen.",
           "evidence": "Kurzer Auszug"
         }
@@ -558,7 +558,7 @@ ERFORDERLICHES JSON-FORMAT:
           "name": "Name, der mit dem Manifest oder einem in einem früheren Kapitel dieses Stapels eingeführten Charakter übereinstimmt",
           "page": 95,
           "role": "Aktualisierte erzählerische Rolle / Bedeutung (z. B. Protagonist, Partner, Antagonist, Nebencharakter usw.)",
-          "status": "lebendig",
+          "status": "alive",
           "change": "Ein kurzer Satz, der benennt, was sich seit dem vorherigen Zustand geändert hat (z. B. 'Nach dem Shacklewell-Fall zum Partner befördert')",
           "description": "Aktualisierte gehaltvolle, kumulative Charakterbeschreibung, die den neuen Status und die Relevanz für die Geschichte widerspiegelt",
           "evidence": "Kurzer Auszug"
@@ -634,7 +634,7 @@ Antworte nur mit JSON:
       "section": 1,
       "page": 42,
       "role": "Narrative Rolle (nur Charaktere)",
-      "status": "am Leben (nur Charaktere)",
+      "status": "alive (nur Charaktere)",
       "description": "Aktualisierte kumulative Beschreibung",
       "evidence": "Kurzer Auszug"
     }

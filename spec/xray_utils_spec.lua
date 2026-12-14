@@ -4,6 +4,69 @@ local utils = require("xray_utils")
 local device = require("device")
 
 describe("xray_utils", function()
+    describe("HTTP error details", function()
+        local loc = { t = function(_, key, arg) return arg and (key .. ":" .. tostring(arg)) or key end }
+
+        it("reduces an HTML error page to its title", function()
+            local body = "<!DOCTYPE html>\n<html><head><title>example.com | 524: A timeout occurred</title></head><body>...</body></html>"
+            assert.is_true(utils.looksLikeHTML(body))
+            assert.are.equal("HTTP 524 (HTML): example.com | 524: A timeout occurred", utils.describeHttpError(524, body))
+        end)
+
+        it("keeps JSON provider messages", function()
+            -- Stub the decoder: the test environment may lack a real JSON library.
+            local saved = package.loaded["json"]
+            package.loaded["json"] = { decode = function() return { error = { message = "model not found" } } end }
+            local ok, err = pcall(function()
+                assert.is_false(utils.looksLikeHTML('{"error":{"message":"model not found"}}'))
+                assert.are.equal("HTTP 404: model not found", utils.describeHttpError(404, '{"error":{"message":"model not found"}}'))
+                assert.are.equal("HTTP 500", utils.describeHttpError(500, ""))
+            end)
+            package.loaded["json"] = saved
+            if not ok then error(err, 0) end
+        end)
+
+        it("explains HTML responses instead of reporting an unknown error", function()
+            local title, desc = utils:getFriendlyError("error_api", "HTTP 502 (HTML): Bad gateway", loc)
+            assert.are.equal("error_service_down_title", title)
+            assert.are.equal("error_html_response_desc:HTTP 502 (HTML): Bad gateway", desc)
+        end)
+
+        it("maps any 5xx (e.g. Cloudflare 520-524) to service unavailable and 408 to timeout", function()
+            assert.are.equal("error_service_down_title", (utils:getFriendlyError("error_api", "HTTP 522", loc)))
+            assert.are.equal("error_timeout_title", (utils:getFriendlyError("error_api", "HTTP 408", loc)))
+            assert.are.equal("error_api_key_title", (utils:getFriendlyError("error_api", "HTTP 401: Invalid key", loc)))
+            assert.are.equal("error_quota_title", (utils:getFriendlyError("error_api", "HTTP 429 (HTML): Too Many Requests", loc)))
+        end)
+    end)
+
+    describe("localizeAttribute", function()
+        local pl = {
+            attr_gender_male = "Mężczyzna", attr_gender_female = "Kobieta", attr_unknown = "Nieznana",
+            attr_status_alive = "Żyje", attr_status_dead = "Nie żyje", attr_status_missing = "Zaginiony",
+        }
+        local loc = { t = function(_, key) return pl[key] or key end }
+
+        it("translates English gender and status values", function()
+            assert.are.equal("Kobieta", utils.localizeAttribute("gender", "Female", loc))
+            assert.are.equal("Mężczyzna", utils.localizeAttribute("gender", " male ", loc))
+            assert.are.equal("Nie żyje", utils.localizeAttribute("status", "deceased", loc))
+        end)
+
+        it("hides values that carry no information", function()
+            assert.is_nil(utils.localizeAttribute("gender", "Unknown", loc))
+            assert.is_nil(utils.localizeAttribute("gender", "Nieznana", loc))
+            assert.is_nil(utils.localizeAttribute("status", "alive", loc))
+            assert.is_nil(utils.localizeAttribute("status", "żyje", loc))
+            assert.is_nil(utils.localizeAttribute("gender", "---", loc))
+        end)
+
+        it("passes through values already in the reader's language", function()
+            assert.are.equal("Kobieta", utils.localizeAttribute("gender", "Kobieta", loc))
+            assert.are.equal("ranny", utils.localizeAttribute("status", "ranny", loc))
+        end)
+    end)
+
     it("identifies PW1 (K5) as a low power device", function()
         device.isKindle = function() return true end
         device.getModel = function() return "K5" end

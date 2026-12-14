@@ -90,11 +90,11 @@ Krok 1. Wyodrębnij {NUM_LOCS} znaczących lokacji. BEZ SPOILERÓW: Zatrzymaj si
 
 ALGORYTM DLA POJĘĆ:
 Krok 0. Zadeklaruj „book_type” jako „fiction” lub „non_fiction” w głównym węźle JSON.
-Krok 1. Jeśli non_fiction: wyodrębnij {NUM_TERMS} znaczących terminów technicznych, akronimów, żargonu lub pojęć, których czytelnicy nie znaliby bez specjalistycznej wiedzy. Użyj odpowiednich kategorii, takich jak Acronym, Technical Term, Concept lub Jargon.
+Krok 1. Jeśli non_fiction: wyodrębnij {NUM_TERMS} znaczących terminów technicznych, akronimów, żargonu lub pojęć, których czytelnicy nie znaliby bez specjalistycznej wiedzy. Użyj odpowiednich kategorii, takich jak Akronim, Termin techniczny, Pojęcie lub Żargon.
 Krok 2. Jeśli fiction: wyodrębnij {NUM_TERMS} znaczących elementów wykreowanego świata, które nowy czytelnik musiałby mieć wyjaśnione — takich jak wymyślone frakcje, organizacje, systemy magii, technologie, stworzenia, języki lub wiedza o uniwersum (lore).
    - NIE uwzględniaj imion postaci ani nazw lokacji (są one śledzone osobno).
    - NIE wyodrębniaj powszechnych słów ani pojęć z prawdziwego świata.
-   - Użyj odpowiednich kategorii: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
+   - Użyj odpowiednich kategorii: Frakcja, System magii, Technologia, Stworzenie, Organizacja, Historia świata, Język.
 Krok 3. W polu "expanded" wpisz pełne rozwinięcie skrótu/frazy. Jeśli to nie jest skrót/fraza, powtórz nazwę.
 Krok 4. NIE uwzględniaj powszechnych słów codziennego użytku.
 
@@ -119,8 +119,8 @@ WYMAGANY FORMAT JSON:
     {
       "name": "Pełne oficjalne imię i nazwisko",
       "aliases": ["Alias 1", "Alias 2"],
-      "role": "Krótkie określenie archetypu (3-5 słów, np. 'Antagonist', 'Protagonist', 'The Victim')",
-      "gender": "Male / Female / Unknown",
+      "role": "Krótkie określenie archetypu (3-5 słów, np. 'Antagonista', 'Protagonista', 'Ofiara')",
+      "gender": "Mężczyzna / Kobieta / Nieznana",
       "occupation": "Zawód/Status",
       "description": "Opis oparty ŚCIŚLE na dostarczonym tekście. Nie wyciągaj wniosków ani nie dodawaj zewnętrznej wiedzy. BEZ SPOILERÓW. (Maksymalnie {MAX_CHAR_DESC} znaków)"
     }
@@ -141,7 +141,7 @@ WYMAGANY FORMAT JSON:
     {
       "name": "Termin lub akronim",
       "expanded": "Pełne rozwinięcie lub to samo co nazwa",
-      "category": "Acronym / Technical Term / Concept / Jargon",
+      "category": "Akronim / Termin techniczny / Pojęcie / Żargon",
       "definition": "Zwięzła definicja w kontekście (MAKSYMALNIE {MAX_TERM_DEF} znaków)"
     }
   ],
@@ -179,8 +179,8 @@ WYMAGANY FORMAT JSON:
     {
       "name": "Pełne oficjalne imię i nazwisko",
       "aliases": ["Alias 1", "Alias 2"],
-      "role": "Krótkie określenie archetypu (3-5 słów, np. 'Antagonist', 'Protagonist', 'The Victim')",
-      "gender": "Male / Female / Unknown",
+      "role": "Krótkie określenie archetypu (3-5 słów, np. 'Antagonista', 'Protagonista', 'Ofiara')",
+      "gender": "Mężczyzna / Kobieta / Nieznana",
       "occupation": "Zawód/Status",
       "description": "Opis oparty ŚCIŚLE na dostarczonym tekście. Nie wyciągaj wniosków ani nie dodawaj zewnętrznej wiedzy. BEZ SPOILERÓW. (Maksymalnie {MAX_CHAR_DESC} znaków)"
     }
@@ -214,7 +214,7 @@ WYMAGANY FORMAT JSON:
     {
       "name": "Termin lub akronim",
       "expanded": "Pełne rozwinięcie lub to samo co nazwa",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / Acronym / Technical Term / Concept / Jargon",
+      "category": "Frakcja / System magii / Technologia / Stworzenie / Organizacja / Historia świata / Język / Akronim / Termin techniczny / Pojęcie / Żargon",
       "definition": "Zwięzła definicja w kontekście (MAKSYMALNIE {MAX_TERM_DEF} znaków)"
     }
   ]
@@ -238,9 +238,9 @@ WYMAGANY FORMAT JSON:
   "item": {
     "name": "Pełne imię i nazwisko",
     "aliases": ["Alias 1", "Alias 2"],
-    "role": "Krótkie określenie archetypu (3-5 słów, np. 'Antagonist', 'Protagonist', 'The Victim')",
-    "gender": "Male/Female/Unknown",
-    "occupation": "Occupation",
+    "role": "Krótkie określenie archetypu (3-5 słów, np. 'Antagonista', 'Protagonista', 'Ofiara')",
+    "gender": "Mężczyzna/Kobieta/Nieznana",
+    "occupation": "Zawód/Status",
     "description": "Krótki opis (MAKSYMALNIE 250 znaków)"
   },
   "error_message": ""
@@ -634,7 +634,7 @@ Odpowiedz wyłącznie w formacie JSON:
       "section": 1,
       "page": 42,
       "role": "Rola narracyjna (tylko postacie)",
-      "status": "żyje (tylko postacie)",
+      "status": "alive (tylko postacie)",
       "description": "Zaktualizowany opis kumulacyjny",
       "evidence": "Krótki fragment"
     }

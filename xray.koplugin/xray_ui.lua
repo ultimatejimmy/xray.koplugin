@@ -25,6 +25,7 @@ end
 
 local _ = gettext
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local xray_units = require(plugin_path .. "xray_units")
 local XRaySettingsCard = require(plugin_path .. "xray_settings_card")
 local utils = require(plugin_path .. "xray_utils")
@@ -1259,13 +1260,11 @@ function M:showCharacterDetails(character, opts)
         end
     end
     addAttr(resolved_role or character.role)
-    local active_status = resolved_status or character.status
-    if active_status and active_status ~= "alive" then
-        addAttr(active_status)
-    end
-    for _, field in ipairs({ "occupation", "gender" }) do
-        addAttr(self.resolveEntityDetail and self:resolveEntityDetail(character, field) or character[field])
-    end
+    local attr_utils = require(plugin_path .. "xray_utils")
+    addAttr(attr_utils.localizeAttribute("status", resolved_status or character.status, self.loc))
+    addAttr(self.resolveEntityDetail and self:resolveEntityDetail(character, "occupation") or character.occupation)
+    addAttr(attr_utils.localizeAttribute("gender",
+        self.resolveEntityDetail and self:resolveEntityDetail(character, "gender") or character.gender, self.loc))
 
     if #attrs > 0 then
         table.insert(vg_components, VerticalSpan:new{ width = math.max(6, math.floor(fs * 0.3)) })
@@ -1626,8 +1625,9 @@ function M:showTermDetails(term, opts)
     if term.expanded and term.expanded ~= "" and term.expanded ~= term.name then
         table.insert(attrs, term.expanded)
     end
-    if term.category and term.category ~= "" then
-        table.insert(attrs, term.category)
+    local category = require(plugin_path .. "xray_utils").localizeAttribute("category", term.category, self.loc)
+    if category then
+        table.insert(attrs, category)
     end
     if #attrs > 0 then
         table.insert(vg_components, VerticalSpan:new{ width = math.max(6, math.floor(fs * 0.3)) })
@@ -1963,7 +1963,7 @@ function M:showAnthologyTocDepthSettings()
             end
             UIManager:setDirty(nil, "ui")
         end,
-        about_text = "Controls which level of the Table of Contents defines individual story boundaries in Anthology mode.\n\n[B]• Auto-Detect (Recommended):[/B] Automatically detects whether top-level entries are stories or structural wrapper parts/volumes.\n[B]• Level 1:[/B] Top-level ToC entries are each treated as a story.\n[B]• Level 2:[/B] Entries nested under top-level parts/volumes are treated as stories.\n[B]• Level 3:[/B] For deeply nested collections.",
+        about_text = _L("story_depth_about"),
     })
 end
 
@@ -2190,7 +2190,7 @@ function M:showPrefetchHorizonSettings()
             end
             UIManager:setDirty(nil, "ui")
         end,
-        about_text = "When reading offline (airplane mode or commuting), X-Ray cannot query the AI. The Prefetch Horizon scans N chapters ahead in the background while connected to Wi-Fi. All future character states and events remain strictly hidden until you reach their respective chapters.",
+        about_text = _L("horizon_about"),
     })
 end
 
@@ -2206,15 +2206,15 @@ function M:startFullBookPreGeneration()
         local done_seg = self.active_sequential_completed or 0
         local total_seg = self.active_sequential_total or 0
         local batch = self.active_sequential_current_batch or self.active_sequential_batch
-        local batch_text = "Preparing next batch..."
+        local batch_text = _L("pregen_preparing_batch")
         if batch and #batch > 0 then
             local titles = {}
             for _, b in ipairs(batch) do
-                local title_str = b.title or "Untitled"
+                local title_str = b.title or _L("ui_untitled")
                 if b.parent_title and b.is_virtual_segment and b.part_index and b.total_parts then
-                    title_str = string.format("%s (Part %d/%d)", b.parent_title, b.part_index, b.total_parts)
+                    title_str = _L("ui_part_n_of", b.parent_title, b.part_index, b.total_parts)
                 end
-                table.insert(titles, string.format("Ch. %d: %s", b.parent_toc_index or b.toc_index or 1, title_str))
+                table.insert(titles, _L("ui_chapter_abbr", tostring(b.parent_toc_index or b.toc_index or 1)) .. ": " .. title_str)
             end
             batch_text = table.concat(titles, "\n  • ")
         end
@@ -2222,21 +2222,15 @@ function M:startFullBookPreGeneration()
         if self.active_sequential_batch_start_time then
             elapsed = math.max(0, os.time() - self.active_sequential_batch_start_time)
         end
-        local status_msg = self.active_sequential_status or "Working..."
+        local status_msg = self.active_sequential_status or _L("pregen_working")
         local ButtonDialog = require("ui/widget/buttondialog")
         local progress_line
         if total_seg > total_ch then
-            progress_line = string.format("• Progress: Chapter %d of %d (%d of %d segments processed)", done_ch, total_ch, done_seg, total_seg)
+            progress_line = _L("pregen_progress_segments", done_ch, total_ch, done_seg, total_seg)
         else
-            progress_line = string.format("• Progress: %d of %d chapters processed", done_ch, total_ch)
+            progress_line = _L("pregen_progress_chapters", done_ch, total_ch)
         end
-        local status_text = string.format(
-            "Pre-generation is currently running in the background.\n\n" ..
-            "%s\n" ..
-            "• Current Batch:\n  • %s\n" ..
-            "• Status: %s (%ds elapsed)\n",
-            progress_line, batch_text, status_msg, elapsed
-        )
+        local status_text = _L("pregen_status_text", progress_line, batch_text, status_msg, elapsed)
         local dlg_title = self.loc and self.loc:t("menu_pregenerate_book") or "Pre-generate Entire Book"
         local status_dlg
         status_dlg = ButtonDialog:new{
@@ -2378,7 +2372,7 @@ function M:startFullBookPreGeneration()
                 end
             else
                 UIManager:show(InfoMessage:new{
-                    text = "Pre-generation could not be completed: " .. tostring(err_msg or "AI request failed"),
+                    text = _L("pregen_failed", tostring(err_msg or _L("pregen_ai_failed"))),
                     timeout = 5,
                 })
             end
@@ -2386,10 +2380,7 @@ function M:startFullBookPreGeneration()
     end
 
     if already_fetched_count >= #narrative_chapters then
-        prompt_text = string.format(
-            "All %d chapters (%d segments) have already been scanned and are stored in the X-Ray cache.\n\nWould you like to re-generate the entire book from scratch? (This will re-analyze all chapters with updated prompts and page gating)",
-            raw_chapter_count, #narrative_chapters
-        )
+        prompt_text = _L("pregen_all_done_prompt", raw_chapter_count, #narrative_chapters)
         confirm_buttons = {
             {
                 {
@@ -2408,10 +2399,7 @@ function M:startFullBookPreGeneration()
         }
     elseif already_fetched_count > 0 then
         local remaining = #narrative_chapters - already_fetched_count
-        prompt_text = string.format(
-            "%d of %d chapters have already been scanned (%d remaining).\n\nWould you like to resume scanning the remaining chapters, or re-generate all chapters from scratch?",
-            already_fetched_count, raw_chapter_count, remaining
-        )
+        prompt_text = _L("pregen_resume_prompt", already_fetched_count, raw_chapter_count, remaining)
         confirm_buttons = {
             {
                 {
@@ -2437,10 +2425,7 @@ function M:startFullBookPreGeneration()
         }
     else
         if #narrative_chapters > raw_chapter_count then
-            prompt_text = string.format(
-                "This will sequentially scan and analyze all %d chapters (%d segments) in the background. Newly discovered character states, locations, and glossary terms will remain spoiler-free until you reach them.\n\nContinue?",
-                raw_chapter_count, #narrative_chapters
-            )
+            prompt_text = _L("pregen_start_segments_prompt", raw_chapter_count, #narrative_chapters)
         else
             prompt_text = (self.loc and self.loc:t("pregenerate_confirm_text") or "This will sequentially scan and analyze all %d chapters in the background. Newly discovered character states, locations, and glossary terms will remain spoiler-free until you reach them.\n\nContinue?"):format(raw_chapter_count)
         end
@@ -2553,7 +2538,7 @@ function M:showAuthorInfo()
 
     -- 1. Bold Name
     table.insert(vg_components, TextBoxWidget:new{
-        text = self.author_info.name or "Unknown",
+        text = self.author_info.name or _L("attr_unknown"),
         face = Font:getFace("cfont", fs),
         width = title_group_width,
         bold = true,
@@ -2583,7 +2568,7 @@ function M:showAuthorInfo()
     -- 3. Biography Description
     table.insert(vg_components, VerticalSpan:new{ width = math.max(6, math.floor(fs * 0.3)) })
     table.insert(vg_components, TextBoxWidget:new{
-        text = self.author_info.description or "No biography available.",
+        text = self.author_info.description or _L("msg_no_bio"),
         face = Font:getFace("cfont", fs),
         width = title_group_width,
         alignment = align,
@@ -2653,8 +2638,7 @@ function M:showLocations()
                 prompt_dlg = ButtonDialog:new{
                     modal = true,
                     title = string.format(
-                        self.loc:t("pending_duplicates_prompt") or
-                        "AI found %d possible duplicate location(s) from the last fetch. Review now?",
+                        _L("dup_locations_prompt"),
                         #pairs
                     ),
                     buttons = {{
@@ -3321,7 +3305,7 @@ function M:showConfigSummary()
     local not_set_label = self.loc:t("config_status_not_set") or "NOT SET"
 
     local lines = {}
-    table.insert(lines, "[B]AI Model Configurations[/B]")
+    table.insert(lines, _L("ai_config_header"))
     
     table.insert(lines, "• [B]" .. primary_label .. "[/B]:")
     if primary then
@@ -3338,7 +3322,7 @@ function M:showConfigSummary()
     end
     
     table.insert(lines, "")
-    table.insert(lines, "[B]API Key Credentials[/B]")
+    table.insert(lines, _L("api_credentials_header"))
     
     local function add(p, n)
         local c = self.ai_helper.providers[p]
@@ -3360,7 +3344,7 @@ end
 function M:showReasoningEffortSettings()
     XRaySettingsCard.show(self, {
         title = self.loc:t("menu_reasoning_effort") or "AI Model Reasoning Effort",
-        description = "Controls internal 'thinking' time for supported reasoning models.",
+        description = _L("reasoning_desc"),
         options = {
             { text = self.loc:t("reasoning_unset") or "Unset (Default)", value = "none" },
             { text = self.loc:t("reasoning_low") or "Low", value = "low" },
@@ -3447,7 +3431,7 @@ function M:handleUnitConversionLookup(text)
         local entity = {
             name = match.original,
             description = match.original .. " = " .. match.converted,
-            category = "Unit Conversion",
+            category = _L("ui_unit_conversion"),
             role = match.category:upper(),
             is_conversion = true
         }

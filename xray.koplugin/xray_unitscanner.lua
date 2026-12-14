@@ -15,6 +15,7 @@ local RenderText = require("ui/rendertext")
 local logger = require("logger")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local xray_units = require(plugin_path .. "xray_units")
 local XRayLogger = require(plugin_path .. "xray_logger")
 local xray_utils = require(plugin_path .. "xray_utils")
@@ -1590,7 +1591,7 @@ function M:_onUnitScanFinished(resolved_dir, ok, manual)
     if manual then
         local Notification = require("ui/widget/notification")
         UIManager:show(Notification:new{
-            text = tostring(#(self.unit_xp_matches or {})) .. " unit conversions found",
+            text = _L("ui_unit_conversions_found", #(self.unit_xp_matches or {})),
             timeout = 3,
             toast = true,
         })

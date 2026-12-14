@@ -634,7 +634,7 @@ Rispondi solo con JSON:
       "section": 1,
       "page": 42,
       "role": "Ruolo narrativo (solo personaggi)",
-      "status": "vivo (solo personaggi)",
+      "status": "alive (solo personaggi)",
       "description": "Descrizione cumulativa aggiornata",
       "evidence": "Breve estratto"
     }

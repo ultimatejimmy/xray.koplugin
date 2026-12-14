@@ -5,6 +5,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+# en-hash: 414ebe03697fd2450d114aa5764b8051
+msgid "ai_config_header"
+msgstr "[B]Подешавања AI модела[/B]"
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "АИ грешка: "
@@ -81,9 +85,81 @@ msgstr "Drugi entiteti"
 msgid "anthology_this_story_header"
 msgstr "Ova priča"
 
+# en-hash: 890c507c08f8fdf2bf196a6de80c32b6
+msgid "api_credentials_header"
+msgstr "[B]API кључеви[/B]"
+
 # en-hash: ad608bec35300c1dbb0180723f2f6b9f
 msgid "ask_later"
 msgstr "Pitaj kasnije"
+
+# en-hash: 909313d98f36003f4db34cbd5e1d0f65
+msgid "attr_cat_acronym"
+msgstr "Скраћеница"
+
+# en-hash: d99a604c79ce3c2e76a2f43488d5d4c3
+msgid "attr_cat_concept"
+msgstr "Концепт"
+
+# en-hash: 35a88e03e6699907873597f5549e0b7a
+msgid "attr_cat_creature"
+msgstr "Створење"
+
+# en-hash: 3dcd53a8339c060c69c660b1b89b5201
+msgid "attr_cat_faction"
+msgstr "Фракција"
+
+# en-hash: 0c505b3ed4f9f19fb2b5d1b964eb4cb8
+msgid "attr_cat_jargon"
+msgstr "Жаргон"
+
+# en-hash: 4994a8ffeba4ac3140beb89e8d41f174
+msgid "attr_cat_language"
+msgstr "Језик"
+
+# en-hash: 0361e273cc3995c053ca01a845e4ddc3
+msgid "attr_cat_lore"
+msgstr "Предање"
+
+# en-hash: 7c740f148599f1811b81c8cf779fb464
+msgid "attr_cat_magic_system"
+msgstr "Магијски систем"
+
+# en-hash: d6b258792ff06f82933c74eeb8aef591
+msgid "attr_cat_organization"
+msgstr "Организација"
+
+# en-hash: dee29910a2cf7c99288e7918796db10c
+msgid "attr_cat_technical_term"
+msgstr "Стручни термин"
+
+# en-hash: e7e767d7c0e58b16e57d3ab16150db80
+msgid "attr_cat_technology"
+msgstr "Технологија"
+
+# en-hash: b719ce180ec7bd9641fece2f920f4817
+msgid "attr_gender_female"
+msgstr "Жена"
+
+# en-hash: 63889cfb9d3cbe05d1bd2be5cc9953fd
+msgid "attr_gender_male"
+msgstr "Мушкарац"
+
+# en-hash: bd9f7c5d6ab4201b138a3e51dab7056f
+msgid "attr_status_alive"
+msgstr "Жив"
+
+# en-hash: 42749e74b037d1780c04a8173a5d1307
+msgid "attr_status_dead"
+msgstr "Преминуо"
+
+# en-hash: 2aee0be2678ee90fd327cc186826438e
+msgid "attr_status_missing"
+msgstr "Нестао"
+
+# en-hash: 88183b946cc5f0e8c96b2e66e1c74a7e
+msgid "attr_unknown"
+msgstr "Непознато"
 
 # en-hash: bff74eab9088ad053737e6f0d424ea7e
 msgid "author_born"
@@ -389,6 +465,10 @@ msgstr "Документ није доступан"
 msgid "dont_ask_again"
 msgstr "Не питај поново"
 
+# en-hash: 046763a0d64321194477604b7751c8e4
+msgid "dup_locations_prompt"
+msgstr "AI је при последњем преузимању пронашао могуће дупликате локација: %d. Прегледати сада?"
+
 # en-hash: af07ea0d50ed8cbb5a3f147085866792
 msgid "edit_description_button"
 msgstr "Уреди опис"
@@ -633,6 +713,10 @@ msgstr "Zahtev u toku"
 msgid "error_extract_text"
 msgstr "Грешка: Није могуће издвојити текст књиге."
 
+# en-hash: d9b5b59f79511d5dc738466cb6e49735
+msgid "error_html_response_desc"
+msgstr "AI сервер је вратио веб страницу (HTML) уместо одговора. То обично значи грешку мрежног пролаза или проксија (нпр. Cloudflare 502/524) или преоптерећеног провајдера. Покушајте поново за неколико минута.\n\nДетаљи: %s"
+
 # en-hash: 0f09bc754e4c901533fa9bcdb6e41926
 msgid "error_model_access_desc"
 msgstr "Ваш АПИ кључ нема приступ изабраном моделу. Можда ћете морати да користите други модел или провајдера."
@@ -789,6 +873,10 @@ msgstr "3 poglavlja unapred"
 msgid "horizon_5"
 msgstr "5 poglavlja unapred"
 
+# en-hash: ed66b368770a92017b65033c2ede8919
+msgid "horizon_about"
+msgstr "Током читања ван мреже (авионски режим или путовање) X-Ray не може да шаље упите AI-ју. Хоризонт претходног преузимања у позадини анализира N поглавља унапред док је Wi-Fi доступан. Сва будућа стања ликова и догађаји остају строго сакривени док не стигнете до одговарајућих поглавља."
+
 # en-hash: 0ebfde96e47052f9ce95f781fada228a
 msgid "horizon_off"
 msgstr "Isključeno (samo trenutna)"
@@ -800,6 +888,38 @@ msgstr "Илустрација"
 # en-hash: fe63191987f62b9e4806e376671ed335
 msgid "img_extract_failed"
 msgstr "Izvlačenje datoteke slike nije uspelo."
+
+# en-hash: 782d6b28dce4e5d0b2ac92142c6624ba
+msgid "img_fav_add"
+msgstr "Додај у омиљене"
+
+# en-hash: 6c7e59f8f1a119484c8e13217773a0ed
+msgid "img_fav_add_desc"
+msgstr "Закачи ову слику на картицу омиљених"
+
+# en-hash: 4f9b5fa08f2ef86fdc5d0ceefc271981
+msgid "img_fav_remove"
+msgstr "Уклони из омиљених"
+
+# en-hash: 8ed41a217e1d246f5e006d5e6dc720a9
+msgid "img_fav_remove_desc"
+msgstr "Откачи са картице омиљених"
+
+# en-hash: d9b6af11964350ce99559d071f68d73e
+msgid "img_hide"
+msgstr "Сакриј слику"
+
+# en-hash: 6bc8c2a96ddfce1c60f55e1eeb88e80c
+msgid "img_hide_desc"
+msgstr "Уклони декоративну слику из галерије"
+
+# en-hash: de51ec39df0e42f73543d894cf2dd6db
+msgid "img_jump_desc"
+msgstr "Иди директно на ову илустрацију у читачу"
+
+# en-hash: c53e29ade0d34397a82744ec5b8097dc
+msgid "img_jump_page"
+msgstr "Иди на страну %d"
 
 # en-hash: 30936c8b483b8b104a4ad7821ce2262b
 msgid "img_no_favorites"
@@ -821,6 +941,18 @@ msgstr "Nema sačuvanih referenci serijala.\n\nKoristite meni ⋮ na bilo kojoj 
 msgid "img_no_series_detected"
 msgstr "Ова књига није део препознатог серијала.\n\nРеференце серијала су доступне само за књиге у серијалу."
 
+# en-hash: a95e43536640c2b7abce832f054ffb72
+msgid "img_open_gallery"
+msgstr "Отвори галерију слика"
+
+# en-hash: a50f3ff390f46e70291599089fc7a28f
+msgid "img_open_gallery_desc"
+msgstr "Прегледај све илустрације и мапе у књизи"
+
+# en-hash: 170312311cae4b48bf42e16b55d1c096
+msgid "img_rename_desc"
+msgstr "Уреди прилагођени наслов и опис слике"
+
 # en-hash: 52366b2ac097fd22d80d475b8b125d8c
 msgid "img_rename_title"
 msgstr "Преименуј ознаку"
@@ -828,6 +960,22 @@ msgstr "Преименуј ознаку"
 # en-hash: 393c3f5ea8ad35c02691d507bdbb31b0
 msgid "img_reveal"
 msgstr "Otkrij"
+
+# en-hash: 5ced6776d46c591ed73c49ef1e3db24b
+msgid "img_series_add"
+msgstr "Додај у материјале серијала"
+
+# en-hash: 1a82279710f12499d980f50ba4a21fe4
+msgid "img_series_add_desc"
+msgstr "Задржи мапу доступном у свим томовима: %s"
+
+# en-hash: 3b391ed3592bb0bb85c751f81875aad1
+msgid "img_series_remove"
+msgstr "Уклони из материјала серијала"
+
+# en-hash: b0b09da56e58434298de7e45842ad082
+msgid "img_series_remove_desc"
+msgstr "Уклони ову мапу из колекције серијала"
 
 # en-hash: 646ef4f9024779f1a04ee945deffb8d5
 msgid "img_spoiler_confirm"
@@ -848,6 +996,14 @@ msgstr "Omiljeno"
 # en-hash: 9d948e617b083222afc868add2f50ec2
 msgid "img_tab_series"
 msgstr "Серије"
+
+# en-hash: 3a98d08bfbe19be2cf6b914aba5acc75
+msgid "img_unhide"
+msgstr "Прикажи слику"
+
+# en-hash: 4e9a3ec4e0500093b3197941a6c20534
+msgid "img_unhide_desc"
+msgstr "Врати слику у главну галерију"
 
 # en-hash: 911af7aa209e00b49f3d6fd2afa92564
 msgid "img_untitled"
@@ -1545,6 +1701,90 @@ msgstr "Још увек нема података о хронологији.\n\n
 msgid "no_toc_found"
 msgstr "U ovom dokumentu nije pronađen sadržaj."
 
+# en-hash: 23e539dd2edaf4160e72a342ba13ed8c
+msgid "ob_ai_set_to"
+msgstr "%s AI постављен на %s"
+
+# en-hash: 101d5ea7ece5e9c2287383e95c9a7f32
+msgid "ob_api_key_title"
+msgstr "%s API кључ"
+
+# en-hash: dc403251d810d4f8a63f4a4af4783e57
+msgid "ob_configure_in_keys"
+msgstr "(подесите у API кључевима)"
+
+# en-hash: cc6011f665381f07f3879163fd67ef8b
+msgid "ob_connected_ms"
+msgstr "Повезано (%d ms)"
+
+# en-hash: 184b0865027174543c2d1479fd9b0434
+msgid "ob_connected_ok"
+msgstr "Успешно повезано!"
+
+# en-hash: 1be415f041c0d8f2e10093a7b4236694
+msgid "ob_connection_failed"
+msgstr "Повезивање није успело"
+
+# en-hash: e105dacac920c6a3fbfb772b633d518b
+msgid "ob_custom_api_n"
+msgstr "Прилагођени API %d: %s"
+
+# en-hash: a67a450ad16a6f361998bce941dd06d2
+msgid "ob_enter_claude_key"
+msgstr "Унесите свој Anthropic Claude API кључ (почиње са sk-ant-...):"
+
+# en-hash: 243c9d1e982f4ea623287e0ca953961b
+msgid "ob_enter_deepseek_key"
+msgstr "Унесите свој DeepSeek API кључ (почиње са sk-...):"
+
+# en-hash: c77fe37893ce2992c5aa11357fe58041
+msgid "ob_enter_openai_key"
+msgstr "Унесите свој OpenAI API кључ (почиње са sk-...):"
+
+# en-hash: d98139f37c01544fcdf222a3e2864c89
+msgid "ob_failed"
+msgstr "Неуспешно: %s"
+
+# en-hash: 1bd007602450e0b5a0b9658a67eeb4d9
+msgid "ob_gemini_recommended"
+msgstr "Google Gemini (бесплатно / препоручено)"
+
+# en-hash: 3bc05055cca067674664e07e23254146
+msgid "ob_imported_keys"
+msgstr "Увезено API кључева: %d из %s"
+
+# en-hash: 8d845485c30fec1098315ba42448414a
+msgid "ob_key_saved"
+msgstr "%s API кључ сачуван!"
+
+# en-hash: 62de5aa446c313d20888126b52f1e50b
+msgid "ob_model_hint"
+msgstr "нпр. %s"
+
+# en-hash: b65e3dbe064fefc452b8d89515d84a3f
+msgid "ob_no_key_configured"
+msgstr "Није подешен ниједан API кључ."
+
+# en-hash: db3f921088947d83680a80a0285ef414
+msgid "ob_not_configured"
+msgstr "Није подешено"
+
+# en-hash: b151615d85affb3a174b21d4cf491a45
+msgid "ob_not_set"
+msgstr "(није подешено)"
+
+# en-hash: aee9784c03b80d38d3271cde2b252b8d
+msgid "ob_unknown_error"
+msgstr "Непозната грешка"
+
+# en-hash: a86c33cbbf2a114f1366d10fa6501725
+msgid "ob_use_config_key"
+msgstr "Користи кључ из config.lua: %s"
+
+# en-hash: d0286c6c08fac5cf3a041411059244e4
+msgid "ob_use_ui_key"
+msgstr "Користи кључ подешен у интерфејсу: %s"
+
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
 msgstr "У реду"
@@ -1617,6 +1857,46 @@ msgstr "Veoma veliko"
 msgid "prefetch_horizon_desc"
 msgstr "Unapred generišite predstojeća poglavlja u pozadini dok ste na mreži, čuvajući opise bez spojlera dok ne stignete do njih:"
 
+# en-hash: 87ad7e70a6d54017a933389a756211ed
+msgid "pregen_ai_failed"
+msgstr "AI захтев није успео"
+
+# en-hash: eb7513af226034eb148da679a48e10c8
+msgid "pregen_all_done_prompt"
+msgstr "Сва поглавља (%d, сегмената: %d) су већ анализирана и сачувана у X-Ray кешу.\n\nДа ли желите да поново генеришете целу књигу? (Сва поглавља ће бити поново анализирана са ажурираним упитима и ограничењем по странама)"
+
+# en-hash: 7a13664889002f44317c5f71600eec91
+msgid "pregen_failed"
+msgstr "Претходно генерисање није могло да се заврши: %s"
+
+# en-hash: 6d06c32370070d8b4d0ab3de4d716a26
+msgid "pregen_preparing_batch"
+msgstr "Припрема следеће серије..."
+
+# en-hash: 9b27a605a99aad2684f075bc9ddb7385
+msgid "pregen_progress_chapters"
+msgstr "• Напредак: обрађено поглавља: %d од %d"
+
+# en-hash: ed9c2e861da8526bfbe612965fefa3d8
+msgid "pregen_progress_segments"
+msgstr "• Напредак: поглавље %d од %d (обрађено сегмената: %d од %d)"
+
+# en-hash: cb151edbd5dc2b3142993bf13542d592
+msgid "pregen_resume_prompt"
+msgstr "Већ је анализирано %d од %d поглавља (преостало %d).\n\nДа ли желите да наставите анализу преосталих поглавља или да све поново генеришете?"
+
+# en-hash: 554f361e2b48ca83a84ba6c2fb0d3ce2
+msgid "pregen_start_segments_prompt"
+msgstr "Сва поглавља (%d, сегмената: %d) биће редом анализирана у позадини. Новооткривена стања ликова, места и појмови из појмовника остаће без спојлера док не стигнете до њих.\n\nНаставити?"
+
+# en-hash: e13e7c8b1b9b25da608f29accda7209f
+msgid "pregen_status_text"
+msgstr "Претходно генерисање ради у позадини.\n\n%s\n• Тренутна серија:\n  • %s\n• Статус: %s (протекло %ds)\n"
+
+# en-hash: 9c8a77ee3bca206e3dfab19d94eb5127
+msgid "pregen_working"
+msgstr "У току..."
+
 # en-hash: dca66de2b9060580aeee1ad0b51381ac
 msgid "pregenerate_confirm_text"
 msgstr "Ovo će sekvencijalno skenirati i analizirati svih %d poglavlja u pozadini. Novootkrivena stanja likova, lokacije i pojmovi u glosaru ostaće bez spojlera dok ne stignete do njih.\n\nNastaviti?"
@@ -1660,6 +1940,10 @@ msgstr "Разлог"
 # en-hash: 1ec7919a887b228482b4fd9a80fcd324
 msgid "reasoning_about"
 msgstr "Контролише дубину 'размишљања' за моделе са резоновањем:\n\n• Није подешено: Не шаље се посебно упутство; модел користи своје подразумеване вредности.\n• Низак: Брзо, економично издвајање за једноставне књиге.\n• Средњи: Балансирана дубина за већину прича.\n• Висок: Детаљна анализа за сложене мреже ликова.\n\nОдноси се на: GPT-5.x (o1/o3/gpt-5), Claude (sonnet/opus/haiku), и Gemini 2.5+.\n\nНапомена: DeepSeek V4 резонује сам по себи — ово подешавање нема утицаја на њега."
+
+# en-hash: 81ad8178ce83cbd1efc18f033f34073e
+msgid "reasoning_desc"
+msgstr "Одређује време унутрашњег „размишљања” подржаних модела за резоновање."
 
 # en-hash: 655d20c1ca69519ca647684edbb2db35
 msgid "reasoning_high"
@@ -1893,6 +2177,10 @@ msgstr "Заустави"
 msgid "stop_pregeneration"
 msgstr "Zaustavi predgenerisanje"
 
+# en-hash: d021f1b08618fb543af3abfd95e1782a
+msgid "story_depth_about"
+msgstr "Одређује који ниво садржаја дефинише границе појединачних прича у режиму антологије.\n\n[B]• Аутоматски (препоручено):[/B] Аутоматски препознаје да ли су уноси највишег нивоа приче или структурни делови/томови.\n[B]• Ниво 1:[/B] Сваки унос највишег нивоа садржаја је прича.\n[B]• Ниво 2:[/B] Приче су уноси угнежђени под деловима/томовима највишег нивоа.\n[B]• Ниво 3:[/B] За дубоко угнежђене збирке."
+
 # en-hash: 582ff616b727759a2208c65b27b0d309
 msgid "story_recurring_pill"
 msgstr "Понављајући"
@@ -1916,6 +2204,26 @@ msgstr "Auto-detekcija (preporučeno)"
 # en-hash: d5ab485b1eaa22b6fb5e355f48859545
 msgid "story_toc_depth_desc"
 msgstr "Izaberite nivo sadržaja koji predstavlja pojedinačne priče:"
+
+# en-hash: 341faec0fb39bc478367a920aac0d0ba
+msgid "style_mention_about"
+msgstr "• [B]Сва помињања по страни:[/B] Подвлачи свако појављивање препознатих ликова, места и појмова на свакој страни.\n\n• [B]Само прво помињање по страни:[/B] Подвлачи само прво појављивање сваке ставке по страни, да поновљена имена не би затрпавала пасусе."
+
+# en-hash: 029d61c3c452a7983c4fc832991e8e68
+msgid "style_mention_desc"
+msgstr "Изаберите колико често се помињања подвлаче на свакој страни:"
+
+# en-hash: cfb93c9847f186a33ae4c5ef38f56135
+msgid "style_popup_about"
+msgstr "• [B]Панел фусноте (све радње):[/B] Отвара стандардни доњи X-Ray панел са радњама Појављивања, Хронологија, Ток приче, Википедија и Питај AI.\n\n• [B]Компактни облачић:[/B] Приказује облачић са стрелицом одмах изнад/испод додирнутог имена, који се сам затвара."
+
+# en-hash: 50d6bf6a2f4bd291b640a0b17a4a8227
+msgid "style_popup_desc"
+msgstr "Изаберите како се приказују детаљи када додирнете подвучену ставку у књизи:"
+
+# en-hash: 5c36c23bc035570cc787d1d85fda9e5d
+msgid "style_preview_desc"
+msgstr "Детектив-консултант у Лондону"
 
 # en-hash: d7c6deb856024d209d52d833b9f4c95d
 msgid "term_not_found"
@@ -2000,6 +2308,186 @@ msgstr "Rezime zaključno sa: %s"
 # en-hash: 18ef26fa3866e2ffbadb1882389aa50b
 msgid "timeline_summary_title"
 msgstr "Rezimiraj vremensku liniju"
+
+# en-hash: d1d44fec15ce848e721d9d99fe5d83df
+msgid "ui_all_images"
+msgstr "Све слике"
+
+# en-hash: 1d9451014cde262c4fb17d68b28d0aac
+msgid "ui_at_this_point"
+msgstr "У ОВОМ ТРЕНУТКУ"
+
+# en-hash: 6150f3c5814b8e5917cf87ffdb8a9e6e
+msgid "ui_book_n"
+msgstr "Књига %d"
+
+# en-hash: d22db41a9d78a3f7419c6b6c2974276b
+msgid "ui_chapter"
+msgstr "Поглавље"
+
+# en-hash: 6a4efca47ce0aae9a2fb91d426405a0e
+msgid "ui_chapter_abbr"
+msgstr "Погл. %s"
+
+# en-hash: 2925359a11ebf344ccd1a5b8f99a8efe
+msgid "ui_chapter_n"
+msgstr "Поглавље %s"
+
+# en-hash: c795dfff10a7c952f4c5438951e9ece9
+msgid "ui_cover"
+msgstr "Корице"
+
+# en-hash: bf525aae61fb59e365c6947b8e388623
+msgid "ui_cover_image"
+msgstr "Насловна слика"
+
+# en-hash: 7e8d50ff033b1565fc29ac2f054aee63
+msgid "ui_current_book_prefix"
+msgstr "Тренутна књига: %s"
+
+# en-hash: 8ce1978e7d28982555442643628e5409
+msgid "ui_current_book_timeline"
+msgstr "Хронологија тренутне књиге"
+
+# en-hash: e8fbc7a98a364964ec4c82eaa63022ad
+msgid "ui_current_story"
+msgstr "Тренутна прича"
+
+# en-hash: ea58ed5880ddb10b5fefc97c0aa27fdb
+msgid "ui_edit_book"
+msgstr "Уреди књигу"
+
+# en-hash: 1a434befae3f49ae09347ded52032f6f
+msgid "ui_entity"
+msgstr "Ставка"
+
+# en-hash: 78d9654bb37203e2a7eeb0bb139b5074
+msgid "ui_entity_underlines_found"
+msgstr "X-Ray: пронађено подвлачења ставки: %d."
+
+# en-hash: 5d690862ddecfee3e49d4cf782f5fe3a
+msgid "ui_future_hidden_all"
+msgstr "Заштита од спојлера активна (свих %d етапа је већ унутар тренутне позиције читања%s)."
+
+# en-hash: 05f94baef32e250a657f9d85be01648d
+msgid "ui_future_hidden_locked"
+msgstr "Будуће етапе сакривене (заштита од спојлера активна)."
+
+# en-hash: a358c23d3c765a54513edb31f75eedcc
+msgid "ui_future_revealed_all"
+msgstr "Будуће етапе приказане (свих %d етапа је већ унутар тренутне позиције читања%s)."
+
+# en-hash: 03071e422b7afa33346a3812f173face
+msgid "ui_future_revealed_locked"
+msgstr "Будуће етапе приказане (заштита од спојлера искључена)."
+
+# en-hash: 5f075ae3e1f9d0382bb8c4632991f96f
+msgid "ui_go"
+msgstr "Иди"
+
+# en-hash: 1d4d9852d98701123588ff8d61eed722
+msgid "ui_go_to_page"
+msgstr "Иди на страну"
+
+# en-hash: be53a0541a6d36f6ecb879fa2c584b08
+msgid "ui_image"
+msgstr "Слика"
+
+# en-hash: 3f2b730e4832ca6d3fad2590af0a0da8
+msgid "ui_image_load_failed"
+msgstr "Учитавање слике није успело"
+
+# en-hash: 37b69707b21cb17a0bea907799e1c893
+msgid "ui_initial_intro"
+msgstr "Прво представљање лика."
+
+# en-hash: 620ca521b371ec97155f34bb14a4bf46
+msgid "ui_maps_only"
+msgstr "Само мапе и дијаграми"
+
+# en-hash: 1f887bc38d17e08d8609a9b30f2a5dec
+msgid "ui_milestone_locked_label"
+msgstr "%s · Сакривено заштитом од спојлера"
+
+# en-hash: c7492802fe8ee7ad4e8098965fd2206b
+msgid "ui_milestone_locked_msg"
+msgstr "Ова етапа је сакривена заштитом од спојлера јер се налази иза ваше тренутне позиције читања.\n\nДодирните испод да прикажете будуће етапе ради тестирања."
+
+# en-hash: d0ed410393489b727b1ece3ef8ed4c5c
+msgid "ui_milestone_locked_toast"
+msgstr "Закључано заштитом од спојлера. Читајте даље да бисте откључали ову етапу."
+
+# en-hash: a5d4b7134f2af1d8d9acdf86256c347d
+msgid "ui_milestone_n"
+msgstr "Етапа %s"
+
+# en-hash: ba0a5fe31cbbdb70433b6035c90546aa
+msgid "ui_milestone_of"
+msgstr "Етапа %d од %d"
+
+# en-hash: b9937c9bb436ef265ee0c36d6e1574c6
+msgid "ui_no_items_matching"
+msgstr "Нема ставки које одговарају „%s”"
+
+# en-hash: 8399a9ba6296c56ef2493e1ef1f955eb
+msgid "ui_page_abbr"
+msgstr "стр. %s"
+
+# en-hash: ec2e9a76f283943d0ccde5352785731c
+msgid "ui_page_n"
+msgstr "Страна %s"
+
+# en-hash: b8065ad2628f1f82f3167af0947b3e43
+msgid "ui_page_of"
+msgstr "Страна %d од %d"
+
+# en-hash: c4c0e1f89fbb17e5d563f016a2ef6028
+msgid "ui_part_n_of"
+msgstr "%s (део %d/%d)"
+
+# en-hash: 43e8e2c9ce3305e99f4ba5c5eb25bba3
+msgid "ui_prior_books_in_series"
+msgstr "Претходне књиге серијала"
+
+# en-hash: f6072af1741a8eb45caa112fe83fa055
+msgid "ui_read_full_desc"
+msgstr "Прочитај цео опис..."
+
+# en-hash: 8912c5512db9003e5c8ce07b7ff36a88
+msgid "ui_recap"
+msgstr "Сажетак"
+
+# en-hash: 50c0a46a06c1ccac23deb9d14788c388
+msgid "ui_reworded_only"
+msgstr "Само преформулисано: од претходне етапе нису забележене нове чињенице."
+
+# en-hash: d2c24d59e0baff4d0155fbdf62590867
+msgid "ui_section"
+msgstr "Одељак"
+
+# en-hash: 786f0c8f037afbc7e7d327c066338367
+msgid "ui_story_arc_error"
+msgstr "Није могуће приказати ток приче: %s"
+
+# en-hash: eb0c4500e5978edadba964742280d6a2
+msgid "ui_story_n"
+msgstr "Прича %s"
+
+# en-hash: 03c812f40bff3efa1bc3e1ff38c7dfe6
+msgid "ui_unit_conversion"
+msgstr "Претварање јединица"
+
+# en-hash: 9642fc4f2df04a7068e2c40af6a8271b
+msgid "ui_unit_conversions_found"
+msgstr "Пронађено претварања јединица: %d"
+
+# en-hash: 911af7aa209e00b49f3d6fd2afa92564
+msgid "ui_untitled"
+msgstr "Без наслова"
+
+# en-hash: 5247d26748c46c246ad20ba1a697bee3
+msgid "ui_what_changed"
+msgstr "ШТА СЕ ПРОМЕНИЛО"
 
 # en-hash: f61824b403008733ff955da48052ee04
 msgid "unit_action_configure"
@@ -2096,6 +2584,30 @@ msgstr "Путописи"
 # en-hash: ccc1d907334fda22583f0023f90d05d5
 msgid "unit_book_type_unknown"
 msgstr "Непознато / Остало"
+
+# en-hash: 1bec555e5e5c43d1202c68302b4fd0a5
+msgid "unit_cat_area_label"
+msgstr "Површина (акер, хектар, m², кв. стопа...)"
+
+# en-hash: 70e87a7b2ec8024b8580709c4489e20a
+msgid "unit_cat_length_label"
+msgstr "Дужина (миља, стопа, инч, m, km...)"
+
+# en-hash: 01fe3dd0a4255617517928134cef8bce
+msgid "unit_cat_speed_label"
+msgstr "Брзина (mph, km/h)"
+
+# en-hash: c1faa2358c32fc4fcf32b9bf070f8eda
+msgid "unit_cat_temperature_label"
+msgstr "Температура (Фаренхајт, Целзијус)"
+
+# en-hash: 9db7fbf52ab4309cf1b656e71668e737
+msgid "unit_cat_volume_label"
+msgstr "Запремина (галон, шоља, литар, ml...)"
+
+# en-hash: 5ef40e7386ad41af86fd78a01c76cbd0
+msgid "unit_cat_weight_label"
+msgstr "Тежина / маса (фунта, унца, kg, g...)"
 
 # en-hash: 5b2e3a633a4d820d64aa4356495ab188
 msgid "unit_conv_direction"
@@ -2452,6 +2964,46 @@ msgstr "Изаберите добављача вештачке интелиге�
 # en-hash: b88c7d8b4f064676524e945ceb6fc35c
 msgid "welcome_tag"
 msgstr "ДОБРО ДОШЛИ У X-RAY"
+
+# en-hash: 092eaa7c2f6f84f50a21a3c5d1d86641
+msgid "ws_invalid_response"
+msgstr "Неважећи одговор од Cloud Relay."
+
+# en-hash: 51e5c8dbe2b0cdd0137636f20941098f
+msgid "ws_launch_error"
+msgstr "Грешка при покретању веб подешавања: %s"
+
+# en-hash: 2c3ab7be38abfe37aed3ec9dab3a4ace
+msgid "ws_local_launch_error"
+msgstr "Грешка при покретању локалног веб подешавања: %s"
+
+# en-hash: 7c97c0741e6bc9a1534c32e535c9ca85
+msgid "ws_local_port_error"
+msgstr "Није могуће покренути локални сервер на портовима 8088–8095."
+
+# en-hash: c6100030bd6edfbd414d12030fa8a4c0
+msgid "ws_local_steps"
+msgstr "1. Повежите телефон/рачунар на исту Wi-Fi мрежу.\n2. Скенирајте QR код изнад или отворите URL у прегледачу.\n3. Налепите свој API кључ на веб страници и додирните Сачувај."
+
+# en-hash: 42cd08444ffd9823bf4a06c4e5f8dec6
+msgid "ws_network_error"
+msgstr "Грешка мреже"
+
+# en-hash: 8419666b9d5a2d3533727ca2d0f734e0
+msgid "ws_relay_steps"
+msgstr "1. Скенирајте QR код или отворите линк на телефону/рачунару.\n2. Налепите свој API кључ на веб страници и додирните Сачувај."
+
+# en-hash: 80e42078e13457f72f5cab43a3fd5982
+msgid "ws_relay_unreachable"
+msgstr "Није могуће повезати се са Cloud Relay (%s). Проверите Wi-Fi везу."
+
+# en-hash: 7a5668b6aafe0f9653a8d371f0b846cd
+msgid "ws_relay_unreachable_local"
+msgstr "Није могуће повезати се са Cloud Relay (%s). Проверите Wi-Fi или пробајте режим локалног Wi-Fi-ја."
+
+# en-hash: ec80f9911a895ce496b41173b83a28f6
+msgid "ws_timeout"
+msgstr "Сесија упаривања је истекла. Покушајте поново."
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "xray_disabled_label"

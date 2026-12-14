@@ -18,6 +18,7 @@ local Font            = require("ui/font")
 local Blitbuffer      = require("ffi/blitbuffer")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local utils = require(plugin_path .. "xray_utils")
 
 local function _textHasCJK(text)
@@ -303,7 +304,7 @@ function XRayLogViewer:_rebuild()
 
     -- Next Button
     local next_btn = Button:new{
-        text = "Next ▶",
+        text = _L("next") .. " ▶",
         face = btn_face,
         padding_h = btn_padding_h,
         padding_v = btn_padding_v,
@@ -321,7 +322,7 @@ function XRayLogViewer:_rebuild()
 
     -- Close Button
     local close_btn = Button:new{
-        text = self.close_label or "Close",
+        text = self.close_label or _L("close"),
         face = btn_face,
         padding_h = btn_padding_h,
         padding_v = btn_padding_v,
@@ -455,7 +456,7 @@ function XRayLogViewer:_reloadFromDisk()
 
     -- Prepend skipped notice to the first page (earliest logs) if applicable
     if skipped > 0 and #pages > 0 then
-        pages[1] = string.format("[... %d earlier line(s) omitted ...]\n%s", skipped, pages[1])
+        pages[1] = _L("log_tail_notice", skipped) .. "\n" .. pages[1]
     end
 
     if #pages > 0 then
@@ -542,7 +543,7 @@ function M:viewLog(page_num)
 
     -- Prepend skipped notice to the first page (earliest logs) if applicable
     if skipped > 0 and #pages > 0 then
-        pages[1] = string.format("[... %d earlier line(s) omitted ...]\n%s", skipped, pages[1])
+        pages[1] = _L("log_tail_notice", skipped) .. "\n" .. pages[1]
     end
 
     local total_pages = #pages

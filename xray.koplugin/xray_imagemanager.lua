@@ -9,6 +9,7 @@ end
 if not ok_lfs or type(lfs) ~= "table" then lfs = nil end
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local utils = require(plugin_path .. "xray_utils")
 
 pcall(require, "ffi/loadlib")
@@ -861,7 +862,7 @@ function ImageManager:scanDocumentImages(ui, on_progress_cb)
         -- Fallback: Check document cover and pages
         local cover = {
             id = "img_cover",
-            title = "Cover Image",
+            title = _L("ui_cover_image"),
             page = 1,
             category = "illustration",
             href = "cover.jpg"
@@ -1117,7 +1118,7 @@ function ImageManager:scanEpubImages(book_path, total_pages, ui)
         if fname == cover_img_href or base_fname:find("cover") or (s_idx and s_idx == 1) then
             page_num = 1
             is_resolved = true
-            if not title:lower():find("cover") then title = "Cover" end
+            if not title:lower():find("cover") then title = _L("ui_cover") end
         elseif s_idx and spine_items[s_idx] then
             local s_href = spine_items[s_idx]
             local base_s = s_href:match("([^/]+)$") or s_href
@@ -1193,7 +1194,7 @@ function ImageManager:scanCbzImages(book_path, total_pages)
                 if entry.mode == "file" then
                     local lower_f = entry.path:lower()
                     if lower_f:match("%.jpe?g$") or lower_f:match("%.png$") or lower_f:match("%.webp$") then
-                        local title = string.format("Page %d", page_idx)
+                        local title = _L("ui_page_n", tostring(page_idx))
                         table.insert(images, {
                             id = "cbz_" .. tostring(page_idx),
                             href = entry.path,
@@ -1222,7 +1223,7 @@ function ImageManager:scanCbzImages(book_path, total_pages)
         if size_str and fname then
             local lower_f = fname:lower()
             if lower_f:match("%.jpe?g$") or lower_f:match("%.png$") or lower_f:match("%.webp$") then
-                local title = string.format("Page %d", page_idx)
+                local title = _L("ui_page_n", tostring(page_idx))
                 table.insert(images, {
                     id = "cbz_" .. tostring(page_idx),
                     href = fname,

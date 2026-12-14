@@ -90,11 +90,11 @@ Paso 1. Extrae {NUM_LOCS} ubicaciones significativas. SIN SPOILERS: Detente exac
 
 ALGORITMO PARA TÉRMINOS:
 Paso 0. Declara "book_type" como "fiction", "non_fiction", o "anthology" en la raíz del JSON.
-Paso 1. Si es non_fiction: extrae {NUM_TERMS} términos técnicos, acrónimos, jerga o conceptos significativos que los lectores no conocerían sin un conocimiento especializado. Utiliza categorías apropiadas como Acronym, Technical Term, Concept, o Jargon.
+Paso 1. Si es non_fiction: extrae {NUM_TERMS} términos técnicos, acrónimos, jerga o conceptos significativos que los lectores no conocerían sin un conocimiento especializado. Utiliza categorías apropiadas como Acrónimo, Término técnico, Concepto, o Jerga.
 Paso 2. Si es fiction o anthology: extrae {NUM_TERMS} elementos significativos de construcción de mundo (world-building) que un nuevo lector necesitaría que se le expliquen—tales como facciones inventadas, organizaciones, sistemas de magia, tecnologías, criaturas, idiomas o lore del universo.
    - NO incluyas nombres de personajes ni nombres de ubicaciones (esos se rastrean por separado).
    - DO NOT extraigas palabras o conceptos comunes del mundo real.
-   - Utiliza categorías apropiadas: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
+   - Utiliza categorías apropiadas: Facción, Sistema de magia, Tecnología, Criatura, Organización, Tradición, Idioma.
 Paso 3. Incluye lo que el acrónimo/frase representa en "expanded". Si no es un acrónimo/frase, repite el nombre.
 Paso 4. NO incluyas palabras cotidianas comunes.
 
@@ -141,7 +141,7 @@ FORMATO JSON REQUERIDO:
     {
       "name": "Término o acrónimo",
       "expanded": "Expansión completa o igual al nombre",
-      "category": "Acronym / Technical Term / Concept / Jargon",
+      "category": "Acrónimo / Término técnico / Concepto / Jerga",
       "definition": "Definición concisa en contexto (MÁX {MAX_TERM_DEF} caracteres)"
     }
   ],
@@ -214,7 +214,7 @@ FORMATO JSON REQUERIDO:
     {
       "name": "Término o Acrónimo",
       "expanded": "Expansión completa o igual al nombre",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / Acronym / Technical Term / Concept / Jargon",
+      "category": "Facción / Sistema de magia / Tecnología / Criatura / Organización / Tradición / Idioma / Acrónimo / Término técnico / Concepto / Jerga",
       "definition": "Definición concisa en contexto (MÁX {MAX_TERM_DEF} caracteres)"
     }
   ]
@@ -430,7 +430,7 @@ FORMATO JSON REQUERIDO:
       "intro_description": "Impresión inicial de 1 a 2 oraciones estrictamente en la primera mención, cero spoilers de páginas posteriores.",
       "page": 99,
       "role": "Función narrativa / importancia (p. ej., protagonista, investigador privado, socio, antagonista, víctima, cliente, sospechoso, personaje secundario, personaje menor)",
-      "status": "vivo",
+      "status": "alive",
       "description": "Descripción rica y específica del personaje (antecedentes, relaciones, intereses narrativos). Evita textos genéricos y registros de tareas triviales.",
       "evidence": "Fragmento corto"
     }
@@ -440,7 +440,7 @@ FORMATO JSON REQUERIDO:
       "name": "Nombre que coincida con el manifiesto conocido",
       "page": 95,
       "role": "Función narrativa / importancia actualizada (p. ej., protagonista, socio, antagonista, personaje secundario, etc.)",
-      "status": "vivo",
+      "status": "alive",
       "change": "Una oración corta que indique qué cambió desde el estado anterior (p. ej., 'Ascendido a socio tras el caso Shacklewell')",
       "description": "Descripción rica y acumulativa del personaje actualizada que refleje su nuevo estado e intereses en la historia",
       "evidence": "Fragmento corto"
@@ -547,7 +547,7 @@ FORMATO JSON REQUERIDO:
           "intro_description": "Impresión inicial de 1-2 oraciones estrictamente en la primera introducción, cero spoilers de páginas posteriores.",
           "page": 99,
           "role": "Rol narrativo / importancia (p. ej., Protagonista, Investigador privado, Socio, Antagonista, Víctima, Cliente, Sospechoso, Personaje secundario, Personaje menor)",
-          "status": "vivo",
+          "status": "alive",
           "description": "Descripción rica y específica del personaje (antecedentes, relaciones, lo que está en juego en la narrativa). Evite descripciones genéricas y registros de tareas triviales.",
           "evidence": "Breve fragmento"
         }
@@ -557,7 +557,7 @@ FORMATO JSON REQUERIDO:
           "name": "Nombre que coincida con el manifiesto conocido o personaje introducido en un capítulo anterior de este lote",
           "page": 95,
           "role": "Rol narrativo / importancia actualizado (p. ej., Protagonista, Socio, Antagonista, Personaje secundario, etc.)",
-          "status": "vivo",
+          "status": "alive",
           "change": "Una oración corta que mencione qué cambió desde el estado anterior (p. ej., 'Ascendido a socio después del caso Shacklewell')",
           "description": "Descripción de personaje rica y acumulativa actualizada que refleje su nuevo estado y lo que está en juego en la historia",
           "evidence": "Breve fragmento"
@@ -632,10 +632,10 @@ Responde únicamente con JSON:
     {
       "section": 1,
       "page": 42,
-      "role": "Narrative role (characters only)",
-      "status": "alive (characters only)",
-      "description": "Updated cumulative description",
-      "evidence": "Short excerpt"
+      "role": "Rol narrativo (solo personajes)",
+      "status": "alive (solo personajes)",
+      "description": "Descripción acumulativa actualizada",
+      "evidence": "Fragmento breve"
     }
   ]
 }]],
