@@ -642,6 +642,109 @@ describe("xray_chapteranalyzer", function()
         end)
     end)
 
+    describe("mention snippets", function()
+        local utf8_sub = analyzer.utf8_sub
+        -- The snippet code from before it stopped copying the whole chapter, as the reference
+        local function legacySnippet(text, match_pos, max_len)
+            max_len = max_len or 300
+            if not text or not match_pos then return "" end
+
+            -- Use pattern matching to find boundaries, which is much faster than byte loops in Lua
+            local before = text:sub(1, match_pos - 1)
+            local sent_start = 1
+            -- Find the last sentence-ending character before the match
+            local b_start, b_end = before:find("[.!?\n][^.!?\n]*$")
+            if b_start then
+                sent_start = b_start + 1
+            end
+
+            local after = text:sub(match_pos)
+            local sent_end = #text
+            -- Find the first sentence-ending character after the match
+            local a_start, a_end = after:find("[.!?\n]")
+            if a_start then
+                sent_end = match_pos + a_start - 1
+            end
+
+            -- Trim to max_len if still too long
+            if (sent_end - sent_start) > max_len then
+                local half = math.floor(max_len / 2)
+                sent_start = math.max(sent_start, match_pos - half)
+                sent_end = math.min(sent_end, match_pos + half)
+            end
+
+            return utf8_sub(text, sent_start, sent_end):gsub("^%s+", ""):gsub("%s+$", "")
+        end
+
+
+        local entity = { name = "Zorg", role = "Pirate" }
+        local toc_entry = { title = "C", page = 1, xpointer = "xp_ch1" }
+        local next_entry = { title = "D", page = 9, xpointer = "xp_ch2" }
+
+        local function snippetsOf(text)
+            local ui = { document = {
+                getTextFromXPointers = function() return text end,
+                getTotalPages = function() return 100 end,
+            } }
+            return analyzer:findMentionsInChapter(ui, entity, toc_entry, next_entry)
+        end
+        local function assertSameAsBefore(text)
+            local pos = text:find("Zorg", 1, true)
+            local mentions = snippetsOf(text)
+            assert.are.equal(1, #mentions)
+            assert.are.equal(legacySnippet(text, pos, 300), mentions[1].snippet)
+            assert.are.equal(mentions[1].snippet, AIHelper:sanitize_utf8(mentions[1].snippet))
+            return mentions[1].snippet
+        end
+
+        it("takes the sentence around a mention in the first and in the last sentence", function()
+            local text = "Zorg opened the door. Then the rain began. It rained all night. Finally Zorg left."
+            local m = snippetsOf(text)
+            assert.are.equal(2, #m)
+            assert.are.equal("Zorg opened the door.", m[1].snippet)
+            assert.are.equal(legacySnippet(text, text:find("Zorg left", 1, true), 300), m[2].snippet)
+        end)
+
+        it("trims a sentence that runs on past 300 characters on both sides", function()
+            local text = string.rep("word ", 90) .. "Zorg" .. string.rep(" more", 90) .. "."
+            local snippet = assertSameAsBefore(text)
+            assert.is_true(#snippet <= 310)
+        end)
+
+        it("handles a long run-up and a sentence that ends right after the mention", function()
+            assertSameAsBefore(string.rep("word ", 120) .. "Zorg. And then more text follows here.")
+        end)
+
+        it("handles a mention that starts a long sentence", function()
+            assertSameAsBefore("Intro here. Zorg" .. string.rep(" and so on", 80) .. ". The end.")
+        end)
+
+        it("never cuts accented letters, curly quotes or emoji in half", function()
+            local fillers = { "\195\169", "\226\128\153", "\240\159\152\128" }
+            for _, filler in ipairs(fillers) do
+                for extra = 0, 3 do
+                    local text = string.rep("x", extra) .. string.rep(filler, 160) .. " Zorg " .. string.rep(filler, 160)
+                    assertSameAsBefore(text)
+                end
+            end
+        end)
+
+        it("does not slow down when one chapter holds the whole book", function()
+            local sentence = "Some filler words go on here for a while, then stop. "
+            local parts = {}
+            for i = 1, 2000 do
+                parts[#parts + 1] = string.rep(sentence, 9) .. "Zorg arrived, " .. i .. " times over. "
+            end
+            local text = table.concat(parts)
+            assert.is_true(#text > 900000)
+            local started = os.clock()
+            local mentions = snippetsOf(text)
+            local seconds = os.clock() - started
+            assert.are.equal(2000, #mentions)
+            assert.is_true(seconds < 10, "took " .. seconds .. " s")
+        end)
+    end)
+
     describe("real mention pages", function()
         local function mockDoc(pages, lang)
             local function idx(xp) return tonumber(xp:match("^xp(%d+)$")) end
@@ -651,6 +754,8 @@ describe("xray_chapteranalyzer", function()
             doc.getPageFromXPointer = function(_, xp) return idx(xp) end
             doc.getNextVisibleWordEnd = function(_, xp) if xp == "xp" .. #pages then return "xp" .. (#pages + 1) end return xp end
             doc.getTextFromXPointers = function(_, a, b)
+                -- like the engine: one character between two equal positions
+                if a == b then return "?" end
                 local out = {}
                 for p = idx(a), idx(b) - 1 do out[#out + 1] = pages[p] end
                 return table.concat(out)
@@ -732,6 +837,25 @@ describe("xray_chapteranalyzer", function()
             local toc = analyzer:buildMentionToc(ui, {})
             assert.are.equal("xp1", toc[1].xpointer)
             assert.are.equal("1,2,4", pagesOf(analyzer:collectMentions(ui, entity, toc)))
+        end)
+
+        it("gives real pages when sections of several pages start at a page top (no TOC)", function()
+            -- 45 uneven pages: the 20 sections each span 2-3 pages and end exactly where a page starts
+            local pages, expected = {}, {}
+            for p = 1, 45 do
+                local filler = string.rep("filler ", (p * 7) % 23 + 3)
+                if p % 4 == 0 then
+                    pages[p] = filler .. "Alice spoke here. "
+                    expected[#expected + 1] = p
+                else
+                    pages[p] = filler
+                end
+            end
+            local ui = { rolling = {}, document = mockDoc(pages) }
+            local toc = analyzer:buildMentionToc(ui, {})
+            assert.is_true(#toc >= 15)
+            local mentions = analyzer:collectMentions(ui, entity, toc)
+            assert.are.equal(table.concat(expected, ","), pagesOf(mentions))
         end)
 
         it("scanMentionsAsync skips an unreadable chapter and still completes", function()

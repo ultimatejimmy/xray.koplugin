@@ -444,16 +444,25 @@ describe("xray_mentions", function()
             assert.is_nil(entity.last_mention_page)
 
             last_args.on_complete({ { page = 3 } }, true)
-            assert.are.equal("H1:100", entity.mention_layout)
+            assert.are.equal("v2:H1:100", entity.mention_layout)
             assert.are.equal(1, #entity.mentions)
             assert.are.equal(20, entity.last_mention_page)
         end)
 
         it("keeps mentions saved under the same layout", function()
-            local entity = { name = "Alice", mentions = { { page = 5 } }, last_mention_page = 20, mention_layout = "H1:100" }
+            local entity = { name = "Alice", mentions = { { page = 5 } }, last_mention_page = 20, mention_layout = "v2:H1:100" }
             plugin:showMentionsForEntity(entity)
             assert.are.equal(0, calls)
             assert.are.equal(1, #entity.mentions)
+        end)
+
+        it("rescans mentions saved by 26.12.14-beta, whose pages can be wrong", function()
+            local entity = { name = "Alice", mentions = { { page = 5 } }, last_mention_page = 20, mention_layout = "H1:100" }
+            plugin:showMentionsForEntity(entity)
+            assert.are.equal(1, calls)
+            assert.is_nil(last_args.min_page)
+            last_args.on_complete({ { page = 3 } }, true)
+            assert.are.equal("v2:H1:100", entity.mention_layout)
         end)
 
         it("rescans mentions saved before layouts were tracked", function()
@@ -477,7 +486,7 @@ describe("xray_mentions", function()
             last_args.on_complete({ { page = 3 } }, false)
             assert.is_nil(entity.mentions)
             assert.is_nil(entity.last_mention_page)
-            assert.are_not.equal("H1:100", entity.mention_layout) -- never tagged as scanned under this layout
+            assert.are_not.equal("v2:H1:100", entity.mention_layout) -- never tagged as scanned under this layout
             assert.is_nil(plugin.active_mention_scan)
         end)
 
