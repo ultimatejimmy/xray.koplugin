@@ -45,7 +45,11 @@ function M:build(doc, raw_text, start_xp, end_xp, yield_fn)
             if not ok_x or not xp or xp == "" then return nil end
             nx = xp
         end
-        local ok_t, chunk = pcall(doc.getTextFromXPointers, doc, cur, nx, false)
+        -- Between two equal positions the engine returns one character, not an empty string
+        local ok_t, chunk = true, ""
+        if cur ~= nx then
+            ok_t, chunk = pcall(doc.getTextFromXPointers, doc, cur, nx, false)
+        end
         if not ok_t then return nil end
         chunk = chunk or ""
         if #chunk > 0 then

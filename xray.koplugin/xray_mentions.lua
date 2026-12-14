@@ -31,6 +31,9 @@ end
 
 local M = {}
 
+-- Bump when a scan can give different results, so saved mentions are rescanned
+local MENTION_SCAN_VERSION = 2
+
 function M:showHighlightOverlay(boxes)
     self.scroll_highlight_boxes = boxes
     if self.ui and self.ui.view then
@@ -214,7 +217,7 @@ function M:getMentionLayoutKey()
     local doc = self.ui.document
     local ok, hash = pcall(function() return doc:getDocumentRenderingHash(false) end)
     local ok_c, count = pcall(function() return doc:getPageCount() end)
-    return tostring(ok and hash or "") .. ":" .. tostring(ok_c and count or "")
+    return "v" .. MENTION_SCAN_VERSION .. ":" .. tostring(ok and hash or "") .. ":" .. tostring(ok_c and count or "")
 end
 
 function M:showMentionsForEntity(entity)
