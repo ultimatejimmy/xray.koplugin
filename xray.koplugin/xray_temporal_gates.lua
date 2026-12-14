@@ -327,6 +327,7 @@ function M:_isGateRefinementBlocked()
     return (ai_pid and ai_pid > 0) or self.is_sequential_scan_active
         or self._entity_scan_in_progress or self._entity_scan_pid
         or self._unit_scan_in_progress or self._unit_scan_pid
+        or self._mention_scan_pid
 end
 
 function M:scheduleGateRefinement(retries)

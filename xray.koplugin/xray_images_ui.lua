@@ -975,6 +975,7 @@ function M:jumpToImagePage(page, image_entry)
             }
         end
     end
+    if self.rememberJumpOrigin then self:rememberJumpOrigin(pg) end
     self:closeAllMenus()
 
     -- If already on this page, show the return banner immediately

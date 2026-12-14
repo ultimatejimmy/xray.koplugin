@@ -540,6 +540,10 @@ function M:deduplicateByName(list, key, caller)
                 -- Merge mentions from incoming duplicate
                 if item.mentions and type(item.mentions) == "table" then
                     existing.mentions = existing.mentions or {}
+                    -- Pages from two layouts can't be mixed: the merged list must rescan
+                    if #item.mentions > 0 and item.mention_layout ~= existing.mention_layout then
+                        existing.mention_layout = nil
+                    end
                     for _, new_m in ipairs(item.mentions) do
                         table.insert(existing.mentions, new_m)
                     end
@@ -966,6 +970,9 @@ function M:mergeEntryItems(list, primary, secondary, ai_merged_desc)
     -- 4. Merge mentions from secondary into primary
     if secondary.mentions and type(secondary.mentions) == "table" then
         primary.mentions = primary.mentions or {}
+        if #secondary.mentions > 0 and secondary.mention_layout ~= primary.mention_layout then
+            primary.mention_layout = nil
+        end
         for _, m in ipairs(secondary.mentions) do
             table.insert(primary.mentions, m)
         end

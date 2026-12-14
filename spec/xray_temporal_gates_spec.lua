@@ -191,6 +191,15 @@ describe("xray_temporal_gates", function()
             assert.are.equal(1, #scheduled)
         end)
 
+        it("waits while a mention scan child is running", function()
+            plugin.characters = { provisional("Marley", 50, 100) }
+            plugin._mention_scan_pid = 4321
+            plugin:scheduleGateRefinement()
+            run_next()
+            assert.is_nil(plugin._gate_refine_pid)
+            assert.are.equal(1, #scheduled)
+        end)
+
         it("never searches on the UI thread when it cannot fork", function()
             plugin.characters = { provisional("Marley", 50, 100) }
             fail_fork = true

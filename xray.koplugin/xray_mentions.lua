@@ -10,6 +10,8 @@ local Event = require("ui/event")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local XRayConfig = require(plugin_path .. "xray_config")
+local mention_worker = require(plugin_path .. "xray_mention_worker")
+local xray_utils = require(plugin_path .. "xray_utils")
 
 local function safe_utf8_truncate(s, max_bytes)
     if not s or #s <= max_bytes then return s or "" end
@@ -60,6 +62,7 @@ function M:showHighlightOverlay(boxes)
 end
 
 function M:clearHighlightOverlay()
+    self:_cancelMentionHighlight()
     self.scroll_highlight_boxes = nil
     if self.ui and self.ui.view and self.ui.view.view_modules then
         self.ui.view.view_modules["xray_highlights"] = nil
@@ -204,6 +207,16 @@ function M:saveMentionsToCache()
     self.cache_manager:asyncSaveCache(doc_file, updated)
 end
 
+-- Identifies the page layout (font, margins, screen) the saved mention pages belong to.
+-- Reflowable books only; page numbers of fixed-layout books never change.
+function M:getMentionLayoutKey()
+    if not (self.ui and self.ui.rolling and self.ui.document) then return nil end
+    local doc = self.ui.document
+    local ok, hash = pcall(function() return doc:getDocumentRenderingHash(false) end)
+    local ok_c, count = pcall(function() return doc:getPageCount() end)
+    return tostring(ok and hash or "") .. ":" .. tostring(ok_c and count or "")
+end
+
 function M:showMentionsForEntity(entity)
     if self.destroyed or not self.ui or not self.ui.document then return end
     if not entity then return end
@@ -216,6 +229,13 @@ function M:showMentionsForEntity(entity)
         self:showMentionsMenu(entity); return
     end
     
+    -- Saved pages from another layout are wrong now: forget them and rescan
+    local layout_key = self:getMentionLayoutKey()
+    if layout_key and entity.mention_layout ~= layout_key then
+        entity.mentions = nil
+        entity.last_mention_page = nil
+    end
+
     -- If there's a running scan for a DIFFERENT entity, cancel it to avoid resource conflicts
     if self.active_mention_scan and self.active_mention_scan.cancel_handle then
         self.active_mention_scan.cancel_handle:cancel()
@@ -254,6 +274,8 @@ function M:showMentionsForEntity(entity)
             if toc[i] then table.insert(sliced_toc, toc[i]) end
         end
         if #sliced_toc > 0 then
+            -- The chapter after the story bounds its last chapter
+            sliced_toc.next_entry = toc[story.end_toc_idx + 1]
             toc = sliced_toc
         end
     end
@@ -267,7 +289,8 @@ function M:showMentionsForEntity(entity)
 
     local min_page = entity.last_mention_page
     if story and story.start_page then
-        min_page = math.max(min_page or story.start_page, story.start_page)
+        -- min_page means "already scanned", so the story's first page is still to scan
+        min_page = math.max(min_page or (story.start_page - 1), story.start_page - 1)
     end
     
     local target_end = max_page or (story and story.end_page) or math.huge
@@ -289,9 +312,9 @@ function M:showMentionsForEntity(entity)
 
     self.active_mention_scan = { entity_name = name, chapter_idx = 0, total_chapters = #toc, cancel_handle = nil }
     local scan_target = (self.getMentionView and self:getMentionView(entity)) or entity
-    self.active_mention_scan.cancel_handle = self.chapter_analyzer:scanMentionsAsync(
-        self.ui, scan_target, toc, min_page, max_page,
-        function(mentions_so_far, chapter_idx, total_chapters)
+    self.active_mention_scan.cancel_handle = mention_worker.startScan(self, {
+        target = scan_target, toc = toc, min_page = min_page, max_page = max_page,
+        on_progress = function(mentions_so_far, chapter_idx, total_chapters)
             if self.active_mention_scan and self.active_mention_scan.entity_name == name then
                 self.active_mention_scan.chapter_idx = chapter_idx
                 self.active_mention_scan.total_chapters = total_chapters
@@ -299,18 +322,25 @@ function M:showMentionsForEntity(entity)
                 if self.mentions_menu then self:updateMentionsMenuInPlace(entity) end
             end
         end,
-        function(new_mentions)
+        on_complete = function(new_mentions, complete)
             if self.active_mention_scan and self.active_mention_scan.entity_name == name then self.active_mention_scan = nil end
+            if complete == false then
+                -- A scan that stopped on an error is not a finished scan: keep nothing from it
+                -- so the next open scans the same pages again
+                if self.mentions_menu then self:updateMentionsMenuInPlace(entity) end
+                return
+            end
             entity.mentions = entity.mentions or {}
             for _, m in ipairs(new_mentions) do table.insert(entity.mentions, m) end
             table.sort(entity.mentions, function(a, b) return (a.page or 0) < (b.page or 0) end)
             
             entity.last_mention_page = target_end
+            entity.mention_layout = layout_key
             
             self:saveMentionsToCache()
             if self.mentions_menu then self:updateMentionsMenuInPlace(entity) end
-        end
-    )
+        end,
+    })
     self:showMentionsMenu(entity)
 end
 
@@ -400,6 +430,7 @@ function M:buildMentionsMenuItems(entity)
                     mentions = mentions
                 }
                 
+                self:rememberJumpOrigin(pg)
                 self:closeAllMenus()
                 UIManager:nextTick(function()
                     self.ui:handleEvent(Event:new("GotoPage", pg))
@@ -438,6 +469,17 @@ function M:updateMentionsMenuInPlace(entity)
     end
 end
 
+-- KOReader's own Back only returns to places pushed on its location stack. Push where the
+-- reader is before the first jump; further jumps from the return banner don't add more.
+function M:rememberJumpOrigin(target_page)
+    if self.return_banner then return end
+    if target_page and target_page == self.last_pageno then return end
+    local link = self.ui and self.ui.link
+    if link and link.addCurrentLocationToStack then
+        pcall(function() link:addCurrentLocationToStack() end)
+    end
+end
+
 function M:showMentionsMenu(entity)
     if not entity then return end
     
@@ -465,6 +507,129 @@ function M:showMentionsMenu(entity)
         end,
     }
     UIManager:show(self.mentions_menu, "ui")
+end
+
+local function _squash(str)
+    return (xray_utils:utf8Lower(str or ""):gsub("%s+", " "))
+end
+
+-- Keeps only the names that appear in the text on screen. `findText` runs on to the end of
+-- the book for a name that isn't there, so names that can't match are never searched.
+function M:_filterNamesOnScreen(names)
+    local doc = self.ui.document
+    local ok, text = pcall(function()
+        local first = doc:getCurrentPage()
+        local last = first + (doc.getVisiblePageCount and doc:getVisiblePageCount() or 1) + 1
+        if last > doc:getPageCount() then return nil end
+        -- the extra page covers scroll mode, where the screen can reach into the next page
+        return doc:getTextFromXPointers(doc:getPageXPointer(first), doc:getPageXPointer(last), false)
+    end)
+    if not ok or type(text) ~= "string" then return names end
+    text = _squash(text)
+    local found = {}
+    for _, name in ipairs(names) do
+        if text:find(_squash(name), 1, true) then table.insert(found, name) end
+    end
+    return found
+end
+
+-- Screen boxes of every match of `name` from the current page on, limited to what is visible
+function M:_findScreenBoxes(name, page, screen_h)
+    local doc = self.ui.document
+    local boxes = {}
+    local res = doc:findText(name, 0, 0, true, page, false, 500)
+    for _, r in ipairs(res or {}) do
+        local hit_boxes = doc:getScreenBoxesFromPositions(r.start, r["end"], true)
+        for _, box in ipairs(hit_boxes or {}) do
+            if box.y and box.y >= 0 and box.y < screen_h then
+                table.insert(boxes, { x = box.x, y = box.y, w = box.w, h = box.h })
+            end
+        end
+    end
+    return boxes
+end
+
+function M:_cancelMentionHighlight()
+    local job = self._mention_highlight_job
+    self._mention_highlight_job = nil
+    if not job then return end
+    if job.child then job.child.cancel("highlight cancelled") end
+    if job.timer then UIManager:unschedule(job.timer) end
+end
+
+function M:_highlightRolling(page, names)
+    self:_cancelMentionHighlight()
+    names = self:_filterNamesOnScreen(names)
+    if #names == 0 then return end
+
+    local doc = self.ui.document
+    local screen_h = Screen:getHeight()
+    local banner = self.return_banner
+    local job = {}
+    self._mention_highlight_job = job
+
+    local function show(boxes)
+        if self._mention_highlight_job ~= job or self.destroyed then return end
+        self._mention_highlight_job = nil
+        pcall(function() if doc.clearSelection then doc:clearSelection() end end)
+        -- The reader may have moved on while the search ran
+        if self.return_banner ~= banner or self.last_pageno ~= page then return end
+        boxes = _mergeBoxes(boxes)
+        if self.log then self:log("XRayPlugin: Generated " .. #boxes .. " highlight boxes") end
+        if #boxes > 0 then
+            self:showHighlightOverlay(boxes)
+            if self.ui.view.dialog then UIManager:setDirty(self.ui.view.dialog, "ui") end
+        end
+    end
+
+    -- No child available: one name per tick keeps each blocking step short
+    local function runSliced()
+        local boxes, i = {}, 0
+        local function step()
+            job.timer = nil
+            if self._mention_highlight_job ~= job or self.destroyed then return end
+            i = i + 1
+            if not names[i] then show(boxes); return end
+            local ok, found = pcall(self._findScreenBoxes, self, names[i], page, screen_h)
+            if ok then for _, b in ipairs(found) do table.insert(boxes, b) end end
+            job.timer = step
+            UIManager:scheduleIn(0.05, step)
+        end
+        job.timer = step
+        UIManager:scheduleIn(0.05, step)
+    end
+
+    if mention_worker.canFork(self) then
+        job.child = mention_worker.startChild(self, {
+            timeout = mention_worker.HIGHLIGHT_TIMEOUT,
+            work = function(write_fd, ffiutil)
+                local lines = {}
+                for _, name in ipairs(names) do
+                    for _, b in ipairs(self:_findScreenBoxes(name, page, screen_h)) do
+                        if #lines >= 500 then break end
+                        table.insert(lines, string.format("%d,%d,%d,%d",
+                            math.floor(b.x), math.floor(b.y), math.floor(b.w), math.floor(b.h)))
+                    end
+                end
+                ffiutil.writeToFD(write_fd, #lines > 0 and (table.concat(lines, "\n") .. "\n") or "")
+            end,
+            on_done = function(out)
+                job.child = nil
+                local boxes = {}
+                for x, y, w, h in out:gmatch("(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+)\n") do
+                    table.insert(boxes, { x = tonumber(x), y = tonumber(y), w = tonumber(w), h = tonumber(h) })
+                end
+                show(boxes)
+            end,
+            on_fail = function()
+                job.child = nil
+                if self._mention_highlight_job == job then runSliced() end
+            end,
+            on_abort = function() job.child = nil end,
+        })
+        if job.child then return end
+    end
+    runSliced()
 end
 
 function M:highlightMentionsOnPage(page, entity)
@@ -534,6 +699,13 @@ function M:highlightMentionsOnPage(page, entity)
             table.insert(names_to_search, entity)
         end
 
+        -- Reflowable books search from the current page, off the main thread
+        if self.ui.rolling then
+            self:_highlightRolling(page, names_to_search)
+            return
+        end
+
+        -- Paginated documents: whole-document search, boxes come with the hits
         local combined_res = {}
         for _, name in ipairs(names_to_search) do
             if self.log then self:log("XRayPlugin: highlightMentionsOnPage searching for name/alias: " .. tostring(name)) end
@@ -544,77 +716,28 @@ function M:highlightMentionsOnPage(page, entity)
                 end
             end
         end
-        
+
         if self.log then self:log("XRayPlugin: findAllText combined matches: " .. tostring(#combined_res)) end
-        
+
         if #combined_res > 0 then
             local merged_boxes = {}
-            local scroll_highlighted = false
-            
-            if self.ui.rolling then
-                if self.log then self:log("XRayPlugin: Processing matches in SCROLL mode") end
-                -- Scroll mode (XPointers)
-                local Screen = require("device").screen
-                local screen_h = Screen and Screen:getHeight() or 1000
-                local has_screen_boxes = false
-                
-                for _, r in ipairs(combined_res) do
-                    if self.ui.document.getScreenBoxesFromPositions then
-                        local boxes = self.ui.document:getScreenBoxesFromPositions(r.start, r["end"], true)
-                        if boxes then
-                            for _, box in ipairs(boxes) do
-                                if box.y and box.y >= 0 and box.y < screen_h then
-                                    table.insert(merged_boxes, box)
-                                    has_screen_boxes = true
-                                end
-                            end
-                        end
-                    end
-                end
-                
-                -- Fallback to native single selection highlight if no boxes were generated
-                if not has_screen_boxes then
-                    for _, r in ipairs(combined_res) do
-                        if not scroll_highlighted then
-                            if self.ui.document.getTextFromXPointers then
-                                self.ui.document:getTextFromXPointers(r.start, r["end"], true)
-                            end
-                            scroll_highlighted = true
-                        end
-                    end
-                end
-            else
-                if self.log then self:log("XRayPlugin: Processing matches in PAGINATED mode") end
-                -- Paginated mode
-                for _, r in ipairs(combined_res) do
-                    -- In paginated mode, r.start is the 1-based page number
-                    if r.start == page then
-                        if r.boxes then
-                            for _, box in ipairs(r.boxes) do
-                                local page_box = self.ui.document:nativeToPageRectTransform(page, box)
-                                if page_box then
-                                    table.insert(merged_boxes, page_box)
-                                end
-                            end
+            for _, r in ipairs(combined_res) do
+                -- In paginated mode, r.start is the 1-based page number
+                if r.start == page and r.boxes then
+                    for _, box in ipairs(r.boxes) do
+                        local page_box = self.ui.document:nativeToPageRectTransform(page, box)
+                        if page_box then
+                            table.insert(merged_boxes, page_box)
                         end
                     end
                 end
             end
 
-            
             merged_boxes = _mergeBoxes(merged_boxes)
             if self.log then self:log("XRayPlugin: Generated " .. #merged_boxes .. " highlight boxes") end
-            
-            if #merged_boxes > 0 then
-                if self.ui.rolling then
-                    self:showHighlightOverlay(merged_boxes)
-                else
-                    self.ui.view.highlight.temp[page] = merged_boxes
-                end
-            end
 
-            
-            if not self.ui.rolling and (#merged_boxes > 0 or scroll_highlighted) then
+            if #merged_boxes > 0 then
+                self.ui.view.highlight.temp[page] = merged_boxes
                 if self.log then self:log("XRayPlugin: Triggering UI repaint...") end
                 -- Attempt multiple ways to trigger a repaint safely
                 if UIManager then

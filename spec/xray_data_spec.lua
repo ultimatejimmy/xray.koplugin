@@ -89,6 +89,38 @@ describe("xray_data", function()
         end)
     end)
 
+    describe("mention layout tag on merge", function()
+        it("deduplicateByName drops the tag when the layouts differ, keeps it when equal", function()
+            local list = {
+                { name = "John Watson", aliases = { "Watson" }, mentions = { { page = 1 } }, mention_layout = "A:100" },
+                { name = "Watson", mentions = { { page = 2 } }, mention_layout = "B:150" },
+            }
+            local result = xray_data:deduplicateByName(list, "name")
+            assert.are.equal(1, #result)
+            assert.are.equal(2, #result[1].mentions)
+            assert.is_nil(result[1].mention_layout)
+
+            local same = xray_data:deduplicateByName({
+                { name = "John Watson", aliases = { "Watson" }, mentions = { { page = 1 } }, mention_layout = "A:100" },
+                { name = "Watson", mentions = { { page = 2 } }, mention_layout = "A:100" },
+            }, "name")
+            assert.are.equal("A:100", same[1].mention_layout)
+        end)
+
+        it("mergeEntryItems drops the tag only when the incoming mentions came from another layout", function()
+            local a = { name = "Arthur", mentions = { { page = 1 } }, mention_layout = "A:100" }
+            local b = { name = "Artie", mentions = { { page = 2 } }, mention_layout = "B:150" }
+            xray_data:mergeEntryItems({ a, b }, a, b)
+            assert.are.equal(2, #a.mentions)
+            assert.is_nil(a.mention_layout)
+
+            local c = { name = "Carl", mentions = { { page = 1 } }, mention_layout = "A:100" }
+            local d = { name = "Karl", mentions = {}, mention_layout = "B:150" }
+            xray_data:mergeEntryItems({ c, d }, c, d)
+            assert.are.equal("A:100", c.mention_layout)
+        end)
+    end)
+
     describe("assignTimelinePages", function()
         it("should match by exact name", function()
             local timeline = { { chapter = "Chapter 1" } }

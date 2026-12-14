@@ -348,6 +348,16 @@ describe("xray_unitscanner async and background execution", function()
             assert.is_true(child_ran)
         end)
 
+        it("defers scanBookForUnits while a mention scan child is running", function()
+            plugin._mention_scan_pid = 4321
+            plugin:scanBookForUnits(true)
+            assert.is_false(child_ran)
+            assert.are.equal(1, plugin._unit_scan_entity_retries)
+            plugin._mention_scan_pid = nil
+            plugin:scanBookForUnits(true)
+            assert.is_true(child_ran)
+        end)
+
         it("retains FFI subprocess support on Kobo in xray_unitscanner._getFFIUtil", function()
             Device.isKobo = function() return true end
             assert.is_not_nil(plugin._getFFIUtil())

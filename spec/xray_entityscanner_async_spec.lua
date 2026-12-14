@@ -234,6 +234,16 @@ describe("xray_entityscanner async background scanning & overlay", function()
         xray_utils._readFD = orig_read
     end)
 
+    it("defers the entity scan while a mention scan child is running", function()
+        plugin._mention_scan_pid = 4321
+        plugin:scanBookForEntities(true)
+        assert.is_false(child_ran)
+        assert.is_nil(plugin._entity_scan_in_progress)
+        plugin._mention_scan_pid = nil
+        advance_time(5)
+        assert.is_true(child_ran)
+    end)
+
     it("handles watchdog timeout by cancelling subprocess", function()
         is_done_flag = false -- simulate hung child
         plugin:scanBookForEntities(true)
