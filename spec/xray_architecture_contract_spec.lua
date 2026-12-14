@@ -139,12 +139,30 @@ describe("X-Ray Architecture Contract Spec", function()
                 "showMentionsForEntity", "buildMentionsMenuItems",
                 "updateMentionsMenuInPlace", "showMentionsMenu",
                 "highlightMentionsOnPage", "clearHighlightOverlay",
-                "showReturnBanner", "saveMentionsToCache"
+                "showReturnBanner", "saveMentionsToCache",
+                "getMentionLayoutKey", "rememberJumpOrigin", "_highlightRolling",
+                "_filterNamesOnScreen", "_findScreenBoxes", "_cancelMentionHighlight"
             }
             for _, m in ipairs(expected_mentions_methods) do
                 assert.is_not_nil(xray_mentions[m], "Missing method on xray_mentions: " .. m)
                 assert.are.equal("function", type(xray_mentions[m]), "Expected function for xray_mentions." .. m)
             end
+        end)
+
+        it("the mention page map, worker and analyzer split export what the scan relies on", function()
+            local pages = require("xray_mention_pages")
+            for _, m in ipairs({ "isSupported", "getDocumentEnd", "build", "pageAt" }) do
+                assert.are.equal("function", type(pages[m]), "Missing xray_mention_pages." .. m)
+            end
+            local worker = require("xray_mention_worker")
+            for _, m in ipairs({ "canFork", "startChild", "startScan" }) do
+                assert.are.equal("function", type(worker[m]), "Missing xray_mention_worker." .. m)
+            end
+            local analyzer = require("xray_chapteranalyzer")
+            for _, m in ipairs({ "buildMentionToc", "collectMentions", "scanMentionsAsync", "findMentionsInChapter" }) do
+                assert.are.equal("function", type(analyzer[m]), "Missing ChapterAnalyzer." .. m)
+            end
+            assert.are.equal("function", type(require("xray_utils").readChildProgress))
         end)
 
         it("xray_unitscanner and xray_entityscanner export all required methods", function()

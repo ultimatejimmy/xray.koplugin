@@ -2138,6 +2138,7 @@ function EntityListOverlay:onItemSelect(item)
             entity = self.entity,
             mentions = self.raw_items or {}
         }
+        if p.rememberJumpOrigin then p:rememberJumpOrigin(item.page) end
         self:close()
         p:closeAllMenus()
         local Event = require("ui/event")

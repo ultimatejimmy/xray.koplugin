@@ -76,9 +76,6 @@ describe("xray_unitscanner async and background execution", function()
             terminateSubProcess = function(pid)
                 terminated_pid = pid
             end,
-            readFromFD = function(fd, size)
-                return ""
-            end,
             readAllFromFD = function(fd)
                 read_calls = read_calls + 1
                 return pipe_written
@@ -185,6 +182,28 @@ describe("xray_unitscanner async and background execution", function()
         assert.truthy(last_notif.text:find("unit conversions found"))
 
         package.loaded["ui/widget/notification"].new = orig_notif_new
+    end)
+
+    it("reports child progress to the manual dialog while the scan runs", function()
+        local xray_utils = require("xray_utils")
+        local orig_read = xray_utils._readFD
+        assert.is_nil(fake_ffiutil.readFromFD)
+        xray_utils._readFD = function(_, size) return pipe_written:sub(1, size) end
+
+        is_done_flag = false
+        plugin:scanBookForUnits(true)
+        local reported = {}
+        plugin._unit_scan_dialog.reportProgress = function(_, pct) table.insert(reported, pct) end
+
+        plugin._unit_scan_poll_fn()
+        assert.are.equal(1, #reported)
+        assert.is_true(reported[1] >= 0 and reported[1] <= 100)
+
+        plugin._unit_scan_poll_fn()
+        assert.are.equal(1, #reported)
+
+        plugin:_cancelUnitScanChild("test done")
+        xray_utils._readFD = orig_read
     end)
 
     it("terminates subprocess cleanly when user cancels/dismisses dialog", function()
@@ -326,6 +345,16 @@ describe("xray_unitscanner async and background execution", function()
             plugin:scanBookForUnits(true)
 
             assert.is_true(flushed)
+            assert.is_true(child_ran)
+        end)
+
+        it("defers scanBookForUnits while a mention scan child is running", function()
+            plugin._mention_scan_pid = 4321
+            plugin:scanBookForUnits(true)
+            assert.is_false(child_ran)
+            assert.are.equal(1, plugin._unit_scan_entity_retries)
+            plugin._mention_scan_pid = nil
+            plugin:scanBookForUnits(true)
             assert.is_true(child_ran)
         end)
 

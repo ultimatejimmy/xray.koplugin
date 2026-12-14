@@ -107,6 +107,49 @@ describe("xray_utils", function()
         end)
     end)
 
+    describe("readChildProgress", function()
+        local orig_read
+        before_each(function() orig_read = utils._readFD end)
+        after_each(function() utils._readFD = orig_read end)
+
+        local function fakeFFI(pending)
+            return { getNonBlockingReadSize = function() return #pending end }
+        end
+
+        it("returns the latest complete progress value and keeps the buffer", function()
+            local pending = "p:10\np:42\n"
+            utils._readFD = function(_, size) return pending:sub(1, size) end
+            local buf, pct = utils:readChildProgress(fakeFFI(pending), 5, "")
+            assert.are.equal(42, pct)
+            assert.are.equal("p:10\np:42\n", buf)
+        end)
+
+        it("ignores a half-written line until it completes", function()
+            utils._readFD = function() return "p:5" end
+            local buf, pct = utils:readChildProgress(fakeFFI("p:5"), 5, "p:20\n")
+            assert.are.equal(20, pct)
+            utils._readFD = function() return "5\n" end
+            buf, pct = utils:readChildProgress(fakeFFI("5\n"), 5, buf)
+            assert.are.equal(55, pct)
+        end)
+
+        it("does nothing when nothing is waiting, or the size is unavailable", function()
+            utils._readFD = function() error("must not read") end
+            local buf, pct = utils:readChildProgress(fakeFFI(""), 5, "ok:3\n")
+            assert.are.equal("ok:3\n", buf)
+            assert.is_nil(pct)
+            buf, pct = utils:readChildProgress({ getNonBlockingReadSize = function() end }, 5, "")
+            assert.are.equal("", buf)
+            buf = utils:readChildProgress({}, nil, nil)
+            assert.are.equal("", buf)
+        end)
+
+        it("returns an empty string when the real read fails", function()
+            utils._readFD = orig_read
+            assert.are.equal("", utils._readFD("not_an_fd", 8))
+        end)
+    end)
+
     describe("flattenTOC", function()
         it("flattens a nested TOC structure with array children", function()
             local nested_toc = {

@@ -641,4 +641,131 @@ describe("xray_chapteranalyzer", function()
             assert.is_nil(result:find("Page 20 highlight"))
         end)
     end)
+
+    describe("real mention pages", function()
+        local function mockDoc(pages, lang)
+            local function idx(xp) return tonumber(xp:match("^xp(%d+)$")) end
+            local doc = {}
+            doc.getPageCount = function() return #pages end
+            doc.getPageXPointer = function(_, p) if p > #pages + 1 then return "" end return "xp" .. p end
+            doc.getPageFromXPointer = function(_, xp) return idx(xp) end
+            doc.getNextVisibleWordEnd = function(_, xp) if xp == "xp" .. #pages then return "xp" .. (#pages + 1) end return xp end
+            doc.getTextFromXPointers = function(_, a, b)
+                local out = {}
+                for p = idx(a), idx(b) - 1 do out[#out + 1] = pages[p] end
+                return table.concat(out)
+            end
+            doc.getTotalPages = function() return #pages end
+            doc.getProps = function() return { language = lang or "en" } end
+            doc.findAllText = function() error("the book must never be searched") end
+            return doc
+        end
+        local function pagesOf(mentions)
+            local t = {}
+            for _, m in ipairs(mentions) do t[#t + 1] = m.page end
+            return table.concat(t, ",")
+        end
+        local entity = { name = "Alice", role = "Hero" }
+
+        it("uses the real page where the linear estimate is wrong", function()
+            -- Page 1 is short, page 2 long: the mention sits early in the chapter text but on page 2
+            local pages = { "Short page. ", "Then Alice walked a long way. " .. string.rep("filler ", 25) }
+            local ui = { rolling = {}, document = mockDoc(pages) }
+            local entry = { title = "C1", page = 1, xpointer = "xp1" }
+            local nxt = { title = "C2", page = 3, xpointer = "xp3" }
+            local m = analyzer:findMentionsInChapter(ui, entity, entry, nxt)
+            assert.are.equal(1, #m)
+            assert.are.equal(2, m[1].page)
+        end)
+
+        it("gives declined forms the real page too", function()
+            local pages = { "Uvod. ", "Videla Petrovi a jeho brata. " }
+            local ui = { rolling = {}, document = mockDoc(pages, "sk") }
+            local m = analyzer:findMentionsInChapter(ui, { name = "Peter", role = "Hrdina" },
+                { title = "K1", page = 1, xpointer = "xp1" }, { title = "K2", page = 3, xpointer = "xp3" })
+            assert.are.equal(1, #m)
+            assert.are.equal(2, m[1].page)
+        end)
+
+        it("keeps the estimate when the page texts do not add up to the chapter text", function()
+            local pages = { "Alice here. ", "More text. " }
+            local doc = mockDoc(pages)
+            local orig = doc.getTextFromXPointers
+            doc.getTextFromXPointers = function(d, a, b)
+                local txt = orig(d, a, b)
+                -- the whole chapter read differs from the sum of its pages
+                if a == "xp1" and b == "xp3" then return txt .. " (extra)" end
+                return txt
+            end
+            local m = analyzer:findMentionsInChapter({ rolling = {}, document = doc }, entity,
+                { title = "C1", page = 1, xpointer = "xp1" }, { title = "C2", page = 3, xpointer = "xp3" })
+            assert.are.equal(1, #m)
+            assert.are.equal(1, m[1].page)
+        end)
+
+        it("spreads the last chapter's mentions over its pages", function()
+            local pages = { "Alice. ", "Alice again. ", "Nothing. ", "Alice last." }
+            local ui = { rolling = {}, document = mockDoc(pages) }
+            local mentions = analyzer:collectMentions(ui, entity, { { title = "Only", page = 1, xpointer = "xp1" } })
+            assert.are.equal("1,2,4", pagesOf(mentions))
+        end)
+
+        it("bounds the last chapter of a slice by next_entry", function()
+            local pages = { "Alice. ", "Alice again. ", "Nothing. ", "Alice last." }
+            local ui = { rolling = {}, document = mockDoc(pages) }
+            local toc = { { title = "Story", page = 1, xpointer = "xp1" }, next_entry = { title = "Next", page = 3, xpointer = "xp3" } }
+            assert.are.equal("1,2", pagesOf(analyzer:collectMentions(ui, entity, toc)))
+        end)
+
+        it("leaves out mentions after max_page and keeps those after min_page only", function()
+            local pages = { "Alice. ", "Alice again. ", "Nothing. ", "Alice last." }
+            local ui = { rolling = {}, document = mockDoc(pages) }
+            local toc = { { title = "Only", page = 1, xpointer = "xp1" } }
+            assert.are.equal("1,2", pagesOf(analyzer:collectMentions(ui, entity, toc, nil, 2)))
+            assert.are.equal("2,4", pagesOf(analyzer:collectMentions(ui, entity, toc, 1, nil)))
+        end)
+
+        it("finds mentions in an EPUB with no table of contents", function()
+            -- sections shorter than 10 characters are skipped, so pad each page
+            local pages = { "Alice here. ", "Alice again. ", "Nothing here. ", "Alice at the end." }
+            local ui = { rolling = {}, document = mockDoc(pages) }
+            local toc = analyzer:buildMentionToc(ui, {})
+            assert.are.equal("xp1", toc[1].xpointer)
+            assert.are.equal("1,2,4", pagesOf(analyzer:collectMentions(ui, entity, toc)))
+        end)
+
+        it("scanMentionsAsync skips an unreadable chapter and still completes", function()
+            local UIManager = require("ui/uimanager")
+            local orig = UIManager.scheduleIn
+            local queue = {}
+            UIManager.scheduleIn = function(_, d, fn) table.insert(queue, type(d) == "function" and d or fn) end
+            local ui = { rolling = {}, document = mockDoc({ "Alice. " }) }
+            ui.document.getTextFromXPointers = function() error("engine failure") end
+            local got
+            analyzer:scanMentionsAsync(ui, entity, { { title = "C", page = 1, xpointer = "xp1" } }, nil, nil, nil,
+                function(m, complete) got = { m = m, complete = complete } end)
+            for _ = 1, 20 do local fn = table.remove(queue, 1); if not fn then break end; fn() end
+            UIManager.scheduleIn = orig
+            -- an unreadable chapter is skipped, the scan still finishes
+            assert.is_not_nil(got)
+            assert.is_true(got.complete)
+            assert.are.equal(0, #got.m)
+        end)
+
+        it("scanMentionsAsync reports a scan that died on an error as incomplete", function()
+            local UIManager = require("ui/uimanager")
+            local orig = UIManager.scheduleIn
+            local queue = {}
+            UIManager.scheduleIn = function(_, d, fn) table.insert(queue, type(d) == "function" and d or fn) end
+            local ui = { rolling = {}, document = mockDoc({ "Alice. " }) }
+            local got
+            analyzer:scanMentionsAsync(ui, entity, { 5 }, nil, nil, nil,
+                function(m, complete) got = { m = m, complete = complete } end)
+            for _ = 1, 20 do local fn = table.remove(queue, 1); if not fn then break end; fn() end
+            UIManager.scheduleIn = orig
+            assert.is_not_nil(got)
+            assert.is_false(got.complete)
+            assert.is_nil(analyzer._mention_doc_end)
+        end)
+    end)
 end)

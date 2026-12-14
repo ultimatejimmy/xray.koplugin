@@ -3,6 +3,7 @@ local logger = require("logger")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local AIHelper = require(plugin_path .. "xray_aihelper")
 local xray_utils = require(plugin_path .. "xray_utils")
+local mention_pages = require(plugin_path .. "xray_mention_pages")
 
 -- Helper function to flatten KOReader's nested TOC tree
 local function flattenTOC(nodes, flat_list, current_depth)
@@ -1586,6 +1587,8 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
     local name = entity.name
     local name_lower = name:lower()
     local chapter_mentions = {}
+    local can_map = mention_pages:isSupported(ui.document, toc_entry.xpointer)
+    local chapter_end_xp
 
     -- Load chapter text first so we can use frequency analysis when building terms
     local ok, raw_text = pcall(function()
@@ -1618,10 +1621,15 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
             end
             if ui.document.getTextFromXPointers then
                 local end_xp = next_toc_entry and next_toc_entry.xpointer
+                if not end_xp and can_map then
+                    -- The last chapter runs to the end of the document
+                    end_xp = self._mention_doc_end or mention_pages:getDocumentEnd(ui.document)
+                end
                 if not end_xp and ui.document.getEndXPointer then
                     end_xp = ui.document:getEndXPointer()
                 end
                 if end_xp then
+                    chapter_end_xp = end_xp
                     return ui.document:getTextFromXPointers(toc_entry.xpointer, end_xp) or ""
                 end
             end
@@ -1885,7 +1893,8 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
 
 
     local last_yield = os.clock()
-    
+    local map -- nil = not built yet, false = could not be built
+
     while true do
         local min_p = math.huge
         local best_term = nil
@@ -1903,20 +1912,29 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
         
         local match_pos = min_p
 
-        local start_page = tonumber(toc_entry.page) or 1
-        local end_page = next_toc_entry and tonumber(next_toc_entry.page) or (ui.document.getTotalPages and ui.document:getTotalPages()) or start_page
-        if end_page < start_page then end_page = start_page end
-        
-        local est_page = start_page
-        local total_chars = #raw_text
-        if total_chars > 0 and end_page > start_page then
-            local fraction = match_pos / total_chars
-            est_page = math.floor(start_page + ((end_page - start_page) * fraction))
+        -- Real page from the chapter's page map; the estimate only when it can't be built
+        if can_map and chapter_end_xp and map == nil then
+            map = mention_pages:build(ui.document, raw_text, toc_entry.xpointer, chapter_end_xp, yield_fn) or false
+        end
+        local page = map and mention_pages:pageAt(map, match_pos)
+        if not page then
+            local start_page = tonumber(toc_entry.page) or 1
+            local end_page = next_toc_entry and tonumber(next_toc_entry.page)
+                or (ui.document.getTotalPages and ui.document:getTotalPages())
+                or (ui.document.getPageCount and ui.document:getPageCount()) or start_page
+            if end_page < start_page then end_page = start_page end
+
+            page = start_page
+            local total_chars = #raw_text
+            if total_chars > 0 and end_page > start_page then
+                local fraction = match_pos / total_chars
+                page = math.floor(start_page + ((end_page - start_page) * fraction))
+            end
         end
 
         table.insert(chapter_mentions, {
             chapter = toc_entry.title or "???",
-            page    = est_page,
+            page    = page,
             snippet = extractSentenceSnippet(raw_text, match_pos, 300),
         })
         
@@ -1929,13 +1947,89 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
             end
         end
 
-        -- Yield every 100ms to keep UI alive
-        if yield_fn and (os.clock() - last_yield > 0.1) then
+        -- Yield every 30ms to keep UI alive
+        if yield_fn and (os.clock() - last_yield > 0.03) then
             yield_fn()
             last_yield = os.clock()
         end
     end
     return chapter_mentions
+end
+
+-- The TOC to scan: the book's own, or evenly spread sections when it has none.
+function ChapterAnalyzer:buildMentionToc(ui, toc)
+    if toc and #toc > 0 then return toc end
+    local doc = ui.document
+    local page_count = doc:getPageCount() and doc:getPageCount() or (doc.getTotalPages and doc:getTotalPages()) or 100
+    local num_sections = math.min(20, page_count)
+    local step = math.floor(page_count / num_sections)
+    if step < 1 then step = 1 end
+    local scan_toc = {}
+    for idx = 1, num_sections do
+        local p = (idx - 1) * step + 1
+        local xp = "page:" .. p
+        if ui.rolling and doc.getPageXPointer then
+            local ok, rxp = pcall(doc.getPageXPointer, doc, p)
+            if ok and type(rxp) == "string" and rxp ~= "" then xp = rxp end
+        end
+        table.insert(scan_toc, {
+            title = (ui.loc and ui.loc:t("this_page") or "Section") .. " " .. idx,
+            page = p,
+            xpointer = xp
+        })
+    end
+    return scan_toc
+end
+
+-- Finds every mention of `entity` in the given chapters and returns them in order.
+-- opts: yield_fn(), on_chapter(mentions, i, total), is_cancelled()
+-- Each mention carries a temporary _toc_idx (its chapter's position in scan_toc).
+function ChapterAnalyzer:collectMentions(ui, entity, scan_toc, min_page, max_page, opts)
+    opts = opts or {}
+    local mentions = {}
+    local total_chapters = #scan_toc
+    self._mention_doc_end = nil
+    if scan_toc[1] and mention_pages:isSupported(ui.document, scan_toc[1].xpointer) then
+        self._mention_doc_end = mention_pages:getDocumentEnd(ui.document)
+    end
+
+    for i = 1, total_chapters do
+        if opts.is_cancelled and opts.is_cancelled() then break end
+
+        local entry = scan_toc[i]
+        local next_entry = scan_toc[i + 1] or scan_toc.next_entry
+
+        local start_p = tonumber(entry.page)
+        local end_p = next_entry and tonumber(next_entry.page) or math.huge
+
+        if start_p and max_page and start_p > max_page then
+            -- Reached spoiler limit
+            break
+        end
+
+        if not (min_page and end_p <= min_page) then
+            local chapter_mentions = self:findMentionsInChapter(ui, entity, entry, next_entry, opts.yield_fn)
+
+            -- Filter out mentions that pass max_page or are before min_page (#150: strict boundary without overscan)
+            for _, m in ipairs(chapter_mentions) do
+                if not (max_page and m.page and m.page > max_page) and not (min_page and m.page and m.page <= min_page) then
+                    m._toc_idx = i
+                    table.insert(mentions, m)
+                end
+            end
+        end
+
+        if opts.on_chapter then opts.on_chapter(mentions, i, total_chapters) end
+        if opts.yield_fn then opts.yield_fn(true) end
+    end
+
+    self._mention_doc_end = nil
+    return mentions
+end
+
+local function stripMentionIndexes(mentions)
+    for _, m in ipairs(mentions) do m._toc_idx = nil end
+    return mentions
 end
 
 function ChapterAnalyzer:scanMentionsAsync(ui, entity, toc, min_page, max_page, on_progress, on_complete)
@@ -1944,27 +2038,12 @@ function ChapterAnalyzer:scanMentionsAsync(ui, entity, toc, min_page, max_page, 
             -- Schedule the callback so it executes asynchronously, preventing 
             -- a nil reference crash in the caller's assignment logic.
             local UIManager = require("ui/uimanager")
-            UIManager:scheduleIn(0, function() on_complete({}) end)
+            UIManager:scheduleIn(0, function() on_complete({}, true) end)
         end
         return { cancel = function() end } 
     end
 
-    local scan_toc = toc
-    if not scan_toc or #scan_toc == 0 then
-        local page_count = ui.document:getPageCount() and ui.document:getPageCount() or (ui.document.getTotalPages and ui.document:getTotalPages()) or 100
-        local num_sections = math.min(20, page_count)
-        local step = math.floor(page_count / num_sections)
-        if step < 1 then step = 1 end
-        scan_toc = {}
-        for idx = 1, num_sections do
-            local p = (idx - 1) * step + 1
-            table.insert(scan_toc, {
-                title = (ui.loc and ui.loc:t("this_page") or "Section") .. " " .. idx,
-                page = p,
-                xpointer = "page:" .. p
-            })
-        end
-    end
+    local scan_toc = self:buildMentionToc(ui, toc)
 
     local UIManager = require("ui/uimanager")
     local cancel_handle = { _cancelled = false }
@@ -1972,57 +2051,33 @@ function ChapterAnalyzer:scanMentionsAsync(ui, entity, toc, min_page, max_page, 
         self._cancelled = true
     end
 
-    local mentions = {}
-    local total_chapters = #scan_toc
-    
+    local mentions
+    local last_progress_time = 0
+
     -- Cooperative multitasking using Coroutines
     local scan_co = coroutine.create(function()
-        local last_progress_time = 0
-        for i = 1, total_chapters do
-            if cancel_handle._cancelled then break end
-
-            local entry = scan_toc[i]
-            local next_entry = scan_toc[i + 1]
-            
-            local start_p = tonumber(entry.page)
-            local end_p = next_entry and tonumber(next_entry.page) or math.huge
-
-            if start_p and max_page and start_p > max_page then
-                -- Reached spoiler limit
-                break
-            end
-            
-            if not (min_page and end_p <= min_page) then
-                -- We pass a yield function that will pause the coroutine
-                local chapter_mentions = self:findMentionsInChapter(ui, entity, entry, next_entry, function()
-                    coroutine.yield()
-                end)
-                
-                -- Filter out mentions that pass max_page or are before min_page (#150: strict boundary without overscan)
-                for _, m in ipairs(chapter_mentions) do
-                    if not (max_page and m.page and m.page > max_page) and not (min_page and m.page and m.page <= min_page) then
-                        table.insert(mentions, m)
-                    end
+        mentions = self:collectMentions(ui, entity, scan_toc, min_page, max_page, {
+            yield_fn = function(after_chapter)
+                if after_chapter then
+                    -- Incremental GC step to keep memory bounded without freezing the event loop
+                    collectgarbage("step", 100)
                 end
-
+                coroutine.yield()
+            end,
+            is_cancelled = function() return cancel_handle._cancelled end,
+            on_chapter = function(so_far, i, total)
                 local now = os.clock()
-                if on_progress and (now - last_progress_time >= 0.5 or i == total_chapters) then
+                if on_progress and (now - last_progress_time >= 0.5 or i == total) then
                     last_progress_time = now
-                    on_progress(mentions, i, total_chapters)
+                    on_progress(so_far, i, total)
                 end
-            end
+            end,
+        })
 
-            -- Incremental GC step to keep memory bounded without freezing the event loop
-            collectgarbage("step", 100)
-            
-            -- Yield after each chapter
-            coroutine.yield()
-        end
-        
         collectgarbage("collect")
 
-        if on_complete and not cancel_handle._cancelled then 
-            on_complete(mentions) 
+        if on_complete and not cancel_handle._cancelled then
+            on_complete(stripMentionIndexes(mentions), true)
         end
     end)
 
@@ -2032,7 +2087,11 @@ function ChapterAnalyzer:scanMentionsAsync(ui, entity, toc, min_page, max_page, 
         local ok, err = coroutine.resume(scan_co)
         if not ok then
             logger.error("XRayPlugin: Mentions scan error:", err)
-            if on_complete and not cancel_handle._cancelled then on_complete(mentions) end
+            self._mention_doc_end = nil
+            -- Not a finished scan: the caller must not record it as one
+            if on_complete and not cancel_handle._cancelled then
+                on_complete(stripMentionIndexes(mentions or {}), false)
+            end
             return
         end
 
