@@ -656,13 +656,16 @@ function M:highlightMentionsOnPage(page, entity)
             local full_name = target.name or entity.name
             table.insert(names_to_search, full_name)
             
-            local honorifics = { ["mr"]=true, ["mrs"]=true, ["ms"]=true, ["miss"]=true, ["dr"]=true, ["sir"]=true, ["lord"]=true, ["lady"]=true, ["professor"]=true, ["the"]=true, ["and"]=true }
+            -- Parts of a multi-word name worth highlighting: not titles, pronouns or lower-case words
+            local function isNamePart(word)
+                return #word > 3 and not xray_utils:isGenericNameWord(word) and not xray_utils:isLowerCaseWord(word)
+            end
             
             -- Dynamically extract significant word parts (like first/last name) for highlighting
             if full_name:match("%s") then
                 for w in full_name:gmatch("%S+") do
                     local clean_w = w:gsub("[%p%s]+", "")
-                    if #clean_w > 3 and not honorifics[clean_w:lower()] then
+                    if isNamePart(clean_w) then
                         table.insert(names_to_search, clean_w)
                     end
                 end
@@ -678,7 +681,7 @@ function M:highlightMentionsOnPage(page, entity)
                         if alias:match("%s") then
                             for w in alias:gmatch("%S+") do
                                 local clean_w = w:gsub("[%p%s]+", "")
-                                if #clean_w > 3 and not honorifics[clean_w:lower()] then
+                                if isNamePart(clean_w) then
                                     table.insert(names_to_search, clean_w)
                                 end
                             end

@@ -192,7 +192,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
         local f = io.open("/tmp/test_entity_book.epub.sdr/xray_entity_cache.cache", "r")
         assert.is_not_nil(f)
         local sig = f:read("*l")
-        assert.is_true(sig:find("^v[34567]|") ~= nil)
+        assert.is_true(sig:find("^v[345678]|") ~= nil)
         f:close()
     end)
 
@@ -559,6 +559,68 @@ describe("xray_entityscanner async background scanning & overlay", function()
             assert.is_nil(lookup["spirit"])
         end)
 
+        it("does not turn parts of an alias into names of their own (#184)", function()
+            plugin.characters = {
+                { name = "Edward", aliases = { "His Majesty", "Your Majesty" } },
+                { name = "Mia", aliases = { "Little one" } },
+                { name = "Martha Cratchit" },
+            }
+            plugin.locations, plugin.terms, plugin.historical_figures = {}, {}, {}
+
+            local _, lookup = plugin._collectEntityTerms(plugin, { entity_cat_characters = true })
+
+            -- The full phrases still underline
+            assert.is_not_nil(lookup["his majesty"])
+            assert.is_not_nil(lookup["your majesty"])
+            assert.is_not_nil(lookup["little one"])
+            -- Their parts do not
+            for _, part in ipairs({ "his", "your", "majesty", "one", "little" }) do
+                assert.is_nil(lookup[part], part)
+            end
+            -- Ordinary given names and surnames still do
+            assert.is_not_nil(lookup["martha"])
+            assert.is_not_nil(lookup["cratchit"])
+        end)
+
+        it("skips lower-case parts of a name but keeps capitalised ones", function()
+            plugin.characters = { { name = "Mia", aliases = { "Brave one", "Brave Mia Lee" } } }
+            plugin.locations, plugin.terms, plugin.historical_figures = {}, {}, {}
+            local _, lookup = plugin._collectEntityTerms(plugin, { entity_cat_characters = true })
+            assert.is_nil(lookup["one"])
+            assert.is_not_nil(lookup["brave"])
+        end)
+
+        describe("whole-word hits (#184)", function()
+            local function whole(hit) return plugin._isWholeWordHit(hit) end
+
+            it("rejects a hit the engine reports as part of a longer word", function()
+                assert.is_false(whole({ matched_word_prefix = "any" }))
+                assert.is_false(whole({ matched_word_suffix = "line" }))
+            end)
+
+            it("accepts a standalone hit, with or without context text", function()
+                assert.is_true(whole({}))
+                assert.is_true(whole({ matched_word_prefix = "", matched_word_suffix = "" }))
+                -- Context text runs together across paragraphs ("One" + "Edward"): never judged by it
+                assert.is_true(whole({ prev_text = "One", next_text = "Edward" }))
+            end)
+
+            it("drops mid-word hits from the full scan but keeps standalone ones", function()
+                plugin.characters = { { name = "Mia", aliases = { "Little One" } } }
+                plugin.locations, plugin.terms, plugin.historical_figures = {}, {}, {}
+                plugin.ui.document.findAllText = function()
+                    return {
+                        { matched_text = "Little One", start = "xp_a", ["end"] = "xp_b" },
+                        { matched_text = "Mia", start = "xp_c", ["end"] = "xp_d", matched_word_suffix = "line" },
+                        { matched_text = "Mia", start = "xp_e", ["end"] = "xp_f", matched_word_prefix = "Any" },
+                    }
+                end
+                local matches = plugin:_computeEntityMatches(plugin.ai_helper.settings)
+                assert.are.equal(1, #matches)
+                assert.are.equal("Little One", matches[1].matched_text)
+            end)
+        end)
+
         it("prefers history[1] before entity.description in showEntityFootnote when resolveDescriptionForPage returns '---'", function()
             local UIManager = require("ui/uimanager")
             local shown_widget = nil
@@ -725,7 +787,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
             assert.are.equal("Bob Cratchit", matches[1].entity_name)
         end)
 
-        it("accepts compatible v6 and legacy bionic-suffixed v7 caches without invalidating underlines", function()
+        it("accepts a current-version cache with a bionic suffix, but rebuilds v6 and v7 caches (#184)", function()
             local xray_utils = require("xray_utils")
             local orig_fp = xray_utils.getDocumentDomFingerprint
             xray_utils.getDocumentDomFingerprint = function() return "1234:5678" end
@@ -737,7 +799,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
 
             local cache_dir = "/tmp/test_xray_legacy_cache_" .. tostring(os.time())
             os.execute("mkdir -p " .. cache_dir)
-            local legacy_sig = "v6|true|true|true|true|Sherlock Holmes||||1234:5678:b0"
+            local legacy_sig = "v8|true|true|true|true|Sherlock Holmes||||1234:5678:b0"
             local ok_save = plugin:saveEntityCache(cache_dir, {
                 {
                     start_xp = "xp_s1",
@@ -756,6 +818,16 @@ describe("xray_entityscanner async background scanning & overlay", function()
             assert.is_true(plugin._entity_cache_needs_refresh)
             assert.are.equal(1, #plugin.entity_xp_matches)
             assert.are.equal("Sherlock Holmes", plugin.entity_xp_matches[1].entity_name)
+
+            -- Earlier versions may hold wrongly underlined words, so they are scanned again
+            for _, old in ipairs({ "v6", "v7" }) do
+                assert.is_true(plugin:saveEntityCache(cache_dir, {
+                    { start_xp = "xp_s1", end_xp = "xp_e1", matched_text = "Sherlock Holmes",
+                      category = "character", entity_name = "Sherlock Holmes", page = 1 },
+                }, "old_" .. old, old .. "|true|true|true|true|Sherlock Holmes||||1234:5678:b0"))
+                plugin.entity_xp_matches = nil
+                assert.is_false(plugin:loadEntityCache(cache_dir))
+            end
 
             os.execute("rm -rf " .. cache_dir)
             xray_utils.getDocumentDomFingerprint = orig_fp
@@ -798,8 +870,8 @@ describe("xray_entityscanner async background scanning & overlay", function()
                 assert.is_false(plugin._entity_cache_needs_refresh)
             end)
 
-            it("accepts an unsorted v7 cache written by earlier versions", function()
-                local sig = "v7|true|true|true|true|Zed,Smith, John,Amy|Cato,Brutus|York,Bath||1:2"
+            it("accepts an unsorted cache of the current version", function()
+                local sig = "v8|true|true|true|true|Zed,Smith, John,Amy|Cato,Brutus|York,Bath||1:2"
                 assert.is_true(plugin:saveEntityCache(cache_dir, row, "t", sig))
                 assert.is_true(plugin:loadEntityCache(cache_dir))
                 assert.is_false(plugin._entity_cache_needs_refresh)
