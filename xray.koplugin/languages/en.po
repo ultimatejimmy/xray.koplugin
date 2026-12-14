@@ -1821,7 +1821,7 @@ msgid "ui_milestone_of"
 msgstr "Milestone %d of %d"
 
 msgid "ui_no_items_matching"
-msgstr "No items matching \"%s\""
+msgstr "No items matching “%s”"
 
 msgid "ui_page_abbr"
 msgstr "p. %s"
@@ -1835,6 +1835,18 @@ msgstr "Page %d of %d"
 msgid "ui_part_n_of"
 msgstr "%s (Part %d/%d)"
 
+msgid "ui_pill_current"
+msgstr "CURRENT"
+
+msgid "ui_pill_first_seen"
+msgstr "FIRST SEEN"
+
+msgid "ui_pill_new_details"
+msgstr "NEW DETAILS"
+
+msgid "ui_pill_reworded"
+msgstr "REWORDED"
+
 msgid "ui_prior_books_in_series"
 msgstr "Prior Books in Series"
 
@@ -1844,11 +1856,20 @@ msgstr "Read Full Description..."
 msgid "ui_recap"
 msgstr "Recap"
 
+msgid "ui_reference_image"
+msgstr "Reference Image"
+
 msgid "ui_reworded_only"
 msgstr "Reworded only: no new facts recorded since the previous milestone."
 
+msgid "ui_role_change"
+msgstr "Role: %s → %s"
+
 msgid "ui_section"
 msgstr "Section"
+
+msgid "ui_status_change"
+msgstr "Status: %s → %s"
 
 msgid "ui_story_arc_error"
 msgstr "Could not display story arc: %s"

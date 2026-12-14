@@ -9,6 +9,7 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local Event = require("ui/event")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local XRayConfig = require(plugin_path .. "xray_config")
 local mention_worker = require(plugin_path .. "xray_mention_worker")
 local xray_utils = require(plugin_path .. "xray_utils")
@@ -418,7 +419,7 @@ function M:buildMentionsMenuItems(entity)
         local snippet = m.snippet or ""
         if #snippet > 100 then snippet = safe_utf8_truncate(snippet, 100):gsub("%s%S*$", "") .. "…" end
         table.insert(items, {
-            text = "p." .. tostring(pg) .. " \xE2\x80\x94 " .. (m.chapter or "") .. ((snippet ~= "") and ("\n" .. snippet) or ""),
+            text = _L("ui_page_abbr", tostring(pg)) .. " \xE2\x80\x94 " .. (m.chapter or "") .. ((snippet ~= "") and ("\n" .. snippet) or ""),
             keep_menu_open = true,
             callback = function()
                 local return_pg = self.return_page_origin or _getCurrentPage(self)

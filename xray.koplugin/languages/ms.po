@@ -2425,9 +2425,9 @@ msgstr "Peringkat %s"
 msgid "ui_milestone_of"
 msgstr "Peringkat %d daripada %d"
 
-# en-hash: b9937c9bb436ef265ee0c36d6e1574c6
+# en-hash: 4c7d9a96fc6e28ae203ee85aa2d22f6e
 msgid "ui_no_items_matching"
-msgstr "Tiada item yang sepadan dengan \"%s\""
+msgstr "Tiada item yang sepadan dengan “%s”"
 
 # en-hash: 8399a9ba6296c56ef2493e1ef1f955eb
 msgid "ui_page_abbr"
@@ -2445,6 +2445,22 @@ msgstr "Halaman %d daripada %d"
 msgid "ui_part_n_of"
 msgstr "%s (Bahagian %d/%d)"
 
+# en-hash: a2770969c827f0f2910f6179418462df
+msgid "ui_pill_current"
+msgstr "SEMASA"
+
+# en-hash: ec88460a643549f0041163b0b40a0f90
+msgid "ui_pill_first_seen"
+msgstr "KALI PERTAMA MUNCUL"
+
+# en-hash: e8efb24305ee6b55b3ec7707f6ce05ab
+msgid "ui_pill_new_details"
+msgstr "BUTIRAN BAHARU"
+
+# en-hash: 1d6df728a85de556c78bf073323b71cf
+msgid "ui_pill_reworded"
+msgstr "DIOLAH SEMULA"
+
 # en-hash: 43e8e2c9ce3305e99f4ba5c5eb25bba3
 msgid "ui_prior_books_in_series"
 msgstr "Buku terdahulu dalam siri"
@@ -2457,13 +2473,25 @@ msgstr "Baca penerangan penuh..."
 msgid "ui_recap"
 msgstr "Ringkasan"
 
+# en-hash: c2544a7e3f662441414f8a308680c21b
+msgid "ui_reference_image"
+msgstr "Imej rujukan"
+
 # en-hash: 50c0a46a06c1ccac23deb9d14788c388
 msgid "ui_reworded_only"
 msgstr "Hanya diolah semula: tiada fakta baharu sejak peringkat sebelumnya."
 
+# en-hash: f706b591fb3468e6dc3892a226fb651e
+msgid "ui_role_change"
+msgstr "Peranan: %s → %s"
+
 # en-hash: d2c24d59e0baff4d0155fbdf62590867
 msgid "ui_section"
 msgstr "Bahagian"
+
+# en-hash: 0d3da6425dff36c83f134d8f17166026
+msgid "ui_status_change"
+msgstr "Keadaan: %s → %s"
 
 # en-hash: 786f0c8f037afbc7e7d327c066338367
 msgid "ui_story_arc_error"

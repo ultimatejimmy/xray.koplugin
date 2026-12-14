@@ -35,74 +35,69 @@ local function romanToDecimal(s)
     return res
 end
 
+local function getRoleScore(role)
+    if not role or type(role) ~= "string" then return 0 end
+    local r = role:lower()
+
+    -- Polish role labels (the Polish prompts ask for them). "protagonist"/"antagonist"
+    -- below already cover "Protagonista"/"Antagonista(-ka)".
+    local pl_score = require(plugin_path .. "xray_utils").polishRoleScore(r)
+    if pl_score then return pl_score end
+
+    if r:find("protagonist") or r:find("main character") or r:find("lead character") or r:find("hero") then
+        return 100
+    end
+    if r:find("private investigator") or r:find("lead investigator") or r:find("chief investigator") then
+        return 100
+    end
+    if r:find("deuteragonist") or r:find("co%-lead") or r:find("second lead") then
+        return 95
+    end
+    if r:find("detective") then
+        return 90
+    end
+    if r:find("investigat") then
+        if r:find("military") or r:find("insurance") or r:find("forensic") then
+            return 45
+        end
+        return 90
+    end
+
+    if r:find("partner") then
+        local is_personal = r:find("romantic") or r:find("ex%-") or r:find("ex ") or r:find("domestic")
+            or r:find("life") or r:find("dating") or r:find("spouse") or r:find("husband")
+            or r:find("wife") or r:find("girlfriend") or r:find("boyfriend") or r:find("'s partner")
+        if is_personal then
+            return 25
+        else
+            return 85
+        end
+    end
+
+    if r:find("primary antagonist") or r:find("main antagonist") or r:find("arch%-villain") then
+        return 80
+    end
+    if r:find("antagonist") or r:find("villain") or r:find("killer") or r:find("murderer") or r:find("culprit") then
+        return 70
+    end
+    if r:find("victim") or r:find("client") then
+        return 40
+    end
+    if r:find("suspect") or r:find("person of interest") then
+        return 35
+    end
+    if r:find("secondary") or r:find("supporting") or r:find("informant") or r:find("fiance") or r:find("friend") or r:find("mother") or r:find("father") or r:find("brother") or r:find("sister") then
+        return 30
+    end
+    if r:find("minor") or r:find("background") or r:find("incidental") or r:find("extra") then
+        return 5
+    end
+
+    return 20
+end
+
 function M:sortDataByFrequency(list, text, key)
     if not list or #list == 0 then return list end
-
-    local function getRoleScore(role)
-        if not role or type(role) ~= "string" then return 0 end
-        local r = role:lower()
-
-        -- Polish role labels (the Polish prompts ask for them). "protagonist"/"antagonist"
-        -- below already cover "Protagonista"/"Antagonista(-ka)".
-        if r:find("g\197\130\195\179wn") and (r:find("bohater") or r:find("posta")) then return 100 end -- główny bohater / główna postać
-        if r:find("detektyw") or r:find("\197\155ledcz") then return 90 end -- detektyw, śledczy
-        if r:find("z\197\130oczy\197\132c") or r:find("zab\195\179jc") or r:find("morderc") then return 70 end -- złoczyńca, zabójca, morderca
-        if r:find("ofiar") or r:find("klient") then return 40 end
-        if r:find("podejrzan") then return 35 end
-        if r:find("epizodyczn") or r:find("trzecioplanow") or r:find("z t\197\130a") or r:find("statyst") then return 5 end -- epizodyczna, (postać z) tła, statysta
-        if r:find("drugoplanow") or r:find("poboczn") or r:find("przyjaci") or r:find("matk") or r:find("ojciec") or r:find("brat") or r:find("siostr") then return 30 end
-
-        if r:find("protagonist") or r:find("main character") or r:find("lead character") or r:find("hero") then
-            return 100
-        end
-        if r:find("private investigator") or r:find("lead investigator") or r:find("chief investigator") then
-            return 100
-        end
-        if r:find("deuteragonist") or r:find("co%-lead") or r:find("second lead") then
-            return 95
-        end
-        if r:find("detective") then
-            return 90
-        end
-        if r:find("investigat") then
-            if r:find("military") or r:find("insurance") or r:find("forensic") then
-                return 45
-            end
-            return 90
-        end
-
-        if r:find("partner") then
-            local is_personal = r:find("romantic") or r:find("ex%-") or r:find("ex ") or r:find("domestic")
-                or r:find("life") or r:find("dating") or r:find("spouse") or r:find("husband")
-                or r:find("wife") or r:find("girlfriend") or r:find("boyfriend") or r:find("'s partner")
-            if is_personal then
-                return 25
-            else
-                return 85
-            end
-        end
-
-        if r:find("primary antagonist") or r:find("main antagonist") or r:find("arch%-villain") then
-            return 80
-        end
-        if r:find("antagonist") or r:find("villain") or r:find("killer") or r:find("murderer") or r:find("culprit") then
-            return 70
-        end
-        if r:find("victim") or r:find("client") then
-            return 40
-        end
-        if r:find("suspect") or r:find("person of interest") then
-            return 35
-        end
-        if r:find("secondary") or r:find("supporting") or r:find("informant") or r:find("fiance") or r:find("friend") or r:find("mother") or r:find("father") or r:find("brother") or r:find("sister") then
-            return 30
-        end
-        if r:find("minor") or r:find("background") or r:find("incidental") or r:find("extra") then
-            return 5
-        end
-
-        return 20
-    end
 
     local function getEntityRole(entity)
         if not entity then return nil end
@@ -272,6 +267,52 @@ function M:sortDataByFrequency(list, text, key)
         else
             item.sort_order = i
         end
+    end
+    return list
+end
+
+-- Gives entries that have no sort_order yet (added by chapter scans, or new in an
+-- update merged without book text) a rank, without rerunning the text-based scoring.
+-- Existing ranks keep their relative order; each new entry goes in front of the
+-- first ranked entry whose role weighs less, so a protagonist introduced late still
+-- lands near the top. The ranked part is then renumbered 1..n. Prior-book entries
+-- (sort_order >= 10000) are left as they are.
+function M:rankUnsortedEntries(list)
+    if not list or #list == 0 then return list end
+    local ranked, pending = {}, {}
+    for idx, item in ipairs(list) do
+        local o = tonumber(item.sort_order)
+        if o and o >= 0 and o < 10000 then
+            table.insert(ranked, { item = item, order = o, idx = idx })
+        elseif o == nil and item.source ~= "series_prior" then
+            table.insert(pending, item)
+        end
+    end
+    if #pending == 0 then return list end
+
+    table.sort(ranked, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        return a.idx < b.idx
+    end)
+    local scores = {}
+    local function score(item)
+        local v = scores[item]
+        if v == nil then
+            v = getRoleScore(item.role)
+            scores[item] = v
+        end
+        return v
+    end
+    for _, item in ipairs(pending) do
+        local s_new = score(item)
+        local pos = #ranked + 1
+        for i, other in ipairs(ranked) do
+            if score(other.item) < s_new then pos = i; break end
+        end
+        table.insert(ranked, pos, { item = item })
+    end
+    for i, entry in ipairs(ranked) do
+        entry.item.sort_order = i
     end
     return list
 end

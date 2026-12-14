@@ -1363,6 +1363,7 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
                         }
                     }
                 end
+                new_char.sort_order = nil -- ranked within the update only; re-ranked below
                 table.insert(self.characters, new_char)
             end
         end
@@ -1370,6 +1371,8 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
         self.characters = self:deduplicateByName(self.characters, "name")
         if book_text and #book_text > 0 then
             self:sortDataByFrequency(self.characters, book_text, "name")
+        else
+            self:rankUnsortedEntries(self.characters)
         end
         -- Merge historical figures
         for _, new_fig in ipairs(final_book_data.historical_figures or {}) do
@@ -1421,10 +1424,16 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
                         }
                     }
                 end
+                new_fig.sort_order = nil
                 table.insert(self.historical_figures, new_fig)
             end
         end
         self.historical_figures = self:deduplicateByName(self.historical_figures, "name")
+        if book_text and #book_text > 0 then
+            self:sortDataByFrequency(self.historical_figures, book_text, "name")
+        else
+            self:rankUnsortedEntries(self.historical_figures)
+        end
         -- Merge locations
         for _, new_loc in ipairs(final_book_data.locations or {}) do
             local found = false
@@ -1475,10 +1484,16 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
                         }
                     }
                 end
+                new_loc.sort_order = nil
                 table.insert(self.locations, new_loc)
             end
         end
         self.locations = self:deduplicateByName(self.locations, "name")
+        if book_text and #book_text > 0 then
+            self:sortDataByFrequency(self.locations, book_text, "name")
+        else
+            self:rankUnsortedEntries(self.locations)
+        end
         -- Merge terms
         self.terms = self.terms or {}
         for _, new_term in ipairs(final_book_data.terms or {}) do
@@ -1503,11 +1518,16 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
                     found = true; break
                 end
             end
-            if not found then table.insert(self.terms, new_term) end
+            if not found then
+                new_term.sort_order = nil
+                table.insert(self.terms, new_term)
+            end
         end
         self.terms = self:deduplicateByName(self.terms, "name")
         if book_text and #book_text > 0 then
             self:sortDataByFrequency(self.terms, book_text, "name")
+        else
+            self:rankUnsortedEntries(self.terms)
         end
         -- Merge book_type
         if final_book_data.book_type then
@@ -4211,6 +4231,14 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
     end
 
     if self.applyTimelineChoices then self:applyTimelineChoices() end
+
+    -- Entities added (or promoted from a prior book) by this chapter have no rank yet
+    if self.rankUnsortedEntries then
+        self:rankUnsortedEntries(self.characters)
+        self:rankUnsortedEntries(self.locations)
+        self:rankUnsortedEntries(self.historical_figures)
+        self:rankUnsortedEntries(self.terms)
+    end
 
     self:log(string.format("XRayPlugin: Merged delta for '%s' (Ch. %s) -> New: [%d chars, %d locs, %d terms], Updated states: [%d chars, %d locs, %d terms], Events: %d",
         ch_title, tostring(chapter_idx), new_chars, new_locs, new_terms, updated_chars, updated_locs, updated_terms, new_events))

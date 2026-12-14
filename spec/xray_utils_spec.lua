@@ -40,6 +40,31 @@ describe("xray_utils", function()
         end)
     end)
 
+    describe("polishRoleScore", function()
+        it("ranks Polish role labels", function()
+            assert.are.equal(100, utils.polishRoleScore("główny bohater"))
+            assert.are.equal(90, utils.polishRoleScore("prywatny detektyw"))
+            assert.are.equal(30, utils.polishRoleScore("młodszy brat"))
+        end)
+
+        it("only matches stems at a word start", function()
+            assert.is_nil(utils.polishRoleScore("celebrated detective"))
+            assert.is_nil(utils.polishRoleScore("supermatka"))
+        end)
+    end)
+
+    describe("translateStatus", function()
+        local loc = { t = function(_, key)
+            return ({ attr_status_alive = "Żyje", attr_status_dead = "Nie żyje" })[key] or key
+        end }
+
+        it("translates status codes without hiding any of them", function()
+            assert.are.equal("Żyje", utils.translateStatus("alive", loc))
+            assert.are.equal("Nie żyje", utils.translateStatus(" Deceased ", loc))
+            assert.are.equal("ranny", utils.translateStatus("ranny", loc))
+        end)
+    end)
+
     describe("localizeAttribute", function()
         local pl = {
             attr_gender_male = "Mężczyzna", attr_gender_female = "Kobieta", attr_unknown = "Nieznana",

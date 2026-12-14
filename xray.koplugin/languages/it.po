@@ -427,7 +427,7 @@ msgstr "Nessuna voce eliminata."
 
 # en-hash: 0bec527ee74be1c3e327221a74853bca
 msgid "desc_len_about_chars"
-msgstr "DESCRIZIONI DEI PERSONAGGI\n\n• Breve (~80 caratteri): nome, ruolo e una breve nota.\n• Predefinito (~200 caratteri): analisi standard.\n• Dettagliato (~350 caratteri): studio approfondito del personaggio con tratti e motivazioni.\n• Molto dettagliato (~500 caratteri): analisi approfondita.\n\nTRADE-OFF\nDescrizioni più lunghe → meno caratteri restituiti durante i recuperi iniziali/completi. Le successive esecuzioni di \"Recupera altro\" non sono influenzate."
+msgstr "DESCRIZIONI DEI PERSONAGGI\n\n• Breve (~80 caratteri): nome, ruolo e una breve nota.\n• Predefinito (~200 caratteri): analisi standard.\n• Dettagliato (~350 caratteri): studio approfondito del personaggio con tratti e motivazioni.\n• Molto dettagliato (~500 caratteri): analisi approfondita.\n\nTRADE-OFF\nDescrizioni più lunghe → meno caratteri restituiti durante i recuperi iniziali/completi. Le successive esecuzioni di «Recupera altro» non sono influenzate."
 
 # en-hash: d286e548e835ec6e3280b7af6bd717bc
 msgid "desc_len_about_hist"
@@ -1123,7 +1123,7 @@ msgstr "Abilitato"
 
 # en-hash: f2cb4c8134446083c3d2859f02c963f6
 msgid "linked_entries_setting_desc"
-msgstr "Le voci collegate collegano automaticamente personaggi, luoghi e figure storiche quando sono menzionati nelle rispettive descrizioni.\n\nDisabilitando questa opzione si nasconderà il pulsante \"Voci collegate\" dalle finestre di dialogo dei dettagli."
+msgstr "Le voci collegate collegano automaticamente personaggi, luoghi e figure storiche quando sono menzionati nelle rispettive descrizioni.\n\nDisabilitando questa opzione si nasconderà il pulsante «Voci collegate» dalle finestre di dialogo dei dettagli."
 
 # en-hash: 75c2e35dd42abd75cdb8a9d4b0da8c20
 msgid "linked_none"
@@ -1271,7 +1271,7 @@ msgstr "Scansione in corso... %1 di %2 capitoli"
 
 # en-hash: b9cb4acd779a0494cd5de4f263626662
 msgid "mentions_setting_desc"
-msgstr "La scansione delle menzioni ti consente di trovare ogni occorrenza di un personaggio o di un luogo nel libro. Ciò avviene automaticamente in background per garantire che il lettore rimanga reattivo.\n\nDisabilitando questa opzione si nasconderà il pulsante \"Trova menzioni\"."
+msgstr "La scansione delle menzioni ti consente di trovare ogni occorrenza di un personaggio o di un luogo nel libro. Ciò avviene automaticamente in background per garantire che il lettore rimanga reattivo.\n\nDisabilitando questa opzione si nasconderà il pulsante «Trova menzioni»."
 
 # en-hash: 2c126ee6ce85ef471a3a0e096c78b724
 msgid "mentions_setting_title"
@@ -1939,7 +1939,7 @@ msgstr "Motivo"
 
 # en-hash: 1ec7919a887b228482b4fd9a80fcd324
 msgid "reasoning_about"
-msgstr "Controlla la profondità del \"pensiero\" per i modelli di ragionamento:\n\n• Non impostato: nessuna istruzione specifica inviata; il modello utilizza le sue impostazioni predefinite interne.\n• Basso: estrazione rapida ed economica per libri semplici.\n• Medio: profondità bilanciata per la maggior parte delle narrazioni.\n• Alto: analisi dettagliata per reti di personaggi complesse.\n\nSi applica a: GPT-5.x (o1/o3/gpt-5), Claude (sonetto/opus/haiku) e Gemini 2.5+.\n\nNota: DeepSeek V4 funziona intrinsecamente: questa impostazione non ha alcun effetto su di esso."
+msgstr "Controlla la profondità del «pensiero» per i modelli di ragionamento:\n\n• Non impostato: nessuna istruzione specifica inviata; il modello utilizza le sue impostazioni predefinite interne.\n• Basso: estrazione rapida ed economica per libri semplici.\n• Medio: profondità bilanciata per la maggior parte delle narrazioni.\n• Alto: analisi dettagliata per reti di personaggi complesse.\n\nSi applica a: GPT-5.x (o1/o3/gpt-5), Claude (sonetto/opus/haiku) e Gemini 2.5+.\n\nNota: DeepSeek V4 funziona intrinsecamente: questa impostazione non ha alcun effetto su di esso."
 
 # en-hash: 81ad8178ce83cbd1efc18f033f34073e
 msgid "reasoning_desc"
@@ -2425,9 +2425,9 @@ msgstr "Tappa %s"
 msgid "ui_milestone_of"
 msgstr "Tappa %d di %d"
 
-# en-hash: b9937c9bb436ef265ee0c36d6e1574c6
+# en-hash: 4c7d9a96fc6e28ae203ee85aa2d22f6e
 msgid "ui_no_items_matching"
-msgstr "Nessun elemento corrispondente a \"%s\""
+msgstr "Nessun elemento corrispondente a «%s»"
 
 # en-hash: 8399a9ba6296c56ef2493e1ef1f955eb
 msgid "ui_page_abbr"
@@ -2445,6 +2445,22 @@ msgstr "Pagina %d di %d"
 msgid "ui_part_n_of"
 msgstr "%s (parte %d/%d)"
 
+# en-hash: a2770969c827f0f2910f6179418462df
+msgid "ui_pill_current"
+msgstr "ATTUALE"
+
+# en-hash: ec88460a643549f0041163b0b40a0f90
+msgid "ui_pill_first_seen"
+msgstr "PRIMA APPARIZIONE"
+
+# en-hash: e8efb24305ee6b55b3ec7707f6ce05ab
+msgid "ui_pill_new_details"
+msgstr "NUOVI DETTAGLI"
+
+# en-hash: 1d6df728a85de556c78bf073323b71cf
+msgid "ui_pill_reworded"
+msgstr "RIFORMULATO"
+
 # en-hash: 43e8e2c9ce3305e99f4ba5c5eb25bba3
 msgid "ui_prior_books_in_series"
 msgstr "Libri precedenti della serie"
@@ -2457,13 +2473,25 @@ msgstr "Leggi descrizione completa..."
 msgid "ui_recap"
 msgstr "Riepilogo"
 
+# en-hash: c2544a7e3f662441414f8a308680c21b
+msgid "ui_reference_image"
+msgstr "Immagine di riferimento"
+
 # en-hash: 50c0a46a06c1ccac23deb9d14788c388
 msgid "ui_reworded_only"
 msgstr "Solo riformulata: nessun fatto nuovo registrato dalla tappa precedente."
 
+# en-hash: f706b591fb3468e6dc3892a226fb651e
+msgid "ui_role_change"
+msgstr "Ruolo: %s → %s"
+
 # en-hash: d2c24d59e0baff4d0155fbdf62590867
 msgid "ui_section"
 msgstr "Sezione"
+
+# en-hash: 0d3da6425dff36c83f134d8f17166026
+msgid "ui_status_change"
+msgstr "Stato: %s → %s"
 
 # en-hash: 786f0c8f037afbc7e7d327c066338367
 msgid "ui_story_arc_error"

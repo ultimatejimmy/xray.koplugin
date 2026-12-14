@@ -489,7 +489,7 @@ function M:showImageActions(image_entry)
         }
         table.insert(content_items, title_label)
 
-        local sub_info = (image_entry.page and ("Page " .. tostring(image_entry.page)) or "Reference Image")
+        local sub_info = (image_entry.page and _L("ui_page_n", tostring(image_entry.page)) or _L("ui_reference_image"))
         if image_entry.category then
             sub_info = sub_info .. "  ·  [" .. image_entry.category:upper() .. "]"
         end

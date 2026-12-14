@@ -2425,7 +2425,7 @@ msgstr "Етапа %s"
 msgid "ui_milestone_of"
 msgstr "Етапа %d од %d"
 
-# en-hash: b9937c9bb436ef265ee0c36d6e1574c6
+# en-hash: 4c7d9a96fc6e28ae203ee85aa2d22f6e
 msgid "ui_no_items_matching"
 msgstr "Нема ставки које одговарају „%s”"
 
@@ -2445,6 +2445,22 @@ msgstr "Страна %d од %d"
 msgid "ui_part_n_of"
 msgstr "%s (део %d/%d)"
 
+# en-hash: a2770969c827f0f2910f6179418462df
+msgid "ui_pill_current"
+msgstr "ТРЕНУТНО"
+
+# en-hash: ec88460a643549f0041163b0b40a0f90
+msgid "ui_pill_first_seen"
+msgstr "ПРВО ПОЈАВЉИВАЊЕ"
+
+# en-hash: e8efb24305ee6b55b3ec7707f6ce05ab
+msgid "ui_pill_new_details"
+msgstr "НОВИ ДЕТАЉИ"
+
+# en-hash: 1d6df728a85de556c78bf073323b71cf
+msgid "ui_pill_reworded"
+msgstr "ПРЕФОРМУЛИСАНО"
+
 # en-hash: 43e8e2c9ce3305e99f4ba5c5eb25bba3
 msgid "ui_prior_books_in_series"
 msgstr "Претходне књиге серијала"
@@ -2457,13 +2473,25 @@ msgstr "Прочитај цео опис..."
 msgid "ui_recap"
 msgstr "Сажетак"
 
+# en-hash: c2544a7e3f662441414f8a308680c21b
+msgid "ui_reference_image"
+msgstr "Референтна слика"
+
 # en-hash: 50c0a46a06c1ccac23deb9d14788c388
 msgid "ui_reworded_only"
 msgstr "Само преформулисано: од претходне етапе нису забележене нове чињенице."
 
+# en-hash: f706b591fb3468e6dc3892a226fb651e
+msgid "ui_role_change"
+msgstr "Улога: %s → %s"
+
 # en-hash: d2c24d59e0baff4d0155fbdf62590867
 msgid "ui_section"
 msgstr "Одељак"
+
+# en-hash: 0d3da6425dff36c83f134d8f17166026
+msgid "ui_status_change"
+msgstr "Стање: %s → %s"
 
 # en-hash: 786f0c8f037afbc7e7d327c066338367
 msgid "ui_story_arc_error"

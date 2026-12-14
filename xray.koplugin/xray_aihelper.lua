@@ -2549,6 +2549,14 @@ function AIHelper:callClaude(prompt, config, current_model)
         self:log("AIHelper: Anthropic Retry Response Code: " .. tostring(code_num))
     end
     
+    -- A 200 that carries an HTML page (proxy, captive portal, CDN challenge) is a
+    -- service problem, not a malformed AI answer.
+    if code_num == 200 and response_text and utils.looksLikeHTML(response_text) then
+        local detail = utils.describeHttpError(code_num, response_text)
+        self:log("AIHelper: Anthropic returned HTML instead of JSON: " .. detail)
+        return nil, "error_api", detail
+    end
+
     if code_num == 200 and response_text then
         local success, data = pcall(json.decode, response_text)
         if success and type(data.content) == "table" then
@@ -2606,6 +2614,14 @@ function AIHelper:callGemini(prompt, config, current_model)
     self:log("AIHelper: [" .. current_model .. "] Response Code: " .. tostring(code_num))
     self:log("AIHelper: [" .. current_model .. "] Response received (" .. (response_text and #response_text or 0) .. " bytes)")
     
+    -- A 200 that carries an HTML page (proxy, captive portal, CDN challenge) is a
+    -- service problem, not a malformed AI answer.
+    if code_num == 200 and response_text and utils.looksLikeHTML(response_text) then
+        local detail = utils.describeHttpError(code_num, response_text)
+        self:log("AIHelper: Gemini returned HTML instead of JSON: " .. detail)
+        return nil, "error_api", detail
+    end
+
     if code_num == 200 and response_text then
         local success, data = pcall(json.decode, response_text)
         if success and data.candidates and data.candidates[1] then
@@ -2709,6 +2725,14 @@ function AIHelper:callChatGPT(prompt, config, current_model)
     self:log("AIHelper: ChatGPT Response Code: " .. tostring(code_num))
     self:log("AIHelper: ChatGPT Response received (" .. (response_text and #response_text or 0) .. " bytes)")
     
+    -- A 200 that carries an HTML page (proxy, captive portal, CDN challenge) is a
+    -- service problem, not a malformed AI answer.
+    if code_num == 200 and response_text and utils.looksLikeHTML(response_text) then
+        local detail = utils.describeHttpError(code_num, response_text)
+        self:log("AIHelper: ChatGPT returned HTML instead of JSON: " .. detail)
+        return nil, "error_api", detail
+    end
+
     if code_num == 200 and response_text then 
         local success, data = pcall(json.decode, response_text)
         if success and type(data) == "table" and type(data.choices) == "table" and data.choices[1] then

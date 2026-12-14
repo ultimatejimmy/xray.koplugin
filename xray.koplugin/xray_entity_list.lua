@@ -28,6 +28,7 @@ local ok_ds, DataStorage = pcall(require, "datastorage")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
+local function _status(v) return require(plugin_path .. "xray_utils").translateStatus(v, require(plugin_path .. "localization_xray")) end
 local theme = require(plugin_path .. "xray_theme")
 
 local function sc(val)
@@ -295,13 +296,8 @@ local function getRoleScore(role)
 
     -- Polish role labels (the Polish prompts ask for them). "protagonist"/"antagonist"
     -- below already cover "Protagonista"/"Antagonista(-ka)".
-    if r:find("g\197\130\195\179wn") and (r:find("bohater") or r:find("posta")) then return 100 end -- główny bohater / główna postać
-    if r:find("detektyw") or r:find("\197\155ledcz") then return 90 end -- detektyw, śledczy
-    if r:find("z\197\130oczy\197\132c") or r:find("zab\195\179jc") or r:find("morderc") then return 70 end -- złoczyńca, zabójca, morderca
-    if r:find("ofiar") or r:find("klient") then return 40 end
-    if r:find("podejrzan") then return 35 end
-    if r:find("epizodyczn") or r:find("trzecioplanow") or r:find("z t\197\130a") or r:find("statyst") then return 5 end -- epizodyczna, (postać z) tła, statysta
-    if r:find("drugoplanow") or r:find("poboczn") or r:find("przyjaci") or r:find("matk") or r:find("ojciec") or r:find("brat") or r:find("siostr") then return 30 end
+    local pl_score = require(plugin_path .. "xray_utils").polishRoleScore(r)
+    if pl_score then return pl_score end
 
     if r:find("protagonist") or r:find("main character") or r:find("lead character") or r:find("hero") then
         return 100
@@ -2287,21 +2283,21 @@ function EntityListOverlay:renderEvolutionCard(item, content_w, card_h, is_focus
     -- 2. Pills
     local pills = {}
     if item.idx == 1 then
-        table.insert(pills, createPillWidget("FIRST SEEN", false, false, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_pill_first_seen"), false, false, card_pill_fs))
     end
     if item.is_current then
-        table.insert(pills, createPillWidget("CURRENT", true, false, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_pill_current"), true, false, card_pill_fs))
     end
     if item.role_from and item.role_from ~= "" and item.role and item.role ~= "" then
-        table.insert(pills, createPillWidget(string.format("Role: %s → %s", item.role_from, item.role), false, true, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_role_change", item.role_from, item.role), false, true, card_pill_fs))
     end
     if item.status_from and item.status_from ~= "" and item.status and item.status ~= "" then
-        table.insert(pills, createPillWidget(string.format("Status: %s → %s", item.status_from, item.status), false, true, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_status_change", _status(item.status_from), _status(item.status)), false, true, card_pill_fs))
     end
     if item.kind == "key" and item.idx > 1 then
-        table.insert(pills, createPillWidget("NEW DETAILS", false, false, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_pill_new_details"), false, false, card_pill_fs))
     elseif item.kind == "reworded" then
-        table.insert(pills, createPillWidget("REWORDED", false, false, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_pill_reworded"), false, false, card_pill_fs))
     end
 
     local ch_w = TextWidget:new{
@@ -2475,13 +2471,13 @@ function EntityListOverlay:buildEvolutionDetailUI()
     if cur_item.chapter_index and cur_item.page then
         ch_info_str = _L("ui_chapter_abbr", tostring(cur_item.chapter_index)) .. " · " .. _L("ui_page_abbr", tostring(cur_item.page))
     elseif cur_item.chapter_title and cur_item.page then
-        ch_info_str = string.format("%s · p. %d", cur_item.chapter_title, cur_item.page)
+        ch_info_str = cur_item.chapter_title .. " · " .. _L("ui_page_abbr", tostring(cur_item.page))
     elseif cur_item.chapter_index then
         ch_info_str = _L("ui_chapter_abbr", tostring(cur_item.chapter_index))
     elseif cur_item.page then
         ch_info_str = _L("ui_page_abbr", tostring(cur_item.page))
     else
-        ch_info_str = string.format("Milestone %d", cur_idx)
+        ch_info_str = _L("ui_milestone_n", tostring(cur_idx))
     end
 
     local ch_info_w = TextWidget:new{
@@ -2564,21 +2560,21 @@ function EntityListOverlay:buildEvolutionDetailUI()
         -- Pills row
         local pills = {}
         if cur_item.idx == 1 then
-            table.insert(pills, createPillWidget("FIRST SEEN", false, false, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_pill_first_seen"), false, false, pill_fs))
         end
         if cur_item.is_current then
-            table.insert(pills, createPillWidget("CURRENT", true, false, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_pill_current"), true, false, pill_fs))
         end
         if cur_item.role_from and cur_item.role_from ~= "" and cur_item.role and cur_item.role ~= "" then
-            table.insert(pills, createPillWidget(string.format("Role: %s → %s", cur_item.role_from, cur_item.role), false, true, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_role_change", cur_item.role_from, cur_item.role), false, true, pill_fs))
         end
         if cur_item.status_from and cur_item.status_from ~= "" and cur_item.status and cur_item.status ~= "" then
-            table.insert(pills, createPillWidget(string.format("Status: %s → %s", cur_item.status_from, cur_item.status), false, true, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_status_change", _status(cur_item.status_from), _status(cur_item.status)), false, true, pill_fs))
         end
         if cur_item.kind == "key" and cur_item.idx > 1 then
-            table.insert(pills, createPillWidget("NEW DETAILS", false, false, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_pill_new_details"), false, false, pill_fs))
         elseif cur_item.kind == "reworded" then
-            table.insert(pills, createPillWidget("REWORDED", false, false, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_pill_reworded"), false, false, pill_fs))
         end
 
         if #pills > 0 then
@@ -2594,10 +2590,10 @@ function EntityListOverlay:buildEvolutionDetailUI()
         -- 1. WHAT CHANGED Section
         local change_lines = {}
         if cur_item.role_from and cur_item.role_from ~= "" and cur_item.role and cur_item.role ~= "" then
-            table.insert(change_lines, string.format("• Role: %s → %s", cur_item.role_from, cur_item.role))
+            table.insert(change_lines, "• " .. _L("ui_role_change", cur_item.role_from, cur_item.role))
         end
         if cur_item.status_from and cur_item.status_from ~= "" and cur_item.status and cur_item.status ~= "" then
-            table.insert(change_lines, string.format("• Status: %s → %s", cur_item.status_from, cur_item.status))
+            table.insert(change_lines, "• " .. _L("ui_status_change", _status(cur_item.status_from), _status(cur_item.status)))
         end
         if cur_item.change and cur_item.change ~= "" and cur_item.change ~= "---" then
             table.insert(change_lines, "• " .. cur_item.change)

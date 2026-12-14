@@ -156,6 +156,26 @@ function M.localizeAttribute(field, value, loc)
     return v
 end
 
+-- Status codes (the prompts ask for "alive", older caches may hold other English
+-- words) mapped to display keys. Unlike localizeAttribute nothing is hidden: used
+-- where a status change is shown, e.g. "alive → deceased" on Story Arc cards.
+local STATUS_DISPLAY_KEYS = {
+    alive = "attr_status_alive", living = "attr_status_alive",
+    dead = "attr_status_dead", deceased = "attr_status_dead", killed = "attr_status_dead",
+    missing = "attr_status_missing", unknown = "attr_unknown",
+}
+
+function M.translateStatus(value, loc)
+    if type(value) ~= "string" then return value end
+    local v = value:match("^%s*(.-)%s*$")
+    local key = STATUS_DISPLAY_KEYS[v:lower()]
+    if key and loc and loc.t then
+        local translated = loc:t(key)
+        if translated and translated ~= key then return translated end
+    end
+    return v
+end
+
 function M:getFriendlyError(error_code, error_msg, loc)
     local title_key = "error_unknown_title"
     local desc_key = "error_unknown_desc"
@@ -924,6 +944,43 @@ function M:getDocumentDomFingerprint(doc)
     local size = (ok_attr and type(attr) == "table" and attr.size) or 0
     local mtime = (ok_attr and type(attr) == "table" and attr.modification) or 0
     return string.format("%s:%s", tostring(size), tostring(mtime))
+end
+
+-- True when `stem` occurs in `s` at the start of a word. Plain find, so stems may
+-- contain UTF-8; a preceding byte >= 0x80 counts as part of a letter.
+local function startsWord(s, stem)
+    local init = 1
+    while true do
+        local i = s:find(stem, init, true)
+        if not i then return false end
+        local prev = i > 1 and s:byte(i - 1) or nil
+        if not prev or not (prev >= 128 or (prev >= 48 and prev <= 57)
+                or (prev >= 65 and prev <= 90) or (prev >= 97 and prev <= 122)) then
+            return true
+        end
+        init = i + 1
+    end
+end
+
+-- Ranks Polish role labels (the Polish prompts ask the AI for them), or returns nil.
+-- Stems only match at a word start, so "brat" does not fire on "celebrated".
+-- `r` must already be lowercased.
+function M.polishRoleScore(r)
+    if type(r) ~= "string" then return nil end
+    local function any(...)
+        for _, stem in ipairs({...}) do
+            if startsWord(r, stem) then return true end
+        end
+        return false
+    end
+    if any("g\197\130\195\179wn") and any("bohater", "posta") then return 100 end -- główny bohater / główna postać
+    if any("detektyw", "\197\155ledcz") then return 90 end -- detektyw, śledczy
+    if any("z\197\130oczy\197\132c", "zab\195\179jc", "morderc") then return 70 end -- złoczyńca, zabójca, morderca
+    if any("ofiar", "klient") then return 40 end
+    if any("podejrzan") then return 35 end
+    if any("epizodyczn", "trzecioplanow", "z t\197\130a", "statyst") then return 5 end -- epizodyczna, (postać z) tła, statysta
+    if any("drugoplanow", "poboczn", "przyjaci", "matk", "ojciec", "brat", "siostr") then return 30 end
+    return nil
 end
 
 return M
