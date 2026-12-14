@@ -75,9 +75,6 @@ describe("xray_entityscanner async background scanning & overlay", function()
             terminateSubProcess = function(pid)
                 terminated_pid = pid
             end,
-            readFromFD = function(fd, size)
-                return ""
-            end,
             readAllFromFD = function(fd)
                 read_calls = read_calls + 1
                 return pipe_written
@@ -211,6 +208,30 @@ describe("xray_entityscanner async background scanning & overlay", function()
         local loaded = plugin:loadEntityCache("/tmp/test_entity_book.epub.sdr")
         -- Should return false because signature changed
         assert.is_false(loaded)
+    end)
+
+    it("reports child progress to the manual dialog while the scan runs", function()
+        local xray_utils = require("xray_utils")
+        local orig_read = xray_utils._readFD
+        -- KOReader has no bounded pipe read, so the plugin reads the fd itself
+        assert.is_nil(fake_ffiutil.readFromFD)
+        xray_utils._readFD = function(_, size) return pipe_written:sub(1, size) end
+
+        is_done_flag = false
+        plugin:scanBookForEntities(true)
+        local reported = {}
+        plugin.active_entity_scan_dialog.reportProgress = function(_, pct) table.insert(reported, pct) end
+
+        plugin._entity_scan_poll_fn()
+        assert.are.equal(1, #reported)
+        assert.is_true(reported[1] >= 0 and reported[1] <= 100)
+
+        -- Same value on the next poll is not reported again
+        plugin._entity_scan_poll_fn()
+        assert.are.equal(1, #reported)
+
+        plugin:_cancelEntityScanChild("test done")
+        xray_utils._readFD = orig_read
     end)
 
     it("handles watchdog timeout by cancelling subprocess", function()

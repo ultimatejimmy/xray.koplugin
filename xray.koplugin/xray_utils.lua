@@ -584,6 +584,34 @@ function M:getMemoryInfo(meminfo_path)
     }
 end
 
+-- Reads up to `size` bytes already waiting on a pipe fd, without blocking.
+-- KOReader's ffi/util has no bounded read (only readAllFromFD, which waits for EOF), so
+-- call read(2) directly. Replaceable in specs, which use fake fds.
+function M._readFD(fd, size)
+    local ok, data = pcall(function()
+        local ffi = require("ffi")
+        local buf = ffi.new("char[?]", size)
+        local n = tonumber(ffi.C.read(fd, ffi.cast("void*", buf), size))
+        return (n and n > 0) and ffi.string(buf, n) or ""
+    end)
+    return ok and data or ""
+end
+
+-- Appends whatever a scan child has written so far to `buf` and returns the new buffer
+-- plus the latest "p:<pct>\n" progress value in it (nil if none yet).
+function M:readChildProgress(ffiutil, fd, buf)
+    buf = buf or ""
+    if fd and ffiutil and ffiutil.getNonBlockingReadSize then
+        local size = ffiutil.getNonBlockingReadSize(fd)
+        if size and size > 0 then
+            buf = buf .. M._readFD(fd, size)
+        end
+    end
+    local pct
+    for p_str in buf:gmatch("p:(%d+)\n") do pct = tonumber(p_str) end
+    return buf, pct
+end
+
 function M:isLowMemory(threshold_kb, meminfo_path)
     if not threshold_kb then
         local is_k = Device and Device.isKindle and Device:isKindle()

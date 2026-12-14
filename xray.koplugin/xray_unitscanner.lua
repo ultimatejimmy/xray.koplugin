@@ -1653,7 +1653,7 @@ function M:_startUnitScanSubprocess(resolved_dir, settings, manual)
     self._unit_scan_manual = manual and true or false
     pcall(function() require("device"):enableCPUCores(2) end)
 
-    local progress_buf = ""
+    local progress_buf, last_pct = "", nil
     local function poll()
         self._unit_scan_poll_fn = nil
         if self.destroyed or not self.ui or not self.ui.document then
@@ -1665,16 +1665,12 @@ function M:_startUnitScanSubprocess(resolved_dir, settings, manual)
             return
         end
 
-        if read_fd and ffiutil.getNonBlockingReadSize and ffiutil.getNonBlockingReadSize(read_fd) > 0 then
-            local chunk = ffiutil.readFromFD and ffiutil.readFromFD(read_fd, 512)
-            if chunk and chunk ~= "" then
-                progress_buf = progress_buf .. chunk
-                for p_str in progress_buf:gmatch("p:(%d+)\n") do
-                    local pct = tonumber(p_str)
-                    if pct and self._unit_scan_dialog and self._unit_scan_dialog.reportProgress then
-                        self._unit_scan_dialog:reportProgress(pct)
-                    end
-                end
+        local pct
+        progress_buf, pct = xray_utils:readChildProgress(ffiutil, read_fd, progress_buf)
+        if pct and pct ~= last_pct then
+            last_pct = pct
+            if self._unit_scan_dialog and self._unit_scan_dialog.reportProgress then
+                self._unit_scan_dialog:reportProgress(pct)
             end
         end
 
