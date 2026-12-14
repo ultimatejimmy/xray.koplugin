@@ -1551,22 +1551,19 @@ local function extractSentenceSnippet(text, match_pos, max_len)
     max_len = max_len or 300
     if not text or not match_pos then return "" end
 
-    -- Use pattern matching to find boundaries, which is much faster than byte loops in Lua
-    local before = text:sub(1, match_pos - 1)
-    local sent_start = 1
-    -- Find the last sentence-ending character before the match
-    local b_start, b_end = before:find("[.!?\n][^.!?\n]*$")
-    if b_start then
-        sent_start = b_start + 1
-    end
+    -- Only look at the text around the match: copying the whole chapter for every mention
+    -- takes minutes when one TOC entry covers the book. A sentence that reaches past this
+    -- window is longer than max_len and is trimmed below either way.
+    local win_start = math.max(1, match_pos - max_len - 1)
+    local win_end = math.min(#text, match_pos + max_len + 1)
 
-    local after = text:sub(match_pos)
-    local sent_end = #text
-    -- Find the first sentence-ending character after the match
-    local a_start, a_end = after:find("[.!?\n]")
-    if a_start then
-        sent_end = match_pos + a_start - 1
-    end
+    local sent_start = win_start
+    local b_start = text:sub(win_start, match_pos - 1):find("[.!?\n][^.!?\n]*$")
+    if b_start then sent_start = win_start + b_start end
+
+    local sent_end = win_end
+    local a_start = text:sub(match_pos, win_end):find("[.!?\n]")
+    if a_start then sent_end = match_pos + a_start - 1 end
 
     -- Trim to max_len if still too long
     if (sent_end - sent_start) > max_len then
@@ -1575,7 +1572,12 @@ local function extractSentenceSnippet(text, match_pos, max_len)
         sent_end = math.min(sent_end, match_pos + half)
     end
 
-    return utf8_sub(text, sent_start, sent_end):gsub("^%s+", ""):gsub("%s+$", "")
+    -- utf8_sub reads from the start of its input, so hand it a short slice that begins on a
+    -- character boundary
+    local first = sent_start
+    while first > 1 and text:byte(first) >= 0x80 and text:byte(first) < 0xC0 do first = first - 1 end
+    local slice = text:sub(first, sent_end + 3)
+    return utf8_sub(slice, sent_start - first + 1, sent_end - first + 1):gsub("^%s+", ""):gsub("%s+$", "")
 end
 
 
@@ -1752,13 +1754,13 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
         local last_name  = name:match("(%S+)$")
         if first_name and first_name ~= name then
             local fl = first_name:lower()
-            if not honorifics[fl] and not isTooGeneric(fl) then
+            if not honorifics[fl] and not xray_utils:isGenericNameWord(fl) and not isTooGeneric(fl) then
                 table.insert(terms, { s = fl, l = #fl })
             end
         end
         if last_name and last_name ~= first_name and last_name ~= name then
             local ll = last_name:lower()
-            if not honorifics[ll] and not isTooGeneric(ll) then
+            if not honorifics[ll] and not xray_utils:isGenericNameWord(ll) and not isTooGeneric(ll) then
                 table.insert(terms, { s = ll, l = #ll })
             end
         end

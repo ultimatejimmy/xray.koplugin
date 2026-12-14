@@ -45,7 +45,7 @@ local ENTITY_LOW_MEM_MAX_RETRIES = 3    -- Max retries when deferred due to low 
 local ENTITY_LOW_MEM_RETRY_DELAY = 60   -- Seconds between low-memory retries
 local ENTITY_AUTO_RETRY_DELAY = 30      -- Seconds before single auto-scan subprocess retry
 local ENTITY_BUCKET_SLICE_SIZE = 100    -- Matches processed per slice during async bucket rebuild
-local ENTITY_CACHE_LOGIC_VERSION = "v7"
+local ENTITY_CACHE_LOGIC_VERSION = "v8" -- v8: parts of aliases and mid-word hits no longer underlined
 local MIN_TERM_LEN = 3                  -- Minimum character length for entity terms
 local MAX_REGEX_LEN = 3000              -- SRELL regex engine safe chunk size
 
@@ -179,24 +179,18 @@ local function _deduplicateEntityHits(hits)
     return final_hits
 end
 
-local PERSON_HONORIFICS = {
-    mr = true, mrs = true, ms = true, miss = true, master = true, dr = true,
-    sir = true, lady = true, lord = true, dame = true, captain = true, capt = true,
-    general = true, colonel = true, col = true, major = true, father = true,
-    mother = true, brother = true, sister = true, uncle = true, aunt = true,
-    cousin = true, king = true, queen = true, prince = true, princess = true,
-    professor = true, prof = true, reverend = true, rev = true, saint = true, st = true,
-}
+-- False for a hit inside a longer word ("one" in "anyone", also when a soft hyphen
+-- splits it): the engine reports the rest of the word it cut into. Context text is
+-- no use here, as it runs together across paragraphs and headings.
+local function _isWholeWordHit(hit)
+    for _, key in ipairs({ "matched_word_prefix", "matched_word_suffix" }) do
+        if type(hit[key]) == "string" and hit[key] ~= "" then return false end
+    end
+    return true
+end
 
-local PERSON_STOP_WORDS = {
-    ["the"] = true, ["of"] = true, ["and"] = true, ["in"] = true, ["at"] = true,
-    ["to"] = true, ["for"] = true, ["from"] = true, ["with"] = true, ["by"] = true,
-    ["on"] = true, ["old"] = true, ["young"] = true, ["little"] = true, ["great"] = true,
-    ["first"] = true, ["second"] = true, ["third"] = true, ["ghost"] = true,
-    ["spirit"] = true, ["man"] = true, ["woman"] = true, ["boy"] = true,
-    ["girl"] = true, ["child"] = true, ["yet"] = true, ["come"] = true,
-    ["present"] = true, ["past"] = true, ["future"] = true,
-}
+local PERSON_HONORIFICS = xray_utils.PERSON_HONORIFICS
+local PERSON_STOP_WORDS = xray_utils.PERSON_STOP_WORDS
 
 local function _stripPossessive(token)
     if not token then return "" end
@@ -231,6 +225,8 @@ local function _derivePersonSubNames(phrase)
         if not candidate or #candidate < MIN_TERM_LEN then return end
         local low = candidate:lower()
         if PERSON_HONORIFICS[low] or PERSON_STOP_WORDS[low] then return end
+        -- "one" in "Little one" is a common word, not a name
+        if xray_utils:isLowerCaseWord(candidate) then return end
         if not seen[low] then
             seen[low] = true
             table.insert(derived, candidate)
@@ -299,8 +295,7 @@ local function _collectEntityTerms(self, settings)
 
     local function isGenericPersonSingleWord(clean_phrase)
         if clean_phrase:find("%s") then return false end
-        local low = _stripPossessive(clean_phrase):lower()
-        return low == "" or PERSON_HONORIFICS[low] == true or PERSON_STOP_WORDS[low] == true
+        return xray_utils:isGenericNameWord(clean_phrase)
     end
 
     for _, group in ipairs(groups) do
@@ -447,6 +442,7 @@ end
 M._collectEntityTerms = _collectEntityTerms
 M._buildChunks = _buildChunks
 M._deduplicateEntityHits = _deduplicateEntityHits
+M._isWholeWordHit = _isWholeWordHit
 
 -- ===== Cache Management =====
 
@@ -499,7 +495,8 @@ local function _getEntitySettingsSignature(self, settings)
     }, "|")
 end
 
--- Accept legacy v6 caches or v7 caches with trailing :b0/:b1 bionic fingerprint
+-- Accept current-version caches with a trailing :b0/:b1 bionic fingerprint
+-- (older versions are rebuilt: their underlines may include wrongly matched words)
 -- when entity lists, categories, and file size/mtime match, so underlines show immediately.
 -- Entity lists can be reordered between opens (ties in the sort_order restore are
 -- unstable), so compare each |-field's comma-separated parts regardless of order.
@@ -521,7 +518,7 @@ local function _isCompatibleCacheSignature(signature, expected_sig)
     end
     local sig_ver, sig_rest = signature:match("^(v%d+)|(.*)$")
     local exp_ver, exp_rest = expected_sig:match("^(v%d+)|(.*)$")
-    if (sig_ver == "v6" or sig_ver == "v7") and exp_ver == ENTITY_CACHE_LOGIC_VERSION then
+    if sig_ver == ENTITY_CACHE_LOGIC_VERSION and exp_ver == ENTITY_CACHE_LOGIC_VERSION then
         local norm_sig = sig_rest:gsub(":b[01]$", "")
         local norm_exp = exp_rest:gsub(":b[01]$", "")
         if norm_sig == norm_exp then
@@ -787,7 +784,7 @@ function M:_computeEntityMatches(settings, opts)
                 if start_xp and end_xp and raw_text then
                     local matched_text = _normalize(raw_text)
                     local info = lookup[matched_text:lower()]
-                    if info then
+                    if info and _isWholeWordHit(hit) then
                         table.insert(hits, {
                             start_xp = start_xp,
                             end_xp = end_xp,
@@ -1538,19 +1535,21 @@ function M:addEntityToUnderlines(entity, category)
                 local raw_text = hit.matched_text or hit.text
                 if start_xp and end_xp and raw_text then
                     local matched_text = _normalize(raw_text)
-                    local page = nil
-                    if doc.getPageFromXPointer then
-                        local ok_p, pg = pcall(doc.getPageFromXPointer, doc, start_xp)
-                        if ok_p and pg then page = pg end
+                    if _isWholeWordHit(hit) then
+                        local page = nil
+                        if doc.getPageFromXPointer then
+                            local ok_p, pg = pcall(doc.getPageFromXPointer, doc, start_xp)
+                            if ok_p and pg then page = pg end
+                        end
+                        table.insert(new_hits, {
+                            start_xp = start_xp,
+                            end_xp = end_xp,
+                            matched_text = matched_text,
+                            category = category,
+                            entity_name = entity.name,
+                            page = page,
+                        })
                     end
-                    table.insert(new_hits, {
-                        start_xp = start_xp,
-                        end_xp = end_xp,
-                        matched_text = matched_text,
-                        category = category,
-                        entity_name = entity.name,
-                        page = page,
-                    })
                 end
             end
         end

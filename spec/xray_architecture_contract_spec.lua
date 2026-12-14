@@ -163,6 +163,10 @@ describe("X-Ray Architecture Contract Spec", function()
                 assert.are.equal("function", type(analyzer[m]), "Missing ChapterAnalyzer." .. m)
             end
             assert.are.equal("function", type(require("xray_utils").readChildProgress))
+            for _, m in ipairs({ "isGenericNameWord", "isLowerCaseWord" }) do
+                assert.are.equal("function", type(require("xray_utils")[m]), "Missing xray_utils." .. m)
+            end
+            assert.are.equal("function", type(require("xray_entityscanner")._isWholeWordHit))
         end)
 
         it("xray_unitscanner and xray_entityscanner export all required methods", function()

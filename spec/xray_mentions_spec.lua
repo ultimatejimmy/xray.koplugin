@@ -120,11 +120,11 @@ describe("xray_mentions", function()
             plugin.last_pageno = 100
             local entity = { name = "Frodo", mentions = { {page = 10} } }
             local items = plugin:buildMentionsMenuItems(entity)
-            local mention_item = nil
-            for _, itm in ipairs(items) do
-                if itm.text:find("p.10") then mention_item = itm; break end
+            local mention_item
+            for _, item in ipairs(items) do
+                if item.text:find("10", 1, true) then mention_item = item; break end
             end
-            
+            assert.is_not_nil(mention_item)
             mention_item.callback()
             assert.is_not_nil(plugin.pending_return_banner)
             assert.are.equal(100, plugin.pending_return_banner.return_page)
@@ -444,16 +444,25 @@ describe("xray_mentions", function()
             assert.is_nil(entity.last_mention_page)
 
             last_args.on_complete({ { page = 3 } }, true)
-            assert.are.equal("H1:100", entity.mention_layout)
+            assert.are.equal("v2:H1:100", entity.mention_layout)
             assert.are.equal(1, #entity.mentions)
             assert.are.equal(20, entity.last_mention_page)
         end)
 
         it("keeps mentions saved under the same layout", function()
-            local entity = { name = "Alice", mentions = { { page = 5 } }, last_mention_page = 20, mention_layout = "H1:100" }
+            local entity = { name = "Alice", mentions = { { page = 5 } }, last_mention_page = 20, mention_layout = "v2:H1:100" }
             plugin:showMentionsForEntity(entity)
             assert.are.equal(0, calls)
             assert.are.equal(1, #entity.mentions)
+        end)
+
+        it("rescans mentions saved by 26.12.14-beta, whose pages can be wrong", function()
+            local entity = { name = "Alice", mentions = { { page = 5 } }, last_mention_page = 20, mention_layout = "H1:100" }
+            plugin:showMentionsForEntity(entity)
+            assert.are.equal(1, calls)
+            assert.is_nil(last_args.min_page)
+            last_args.on_complete({ { page = 3 } }, true)
+            assert.are.equal("v2:H1:100", entity.mention_layout)
         end)
 
         it("rescans mentions saved before layouts were tracked", function()
@@ -477,7 +486,7 @@ describe("xray_mentions", function()
             last_args.on_complete({ { page = 3 } }, false)
             assert.is_nil(entity.mentions)
             assert.is_nil(entity.last_mention_page)
-            assert.are_not.equal("H1:100", entity.mention_layout) -- never tagged as scanned under this layout
+            assert.are_not.equal("v2:H1:100", entity.mention_layout) -- never tagged as scanned under this layout
             assert.is_nil(plugin.active_mention_scan)
         end)
 
@@ -510,9 +519,10 @@ describe("xray_mentions", function()
 
         local function tapFirstMention()
             local items = plugin:buildMentionsMenuItems({ name = "Frodo", mentions = { { page = 10 } } })
-            for _, itm in ipairs(items) do
-                if itm.text:find("p.10") then itm.callback(); return end
+            for _, item in ipairs(items) do
+                if item.text:find("10", 1, true) then item.callback(); return end
             end
+            error("Mention page 10 was not rendered")
         end
 
         it("pushes the reading position before the menus close", function()
@@ -627,6 +637,14 @@ describe("xray_mentions", function()
             assert.are.equal(1, #plugin.scroll_highlight_boxes)
             assert.are.equal(20, plugin.scroll_highlight_boxes[1].y)
             assert.is_true(cleared >= 1)
+        end)
+
+        it("does not highlight titles or pronouns taken from a name or alias (#184)", function()
+            page_text = "Edward and Your Majesty and His Majesty and Little one."
+            plugin:highlightMentionsOnPage(10, { name = "Edward", aliases = { "Your Majesty", "His Majesty", "Little one" } })
+            run_queue()
+            table.sort(find_calls)
+            assert.are.same({ "Edward", "His Majesty", "Little one", "Your Majesty" }, find_calls)
         end)
 
         it("does not search names that are not on the page", function()

@@ -130,6 +130,29 @@ describe("xray_utils", function()
         end)
     end)
 
+    describe("name words (#184)", function()
+        it("treats titles, pronouns and numbers as generic", function()
+            for _, w in ipairs({ "His", "your", "One", "Majesty", "Sir", "Little", "THEIR's", "\"Her\"" }) do
+                assert.is_true(utils:isGenericNameWord(w), w)
+            end
+            assert.is_true(utils:isGenericNameWord(nil))
+            assert.is_true(utils:isGenericNameWord(""))
+        end)
+
+        it("does not treat real names as generic", function()
+            for _, w in ipairs({ "Martha", "Cratchit", "Hiss", "Onesimus", "Zo\195\171" }) do
+                assert.is_false(utils:isGenericNameWord(w), w)
+            end
+        end)
+
+        it("recognises lower-case words", function()
+            assert.is_true(utils:isLowerCaseWord("one"))
+            assert.is_true(utils:isLowerCaseWord("\"one"))
+            assert.is_false(utils:isLowerCaseWord("One"))
+            assert.is_false(utils:isLowerCaseWord(""))
+        end)
+    end)
+
     describe("getFriendlyError", function()
         local loc = {
             t = function(self, key, arg)
