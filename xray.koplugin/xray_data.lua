@@ -664,8 +664,12 @@ function M:assignTimelinePages(timeline, raw_toc, allow_findtext)
     local is_anthology = self.isAnthologyMode and self:isAnthologyMode()
 
     for _, ev in ipairs(timeline) do
-        if ev.source ~= "series_prior" then
-            local norm = self:normalizeChapterName(ev.chapter or "")
+        -- Events placed by the sequential scan already carry exact page and chapter
+        -- index (including virtual segments the TOC lacks); re-matching would corrupt them.
+        local placed = tonumber(ev.page) and tonumber(ev.chapter_index)
+        if ev.source ~= "series_prior" and not placed then
+            local title = (ev.chapter or ""):gsub("%s*%(%d+/%d+%)%s*$", "")
+            local norm = self:normalizeChapterName(title)
             local matched_info = nil
 
             -- Strategy 1: Exact normalized title (queue-based)
@@ -699,9 +703,10 @@ function M:assignTimelinePages(timeline, raw_toc, allow_findtext)
             end
 
             -- Strategy 5: Substring match (linear scan, consume each TOC entry once)
-            if not matched_info and #norm > 2 then
+            -- Purely numeric titles are excluded: "1" must never match "15".
+            if not matched_info and #norm > 2 and not norm:match("^%d+$") then
                 for _, t in ipairs(all_toc) do
-                    if not t.used then
+                    if not t.used and not t.norm:match("^%d+$") then
                         if t.norm:find(norm, 1, true) or norm:find(t.norm, 1, true) then
                             matched_info = t.info
                             t.used = true

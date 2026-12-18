@@ -149,6 +149,37 @@ describe("xray_data", function()
             assert.are.equal(10, timeline[1].page)
             assert.are.equal(20, timeline[2].page)
         end)
+
+        it("keeps positions of events the sequential scan already placed (issue #188)", function()
+            local toc = {}
+            for i = 1, 20 do toc[i] = { title = "Chapter " .. i, page = i * 10, toc_index = i } end
+            local timeline = {
+                { chapter = "Chapter 4 (1/3)", page = 40, end_page = 43, chapter_index = 4 },
+                { chapter = "Chapter 4 (2/3)", page = 44, end_page = 47, chapter_index = 4 },
+                { chapter = "Chapter 4 (3/3)", page = 48, end_page = 49, chapter_index = 4 },
+                { chapter = "Chapter 15", page = 150, end_page = 150, chapter_index = 15 },
+            }
+            for _ = 1, 3 do
+                xray_data:assignTimelinePages(timeline, toc, false)
+                xray_data:sortTimelineByTOC(timeline)
+            end
+            assert.are.same({ 40, 44, 48, 150 }, { timeline[1].page, timeline[2].page, timeline[3].page, timeline[4].page })
+            assert.are.same({ 4, 4, 4, 15 }, { timeline[1].chapter_index, timeline[2].chapter_index, timeline[3].chapter_index, timeline[4].chapter_index })
+        end)
+
+        it("does not match a short number inside a longer one by substring", function()
+            local timeline = { { chapter = "1" } }
+            local toc = { { title = "Chapter 15", page = 150 } }
+            xray_data:assignTimelinePages(timeline, toc, false)
+            assert.is_nil(timeline[1].page)
+        end)
+
+        it("strips a (n/m) segment suffix when matching unplaced events", function()
+            local timeline = { { chapter = "Chapter 4 (2/3)" } }
+            local toc = { { title = "Chapter 4", page = 40 } }
+            xray_data:assignTimelinePages(timeline, toc, false)
+            assert.are.equal(40, timeline[1].page)
+        end)
     end)
 
     describe("filterOrphanTimelineEvents", function()
