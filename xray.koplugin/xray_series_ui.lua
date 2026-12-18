@@ -8,6 +8,7 @@ local CenterContainer = require("ui/widget/container/centercontainer")
 local ImageWidget     = require("ui/widget/imagewidget")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local utils = require(plugin_path .. "xray_utils")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local conductor = require(plugin_path .. "xray_conductor")
@@ -554,7 +555,7 @@ function M:showManageSeriesDialog()
         local options = {}
         for i = 1, 50 do
             table.insert(options, {
-                text = string.format("Book %d", i),
+                text = _L("ui_book_n", i),
                 index = i,
                 checked = (i == current_idx),
             })
@@ -670,7 +671,7 @@ function M:showManageSeriesDialog()
         }
 
         active_edit_menu = self:newMenu("series_book_edit", {
-            title = book_item.title or "Edit Book",
+            title = book_item.title or _L("ui_edit_book"),
             item_table = edit_items,
             state_w = state_w,
             is_borderless = true,
@@ -973,7 +974,7 @@ function M:showManageSeriesDialog()
         for i, b in ipairs(books_roster) do
             local idx_str = "#" .. SeriesManager.formatIndex(b.index or 0)
             local current_badge = (b.is_current or (doc_file and b.path == doc_file)) and ("  " .. (self.loc:t("manage_series_current_book") or "(Current Book)")) or ""
-            local book_label = string.format("%-4s %s%s", idx_str, b.title or "Untitled", current_badge)
+            local book_label = string.format("%-4s %s%s", idx_str, b.title or _L("ui_untitled"), current_badge)
 
             local captured_item = b
             local captured_idx = i

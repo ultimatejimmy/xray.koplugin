@@ -473,7 +473,7 @@ function M:getBookTypeFilterMenu()
         elseif not raw or raw == "" then
             raw = self:detectBookTypeHeuristic()
         end
-        local label = "Unknown/Other"
+        local label = require(plugin_path .. "localization_xray"):t("unit_book_type_unknown")
         for _, bt in ipairs(book_types) do
             if bt.key == raw then label = bt.text; break end
         end

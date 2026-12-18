@@ -35,64 +35,69 @@ local function romanToDecimal(s)
     return res
 end
 
+local function getRoleScore(role)
+    if not role or type(role) ~= "string" then return 0 end
+    local r = role:lower()
+
+    -- Polish role labels (the Polish prompts ask for them). "protagonist"/"antagonist"
+    -- below already cover "Protagonista"/"Antagonista(-ka)".
+    local pl_score = require(plugin_path .. "xray_utils").polishRoleScore(r)
+    if pl_score then return pl_score end
+
+    if r:find("protagonist") or r:find("main character") or r:find("lead character") or r:find("hero") then
+        return 100
+    end
+    if r:find("private investigator") or r:find("lead investigator") or r:find("chief investigator") then
+        return 100
+    end
+    if r:find("deuteragonist") or r:find("co%-lead") or r:find("second lead") then
+        return 95
+    end
+    if r:find("detective") then
+        return 90
+    end
+    if r:find("investigat") then
+        if r:find("military") or r:find("insurance") or r:find("forensic") then
+            return 45
+        end
+        return 90
+    end
+
+    if r:find("partner") then
+        local is_personal = r:find("romantic") or r:find("ex%-") or r:find("ex ") or r:find("domestic")
+            or r:find("life") or r:find("dating") or r:find("spouse") or r:find("husband")
+            or r:find("wife") or r:find("girlfriend") or r:find("boyfriend") or r:find("'s partner")
+        if is_personal then
+            return 25
+        else
+            return 85
+        end
+    end
+
+    if r:find("primary antagonist") or r:find("main antagonist") or r:find("arch%-villain") then
+        return 80
+    end
+    if r:find("antagonist") or r:find("villain") or r:find("killer") or r:find("murderer") or r:find("culprit") then
+        return 70
+    end
+    if r:find("victim") or r:find("client") then
+        return 40
+    end
+    if r:find("suspect") or r:find("person of interest") then
+        return 35
+    end
+    if r:find("secondary") or r:find("supporting") or r:find("informant") or r:find("fiance") or r:find("friend") or r:find("mother") or r:find("father") or r:find("brother") or r:find("sister") then
+        return 30
+    end
+    if r:find("minor") or r:find("background") or r:find("incidental") or r:find("extra") then
+        return 5
+    end
+
+    return 20
+end
+
 function M:sortDataByFrequency(list, text, key)
     if not list or #list == 0 then return list end
-
-    local function getRoleScore(role)
-        if not role or type(role) ~= "string" then return 0 end
-        local r = role:lower()
-
-        if r:find("protagonist") or r:find("main character") or r:find("lead character") or r:find("hero") then
-            return 100
-        end
-        if r:find("private investigator") or r:find("lead investigator") or r:find("chief investigator") then
-            return 100
-        end
-        if r:find("deuteragonist") or r:find("co%-lead") or r:find("second lead") then
-            return 95
-        end
-        if r:find("detective") then
-            return 90
-        end
-        if r:find("investigat") then
-            if r:find("military") or r:find("insurance") or r:find("forensic") then
-                return 45
-            end
-            return 90
-        end
-
-        if r:find("partner") then
-            local is_personal = r:find("romantic") or r:find("ex%-") or r:find("ex ") or r:find("domestic")
-                or r:find("life") or r:find("dating") or r:find("spouse") or r:find("husband")
-                or r:find("wife") or r:find("girlfriend") or r:find("boyfriend") or r:find("'s partner")
-            if is_personal then
-                return 25
-            else
-                return 85
-            end
-        end
-
-        if r:find("primary antagonist") or r:find("main antagonist") or r:find("arch%-villain") then
-            return 80
-        end
-        if r:find("antagonist") or r:find("villain") or r:find("killer") or r:find("murderer") or r:find("culprit") then
-            return 70
-        end
-        if r:find("victim") or r:find("client") then
-            return 40
-        end
-        if r:find("suspect") or r:find("person of interest") then
-            return 35
-        end
-        if r:find("secondary") or r:find("supporting") or r:find("informant") or r:find("fiance") or r:find("friend") or r:find("mother") or r:find("father") or r:find("brother") or r:find("sister") then
-            return 30
-        end
-        if r:find("minor") or r:find("background") or r:find("incidental") or r:find("extra") then
-            return 5
-        end
-
-        return 20
-    end
 
     local function getEntityRole(entity)
         if not entity then return nil end
@@ -135,6 +140,34 @@ function M:sortDataByFrequency(list, text, key)
 
     local lower_text = text and string.lower(text) or ""
 
+    -- Polish declines names, so "Kasia" also appears as "Kasi", "Kasię", "Kasią"...
+    -- A plain substring count of "kasia" misses those and under-ranks every
+    -- character whose name ends in -a. For Polish text, count whole-word forms
+    -- built from the stem with the common case endings instead.
+    local text_lang
+    pcall(function()
+        local props = self and self.ui and self.ui.document and self.ui.document.getProps and self.ui.document:getProps()
+        text_lang = props and props.language
+    end)
+    if (type(text_lang) ~= "string" or text_lang == "") and self and self.ai_helper and self.ai_helper.getEffectiveOutputLanguage then
+        pcall(function() text_lang = self.ai_helper:getEffectiveOutputLanguage() end)
+    end
+    local inflect_pl = type(text_lang) == "string" and text_lang:lower():match("^pl") ~= nil
+    local PL_ENDINGS = { "", "a", "i", "y", "e", "o", "u", "\196\153", "\196\133" } -- "", a, i, y, e, o, u, ę, ą
+    local WORD = "[%w\128-\255]"
+    local function countInflected(word)
+        if not inflect_pl or not word or #word < 5 then return 0 end
+        local lw = string.lower(word)
+        if lw:sub(-1) ~= "a" then return 0 end
+        local stem = lw:sub(1, -2):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
+        local total = 0
+        for _, ending in ipairs(PL_ENDINGS) do
+            local _, n = string.gsub(lower_text, "%f" .. WORD .. stem .. ending .. "%f[^%w\128-\255]", "")
+            total = total + n
+        end
+        return total
+    end
+
     for _, item in ipairs(list) do
         local name = item[key or "name"]
         if name then
@@ -150,6 +183,7 @@ function M:sortDataByFrequency(list, text, key)
             if lower_text ~= "" then
                 local _
                 _, count = string.gsub(lower_text, lower_name, "")
+                count = math.max(count, countInflected(name))
                 
                 -- Signal 2.1: Always check first and last name fallbacks (very common in prose)
                 local first_name = name:match("^(%S+)")
@@ -158,12 +192,14 @@ function M:sortDataByFrequency(list, text, key)
                 if first_name and #first_name > 3 and first_name ~= name then
                     local lower_first = string.lower(first_name):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
                     local _, first_count = string.gsub(lower_text, lower_first, "")
+                    first_count = math.max(first_count, countInflected(first_name))
                     count = math.max(count, math.floor(first_count / 2))
                 end
                 
                 if last_name and #last_name > 3 and last_name ~= name and last_name ~= first_name then
                     local lower_last = string.lower(last_name):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
                     local _, last_count = string.gsub(lower_text, lower_last, "")
+                    last_count = math.max(last_count, countInflected(last_name))
                     -- Last names are often strong identifiers in many book styles
                     count = math.max(count, math.floor(last_count / 1.5))
                 end
@@ -174,6 +210,7 @@ function M:sortDataByFrequency(list, text, key)
                         if type(alias) == "string" and #alias > 3 then
                             local lower_alias = string.lower(alias):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
                             local _, alias_count = string.gsub(lower_text, lower_alias, "")
+                            alias_count = math.max(alias_count, countInflected(alias))
                             count = count + alias_count
                         end
                     end
@@ -230,6 +267,52 @@ function M:sortDataByFrequency(list, text, key)
         else
             item.sort_order = i
         end
+    end
+    return list
+end
+
+-- Gives entries that have no sort_order yet (added by chapter scans, or new in an
+-- update merged without book text) a rank, without rerunning the text-based scoring.
+-- Existing ranks keep their relative order; each new entry goes in front of the
+-- first ranked entry whose role weighs less, so a protagonist introduced late still
+-- lands near the top. The ranked part is then renumbered 1..n. Prior-book entries
+-- (sort_order >= 10000) are left as they are.
+function M:rankUnsortedEntries(list)
+    if not list or #list == 0 then return list end
+    local ranked, pending = {}, {}
+    for idx, item in ipairs(list) do
+        local o = tonumber(item.sort_order)
+        if o and o >= 0 and o < 10000 then
+            table.insert(ranked, { item = item, order = o, idx = idx })
+        elseif o == nil and item.source ~= "series_prior" then
+            table.insert(pending, item)
+        end
+    end
+    if #pending == 0 then return list end
+
+    table.sort(ranked, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        return a.idx < b.idx
+    end)
+    local scores = {}
+    local function score(item)
+        local v = scores[item]
+        if v == nil then
+            v = getRoleScore(item.role)
+            scores[item] = v
+        end
+        return v
+    end
+    for _, item in ipairs(pending) do
+        local s_new = score(item)
+        local pos = #ranked + 1
+        for i, other in ipairs(ranked) do
+            if score(other.item) < s_new then pos = i; break end
+        end
+        table.insert(ranked, pos, { item = item })
+    end
+    for i, entry in ipairs(ranked) do
+        entry.item.sort_order = i
     end
     return list
 end

@@ -5,6 +5,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+# en-hash: 414ebe03697fd2450d114aa5764b8051
+msgid "ai_config_header"
+msgstr "[B]AI モデルの設定[/B]"
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "AIエラー: "
@@ -81,9 +85,81 @@ msgstr "その他のエンティティ"
 msgid "anthology_this_story_header"
 msgstr "この物語"
 
+# en-hash: 890c507c08f8fdf2bf196a6de80c32b6
+msgid "api_credentials_header"
+msgstr "[B]API キー[/B]"
+
 # en-hash: ad608bec35300c1dbb0180723f2f6b9f
 msgid "ask_later"
 msgstr "後で確認"
+
+# en-hash: 909313d98f36003f4db34cbd5e1d0f65
+msgid "attr_cat_acronym"
+msgstr "略語"
+
+# en-hash: d99a604c79ce3c2e76a2f43488d5d4c3
+msgid "attr_cat_concept"
+msgstr "概念"
+
+# en-hash: 35a88e03e6699907873597f5549e0b7a
+msgid "attr_cat_creature"
+msgstr "生物"
+
+# en-hash: 3dcd53a8339c060c69c660b1b89b5201
+msgid "attr_cat_faction"
+msgstr "勢力"
+
+# en-hash: 0c505b3ed4f9f19fb2b5d1b964eb4cb8
+msgid "attr_cat_jargon"
+msgstr "業界用語"
+
+# en-hash: 4994a8ffeba4ac3140beb89e8d41f174
+msgid "attr_cat_language"
+msgstr "言語"
+
+# en-hash: 0361e273cc3995c053ca01a845e4ddc3
+msgid "attr_cat_lore"
+msgstr "伝承"
+
+# en-hash: 7c740f148599f1811b81c8cf779fb464
+msgid "attr_cat_magic_system"
+msgstr "魔法体系"
+
+# en-hash: d6b258792ff06f82933c74eeb8aef591
+msgid "attr_cat_organization"
+msgstr "組織"
+
+# en-hash: dee29910a2cf7c99288e7918796db10c
+msgid "attr_cat_technical_term"
+msgstr "専門用語"
+
+# en-hash: e7e767d7c0e58b16e57d3ab16150db80
+msgid "attr_cat_technology"
+msgstr "技術"
+
+# en-hash: b719ce180ec7bd9641fece2f920f4817
+msgid "attr_gender_female"
+msgstr "女性"
+
+# en-hash: 63889cfb9d3cbe05d1bd2be5cc9953fd
+msgid "attr_gender_male"
+msgstr "男性"
+
+# en-hash: bd9f7c5d6ab4201b138a3e51dab7056f
+msgid "attr_status_alive"
+msgstr "生存"
+
+# en-hash: 42749e74b037d1780c04a8173a5d1307
+msgid "attr_status_dead"
+msgstr "死亡"
+
+# en-hash: 2aee0be2678ee90fd327cc186826438e
+msgid "attr_status_missing"
+msgstr "行方不明"
+
+# en-hash: 88183b946cc5f0e8c96b2e66e1c74a7e
+msgid "attr_unknown"
+msgstr "不明"
 
 # en-hash: bff74eab9088ad053737e6f0d424ea7e
 msgid "author_born"
@@ -389,6 +465,10 @@ msgstr "ドキュメントは利用できません"
 msgid "dont_ask_again"
 msgstr "次回から表示しない"
 
+# en-hash: 046763a0d64321194477604b7751c8e4
+msgid "dup_locations_prompt"
+msgstr "前回の取得で、重複している可能性のある場所が %d 件見つかりました。今すぐ確認しますか？"
+
 # en-hash: af07ea0d50ed8cbb5a3f147085866792
 msgid "edit_description_button"
 msgstr "説明を編集"
@@ -633,6 +713,10 @@ msgstr "リクエスト処理中"
 msgid "error_extract_text"
 msgstr "エラー：書籍テキストを抽出できませんでした。"
 
+# en-hash: d9b5b59f79511d5dc738466cb6e49735
+msgid "error_html_response_desc"
+msgstr "AIサーバーが応答の代わりにWebページ（HTML）を返しました。通常、ゲートウェイやプロキシのエラー（例：Cloudflare 502/524）、またはプロバイダーの過負荷が原因です。数分後に再試行してください。\n\n詳細: %s"
+
 # en-hash: 0f09bc754e4c901533fa9bcdb6e41926
 msgid "error_model_access_desc"
 msgstr "お使いのAPIキーは選択したモデルにアクセスできません。別のモデルまたはプロバイダーの使用が必要な場合があります。"
@@ -789,6 +873,10 @@ msgstr "3章先まで"
 msgid "horizon_5"
 msgstr "5章先まで"
 
+# en-hash: ed66b368770a92017b65033c2ede8919
+msgid "horizon_about"
+msgstr "オフラインで読んでいるとき（機内モードや移動中）、X-Ray は AI に問い合わせできません。先読み範囲では、Wi-Fi が使えるあいだにバックグラウンドで N 章先まで解析します。今後の登場人物の状態や出来事は、該当する章に到達するまで厳密に非表示のままです。"
+
 # en-hash: 0ebfde96e47052f9ce95f781fada228a
 msgid "horizon_off"
 msgstr "オフ (現在章のみ)"
@@ -800,6 +888,38 @@ msgstr "挿絵"
 # en-hash: fe63191987f62b9e4806e376671ed335
 msgid "img_extract_failed"
 msgstr "画像ファイルを抽出できませんでした。"
+
+# en-hash: 782d6b28dce4e5d0b2ac92142c6624ba
+msgid "img_fav_add"
+msgstr "お気に入りに追加"
+
+# en-hash: 6c7e59f8f1a119484c8e13217773a0ed
+msgid "img_fav_add_desc"
+msgstr "この画像をお気に入りタブに固定"
+
+# en-hash: 4f9b5fa08f2ef86fdc5d0ceefc271981
+msgid "img_fav_remove"
+msgstr "お気に入りから削除"
+
+# en-hash: 8ed41a217e1d246f5e006d5e6dc720a9
+msgid "img_fav_remove_desc"
+msgstr "お気に入りタブから固定解除"
+
+# en-hash: d9b6af11964350ce99559d071f68d73e
+msgid "img_hide"
+msgstr "画像を非表示"
+
+# en-hash: 6bc8c2a96ddfce1c60f55e1eeb88e80c
+msgid "img_hide_desc"
+msgstr "装飾画像をギャラリーから除外"
+
+# en-hash: de51ec39df0e42f73543d894cf2dd6db
+msgid "img_jump_desc"
+msgstr "リーダーでこの挿絵へ直接移動"
+
+# en-hash: c53e29ade0d34397a82744ec5b8097dc
+msgid "img_jump_page"
+msgstr "%d ページへ移動"
 
 # en-hash: 30936c8b483b8b104a4ad7821ce2262b
 msgid "img_no_favorites"
@@ -821,6 +941,18 @@ msgstr "保存されたシリーズ参照はありません。\n\n地図の ⋮ 
 msgid "img_no_series_detected"
 msgstr "この書籍は認識されたシリーズの一部ではありません。\n\nシリーズの参照は、シリーズに含まれる書籍でのみ利用できます。"
 
+# en-hash: a95e43536640c2b7abce832f054ffb72
+msgid "img_open_gallery"
+msgstr "画像ギャラリーを開く"
+
+# en-hash: a50f3ff390f46e70291599089fc7a28f
+msgid "img_open_gallery_desc"
+msgstr "本のすべての挿絵と地図を閲覧"
+
+# en-hash: 170312311cae4b48bf42e16b55d1c096
+msgid "img_rename_desc"
+msgstr "画像のタイトルと説明を編集"
+
 # en-hash: 52366b2ac097fd22d80d475b8b125d8c
 msgid "img_rename_title"
 msgstr "ラベル名を変更"
@@ -828,6 +960,22 @@ msgstr "ラベル名を変更"
 # en-hash: 393c3f5ea8ad35c02691d507bdbb31b0
 msgid "img_reveal"
 msgstr "表示"
+
+# en-hash: 5ced6776d46c591ed73c49ef1e3db24b
+msgid "img_series_add"
+msgstr "シリーズ資料に追加"
+
+# en-hash: 1a82279710f12499d980f50ba4a21fe4
+msgid "img_series_add_desc"
+msgstr "%s の全巻でこの地図を利用可能にする"
+
+# en-hash: 3b391ed3592bb0bb85c751f81875aad1
+msgid "img_series_remove"
+msgstr "シリーズ資料から削除"
+
+# en-hash: b0b09da56e58434298de7e45842ad082
+msgid "img_series_remove_desc"
+msgstr "この地図をシリーズ全体のコレクションから削除"
 
 # en-hash: 646ef4f9024779f1a04ee945deffb8d5
 msgid "img_spoiler_confirm"
@@ -848,6 +996,14 @@ msgstr "お気に入り"
 # en-hash: 9d948e617b083222afc868add2f50ec2
 msgid "img_tab_series"
 msgstr "シリーズ"
+
+# en-hash: 3a98d08bfbe19be2cf6b914aba5acc75
+msgid "img_unhide"
+msgstr "画像を再表示"
+
+# en-hash: 4e9a3ec4e0500093b3197941a6c20534
+msgid "img_unhide_desc"
+msgstr "画像をメインギャラリーに戻す"
 
 # en-hash: 911af7aa209e00b49f3d6fd2afa92564
 msgid "img_untitled"
@@ -1545,6 +1701,90 @@ msgstr "タイムラインデータがありません。\n\n先に「X-Rayデー
 msgid "no_toc_found"
 msgstr "目次が見つかりませんでした。"
 
+# en-hash: 23e539dd2edaf4160e72a342ba13ed8c
+msgid "ob_ai_set_to"
+msgstr "%s の AI を %s に設定しました"
+
+# en-hash: 101d5ea7ece5e9c2287383e95c9a7f32
+msgid "ob_api_key_title"
+msgstr "%s API キー"
+
+# en-hash: dc403251d810d4f8a63f4a4af4783e57
+msgid "ob_configure_in_keys"
+msgstr "（API キーで設定）"
+
+# en-hash: cc6011f665381f07f3879163fd67ef8b
+msgid "ob_connected_ms"
+msgstr "接続済み（%d ms）"
+
+# en-hash: 184b0865027174543c2d1479fd9b0434
+msgid "ob_connected_ok"
+msgstr "接続に成功しました！"
+
+# en-hash: 1be415f041c0d8f2e10093a7b4236694
+msgid "ob_connection_failed"
+msgstr "接続に失敗しました"
+
+# en-hash: e105dacac920c6a3fbfb772b633d518b
+msgid "ob_custom_api_n"
+msgstr "カスタム API %d：%s"
+
+# en-hash: a67a450ad16a6f361998bce941dd06d2
+msgid "ob_enter_claude_key"
+msgstr "Anthropic Claude の API キーを入力してください（sk-ant-... で始まります）："
+
+# en-hash: 243c9d1e982f4ea623287e0ca953961b
+msgid "ob_enter_deepseek_key"
+msgstr "DeepSeek の API キーを入力してください（sk-... で始まります）："
+
+# en-hash: c77fe37893ce2992c5aa11357fe58041
+msgid "ob_enter_openai_key"
+msgstr "OpenAI の API キーを入力してください（sk-... で始まります）："
+
+# en-hash: d98139f37c01544fcdf222a3e2864c89
+msgid "ob_failed"
+msgstr "失敗：%s"
+
+# en-hash: 1bd007602450e0b5a0b9658a67eeb4d9
+msgid "ob_gemini_recommended"
+msgstr "Google Gemini（無料 / おすすめ）"
+
+# en-hash: 3bc05055cca067674664e07e23254146
+msgid "ob_imported_keys"
+msgstr "%d 件の API キーを %s からインポートしました"
+
+# en-hash: 8d845485c30fec1098315ba42448414a
+msgid "ob_key_saved"
+msgstr "%s の API キーを保存しました！"
+
+# en-hash: 62de5aa446c313d20888126b52f1e50b
+msgid "ob_model_hint"
+msgstr "例：%s"
+
+# en-hash: b65e3dbe064fefc452b8d89515d84a3f
+msgid "ob_no_key_configured"
+msgstr "API キーが設定されていません。"
+
+# en-hash: db3f921088947d83680a80a0285ef414
+msgid "ob_not_configured"
+msgstr "未設定"
+
+# en-hash: b151615d85affb3a174b21d4cf491a45
+msgid "ob_not_set"
+msgstr "（未設定）"
+
+# en-hash: aee9784c03b80d38d3271cde2b252b8d
+msgid "ob_unknown_error"
+msgstr "不明なエラー"
+
+# en-hash: a86c33cbbf2a114f1366d10fa6501725
+msgid "ob_use_config_key"
+msgstr "config.lua のキーを使用：%s"
+
+# en-hash: d0286c6c08fac5cf3a041411059244e4
+msgid "ob_use_ui_key"
+msgstr "UI で設定したキーを使用：%s"
+
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
 msgstr "OK"
@@ -1617,6 +1857,46 @@ msgstr "特大"
 msgid "prefetch_horizon_desc"
 msgstr "オンライン時に今後の章をバックグラウンドで事前生成します。到達するまでネタバレを防ぎます:"
 
+# en-hash: 87ad7e70a6d54017a933389a756211ed
+msgid "pregen_ai_failed"
+msgstr "AI リクエストに失敗しました"
+
+# en-hash: eb7513af226034eb148da679a48e10c8
+msgid "pregen_all_done_prompt"
+msgstr "全 %d 章（%d セグメント）はすでにスキャン済みで、X-Ray キャッシュに保存されています。\n\n本全体を最初から再生成しますか？（すべての章が更新されたプロンプトとページ制限で再解析されます）"
+
+# en-hash: 7a13664889002f44317c5f71600eec91
+msgid "pregen_failed"
+msgstr "事前生成を完了できませんでした：%s"
+
+# en-hash: 6d06c32370070d8b4d0ab3de4d716a26
+msgid "pregen_preparing_batch"
+msgstr "次のバッチを準備中..."
+
+# en-hash: 9b27a605a99aad2684f075bc9ddb7385
+msgid "pregen_progress_chapters"
+msgstr "• 進捗：%d / %d 章処理済み"
+
+# en-hash: ed9c2e861da8526bfbe612965fefa3d8
+msgid "pregen_progress_segments"
+msgstr "• 進捗：第 %d 章 / 全 %d 章（%d / %d セグメント処理済み）"
+
+# en-hash: cb151edbd5dc2b3142993bf13542d592
+msgid "pregen_resume_prompt"
+msgstr "%d / %d 章はすでにスキャン済みです（残り %d 章）。\n\n残りの章のスキャンを再開しますか？それともすべて最初から再生成しますか？"
+
+# en-hash: 554f361e2b48ca83a84ba6c2fb0d3ce2
+msgid "pregen_start_segments_prompt"
+msgstr "全 %d 章（%d セグメント）をバックグラウンドで順番にスキャン・解析します。新たに見つかった登場人物の状態、場所、用語集の用語は、そこに到達するまでネタバレなしで保たれます。\n\n続行しますか？"
+
+# en-hash: e13e7c8b1b9b25da608f29accda7209f
+msgid "pregen_status_text"
+msgstr "事前生成をバックグラウンドで実行中です。\n\n%s\n• 現在のバッチ：\n  • %s\n• 状態：%s（%d 秒経過）\n"
+
+# en-hash: 9c8a77ee3bca206e3dfab19d94eb5127
+msgid "pregen_working"
+msgstr "処理中..."
+
 # en-hash: dca66de2b9060580aeee1ad0b51381ac
 msgid "pregenerate_confirm_text"
 msgstr "全%d章をバックグラウンドで順次スキャン・解析します。新しく発見されたキャラクターの状態、場所、用語は、到達するまでネタバレになりません。\n\n実行しますか？"
@@ -1660,6 +1940,10 @@ msgstr "推論"
 # en-hash: 1ec7919a887b228482b4fd9a80fcd324
 msgid "reasoning_about"
 msgstr "推論モデルの[B]思考[/B]深度を設定します：\n\n• 未設定: 指示を送らず、モデルのデフォルト設定を使用します。\n• 低: 高速かつ経済的。単純な書籍向け。\n• 中: バランスの取れた深度。一般的な物語向け。\n• 高: 詳細な分析。複雑な人間関係の把握向け。\n\n[B]対象:[/B] GPT-5.x (o1/o3/gpt-5)、Claude (sonnet/opus/haiku)、Gemini 2.5以降\n\n[B]注意:[/B] DeepSeek V4は[B]本質的に[/B]推論を行うため、この設定は無効です。"
+
+# en-hash: 81ad8178ce83cbd1efc18f033f34073e
+msgid "reasoning_desc"
+msgstr "対応する推論モデルの内部「思考」時間を調整します。"
 
 # en-hash: 655d20c1ca69519ca647684edbb2db35
 msgid "reasoning_high"
@@ -1893,6 +2177,10 @@ msgstr "停止"
 msgid "stop_pregeneration"
 msgstr "事前生成を停止"
 
+# en-hash: d021f1b08618fb543af3abfd95e1782a
+msgid "story_depth_about"
+msgstr "アンソロジーモードで、目次のどの階層を個々の物語の区切りとするかを指定します。\n\n[B]• 自動検出（推奨）：[/B] 最上位の項目が物語か、構成上の部・巻かを自動的に判別します。\n[B]• レベル 1：[/B] 目次の最上位の各項目を 1 つの物語とします。\n[B]• レベル 2：[/B] 最上位の部・巻の下にある項目を物語とします。\n[B]• レベル 3：[/B] 深く入れ子になった作品集向けです。"
+
 # en-hash: 582ff616b727759a2208c65b27b0d309
 msgid "story_recurring_pill"
 msgstr "再登場"
@@ -1916,6 +2204,26 @@ msgstr "自動検出 (推奨)"
 # en-hash: d5ab485b1eaa22b6fb5e355f48859545
 msgid "story_toc_depth_desc"
 msgstr "各ストーリーに対応する目次レベルを選択してください:"
+
+# en-hash: 341faec0fb39bc478367a920aac0d0ba
+msgid "style_mention_about"
+msgstr "• [B]ページ内のすべての言及：[/B] 各ページで認識された登場人物・場所・用語のすべての出現に下線を引きます。\n\n• [B]ページごとに最初の言及のみ：[/B] 繰り返される名前で段落が煩雑にならないよう、各項目のページ内での最初の出現のみに下線を引きます。"
+
+# en-hash: 029d61c3c452a7983c4fc832991e8e68
+msgid "style_mention_desc"
+msgstr "各ページで項目の言及に下線を引く頻度を選択してください："
+
+# en-hash: cfb93c9847f186a33ae4c5ef38f56135
+msgid "style_popup_about"
+msgstr "• [B]脚注パネル（全機能）：[/B] 出現箇所、タイムライン、ストーリーの流れ、Wikipedia、AI に質問の各操作を備えた標準の X-Ray 下部パネルを開きます。\n\n• [B]コンパクトな吹き出し：[/B] タップした名前のすぐ上/下に矢印付きの吹き出しを表示し、自動的に閉じます。"
+
+# en-hash: 50d6bf6a2f4bd291b640a0b17a4a8227
+msgid "style_popup_desc"
+msgstr "本の中で下線付きの項目をタップしたときの詳細の表示方法を選択してください："
+
+# en-hash: 5c36c23bc035570cc787d1d85fda9e5d
+msgid "style_preview_desc"
+msgstr "ロンドンの顧問探偵"
 
 # en-hash: d7c6deb856024d209d52d833b9f4c95d
 msgid "term_not_found"
@@ -2003,6 +2311,214 @@ msgstr "要約対象: %s まで"
 # en-hash: 18ef26fa3866e2ffbadb1882389aa50b
 msgid "timeline_summary_title"
 msgstr "タイムラインを要約"
+
+# en-hash: d1d44fec15ce848e721d9d99fe5d83df
+msgid "ui_all_images"
+msgstr "すべての画像"
+
+# en-hash: 1d9451014cde262c4fb17d68b28d0aac
+msgid "ui_at_this_point"
+msgstr "この時点での状態"
+
+# en-hash: 6150f3c5814b8e5917cf87ffdb8a9e6e
+msgid "ui_book_n"
+msgstr "第%d巻"
+
+# en-hash: d22db41a9d78a3f7419c6b6c2974276b
+msgid "ui_chapter"
+msgstr "章"
+
+# en-hash: 6a4efca47ce0aae9a2fb91d426405a0e
+msgid "ui_chapter_abbr"
+msgstr "第%s章"
+
+# en-hash: 2925359a11ebf344ccd1a5b8f99a8efe
+msgid "ui_chapter_n"
+msgstr "第%s章"
+
+# en-hash: c795dfff10a7c952f4c5438951e9ece9
+msgid "ui_cover"
+msgstr "表紙"
+
+# en-hash: bf525aae61fb59e365c6947b8e388623
+msgid "ui_cover_image"
+msgstr "表紙画像"
+
+# en-hash: 7e8d50ff033b1565fc29ac2f054aee63
+msgid "ui_current_book_prefix"
+msgstr "現在の本：%s"
+
+# en-hash: 8ce1978e7d28982555442643628e5409
+msgid "ui_current_book_timeline"
+msgstr "現在の本のタイムライン"
+
+# en-hash: e8fbc7a98a364964ec4c82eaa63022ad
+msgid "ui_current_story"
+msgstr "現在の物語"
+
+# en-hash: ea58ed5880ddb10b5fefc97c0aa27fdb
+msgid "ui_edit_book"
+msgstr "巻を編集"
+
+# en-hash: 1a434befae3f49ae09347ded52032f6f
+msgid "ui_entity"
+msgstr "項目"
+
+# en-hash: 78d9654bb37203e2a7eeb0bb139b5074
+msgid "ui_entity_underlines_found"
+msgstr "X-Ray：項目の下線を %d 件検出しました。"
+
+# en-hash: 5d690862ddecfee3e49d4cf782f5fe3a
+msgid "ui_future_hidden_all"
+msgstr "ネタバレ防止が有効（%d 件のマイルストーンはすべて現在の読書位置までに含まれています%s）。"
+
+# en-hash: 05f94baef32e250a657f9d85be01648d
+msgid "ui_future_hidden_locked"
+msgstr "今後のマイルストーンを非表示（ネタバレ防止が有効）。"
+
+# en-hash: a358c23d3c765a54513edb31f75eedcc
+msgid "ui_future_revealed_all"
+msgstr "今後のマイルストーンを表示中（%d 件のマイルストーンはすべて現在の読書位置までに含まれています%s）。"
+
+# en-hash: 03071e422b7afa33346a3812f173face
+msgid "ui_future_revealed_locked"
+msgstr "今後のマイルストーンを表示中（ネタバレ防止は無効）。"
+
+# en-hash: 5f075ae3e1f9d0382bb8c4632991f96f
+msgid "ui_go"
+msgstr "移動"
+
+# en-hash: 1d4d9852d98701123588ff8d61eed722
+msgid "ui_go_to_page"
+msgstr "ページへ移動"
+
+# en-hash: be53a0541a6d36f6ecb879fa2c584b08
+msgid "ui_image"
+msgstr "画像"
+
+# en-hash: 3f2b730e4832ca6d3fad2590af0a0da8
+msgid "ui_image_load_failed"
+msgstr "画像を読み込めませんでした"
+
+# en-hash: 37b69707b21cb17a0bea907799e1c893
+msgid "ui_initial_intro"
+msgstr "登場人物の初登場。"
+
+# en-hash: 620ca521b371ec97155f34bb14a4bf46
+msgid "ui_maps_only"
+msgstr "地図と図のみ"
+
+# en-hash: 1f887bc38d17e08d8609a9b30f2a5dec
+msgid "ui_milestone_locked_label"
+msgstr "%s · ネタバレ防止により非表示"
+
+# en-hash: c7492802fe8ee7ad4e8098965fd2206b
+msgid "ui_milestone_locked_msg"
+msgstr "このマイルストーンは現在の読書位置より先にあるため、ネタバレ防止により非表示になっています。\n\nテスト用に今後のマイルストーンを表示するには、下をタップしてください。"
+
+# en-hash: d0ed410393489b727b1ece3ef8ed4c5c
+msgid "ui_milestone_locked_toast"
+msgstr "ネタバレ防止によりロックされています。読み進めるとこのマイルストーンが解除されます。"
+
+# en-hash: a5d4b7134f2af1d8d9acdf86256c347d
+msgid "ui_milestone_n"
+msgstr "マイルストーン %s"
+
+# en-hash: ba0a5fe31cbbdb70433b6035c90546aa
+msgid "ui_milestone_of"
+msgstr "マイルストーン %d / %d"
+
+# en-hash: 4c7d9a96fc6e28ae203ee85aa2d22f6e
+msgid "ui_no_items_matching"
+msgstr "「%s」に一致する項目はありません"
+
+# en-hash: 8399a9ba6296c56ef2493e1ef1f955eb
+msgid "ui_page_abbr"
+msgstr "%s ページ"
+
+# en-hash: ec2e9a76f283943d0ccde5352785731c
+msgid "ui_page_n"
+msgstr "%s ページ"
+
+# en-hash: b8065ad2628f1f82f3167af0947b3e43
+msgid "ui_page_of"
+msgstr "%d / %d ページ"
+
+# en-hash: c4c0e1f89fbb17e5d563f016a2ef6028
+msgid "ui_part_n_of"
+msgstr "%s（パート %d/%d）"
+
+# en-hash: a2770969c827f0f2910f6179418462df
+msgid "ui_pill_current"
+msgstr "現在"
+
+# en-hash: ec88460a643549f0041163b0b40a0f90
+msgid "ui_pill_first_seen"
+msgstr "初登場"
+
+# en-hash: e8efb24305ee6b55b3ec7707f6ce05ab
+msgid "ui_pill_new_details"
+msgstr "新しい詳細"
+
+# en-hash: 1d6df728a85de556c78bf073323b71cf
+msgid "ui_pill_reworded"
+msgstr "言い換え"
+
+# en-hash: 43e8e2c9ce3305e99f4ba5c5eb25bba3
+msgid "ui_prior_books_in_series"
+msgstr "シリーズの過去の巻"
+
+# en-hash: f6072af1741a8eb45caa112fe83fa055
+msgid "ui_read_full_desc"
+msgstr "説明全文を読む..."
+
+# en-hash: 8912c5512db9003e5c8ce07b7ff36a88
+msgid "ui_recap"
+msgstr "あらすじ"
+
+# en-hash: c2544a7e3f662441414f8a308680c21b
+msgid "ui_reference_image"
+msgstr "参照画像"
+
+# en-hash: 50c0a46a06c1ccac23deb9d14788c388
+msgid "ui_reworded_only"
+msgstr "言い換えのみ：前のマイルストーン以降、新しい事実はありません。"
+
+# en-hash: f706b591fb3468e6dc3892a226fb651e
+msgid "ui_role_change"
+msgstr "役割：%s → %s"
+
+# en-hash: d2c24d59e0baff4d0155fbdf62590867
+msgid "ui_section"
+msgstr "セクション"
+
+# en-hash: 0d3da6425dff36c83f134d8f17166026
+msgid "ui_status_change"
+msgstr "状態：%s → %s"
+
+# en-hash: 786f0c8f037afbc7e7d327c066338367
+msgid "ui_story_arc_error"
+msgstr "ストーリーの流れを表示できません：%s"
+
+# en-hash: eb0c4500e5978edadba964742280d6a2
+msgid "ui_story_n"
+msgstr "物語 %s"
+
+# en-hash: 03c812f40bff3efa1bc3e1ff38c7dfe6
+msgid "ui_unit_conversion"
+msgstr "単位換算"
+
+# en-hash: 9642fc4f2df04a7068e2c40af6a8271b
+msgid "ui_unit_conversions_found"
+msgstr "単位換算を %d 件検出しました"
+
+# en-hash: 911af7aa209e00b49f3d6fd2afa92564
+msgid "ui_untitled"
+msgstr "無題"
+
+# en-hash: 5247d26748c46c246ad20ba1a697bee3
+msgid "ui_what_changed"
+msgstr "変化した点"
 
 # en-hash: f61824b403008733ff955da48052ee04
 msgid "unit_action_configure"
@@ -2099,6 +2615,30 @@ msgstr "旅行ガイド"
 # en-hash: ccc1d907334fda22583f0023f90d05d5
 msgid "unit_book_type_unknown"
 msgstr "不明・その他"
+
+# en-hash: 1bec555e5e5c43d1202c68302b4fd0a5
+msgid "unit_cat_area_label"
+msgstr "面積（エーカー、ヘクタール、m²、平方フィート...）"
+
+# en-hash: 70e87a7b2ec8024b8580709c4489e20a
+msgid "unit_cat_length_label"
+msgstr "長さ（マイル、フィート、インチ、m、km...）"
+
+# en-hash: 01fe3dd0a4255617517928134cef8bce
+msgid "unit_cat_speed_label"
+msgstr "速度（mph、km/h）"
+
+# en-hash: c1faa2358c32fc4fcf32b9bf070f8eda
+msgid "unit_cat_temperature_label"
+msgstr "温度（華氏、摂氏）"
+
+# en-hash: 9db7fbf52ab4309cf1b656e71668e737
+msgid "unit_cat_volume_label"
+msgstr "体積（ガロン、カップ、リットル、ml...）"
+
+# en-hash: 5ef40e7386ad41af86fd78a01c76cbd0
+msgid "unit_cat_weight_label"
+msgstr "重さ / 質量（ポンド、オンス、kg、g...）"
 
 # en-hash: 5b2e3a633a4d820d64aa4356495ab188
 msgid "unit_conv_direction"
@@ -2455,6 +2995,46 @@ msgstr "AIプロバイダーを選択"
 # en-hash: b88c7d8b4f064676524e945ceb6fc35c
 msgid "welcome_tag"
 msgstr "X-RAYへようこそ"
+
+# en-hash: 092eaa7c2f6f84f50a21a3c5d1d86641
+msgid "ws_invalid_response"
+msgstr "Cloud Relay からの応答が無効です。"
+
+# en-hash: 51e5c8dbe2b0cdd0137636f20941098f
+msgid "ws_launch_error"
+msgstr "Web 設定の起動エラー：%s"
+
+# en-hash: 2c3ab7be38abfe37aed3ec9dab3a4ace
+msgid "ws_local_launch_error"
+msgstr "ローカル Web 設定の起動エラー：%s"
+
+# en-hash: 7c97c0741e6bc9a1534c32e535c9ca85
+msgid "ws_local_port_error"
+msgstr "ポート 8088–8095 でローカルサーバーを起動できませんでした。"
+
+# en-hash: c6100030bd6edfbd414d12030fa8a4c0
+msgid "ws_local_steps"
+msgstr "1. スマートフォン/PC を同じ Wi-Fi に接続します。\n2. 上の QR コードをスキャンするか、ブラウザで URL を開きます。\n3. Web ページに API キーを貼り付けて「保存」をタップします。"
+
+# en-hash: 42cd08444ffd9823bf4a06c4e5f8dec6
+msgid "ws_network_error"
+msgstr "ネットワークエラー"
+
+# en-hash: 8419666b9d5a2d3533727ca2d0f734e0
+msgid "ws_relay_steps"
+msgstr "1. QR コードをスキャンするか、スマートフォン/PC でリンクを開きます。\n2. Web ページに API キーを貼り付けて「保存」をタップします。"
+
+# en-hash: 80e42078e13457f72f5cab43a3fd5982
+msgid "ws_relay_unreachable"
+msgstr "Cloud Relay（%s）に接続できません。Wi-Fi 接続を確認してください。"
+
+# en-hash: 7a5668b6aafe0f9653a8d371f0b846cd
+msgid "ws_relay_unreachable_local"
+msgstr "Cloud Relay（%s）に接続できません。Wi-Fi を確認するか、ローカル Wi-Fi モードをお試しください。"
+
+# en-hash: ec80f9911a895ce496b41173b83a28f6
+msgid "ws_timeout"
+msgstr "ペアリングセッションがタイムアウトしました。もう一度お試しください。"
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "xray_disabled_label"

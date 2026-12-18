@@ -4,6 +4,7 @@
 --]]
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 
 local M = {}
 
@@ -379,7 +380,7 @@ function M:getSubMenuItems()
                         keep_menu_open = true,
                         sub_item_table = {
                             {
-                                text = "Length (mile, feet, inch, m, km...)",
+                                text = _L("unit_cat_length_label"),
                                 checked_func = function()
                                     return self.ai_helper.settings.unit_cat_length ~= false
                                 end,
@@ -390,7 +391,7 @@ function M:getSubMenuItems()
                                 end
                             },
                             {
-                                text = "Weight / Mass (pound, ounce, kg, g...)",
+                                text = _L("unit_cat_weight_label"),
                                 checked_func = function()
                                     return self.ai_helper.settings.unit_cat_weight ~= false
                                 end,
@@ -401,7 +402,7 @@ function M:getSubMenuItems()
                                 end
                             },
                             {
-                                text = "Temperature (fahrenheit, celsius)",
+                                text = _L("unit_cat_temperature_label"),
                                 checked_func = function()
                                     return self.ai_helper.settings.unit_cat_temp ~= false
                                 end,
@@ -412,7 +413,7 @@ function M:getSubMenuItems()
                                 end
                             },
                             {
-                                text = "Volume (gallon, cup, liter, ml...)",
+                                text = _L("unit_cat_volume_label"),
                                 checked_func = function()
                                     return self.ai_helper.settings.unit_cat_volume ~= false
                                 end,
@@ -423,7 +424,7 @@ function M:getSubMenuItems()
                                 end
                             },
                             {
-                                text = "Speed (mph, km/h)",
+                                text = _L("unit_cat_speed_label"),
                                 checked_func = function()
                                     return self.ai_helper.settings.unit_cat_speed ~= false
                                 end,
@@ -434,7 +435,7 @@ function M:getSubMenuItems()
                                 end
                             },
                             {
-                                text = "Area (acre, hectare, m², sq ft...)",
+                                text = _L("unit_cat_area_label"),
                                 checked_func = function()
                                     return self.ai_helper.settings.unit_cat_area ~= false
                                 end,

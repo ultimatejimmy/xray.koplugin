@@ -645,7 +645,7 @@ Balas dengan JSON sahaja:
       "section": 1,
       "page": 42,
       "role": "Peranan naratif (watak sahaja)",
-      "status": "hidup (watak sahaja)",
+      "status": "alive (watak sahaja)",
       "description": "Huraian terkumpul yang dikemas kini",
       "evidence": "Ekspert pendek"
     }

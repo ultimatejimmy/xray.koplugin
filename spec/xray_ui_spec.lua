@@ -3244,12 +3244,14 @@ describe("xray_ui", function()
                 raw_items = raw_chars,
             }
 
-            -- Initial default is frequency: Vin (2 mentions), Kelsier (1), Sazed (1), Breeze (1), Elend (0)
+            -- Initial default is frequency: the fetch-time frequency ranking (sort_order)
+            -- leads. Partially scanned mention lists must not reorder it (Elend has
+            -- none only because his Mentions view was never opened).
             assert.are.equal("Vin", overlay.items[1].name)
             assert.are.equal("Kelsier", overlay.items[2].name)
-            assert.are.equal("Sazed", overlay.items[3].name)
-            assert.are.equal("Breeze", overlay.items[4].name)
-            assert.are.equal("Elend", overlay.items[5].name)
+            assert.are.equal("Elend", overlay.items[3].name)
+            assert.are.equal("Sazed", overlay.items[4].name)
+            assert.are.equal("Breeze", overlay.items[5].name)
 
             -- Switch to Alphabetical
             overlay.sort_mode = "alphabetical"
@@ -3265,9 +3267,9 @@ describe("xray_ui", function()
             overlay:prepareItems()
             assert.are.equal("Vin", overlay.items[1].name)
             assert.are.equal("Kelsier", overlay.items[2].name)
-            assert.are.equal("Sazed", overlay.items[3].name)
-            assert.are.equal("Breeze", overlay.items[4].name)
-            assert.are.equal("Elend", overlay.items[5].name)
+            assert.are.equal("Elend", overlay.items[3].name)
+            assert.are.equal("Sazed", overlay.items[4].name)
+            assert.are.equal("Breeze", overlay.items[5].name)
 
             -- Switch to Appearance: Kelsier (pg 5), Vin (pg 12), Breeze (pg 45), Sazed (pg 60), Elend (pg 80)
             overlay.sort_mode = "appearance"

@@ -1,4 +1,5 @@
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 if plugin_path ~= "" then
     local path_to_dir = plugin_path:gsub("%.", "/")
     if not package.path:find(path_to_dir) then
@@ -229,9 +230,9 @@ function WebSetup:startCloudRelay(ai_helper, loc, ui_callback)
 
         if not ok or code ~= 200 or not resp_text then
             logErr("WebSetup: Failed to create session on worker (" .. tostring(code) .. "): " .. tostring(resp_text))
-            local msg = "Could not reach Cloud Relay (" .. tostring(code or "Network error") .. "). Check your Wi-Fi connection."
+            local msg = _L("ws_relay_unreachable", tostring(code or _L("ws_network_error")))
             if self:isLocalServerSupported() then
-                msg = "Could not reach Cloud Relay (" .. tostring(code or "Network error") .. "). Check your Wi-Fi or try Local Wi-Fi mode."
+                msg = _L("ws_relay_unreachable_local", tostring(code or _L("ws_network_error")))
             end
             UIManager:show(InfoMessage:new{
                 text = msg,
@@ -244,7 +245,7 @@ function WebSetup:startCloudRelay(ai_helper, loc, ui_callback)
         pcall(function() sess_data = json.decode(resp_text) end)
         if not sess_data or not sess_data.session_id then
             logErr("WebSetup: Invalid response payload from worker: " .. tostring(resp_text))
-            UIManager:show(InfoMessage:new{ text = "Invalid response from Cloud Relay.", timeout = 4 })
+            UIManager:show(InfoMessage:new{ text = _L("ws_invalid_response"), timeout = 4 })
             return false
         end
 
@@ -344,7 +345,7 @@ function WebSetup:startCloudRelay(ai_helper, loc, ui_callback)
         table.insert(vg_components, VerticalSpan:new{ width = 10 })
 
         -- Instructions
-        local step_instructions = "1. Scan the QR code or visit the link on your phone/PC.\n2. Paste your API key on the web page and tap Save."
+        local step_instructions = _L("ws_relay_steps")
         table.insert(vg_components, TextBoxWidget:new{
             text = step_instructions,
             face = Font:getFace("cfont", base_fs),
@@ -389,7 +390,7 @@ function WebSetup:startCloudRelay(ai_helper, loc, ui_callback)
     if not ok_run then
         logErr("WebSetup: Exception in startCloudRelay: " .. tostring(result))
         UIManager:show(InfoMessage:new{
-            text = "Error launching Web Setup: " .. tostring(result),
+            text = _L("ws_launch_error", tostring(result)),
             timeout = 6
         })
         return false
@@ -404,7 +405,7 @@ function WebSetup:pollCloudRelay(worker_url, session_id, secret_hex)
     if os.time() - (self.poll_start_time or os.time()) > 600 then
         self:stop()
         logInfo("WebSetup: Session timed out.")
-        UIManager:show(InfoMessage:new{ text = "Pairing session timed out. Please try again.", timeout = 4 })
+        UIManager:show(InfoMessage:new{ text = _L("ws_timeout"), timeout = 4 })
         return
     end
 
@@ -805,7 +806,7 @@ function WebSetup:startLocalServer(ai_helper, loc, ui_callback)
 
         if not bound_server then
             UIManager:show(InfoMessage:new{
-                text = "Could not start local server on port 8088–8095.",
+                text = _L("ws_local_port_error"),
                 timeout = 5
             })
             return false
@@ -904,7 +905,7 @@ function WebSetup:startLocalServer(ai_helper, loc, ui_callback)
         table.insert(vg_components, VerticalSpan:new{ width = 10 })
 
         -- Instructions
-        local step_instructions = "1. Connect phone/PC to the same Wi-Fi.\n2. Scan the QR code above or open the URL in your browser.\n3. Paste your API key on the web page and tap Save."
+        local step_instructions = _L("ws_local_steps")
 
         table.insert(vg_components, TextBoxWidget:new{
             text = step_instructions,
@@ -945,7 +946,7 @@ function WebSetup:startLocalServer(ai_helper, loc, ui_callback)
     if not ok_run then
         logErr("WebSetup: Exception in startLocalServer: " .. tostring(result))
         UIManager:show(InfoMessage:new{
-            text = "Error launching Local Web Setup: " .. tostring(result),
+            text = _L("ws_local_launch_error", tostring(result)),
             timeout = 6
         })
         return false

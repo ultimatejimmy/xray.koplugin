@@ -5,6 +5,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+# en-hash: 414ebe03697fd2450d114aa5764b8051
+msgid "ai_config_header"
+msgstr "[B]إعدادات نماذج الذكاء الاصطناعي[/B]"
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "خطأ الذكاء الاصطناعي: "
@@ -81,9 +85,81 @@ msgstr "كيانات أخرى"
 msgid "anthology_this_story_header"
 msgstr "هذه القصة"
 
+# en-hash: 890c507c08f8fdf2bf196a6de80c32b6
+msgid "api_credentials_header"
+msgstr "[B]مفاتيح API[/B]"
+
 # en-hash: ad608bec35300c1dbb0180723f2f6b9f
 msgid "ask_later"
 msgstr "اسأل لاحقاً"
+
+# en-hash: 909313d98f36003f4db34cbd5e1d0f65
+msgid "attr_cat_acronym"
+msgstr "اختصار"
+
+# en-hash: d99a604c79ce3c2e76a2f43488d5d4c3
+msgid "attr_cat_concept"
+msgstr "مفهوم"
+
+# en-hash: 35a88e03e6699907873597f5549e0b7a
+msgid "attr_cat_creature"
+msgstr "مخلوق"
+
+# en-hash: 3dcd53a8339c060c69c660b1b89b5201
+msgid "attr_cat_faction"
+msgstr "فصيل"
+
+# en-hash: 0c505b3ed4f9f19fb2b5d1b964eb4cb8
+msgid "attr_cat_jargon"
+msgstr "لغة اصطلاحية"
+
+# en-hash: 4994a8ffeba4ac3140beb89e8d41f174
+msgid "attr_cat_language"
+msgstr "لغة"
+
+# en-hash: 0361e273cc3995c053ca01a845e4ddc3
+msgid "attr_cat_lore"
+msgstr "أساطير العالم"
+
+# en-hash: 7c740f148599f1811b81c8cf779fb464
+msgid "attr_cat_magic_system"
+msgstr "نظام سحري"
+
+# en-hash: d6b258792ff06f82933c74eeb8aef591
+msgid "attr_cat_organization"
+msgstr "منظمة"
+
+# en-hash: dee29910a2cf7c99288e7918796db10c
+msgid "attr_cat_technical_term"
+msgstr "مصطلح تقني"
+
+# en-hash: e7e767d7c0e58b16e57d3ab16150db80
+msgid "attr_cat_technology"
+msgstr "تقنية"
+
+# en-hash: b719ce180ec7bd9641fece2f920f4817
+msgid "attr_gender_female"
+msgstr "أنثى"
+
+# en-hash: 63889cfb9d3cbe05d1bd2be5cc9953fd
+msgid "attr_gender_male"
+msgstr "ذكر"
+
+# en-hash: bd9f7c5d6ab4201b138a3e51dab7056f
+msgid "attr_status_alive"
+msgstr "على قيد الحياة"
+
+# en-hash: 42749e74b037d1780c04a8173a5d1307
+msgid "attr_status_dead"
+msgstr "متوفى"
+
+# en-hash: 2aee0be2678ee90fd327cc186826438e
+msgid "attr_status_missing"
+msgstr "مفقود"
+
+# en-hash: 88183b946cc5f0e8c96b2e66e1c74a7e
+msgid "attr_unknown"
+msgstr "غير معروف"
 
 # en-hash: bff74eab9088ad053737e6f0d424ea7e
 msgid "author_born"
@@ -389,6 +465,10 @@ msgstr "المستند غير متوفر"
 msgid "dont_ask_again"
 msgstr "لا تسألني مرة أخرى"
 
+# en-hash: 046763a0d64321194477604b7751c8e4
+msgid "dup_locations_prompt"
+msgstr "وجد الذكاء الاصطناعي %d موقعاً مكرراً محتملاً في آخر جلب. هل تريد المراجعة الآن؟"
+
 # en-hash: af07ea0d50ed8cbb5a3f147085866792
 msgid "edit_description_button"
 msgstr "تعديل الوصف"
@@ -633,6 +713,10 @@ msgstr "طلب قيد التنفيذ"
 msgid "error_extract_text"
 msgstr "خطأ: تعذر استخراج نص الكتاب."
 
+# en-hash: d9b5b59f79511d5dc738466cb6e49735
+msgid "error_html_response_desc"
+msgstr "أعاد خادم الذكاء الاصطناعي صفحة ويب (HTML) بدلاً من الاستجابة. يشير هذا عادةً إلى خطأ في البوابة أو الوكيل (مثل Cloudflare 502/524) أو إلى ضغط زائد على المزوّد. يُرجى المحاولة مرة أخرى بعد بضع دقائق.\n\nالتفاصيل: %s"
+
 # en-hash: 0f09bc754e4c901533fa9bcdb6e41926
 msgid "error_model_access_desc"
 msgstr "مفتاح API الخاص بك لا يملك صلاحية الوصول إلى النموذج المحدد. قد تحتاج إلى استخدام نموذج أو مزود مختلف."
@@ -789,6 +873,10 @@ msgstr "3 فصول للأمام"
 msgid "horizon_5"
 msgstr "5 فصول للأمام"
 
+# en-hash: ed66b368770a92017b65033c2ede8919
+msgid "horizon_about"
+msgstr "عند القراءة دون اتصال (وضع الطيران أو أثناء التنقل) لا يستطيع X-Ray الاستعلام من الذكاء الاصطناعي. يحلل أفق الجلب المسبق N فصلاً مقدماً في الخلفية ما دامت شبكة Wi-Fi متاحة. تبقى جميع حالات الشخصيات والأحداث المستقبلية مخفية تماماً حتى تصل إلى فصولها."
+
 # en-hash: 0ebfde96e47052f9ce95f781fada228a
 msgid "horizon_off"
 msgstr "إيقاف (الحالي فقط)"
@@ -800,6 +888,38 @@ msgstr "رسم توضيحي"
 # en-hash: fe63191987f62b9e4806e376671ed335
 msgid "img_extract_failed"
 msgstr "تعذر استخراج ملف الصورة."
+
+# en-hash: 782d6b28dce4e5d0b2ac92142c6624ba
+msgid "img_fav_add"
+msgstr "إضافة إلى المفضلة"
+
+# en-hash: 6c7e59f8f1a119484c8e13217773a0ed
+msgid "img_fav_add_desc"
+msgstr "تثبيت هذه الصورة في تبويب المفضلة"
+
+# en-hash: 4f9b5fa08f2ef86fdc5d0ceefc271981
+msgid "img_fav_remove"
+msgstr "إزالة من المفضلة"
+
+# en-hash: 8ed41a217e1d246f5e006d5e6dc720a9
+msgid "img_fav_remove_desc"
+msgstr "إلغاء التثبيت من تبويب المفضلة"
+
+# en-hash: d9b6af11964350ce99559d071f68d73e
+msgid "img_hide"
+msgstr "إخفاء الصورة"
+
+# en-hash: 6bc8c2a96ddfce1c60f55e1eeb88e80c
+msgid "img_hide_desc"
+msgstr "إزالة الصورة الزخرفية من المعرض"
+
+# en-hash: de51ec39df0e42f73543d894cf2dd6db
+msgid "img_jump_desc"
+msgstr "الانتقال مباشرة إلى هذا الرسم في القارئ"
+
+# en-hash: c53e29ade0d34397a82744ec5b8097dc
+msgid "img_jump_page"
+msgstr "الانتقال إلى الصفحة %d"
 
 # en-hash: 30936c8b483b8b104a4ad7821ce2262b
 msgid "img_no_favorites"
@@ -821,6 +941,18 @@ msgstr "لم يتم حفظ مراجع السلسلة.\n\nاستخدم القائ
 msgid "img_no_series_detected"
 msgstr "هذا الكتاب ليس جزءًا من سلسلة معروفة.\n\nتتوفر مراجع السلسلة فقط للكتب التي تنتمي إلى سلسلة."
 
+# en-hash: a95e43536640c2b7abce832f054ffb72
+msgid "img_open_gallery"
+msgstr "فتح معرض الصور"
+
+# en-hash: a50f3ff390f46e70291599089fc7a28f
+msgid "img_open_gallery_desc"
+msgstr "تصفح كل الرسوم والخرائط في الكتاب"
+
+# en-hash: 170312311cae4b48bf42e16b55d1c096
+msgid "img_rename_desc"
+msgstr "تعديل العنوان والوصف المخصصين للصورة"
+
 # en-hash: 52366b2ac097fd22d80d475b8b125d8c
 msgid "img_rename_title"
 msgstr "إعادة تسمية التسمية"
@@ -828,6 +960,22 @@ msgstr "إعادة تسمية التسمية"
 # en-hash: 393c3f5ea8ad35c02691d507bdbb31b0
 msgid "img_reveal"
 msgstr "كشف"
+
+# en-hash: 5ced6776d46c591ed73c49ef1e3db24b
+msgid "img_series_add"
+msgstr "إضافة إلى مراجع السلسلة"
+
+# en-hash: 1a82279710f12499d980f50ba4a21fe4
+msgid "img_series_add_desc"
+msgstr "إبقاء الخريطة متاحة في جميع مجلدات %s"
+
+# en-hash: 3b391ed3592bb0bb85c751f81875aad1
+msgid "img_series_remove"
+msgstr "إزالة من مراجع السلسلة"
+
+# en-hash: b0b09da56e58434298de7e45842ad082
+msgid "img_series_remove_desc"
+msgstr "إزالة هذه الخريطة من مجموعة السلسلة كاملة"
 
 # en-hash: 646ef4f9024779f1a04ee945deffb8d5
 msgid "img_spoiler_confirm"
@@ -848,6 +996,14 @@ msgstr "المفضلة"
 # en-hash: 9d948e617b083222afc868add2f50ec2
 msgid "img_tab_series"
 msgstr "السلاسل"
+
+# en-hash: 3a98d08bfbe19be2cf6b914aba5acc75
+msgid "img_unhide"
+msgstr "إظهار الصورة"
+
+# en-hash: 4e9a3ec4e0500093b3197941a6c20534
+msgid "img_unhide_desc"
+msgstr "إعادة الصورة إلى المعرض الرئيسي"
 
 # en-hash: 911af7aa209e00b49f3d6fd2afa92564
 msgid "img_untitled"
@@ -1545,6 +1701,90 @@ msgstr "لا توجد بيانات مخطط زمني بعد. يرجى استخد
 msgid "no_toc_found"
 msgstr "لم يتم العثور على جدول محتويات في هذا المستند."
 
+# en-hash: 23e539dd2edaf4160e72a342ba13ed8c
+msgid "ob_ai_set_to"
+msgstr "تم ضبط ذكاء %s الاصطناعي على %s"
+
+# en-hash: 101d5ea7ece5e9c2287383e95c9a7f32
+msgid "ob_api_key_title"
+msgstr "مفتاح API لـ %s"
+
+# en-hash: dc403251d810d4f8a63f4a4af4783e57
+msgid "ob_configure_in_keys"
+msgstr "(اضبطه في مفاتيح API)"
+
+# en-hash: cc6011f665381f07f3879163fd67ef8b
+msgid "ob_connected_ms"
+msgstr "متصل (%d مللي ثانية)"
+
+# en-hash: 184b0865027174543c2d1479fd9b0434
+msgid "ob_connected_ok"
+msgstr "تم الاتصال بنجاح!"
+
+# en-hash: 1be415f041c0d8f2e10093a7b4236694
+msgid "ob_connection_failed"
+msgstr "فشل الاتصال"
+
+# en-hash: e105dacac920c6a3fbfb772b633d518b
+msgid "ob_custom_api_n"
+msgstr "API مخصص %d: %s"
+
+# en-hash: a67a450ad16a6f361998bce941dd06d2
+msgid "ob_enter_claude_key"
+msgstr "أدخل مفتاح Anthropic Claude API الخاص بك (يبدأ بـ sk-ant-...):"
+
+# en-hash: 243c9d1e982f4ea623287e0ca953961b
+msgid "ob_enter_deepseek_key"
+msgstr "أدخل مفتاح DeepSeek API الخاص بك (يبدأ بـ sk-...):"
+
+# en-hash: c77fe37893ce2992c5aa11357fe58041
+msgid "ob_enter_openai_key"
+msgstr "أدخل مفتاح OpenAI API الخاص بك (يبدأ بـ sk-...):"
+
+# en-hash: d98139f37c01544fcdf222a3e2864c89
+msgid "ob_failed"
+msgstr "فشل: %s"
+
+# en-hash: 1bd007602450e0b5a0b9658a67eeb4d9
+msgid "ob_gemini_recommended"
+msgstr "Google Gemini (مجاني / موصى به)"
+
+# en-hash: 3bc05055cca067674664e07e23254146
+msgid "ob_imported_keys"
+msgstr "تم استيراد %d من مفاتيح API من %s"
+
+# en-hash: 8d845485c30fec1098315ba42448414a
+msgid "ob_key_saved"
+msgstr "تم حفظ مفتاح API لـ %s!"
+
+# en-hash: 62de5aa446c313d20888126b52f1e50b
+msgid "ob_model_hint"
+msgstr "مثال: %s"
+
+# en-hash: b65e3dbe064fefc452b8d89515d84a3f
+msgid "ob_no_key_configured"
+msgstr "لم يتم إعداد أي مفتاح API."
+
+# en-hash: db3f921088947d83680a80a0285ef414
+msgid "ob_not_configured"
+msgstr "غير مُعدّ"
+
+# en-hash: b151615d85affb3a174b21d4cf491a45
+msgid "ob_not_set"
+msgstr "(غير معيّن)"
+
+# en-hash: aee9784c03b80d38d3271cde2b252b8d
+msgid "ob_unknown_error"
+msgstr "خطأ غير معروف"
+
+# en-hash: a86c33cbbf2a114f1366d10fa6501725
+msgid "ob_use_config_key"
+msgstr "استخدام المفتاح من config.lua: %s"
+
+# en-hash: d0286c6c08fac5cf3a041411059244e4
+msgid "ob_use_ui_key"
+msgstr "استخدام المفتاح المعيّن في الواجهة: %s"
+
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
 msgstr "موافق"
@@ -1617,6 +1857,46 @@ msgstr "كبير جداً"
 msgid "prefetch_horizon_desc"
 msgstr "توليد الفصول القادمة مسبقًا في الخلفية أثناء الاتصال، مع إبقاء الأوصاف خالية من الحرق حتى تصل إليها:"
 
+# en-hash: 87ad7e70a6d54017a933389a756211ed
+msgid "pregen_ai_failed"
+msgstr "فشل طلب الذكاء الاصطناعي"
+
+# en-hash: eb7513af226034eb148da679a48e10c8
+msgid "pregen_all_done_prompt"
+msgstr "تم بالفعل فحص جميع الفصول الـ %d (%d مقطع) وحفظها في ذاكرة X-Ray المؤقتة.\n\nهل تريد إعادة توليد الكتاب كاملاً من البداية؟ (سيُعاد تحليل جميع الفصول بالتعليمات المحدّثة وتقييد الصفحات)"
+
+# en-hash: 7a13664889002f44317c5f71600eec91
+msgid "pregen_failed"
+msgstr "تعذّر إكمال التوليد المسبق: %s"
+
+# en-hash: 6d06c32370070d8b4d0ab3de4d716a26
+msgid "pregen_preparing_batch"
+msgstr "جارٍ تجهيز الدفعة التالية..."
+
+# en-hash: 9b27a605a99aad2684f075bc9ddb7385
+msgid "pregen_progress_chapters"
+msgstr "• التقدم: تمت معالجة %d من %d فصل"
+
+# en-hash: ed9c2e861da8526bfbe612965fefa3d8
+msgid "pregen_progress_segments"
+msgstr "• التقدم: الفصل %d من %d (تمت معالجة %d من %d مقطع)"
+
+# en-hash: cb151edbd5dc2b3142993bf13542d592
+msgid "pregen_resume_prompt"
+msgstr "تم بالفعل فحص %d من %d فصل (المتبقي %d).\n\nهل تريد استئناف فحص الفصول المتبقية أم إعادة توليد الكل من البداية؟"
+
+# en-hash: 554f361e2b48ca83a84ba6c2fb0d3ce2
+msgid "pregen_start_segments_prompt"
+msgstr "سيتم فحص وتحليل جميع الفصول الـ %d (%d مقطع) بالتتابع في الخلفية. ستبقى حالات الشخصيات والأماكن ومصطلحات المسرد المكتشفة حديثاً خالية من الحرق حتى تصل إليها.\n\nهل تريد المتابعة؟"
+
+# en-hash: e13e7c8b1b9b25da608f29accda7209f
+msgid "pregen_status_text"
+msgstr "التوليد المسبق قيد التشغيل في الخلفية.\n\n%s\n• الدفعة الحالية:\n  • %s\n• الحالة: %s (انقضت %d ث)\n"
+
+# en-hash: 9c8a77ee3bca206e3dfab19d94eb5127
+msgid "pregen_working"
+msgstr "جارٍ العمل..."
+
 # en-hash: dca66de2b9060580aeee1ad0b51381ac
 msgid "pregenerate_confirm_text"
 msgstr "سيؤدي هذا إلى مسح وتحليل جميع الفصول البالغ عددها %d في الخلفية. ستظل حالات الشخصيات والمواقع ومصطلحات المسرد المكتشفة حديثًا خالية من الحرق حتى تصل إليها.\n\nهل ترغب في المتابعة؟"
@@ -1660,6 +1940,10 @@ msgstr "السبب"
 # en-hash: 1ec7919a887b228482b4fd9a80fcd324
 msgid "reasoning_about"
 msgstr "يتحكم في عمق 'التفكير' لنماذج التفكير:\n\n• غير معين Unset: لم يتم إرسال تعليمات محددة؛ يستخدم النموذج إعداداته الافتراضية الداخلية.\n• منخفض Low: استخراج سريع واقتصادي للكتب البسيطة.\n• متوسط Medium: عمق متوازن لمعظم الروايات.\n• مرتفع High: تحليل مفصل لشبكات الشخصيات المعقدة.\n\nينطبق على: GPT-5.x (o1/o3/gpt-5)، وClaude (sonnet/opus/haiku)، وGemini 2.5+.\n\nملاحظة: تفكر نماذج DeepSeek V4 بشكل متأصل — ليس لهذا الإعداد أي تأثير عليها."
+
+# en-hash: 81ad8178ce83cbd1efc18f033f34073e
+msgid "reasoning_desc"
+msgstr "يتحكم في زمن «التفكير» الداخلي لنماذج الاستدلال المدعومة."
 
 # en-hash: 655d20c1ca69519ca647684edbb2db35
 msgid "reasoning_high"
@@ -1893,6 +2177,10 @@ msgstr "إيقاف"
 msgid "stop_pregeneration"
 msgstr "إيقاف الإنشاء المسبق"
 
+# en-hash: d021f1b08618fb543af3abfd95e1782a
+msgid "story_depth_about"
+msgstr "يحدد أي مستوى من جدول المحتويات يرسم حدود كل قصة في وضع المختارات.\n\n[B]• اكتشاف تلقائي (موصى به):[/B] يكتشف تلقائياً ما إذا كانت مدخلات المستوى الأعلى قصصاً أم أجزاءً/مجلدات هيكلية.\n[B]• المستوى 1:[/B] كل مدخل في المستوى الأعلى من جدول المحتويات قصة.\n[B]• المستوى 2:[/B] المدخلات المتداخلة تحت أجزاء/مجلدات المستوى الأعلى هي القصص.\n[B]• المستوى 3:[/B] للمجموعات شديدة التداخل."
+
 # en-hash: 582ff616b727759a2208c65b27b0d309
 msgid "story_recurring_pill"
 msgstr "متكرر"
@@ -1916,6 +2204,26 @@ msgstr "كشف تلقائي (موصى به)"
 # en-hash: d5ab485b1eaa22b6fb5e355f48859545
 msgid "story_toc_depth_desc"
 msgstr "اختر مستوى جدول المحتويات الذي يمثل القصص الفردية:"
+
+# en-hash: 341faec0fb39bc478367a920aac0d0ba
+msgid "style_mention_about"
+msgstr "• [B]كل الإشارات في الصفحة:[/B] يسطّر كل ظهور للشخصيات والأماكن والمصطلحات المعروفة في كل صفحة.\n\n• [B]أول إشارة فقط في الصفحة:[/B] يسطّر أول ظهور فقط لكل عنصر في الصفحة حتى لا تزدحم الفقرات بالأسماء المكررة."
+
+# en-hash: 029d61c3c452a7983c4fc832991e8e68
+msgid "style_mention_desc"
+msgstr "اختر عدد مرات تسطير الإشارات إلى العناصر في كل صفحة:"
+
+# en-hash: cfb93c9847f186a33ae4c5ef38f56135
+msgid "style_popup_about"
+msgstr "• [B]لوحة الحاشية (كل الإجراءات):[/B] تفتح لوحة X-Ray السفلية القياسية مع إجراءات المواضع والخط الزمني ومسار القصة وويكيبيديا واسأل الذكاء الاصطناعي.\n\n• [B]فقاعة مختصرة:[/B] تعرض فقاعة بسهم مباشرة فوق/تحت الاسم الذي نقرت عليه، وتُغلق تلقائياً."
+
+# en-hash: 50d6bf6a2f4bd291b640a0b17a4a8227
+msgid "style_popup_desc"
+msgstr "اختر طريقة عرض التفاصيل عند النقر على عنصر مسطّر في الكتاب:"
+
+# en-hash: 5c36c23bc035570cc787d1d85fda9e5d
+msgid "style_preview_desc"
+msgstr "محقق استشاري في لندن"
 
 # en-hash: d7c6deb856024d209d52d833b9f4c95d
 msgid "term_not_found"
@@ -2003,6 +2311,214 @@ msgstr "الملخص حتى: %s"
 # en-hash: 18ef26fa3866e2ffbadb1882389aa50b
 msgid "timeline_summary_title"
 msgstr "تلخيص الجدول الزمني"
+
+# en-hash: d1d44fec15ce848e721d9d99fe5d83df
+msgid "ui_all_images"
+msgstr "كل الصور"
+
+# en-hash: 1d9451014cde262c4fb17d68b28d0aac
+msgid "ui_at_this_point"
+msgstr "عند هذه النقطة"
+
+# en-hash: 6150f3c5814b8e5917cf87ffdb8a9e6e
+msgid "ui_book_n"
+msgstr "الكتاب %d"
+
+# en-hash: d22db41a9d78a3f7419c6b6c2974276b
+msgid "ui_chapter"
+msgstr "الفصل"
+
+# en-hash: 6a4efca47ce0aae9a2fb91d426405a0e
+msgid "ui_chapter_abbr"
+msgstr "ف. %s"
+
+# en-hash: 2925359a11ebf344ccd1a5b8f99a8efe
+msgid "ui_chapter_n"
+msgstr "الفصل %s"
+
+# en-hash: c795dfff10a7c952f4c5438951e9ece9
+msgid "ui_cover"
+msgstr "الغلاف"
+
+# en-hash: bf525aae61fb59e365c6947b8e388623
+msgid "ui_cover_image"
+msgstr "صورة الغلاف"
+
+# en-hash: 7e8d50ff033b1565fc29ac2f054aee63
+msgid "ui_current_book_prefix"
+msgstr "الكتاب الحالي: %s"
+
+# en-hash: 8ce1978e7d28982555442643628e5409
+msgid "ui_current_book_timeline"
+msgstr "الخط الزمني للكتاب الحالي"
+
+# en-hash: e8fbc7a98a364964ec4c82eaa63022ad
+msgid "ui_current_story"
+msgstr "القصة الحالية"
+
+# en-hash: ea58ed5880ddb10b5fefc97c0aa27fdb
+msgid "ui_edit_book"
+msgstr "تعديل الكتاب"
+
+# en-hash: 1a434befae3f49ae09347ded52032f6f
+msgid "ui_entity"
+msgstr "عنصر"
+
+# en-hash: 78d9654bb37203e2a7eeb0bb139b5074
+msgid "ui_entity_underlines_found"
+msgstr "X-Ray: تم العثور على %d تسطير للعناصر."
+
+# en-hash: 5d690862ddecfee3e49d4cf782f5fe3a
+msgid "ui_future_hidden_all"
+msgstr "الحماية من الحرق مفعّلة (جميع المراحل الـ %d تقع بالفعل ضمن موضع القراءة الحالي%s)."
+
+# en-hash: 05f94baef32e250a657f9d85be01648d
+msgid "ui_future_hidden_locked"
+msgstr "تم إخفاء المراحل المستقبلية (الحماية من الحرق مفعّلة)."
+
+# en-hash: a358c23d3c765a54513edb31f75eedcc
+msgid "ui_future_revealed_all"
+msgstr "تم إظهار المراحل المستقبلية (جميع المراحل الـ %d تقع بالفعل ضمن موضع القراءة الحالي%s)."
+
+# en-hash: 03071e422b7afa33346a3812f173face
+msgid "ui_future_revealed_locked"
+msgstr "تم إظهار المراحل المستقبلية (الحماية من الحرق معطّلة)."
+
+# en-hash: 5f075ae3e1f9d0382bb8c4632991f96f
+msgid "ui_go"
+msgstr "انتقال"
+
+# en-hash: 1d4d9852d98701123588ff8d61eed722
+msgid "ui_go_to_page"
+msgstr "انتقل إلى الصفحة"
+
+# en-hash: be53a0541a6d36f6ecb879fa2c584b08
+msgid "ui_image"
+msgstr "صورة"
+
+# en-hash: 3f2b730e4832ca6d3fad2590af0a0da8
+msgid "ui_image_load_failed"
+msgstr "تعذّر تحميل الصورة"
+
+# en-hash: 37b69707b21cb17a0bea907799e1c893
+msgid "ui_initial_intro"
+msgstr "التعريف الأول بالشخصية."
+
+# en-hash: 620ca521b371ec97155f34bb14a4bf46
+msgid "ui_maps_only"
+msgstr "الخرائط والمخططات فقط"
+
+# en-hash: 1f887bc38d17e08d8609a9b30f2a5dec
+msgid "ui_milestone_locked_label"
+msgstr "%s · مخفية بواسطة الحماية من الحرق"
+
+# en-hash: c7492802fe8ee7ad4e8098965fd2206b
+msgid "ui_milestone_locked_msg"
+msgstr "هذه المرحلة مخفية بواسطة الحماية من الحرق لأنها تقع بعد موضع قراءتك الحالي.\n\nاضغط أدناه لإظهار المراحل المستقبلية لأغراض الاختبار."
+
+# en-hash: d0ed410393489b727b1ece3ef8ed4c5c
+msgid "ui_milestone_locked_toast"
+msgstr "مقفلة بواسطة الحماية من الحرق. تابع القراءة لفتح هذه المرحلة."
+
+# en-hash: a5d4b7134f2af1d8d9acdf86256c347d
+msgid "ui_milestone_n"
+msgstr "المرحلة %s"
+
+# en-hash: ba0a5fe31cbbdb70433b6035c90546aa
+msgid "ui_milestone_of"
+msgstr "المرحلة %d من %d"
+
+# en-hash: 4c7d9a96fc6e28ae203ee85aa2d22f6e
+msgid "ui_no_items_matching"
+msgstr "لا توجد عناصر تطابق «%s»"
+
+# en-hash: 8399a9ba6296c56ef2493e1ef1f955eb
+msgid "ui_page_abbr"
+msgstr "ص. %s"
+
+# en-hash: ec2e9a76f283943d0ccde5352785731c
+msgid "ui_page_n"
+msgstr "الصفحة %s"
+
+# en-hash: b8065ad2628f1f82f3167af0947b3e43
+msgid "ui_page_of"
+msgstr "الصفحة %d من %d"
+
+# en-hash: c4c0e1f89fbb17e5d563f016a2ef6028
+msgid "ui_part_n_of"
+msgstr "%s (الجزء %d/%d)"
+
+# en-hash: a2770969c827f0f2910f6179418462df
+msgid "ui_pill_current"
+msgstr "الحالي"
+
+# en-hash: ec88460a643549f0041163b0b40a0f90
+msgid "ui_pill_first_seen"
+msgstr "أول ظهور"
+
+# en-hash: e8efb24305ee6b55b3ec7707f6ce05ab
+msgid "ui_pill_new_details"
+msgstr "تفاصيل جديدة"
+
+# en-hash: 1d6df728a85de556c78bf073323b71cf
+msgid "ui_pill_reworded"
+msgstr "أُعيدت صياغته"
+
+# en-hash: 43e8e2c9ce3305e99f4ba5c5eb25bba3
+msgid "ui_prior_books_in_series"
+msgstr "الكتب السابقة في السلسلة"
+
+# en-hash: f6072af1741a8eb45caa112fe83fa055
+msgid "ui_read_full_desc"
+msgstr "اقرأ الوصف الكامل..."
+
+# en-hash: 8912c5512db9003e5c8ce07b7ff36a88
+msgid "ui_recap"
+msgstr "ملخص"
+
+# en-hash: c2544a7e3f662441414f8a308680c21b
+msgid "ui_reference_image"
+msgstr "صورة مرجعية"
+
+# en-hash: 50c0a46a06c1ccac23deb9d14788c388
+msgid "ui_reworded_only"
+msgstr "إعادة صياغة فقط: لم تُسجَّل حقائق جديدة منذ المرحلة السابقة."
+
+# en-hash: f706b591fb3468e6dc3892a226fb651e
+msgid "ui_role_change"
+msgstr "الدور: %s → %s"
+
+# en-hash: d2c24d59e0baff4d0155fbdf62590867
+msgid "ui_section"
+msgstr "قسم"
+
+# en-hash: 0d3da6425dff36c83f134d8f17166026
+msgid "ui_status_change"
+msgstr "الحالة: %s → %s"
+
+# en-hash: 786f0c8f037afbc7e7d327c066338367
+msgid "ui_story_arc_error"
+msgstr "تعذّر عرض مسار القصة: %s"
+
+# en-hash: eb0c4500e5978edadba964742280d6a2
+msgid "ui_story_n"
+msgstr "القصة %s"
+
+# en-hash: 03c812f40bff3efa1bc3e1ff38c7dfe6
+msgid "ui_unit_conversion"
+msgstr "تحويل الوحدات"
+
+# en-hash: 9642fc4f2df04a7068e2c40af6a8271b
+msgid "ui_unit_conversions_found"
+msgstr "تم العثور على %d تحويل للوحدات"
+
+# en-hash: 911af7aa209e00b49f3d6fd2afa92564
+msgid "ui_untitled"
+msgstr "بلا عنوان"
+
+# en-hash: 5247d26748c46c246ad20ba1a697bee3
+msgid "ui_what_changed"
+msgstr "ما الذي تغيّر"
 
 # en-hash: f61824b403008733ff955da48052ee04
 msgid "unit_action_configure"
@@ -2099,6 +2615,30 @@ msgstr "أدلة السفر"
 # en-hash: ccc1d907334fda22583f0023f90d05d5
 msgid "unit_book_type_unknown"
 msgstr "غير معروف / آخر"
+
+# en-hash: 1bec555e5e5c43d1202c68302b4fd0a5
+msgid "unit_cat_area_label"
+msgstr "المساحة (فدان، هكتار، م²، قدم²...)"
+
+# en-hash: 70e87a7b2ec8024b8580709c4489e20a
+msgid "unit_cat_length_label"
+msgstr "الطول (ميل، قدم، بوصة، م، كم...)"
+
+# en-hash: 01fe3dd0a4255617517928134cef8bce
+msgid "unit_cat_speed_label"
+msgstr "السرعة (ميل/س، كم/س)"
+
+# en-hash: c1faa2358c32fc4fcf32b9bf070f8eda
+msgid "unit_cat_temperature_label"
+msgstr "درجة الحرارة (فهرنهايت، مئوية)"
+
+# en-hash: 9db7fbf52ab4309cf1b656e71668e737
+msgid "unit_cat_volume_label"
+msgstr "الحجم (غالون، كوب، لتر، مل...)"
+
+# en-hash: 5ef40e7386ad41af86fd78a01c76cbd0
+msgid "unit_cat_weight_label"
+msgstr "الوزن / الكتلة (رطل، أونصة، كغ، غ...)"
 
 # en-hash: 5b2e3a633a4d820d64aa4356495ab188
 msgid "unit_conv_direction"
@@ -2455,6 +2995,46 @@ msgstr "اختر موفر الذكاء الاصطناعي"
 # en-hash: b88c7d8b4f064676524e945ceb6fc35c
 msgid "welcome_tag"
 msgstr "مرحبًا بك في X-RAY"
+
+# en-hash: 092eaa7c2f6f84f50a21a3c5d1d86641
+msgid "ws_invalid_response"
+msgstr "استجابة غير صالحة من Cloud Relay."
+
+# en-hash: 51e5c8dbe2b0cdd0137636f20941098f
+msgid "ws_launch_error"
+msgstr "خطأ في تشغيل الإعداد عبر الويب: %s"
+
+# en-hash: 2c3ab7be38abfe37aed3ec9dab3a4ace
+msgid "ws_local_launch_error"
+msgstr "خطأ في تشغيل الإعداد المحلي عبر الويب: %s"
+
+# en-hash: 7c97c0741e6bc9a1534c32e535c9ca85
+msgid "ws_local_port_error"
+msgstr "تعذّر تشغيل الخادم المحلي على المنافذ 8088–8095."
+
+# en-hash: c6100030bd6edfbd414d12030fa8a4c0
+msgid "ws_local_steps"
+msgstr "1. وصّل الهاتف/الحاسوب بشبكة Wi-Fi نفسها.\n2. امسح رمز QR أعلاه أو افتح عنوان URL في المتصفح.\n3. الصق مفتاح API في صفحة الويب واضغط حفظ."
+
+# en-hash: 42cd08444ffd9823bf4a06c4e5f8dec6
+msgid "ws_network_error"
+msgstr "خطأ في الشبكة"
+
+# en-hash: 8419666b9d5a2d3533727ca2d0f734e0
+msgid "ws_relay_steps"
+msgstr "1. امسح رمز QR أو افتح الرابط على هاتفك/حاسوبك.\n2. الصق مفتاح API في صفحة الويب واضغط حفظ."
+
+# en-hash: 80e42078e13457f72f5cab43a3fd5982
+msgid "ws_relay_unreachable"
+msgstr "تعذّر الوصول إلى Cloud Relay (%s). تحقق من اتصال Wi-Fi."
+
+# en-hash: 7a5668b6aafe0f9653a8d371f0b846cd
+msgid "ws_relay_unreachable_local"
+msgstr "تعذّر الوصول إلى Cloud Relay (%s). تحقق من Wi-Fi أو جرّب وضع Wi-Fi المحلي."
+
+# en-hash: ec80f9911a895ce496b41173b83a28f6
+msgid "ws_timeout"
+msgstr "انتهت مهلة جلسة الاقتران. يُرجى المحاولة مرة أخرى."
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "xray_disabled_label"

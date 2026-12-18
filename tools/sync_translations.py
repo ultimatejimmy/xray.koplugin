@@ -38,21 +38,23 @@ LANG_ALLOWLIST = {
     'cs': {'label_role', 'edit_field_role'},
     'de': {'illustration', 'label_definition', 'label_name', 'popup_font_size_normal',
            'edit_field_definition', 'edit_field_status',
-           'edit_field_name'},
+           'edit_field_name', 'attr_cat_jargon'},
     'es': {'error', 'no', 'popup_font_size_normal', 'unit_underline_invisible'},
     'fr': {
         'book_mode_auto', 'book_mode_fiction', 'book_type_fiction',
         'illustration', 'menu_maintenance', 'popup_font_size_normal',
         'unit_underline_double', 'unit_underline_invisible', 'edit_field_description',
+        'attr_cat_concept', 'attr_cat_faction', 'attr_cat_jargon',
+        'ui_image', 'ui_page_abbr', 'ui_page_n', 'ui_section',
     },
-    'id': {'popup_font_size_normal', 'edit_field_status'},
+    'id': {'popup_font_size_normal', 'edit_field_status', 'attr_cat_jargon'},
     'it': {'no'},
-    'ms': {'edit_field_status'},
-    'nl': {'entity_type_term', 'start', 'updater_btn_later', 'edit_field_status'},
+    'ms': {'edit_field_status', 'attr_cat_jargon'},
+    'nl': {'entity_type_term', 'start', 'updater_btn_later', 'edit_field_status', 'attr_cat_concept', 'attr_cat_jargon'},
     'pl': {'edit_field_status'},
     'sr': {'edit_field_status'},
     'pt_br': {'manage_series_volume_label', 'popup_font_size_normal', 'edit_field_status'},
-    'tr': {'popup_font_size_normal'},
+    'tr': {'popup_font_size_normal', 'attr_cat_jargon'},
 }
 
 def is_allowed_identical(lang_code, key):

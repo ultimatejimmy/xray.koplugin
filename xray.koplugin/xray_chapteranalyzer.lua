@@ -1,6 +1,7 @@
 -- ChapterAnalyzer - Analyze which characters appear in current chapter/page
 local logger = require("logger")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local AIHelper = require(plugin_path .. "xray_aihelper")
 local xray_utils = require(plugin_path .. "xray_utils")
 local mention_pages = require(plugin_path .. "xray_mention_pages")
@@ -967,7 +968,7 @@ function ChapterAnalyzer:getStoryMap(ui, custom_depth)
             local story_id = "toc_" .. tostring(i)
             current_story = {
                 story_id = story_id,
-                story_title = ch.title or ("Story " .. tostring(#stories + 1)),
+                story_title = ch.title or _L("ui_story_n", tostring(#stories + 1)),
                 start_toc_idx = i,
                 end_toc_idx = i,
                 start_page = p or (current_story and (current_story.end_page or 0) + 1) or 1,
@@ -1079,7 +1080,7 @@ function ChapterAnalyzer:expandOversizedTocChapters(toc, total_pages, max_pages_
                 local seg_start = ch.page + (part - 1) * pages_per_part
                 local seg_end = math.min(next_page - 1, seg_start + pages_per_part - 1)
                 local sub_ch = {
-                    title = string.format("%s (%d/%d)", ch.title or "Chapter", part, num_parts),
+                    title = string.format("%s (%d/%d)", ch.title or _L("ui_chapter"), part, num_parts),
                     parent_title = parent_name,
                     parent_toc_index = parent_idx,
                     part_index = part,

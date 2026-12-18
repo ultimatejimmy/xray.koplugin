@@ -9,6 +9,7 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local Menu = require("ui/widget/menu")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local utils = require(plugin_path .. "xray_utils")
 local xray_theme = require(plugin_path .. "xray_theme")
 
@@ -464,7 +465,7 @@ function M:showEnterKeyProviderDialog()
     local ButtonDialog = require("ui/widget/buttondialog")
     local dlg
     local providers = {
-        { id = "gemini", name = "Google Gemini (Free / Recommended)" },
+        { id = "gemini", name = _L("ob_gemini_recommended") },
         { id = "chatgpt", name = "OpenAI ChatGPT" },
         { id = "deepseek", name = "DeepSeek" },
         { id = "claude", name = "Anthropic Claude" },
@@ -590,16 +591,16 @@ function M:promptProviderKeyEntry(provider, provider_name)
     end
 
     local ui_key = (self.ai_helper and self.ai_helper.settings) and self.ai_helper.settings[provider .. "_api_key"] or ""
-    local title = provider_name .. " API Key"
+    local title = _L("ob_api_key_title", provider_name)
     local description = nil
     if provider == "gemini" then
         description = self.loc:t("gemini_key_hint") or "Enter your free Gemini key from Google AI Studio (starts with AQ. or AIzaSy...):"
     elseif provider == "chatgpt" then
-        description = "Enter your OpenAI API key (starts with sk-...):"
+        description = _L("ob_enter_openai_key")
     elseif provider == "deepseek" then
-        description = "Enter your DeepSeek API key (starts with sk-...):"
+        description = _L("ob_enter_deepseek_key")
     elseif provider == "claude" then
-        description = "Enter your Anthropic Claude API key (starts with sk-ant-...):"
+        description = _L("ob_enter_claude_key")
     end
 
     local input_dialog
@@ -779,7 +780,7 @@ function M:showConfigFileGuide()
                         overlay = nil
                     end
                     UIManager:show(InfoMessage:new{
-                        text = string.format("Imported %d API key(s) from %s", count, tostring(path)),
+                        text = _L("ob_imported_keys", count, tostring(path)),
                         timeout = 4
                     })
                     UIManager:setDirty(nil, "ui")
@@ -913,7 +914,7 @@ function M:showConfigFileGuide()
                     overlay = nil
                 end
                 UIManager:show(InfoMessage:new{
-                    text = string.format("Imported %d API key(s) from %s", count, tostring(path)),
+                    text = _L("ob_imported_keys", count, tostring(path)),
                     timeout = 4
                 })
                 UIManager:setDirty(nil, "ui")
@@ -1016,7 +1017,7 @@ function M:getAPIKeysMenu()
                                     self.ai_helper:updateConfigKey(clip_prov .. "_api_key", clip_key)
                                     self.ai_helper:init(self.path)
                                     UIManager:setDirty(nil, "ui")
-                                    UIManager:show(InfoMessage:new{ text = "Saved " .. prov_label .. " API key!", timeout = 3 })
+                                    UIManager:show(InfoMessage:new{ text = _L("ob_key_saved", prov_label), timeout = 3 })
                                 end,
                             },
                         }
@@ -1125,10 +1126,10 @@ function M:getProviderKeySubMenu(provider, provider_name)
             separator = true,
         },
         {
-            text = "Use key from config.lua: " .. (#config_key > 0 and (config_key:sub(1,6) .. "...") or "(Not set)"),
+            text = _L("ob_use_config_key", (#config_key > 0 and (config_key:sub(1,6) .. "...") or _L("ob_not_set"))),
             text_func = function()
                 local cfg_key = (self.ai_helper and self.ai_helper.config_keys) and self.ai_helper.config_keys[provider] or ""
-                return "Use key from config.lua: " .. (#cfg_key > 0 and (cfg_key:sub(1,6) .. "...") or "(Not set)")
+                return _L("ob_use_config_key", (#cfg_key > 0 and (cfg_key:sub(1,6) .. "...") or _L("ob_not_set")))
             end,
             checked_func = function() 
                 if not self.ai_helper or not self.ai_helper.providers or not self.ai_helper.providers[provider] then return false end
@@ -1141,10 +1142,10 @@ function M:getProviderKeySubMenu(provider, provider_name)
             end
         },
         {
-            text = "Use UI override key: " .. (#ui_key > 0 and (ui_key:sub(1,6) .. "...") or "(Not set)"),
+            text = _L("ob_use_ui_key", (#ui_key > 0 and (ui_key:sub(1,6) .. "...") or _L("ob_not_set"))),
             text_func = function()
                 local u_key = (self.ai_helper and self.ai_helper.settings) and self.ai_helper.settings[provider .. "_api_key"] or ""
-                return "Use UI override key: " .. (#u_key > 0 and (u_key:sub(1,6) .. "...") or "(Not set)")
+                return _L("ob_use_ui_key", (#u_key > 0 and (u_key:sub(1,6) .. "...") or _L("ob_not_set")))
             end,
             checked_func = function() 
                 if not self.ai_helper or not self.ai_helper.providers or not self.ai_helper.providers[provider] then return false end
@@ -1285,7 +1286,7 @@ function M:getProviderKeySubMenu(provider, provider_name)
                 })
 
                 input_dialog = InputDialog:new{
-                    title = provider_name .. " API Key",
+                    title = _L("ob_api_key_title", provider_name),
                     input = ui_key,
                     buttons = { dlg_buttons }
                 }
@@ -1367,17 +1368,17 @@ function M:testSingleProviderConnection(provider, provider_name)
         
         if res.ok then
             UIManager:show(InfoMessage:new{
-                text = string.format("[OK] %s: %s (%d ms)", provider_name, "Connected successfully!", res.latency_ms or 0),
+                text = string.format("[OK] %s: %s (%d ms)", provider_name, _L("ob_connected_ok"), res.latency_ms or 0),
                 timeout = 5
             })
         elseif res.not_configured then
             UIManager:show(InfoMessage:new{
-                text = string.format("[--] %s: %s", provider_name, "No API key configured."),
+                text = string.format("[--] %s: %s", provider_name, _L("ob_no_key_configured")),
                 timeout = 4
             })
         else
             UIManager:show(InfoMessage:new{
-                text = string.format("[ERR] %s: %s", provider_name, res.error or "Connection failed"),
+                text = string.format("[ERR] %s: %s", provider_name, res.error or _L("ob_connection_failed")),
                 timeout = 6
             })
         end
@@ -1453,13 +1454,13 @@ function M:showValidateAllKeysDialog()
                 local tag_text, desc_text
                 if r.ok then
                     tag_text = "[OK]  " .. name
-                    desc_text = string.format("Connected (%d ms)", r.latency_ms or 0)
+                    desc_text = _L("ob_connected_ms", r.latency_ms or 0)
                 elseif r.not_configured then
                     tag_text = "[--]  " .. name
-                    desc_text = "Not configured"
+                    desc_text = _L("ob_not_configured")
                 else
                     tag_text = "[ERR] " .. name
-                    desc_text = "Failed: " .. tostring(r.error or "Unknown error")
+                    desc_text = _L("ob_failed", tostring(r.error or _L("ob_unknown_error")))
                 end
 
                 table.insert(vg_components, TextBoxWidget:new{
@@ -1607,7 +1608,7 @@ function M:getAIModelSelectionMenu(setting_type)
     end
     
     table.insert(menu_items, {
-        text = "Custom API 1: " .. (custom1_model or "(configure in API Keys)"),
+        text = _L("ob_custom_api_n", 1, custom1_model or _L("ob_configure_in_keys")),
         checked_func = function()
             if not self.ai_helper or not self.ai_helper.settings then return false end
             local current = setting_type == "primary" and self.ai_helper.settings.primary_ai or self.ai_helper.settings.secondary_ai
@@ -1620,7 +1621,7 @@ function M:getAIModelSelectionMenu(setting_type)
         end
     })
     table.insert(menu_items, {
-        text = "Custom API 2: " .. (custom2_model or "(configure in API Keys)"),
+        text = _L("ob_custom_api_n", 2, custom2_model or _L("ob_configure_in_keys")),
         checked_func = function()
             if not self.ai_helper or not self.ai_helper.settings then return false end
             local current = setting_type == "primary" and self.ai_helper.settings.primary_ai or self.ai_helper.settings.secondary_ai
@@ -1643,7 +1644,7 @@ function M:getAIModelSelectionMenu(setting_type)
             input_dialog = InputDialog:new{
                 title = (self.loc:t("menu_custom_model_title") or "Custom %s Model"):format(setting_type:gsub("^%l", string.upper)),
                 input = current and current.model or "",
-                input_hint = "e.g., gemini-4-carbon",
+                input_hint = _L("ob_model_hint", "gemini-4-carbon"),
                 buttons = {
                     {
                         {
@@ -1661,7 +1662,7 @@ function M:getAIModelSelectionMenu(setting_type)
                                     if string.find(custom_model, "claude") then provider = "claude" end
                                     if string.find(custom_model, "gemini") then provider = "gemini" end
                                     self.ai_helper:setUnifiedModel(setting_type, provider, custom_model)
-                                    UIManager:show(InfoMessage:new{ text = setting_type:gsub("^%l", string.upper) .. " AI set to " .. custom_model, timeout = 3 })
+                                    UIManager:show(InfoMessage:new{ text = _L("ob_ai_set_to", (setting_type:gsub("^%l", string.upper)), custom_model), timeout = 3 })
                                     UIManager:setDirty(nil, "ui")
                                 end
                                 UIManager:close(input_dialog)

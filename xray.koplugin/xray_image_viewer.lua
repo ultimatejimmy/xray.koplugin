@@ -26,6 +26,7 @@ local ok_ds, DataStorage = pcall(require, "datastorage")
 local ok_ffiu, ffiutil = pcall(require, "ffi/util")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local theme = require(plugin_path .. "xray_theme")
 local xray_utils = require(plugin_path .. "xray_utils")
 
@@ -963,7 +964,7 @@ function ImageViewer:buildUI()
 
     local title_max_w = sw - sc(28) - actions_total_w - sc(16)
 
-    local display_title = (img.title or "Image")
+    local display_title = (img.title or _L("ui_image"))
 
     local title_label = TextWidget:new{
         text = (img.is_favorite and "★ " or "") .. display_title,
@@ -1031,7 +1032,7 @@ function ImageViewer:buildUI()
     end)
     if not ok_img or not image_widget then
         image_widget = TextWidget:new{
-            text = "Failed to load image",
+            text = _L("ui_image_load_failed"),
             face = Font:getFace("cfont", 16),
             bold = true,
         }

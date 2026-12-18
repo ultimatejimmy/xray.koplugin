@@ -8,6 +8,7 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local logger = require("logger")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local utils = require(plugin_path .. "xray_utils")
 local Evolution = require(plugin_path .. "xray_evolution")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
@@ -576,7 +577,7 @@ function M:showPastEvolution(entity, opts)
         logger.warn("XRayPlugin: showPastEvolution error: " .. tostring(err))
         local InfoMessage = require("ui/widget/infomessage")
         UIManager:show(InfoMessage:new{
-            text = "Could not display story arc: " .. tostring(err),
+            text = _L("ui_story_arc_error", tostring(err)),
             timeout = 3,
         })
     end

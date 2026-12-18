@@ -9,6 +9,7 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local logger = require("logger")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local utils = require(plugin_path .. "xray_utils")
 local xray_theme = require(plugin_path .. "xray_theme")
 
@@ -297,8 +298,8 @@ function M:showImageActions(image_entry)
 
         -- 1. Favorite Toggle
         local is_fav = (image_entry.is_favorite == true)
-        local fav_title = is_fav and "Remove from Favorites" or "Add to Favorites"
-        local fav_desc = is_fav and "Unpin from the favorites tab" or "Pin this image to the favorites tab"
+        local fav_title = is_fav and _L("img_fav_remove") or _L("img_fav_add")
+        local fav_desc = is_fav and _L("img_fav_remove_desc") or _L("img_fav_add_desc")
         table.insert(action_items_list, {
             icon = is_fav and "star-off.svg" or "star.svg",
             title = fav_title,
@@ -342,14 +343,14 @@ function M:showImageActions(image_entry)
             end
         end
 
-        local series_title = is_in_series and "Remove from Series References" or "Add to Series References"
+        local series_title = is_in_series and _L("img_series_remove") or _L("img_series_add")
         local series_desc
         if not series_info then
             series_desc = self.loc:t("no_series_detected") or "No series detected for this book"
         elseif is_in_series then
-            series_desc = "Remove this map from the series-wide collection"
+            series_desc = _L("img_series_remove_desc")
         else
-            series_desc = string.format("Keep map accessible across all %s volumes", series_info.name or "series")
+            series_desc = _L("img_series_add_desc", series_info.name or "")
         end
 
         table.insert(action_items_list, {
@@ -408,7 +409,7 @@ function M:showImageActions(image_entry)
         table.insert(action_items_list, {
             icon = "edit.svg",
             title = self.loc:t("img_rename_title") or "Rename Label",
-            desc = "Edit custom image title and description",
+            desc = _L("img_rename_desc"),
             cb = function()
                 self:renameImageDialog(image_entry, function()
                     refreshActiveContext()
@@ -421,8 +422,8 @@ function M:showImageActions(image_entry)
         local target_page = tonumber(image_entry.page) or 1
         table.insert(action_items_list, {
             icon = "external-link.svg",
-            title = string.format("Jump to Page %d", target_page),
-            desc = "Navigate directly to this illustration in reader",
+            title = _L("img_jump_page", target_page),
+            desc = _L("img_jump_desc"),
             should_close = true,
             cb = function()
                 self:jumpToImagePage(target_page, image_entry)
@@ -431,8 +432,8 @@ function M:showImageActions(image_entry)
 
         -- 5. Hide / Unhide Image
         local is_hid = (image_entry.is_hidden == true)
-        local hide_title = is_hid and "Unhide Image" or "Hide Image"
-        local hide_desc = is_hid and "Restore image to main gallery" or "Remove decorative image from gallery"
+        local hide_title = is_hid and _L("img_unhide") or _L("img_hide")
+        local hide_desc = is_hid and _L("img_unhide_desc") or _L("img_hide_desc")
         table.insert(action_items_list, {
             icon = is_hid and "eye.svg" or "eye-off.svg",
             title = hide_title,
@@ -461,8 +462,8 @@ function M:showImageActions(image_entry)
         if self.active_image_viewer then
             table.insert(action_items_list, {
                 icon = "grid.svg",
-                title = "Open Image Gallery",
-                desc = "Browse all illustrations and maps in book",
+                title = _L("img_open_gallery"),
+                desc = _L("img_open_gallery_desc"),
                 should_close = true,
                 cb = function()
                     self:showImages{ force_gallery = true }
@@ -488,7 +489,7 @@ function M:showImageActions(image_entry)
         }
         table.insert(content_items, title_label)
 
-        local sub_info = (image_entry.page and ("Page " .. tostring(image_entry.page)) or "Reference Image")
+        local sub_info = (image_entry.page and _L("ui_page_n", tostring(image_entry.page)) or _L("ui_reference_image"))
         if image_entry.category then
             sub_info = sub_info .. "  ·  [" .. image_entry.category:upper() .. "]"
         end

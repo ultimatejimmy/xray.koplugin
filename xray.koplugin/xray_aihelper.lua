@@ -1270,14 +1270,17 @@ function AIHelper:checkAsyncResult(result_file, expected_pid)
         -- Surface the provider's own error message (Gemini/OpenAI/OpenRouter/
         -- Anthropic all use {"error": {"message": ...}}), so failures like an
         -- invalid model name are not misreported as API key problems.
-        local error_detail = "HTTP " .. tostring(code_num)
-        if response_text and #response_text > 0 then
-            local s, err_data = pcall(json.decode, response_text)
-            if s and type(err_data) == "table" and type(err_data.error) == "table" and err_data.error.message then
-                error_detail = error_detail .. ": " .. tostring(err_data.error.message)
-            end
-        end
+        -- HTML bodies (gateway/CDN error pages) are reduced to their <title>.
+        local error_detail = utils.describeHttpError(code_num or code_str, response_text)
         return false, "error_api", error_detail
+    end
+
+    -- A 200 that carries an HTML page (proxy, captive portal, CDN challenge)
+    -- is not a malformed AI answer: report it as a service problem.
+    if utils.looksLikeHTML(response_text) then
+        local detail = utils.describeHttpError(code_num, response_text)
+        self:log("AIHelper: Received HTML instead of JSON: " .. detail)
+        return false, "error_api", detail
     end
 
     -- Parse the response based on provider
@@ -2546,6 +2549,14 @@ function AIHelper:callClaude(prompt, config, current_model)
         self:log("AIHelper: Anthropic Retry Response Code: " .. tostring(code_num))
     end
     
+    -- A 200 that carries an HTML page (proxy, captive portal, CDN challenge) is a
+    -- service problem, not a malformed AI answer.
+    if code_num == 200 and response_text and utils.looksLikeHTML(response_text) then
+        local detail = utils.describeHttpError(code_num, response_text)
+        self:log("AIHelper: Anthropic returned HTML instead of JSON: " .. detail)
+        return nil, "error_api", detail
+    end
+
     if code_num == 200 and response_text then
         local success, data = pcall(json.decode, response_text)
         if success and type(data.content) == "table" then
@@ -2570,13 +2581,9 @@ function AIHelper:callClaude(prompt, config, current_model)
             end
         end
     else
-        local error_detail = "HTTP " .. tostring(code_num or code or "Unknown")
+        local error_detail = utils.describeHttpError(code_num or code, response_text)
         if response_text then
-            local s, err_data = pcall(json.decode, response_text)
-            if s and err_data and err_data.error then
-                error_detail = err_data.error.message or error_detail
-            end
-            self:log("AIHelper: Anthropic API Error: " .. response_text)
+            self:log("AIHelper: Anthropic API Error: " .. response_text:sub(1, 500))
         end
         return nil, "error_api", error_detail
     end
@@ -2607,6 +2614,14 @@ function AIHelper:callGemini(prompt, config, current_model)
     self:log("AIHelper: [" .. current_model .. "] Response Code: " .. tostring(code_num))
     self:log("AIHelper: [" .. current_model .. "] Response received (" .. (response_text and #response_text or 0) .. " bytes)")
     
+    -- A 200 that carries an HTML page (proxy, captive portal, CDN challenge) is a
+    -- service problem, not a malformed AI answer.
+    if code_num == 200 and response_text and utils.looksLikeHTML(response_text) then
+        local detail = utils.describeHttpError(code_num, response_text)
+        self:log("AIHelper: Gemini returned HTML instead of JSON: " .. detail)
+        return nil, "error_api", detail
+    end
+
     if code_num == 200 and response_text then
         local success, data = pcall(json.decode, response_text)
         if success and data.candidates and data.candidates[1] then
@@ -2631,11 +2646,7 @@ function AIHelper:callGemini(prompt, config, current_model)
     elseif code_num == 429 then return nil, "error_quota", "Quota Exceeded (429)"
     elseif code_num == 503 then self:log("AIHelper: 503 Overload"); socket.sleep(2)
     else
-        local error_detail = "HTTP " .. tostring(code_num or code or "Unknown")
-        if response_text then
-            local s, err_data = pcall(json.decode, response_text)
-            if s and err_data and err_data.error then error_detail = err_data.error.message or error_detail end
-        end
+        local error_detail = utils.describeHttpError(code_num or code, response_text)
         return nil, "error_api", error_detail
     end
     return nil, "error_parse", "Failed to return valid JSON."
@@ -2714,6 +2725,14 @@ function AIHelper:callChatGPT(prompt, config, current_model)
     self:log("AIHelper: ChatGPT Response Code: " .. tostring(code_num))
     self:log("AIHelper: ChatGPT Response received (" .. (response_text and #response_text or 0) .. " bytes)")
     
+    -- A 200 that carries an HTML page (proxy, captive portal, CDN challenge) is a
+    -- service problem, not a malformed AI answer.
+    if code_num == 200 and response_text and utils.looksLikeHTML(response_text) then
+        local detail = utils.describeHttpError(code_num, response_text)
+        self:log("AIHelper: ChatGPT returned HTML instead of JSON: " .. detail)
+        return nil, "error_api", detail
+    end
+
     if code_num == 200 and response_text then 
         local success, data = pcall(json.decode, response_text)
         if success and type(data) == "table" and type(data.choices) == "table" and data.choices[1] then
@@ -2746,13 +2765,9 @@ function AIHelper:callChatGPT(prompt, config, current_model)
             end
         end
     else
-        local error_detail = "HTTP " .. tostring(code_num or code or "Unknown")
+        local error_detail = utils.describeHttpError(code_num or code, response_text)
         if response_text then
-            local s, err_data = pcall(json.decode, response_text)
-            if s and err_data and err_data.error then 
-                error_detail = err_data.error.message or error_detail 
-            end
-            self:log("AIHelper: ChatGPT API Error: " .. response_text)
+            self:log("AIHelper: ChatGPT API Error: " .. response_text:sub(1, 500))
         end
         return nil, "error_api", error_detail
     end
@@ -3330,7 +3345,9 @@ function AIHelper:validateProviderKey(provider_id)
         return { ok = true, latency_ms = latency_ms }
     else
         local err_msg = "HTTP " .. tostring(code or "Error")
-        if response_text then
+        if utils.looksLikeHTML(response_text) then
+            err_msg = utils.describeHttpError(code, response_text)
+        elseif response_text then
             local s, err_data = pcall(json.decode, response_text)
             if s and err_data then
                 if err_data.error and type(err_data.error) == "table" and err_data.error.message then
