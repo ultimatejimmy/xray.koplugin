@@ -670,9 +670,10 @@ Pengarang: %s
 Seorang pembaca ingin diingatkan tentang jalan cerita setakat ini. Rumuskan PERISTIWA BAB di bawah, seperti cara anda berkongsi cerita dengan seorang rakan.
 
 Gaya:
-- Bahasa yang bersahaja dan terus terang. Nyatakan siapa melakukan apa, dan sebabnya jika peristiwa tersebut menyatakannya.
-- Tiada tetapan babak, suasana, suspen atau ulasan. Bukan "ketegangan memuncak ketika sambungan diraikan", tetapi "keluarga Robin bertengkar di majlis resepsi perkahwinan".
-- Nyatakan setiap perkara sekali sahaja. Jangan memanjangkan ayat untuk memenuhi panjang tertentu: jika hanya terdapat beberapa peristiwa, tulis beberapa ayat sahaja.
+- Tulis seperti seorang kawan yang mengemas kini anda sambil minum kopi: mesra, semula jadi dan seronok dibaca, bukan senarai peristiwa yang kering atau laporan.
+- Ceritakan sebagai kisah, bukan senarai. Hubungkan peristiwa dengan sebab dan akibat (kerana, jadi, kemudian) dan tunjukkan siapa mahukan apa serta apa yang dipertaruhkan, tetapi hanya setakat yang dinyatakan oleh peristiwa.
+- Sebut watak secara semula jadi (nama penuh sekali, kemudian nama pertama atau kata ganti) dan gunakan bahasa yang konkrit dan mudah. Tiada klise, suasana berbunga-bunga atau drama rekaan. Katakan setiap perkara sekali sahaja dan jangan sekali-kali meleret: peristiwa sedikit bermakna ayat sedikit.
+- Akhiri dengan keadaan semasa, supaya pembaca bersedia untuk terus membaca.
 
 Peraturan:
 - Gunakan hanya peristiwa-peristiwa ini. Jangan tambah sebarang butiran, perasaan atau motif yang tiada di dalamnya. Tiada pengetahuan luar tentang buku ini, sekuel atau adaptasinya, walaupun anda mengenalinya.

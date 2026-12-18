@@ -1965,6 +1965,9 @@ msgstr "Открыть таймлайн"
 msgid "timeline_offer_text"
 msgstr "Вы не читали эту книгу %d дн. Открыть таймлайн?"
 
+msgid "timeline_summary_button"
+msgstr "Сводка"
+
 # en-hash: 4042fcadbe61a3300451157e2c9fe651
 msgid "timeline_summary_detailed"
 msgstr "Подробно"

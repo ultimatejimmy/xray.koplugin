@@ -660,9 +660,10 @@ Yazar: %s
 Bir okur, buraya kadarki hikayeyi hatırlamak istiyor. Aşağıdaki BÖLÜM OLAYLARINI, bir arkadaşınıza anlatır gibi özetleyin.
 
 Stil:
-- Sade, doğrudan bir dil kullanın. Olaylar öyle gerektiriyorsa kimin neyi neden yaptığını söyleyin.
-- Sahne tasarımı, atmosfer, gerilim veya yorum yapmayın. "Kutlama bozuldukça gerilim tırmanıyor" demeyin, sadece "Robin'in ailesi düğün resepsiyonunda tartııştı" deyin.
-- Her şeyi bir kez söyleyin. Uzunluğa ulaşmak için asla dolgu yapmayın: eğer yalnızca birkaç olay varsa, yalnızca birkaç cümle yazın.
+- Bir arkadaşın kahve eşliğinde sizi güncellemesi gibi yazın: sıcak, doğal ve okuması keyifli; kuru bir olay listesi ya da rapor gibi değil.
+- Liste gibi değil, hikâye gibi anlatın. Olayları neden-sonuçla bağlayın (çünkü, bu yüzden, sonra) ve kimin neyi istediğini ve nelerin tehlikede olduğunu gösterin, ancak yalnızca olayların söylediği kadarıyla.
+- Kişileri doğal biçimde adlandırın (bir kez tam ad, sonra ilk ad veya zamir) ve dili somut ve sade tutun. Klişe, süslü atmosfer veya uydurma drama yok. Her şeyi bir kez söyleyin ve asla dolgu yapmayın: az olay, az cümle.
+- Şu anda işlerin nerede durduğuyla bitirin ki okur okumaya devam etmeye hazır olsun.
 - Sadece bu olayları kullanın. İçlerinde olmayan hiçbir ayrıntıyı, duyguyu veya motifi eklemeyin. Tanısanız bile bu kitap, devam kitapları veya uyarlamaları hakkında dışarıdan bilgi kullanmayın.
 - Daha sonra gerçekleşen hiçbir şeye üstü kapalı değinmeyin.
 - Kilit karakterleri adlandırın.

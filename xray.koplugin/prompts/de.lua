@@ -661,9 +661,10 @@ Autor: %s
 Ein Leser möchte an die bisherige Geschichte erinnert werden. Fassen Sie die KAPITELEREIGNISSE unten so zusammen, wie Sie es einem Freund erzählen würden, der wieder auf den aktuellen Stand gebracht werden soll.
 
 Stil:
-- Einfache, direkte Sprache. Sagen Sie, wer was getan hat und warum, sofern die Ereignisse dies hergeben.
-- Keine Szenenbeschreibungen, keine Stimmung, keine Spannung und kein Kommentar. Nicht „Die Spannungen steigen, als das Fest aus dem Ruder läuft“, sondern „Robins Familie stritt auf dem Hochzeitsempfang“.
-- Erwähnen Sie jede Sache nur einmal. Füllen Sie den Text niemals künstlich auf, um eine bestimmte Länge zu erreichen: Wenn es nur wenige Ereignisse gibt, schreiben Sie nur wenige Sätze.
+- Schreiben Sie so, wie ein Freund Sie bei einem Kaffee auf den neuesten Stand bringen würde: warm, natürlich und angenehm zu lesen, keine trockene Ereignisliste und kein Bericht.
+- Erzählen Sie es als Geschichte, nicht als Liste. Verbinden Sie Ereignisse durch Ursache und Wirkung (weil, deshalb, dann) und zeigen Sie, wer was will und was auf dem Spiel steht, aber nur so weit, wie die Ereignisse es hergeben.
+- Nennen Sie Personen natürlich (einmal den vollen Namen, danach Vorname oder Pronomen) und bleiben Sie konkret und schlicht. Keine Klischees, blumige Stimmung oder erfundenes Drama. Sagen Sie jede Sache nur einmal und füllen Sie nie auf: wenige Ereignisse bedeuten wenige Sätze.
+- Schließen Sie damit, wo die Dinge jetzt stehen, damit der Leser bereit ist weiterzulesen.
 
 Regeln:
 - Verwenden Sie ausschließlich diese Ereignisse. Fügen Sie keine Details, Gefühle oder Motive hinzu, die nicht darin enthalten sind. Kein Vorwissen über dieses Buch, seine Fortsetzungen oder Adaptionen, selbst wenn Sie es wiedererkennen.

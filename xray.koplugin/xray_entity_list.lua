@@ -147,6 +147,58 @@ local function createIconButton(opts)
     return item
 end
 
+-- Bordered text button for header actions whose meaning an icon alone can't convey.
+local function createTextButton(opts)
+    opts = opts or {}
+    local btn_h = opts.height or sc(48)
+    local is_focused = opts.is_focused == true
+    local label = TextWidget:new{
+        text = opts.text or "",
+        face = Font:getFace("cfont", opts.font_size or 16),
+        bold = true,
+        fgcolor = Blitbuffer.COLOR_BLACK,
+    }
+    local label_size = label:getSize()
+    local label_w = label_size and label_size.w or sc(60)
+    local content = label
+    local content_w = label_w
+    if opts.icon then
+        local icon_size = opts.icon_size or sc(22)
+        local icon_gap = sc(6)
+        content = HorizontalGroup:new{
+            align = "center",
+            ImageWidget:new{
+                file = getAssetPath(opts.icon),
+                width = icon_size,
+                height = icon_size,
+                scale_factor = 0,
+                is_icon = true,
+                alpha = true,
+            },
+            HorizontalSpan:new{ width = icon_gap },
+            label,
+        }
+        content_w = label_w + icon_size + icon_gap
+    end
+    local btn_w = opts.width or (content_w + sc(24))
+    local frame = FrameContainer:new{
+        width = btn_w,
+        height = btn_h,
+        padding = 0,
+        bordersize = is_focused and (theme.border_focus or sc(3)) or sc(2),
+        color = is_focused and (theme.color_focus_border or Blitbuffer.COLOR_BLACK) or Blitbuffer.COLOR_BLACK,
+        background = is_focused and (theme.color_focus_bg or Blitbuffer.Color8(215)) or opts.background,
+        radius = opts.radius or sc(6),
+        CenterContainer:new{
+            dimen = Geom:new{ w = btn_w, h = btn_h },
+            content,
+        }
+    }
+    local item = makeTapItem(frame, opts.callback)
+    item.allow_flash = opts.allow_flash ~= false
+    return item, btn_w
+end
+
 local EntityListOverlay = InputContainer:extend{
     covers_fullscreen = true,
     modal = true,
@@ -2911,25 +2963,42 @@ function EntityListOverlay:buildUI()
     self.current_header_actions = {}
     local action_btns = {}
 
-    local function addHeaderAction(id, icon, callback)
+    local total_btns_w = 0
+    -- icon_or_label: an svg filename, or { text = "..." } for a text button
+    local function addHeaderAction(id, icon_or_label, callback)
         table.insert(self.current_header_actions, { id = id, callback = callback })
         local btn_idx = #self.current_header_actions
         local is_focused = (self.focus_zone == "header" and self.header_focus_idx == btn_idx)
         if btn_idx > 1 then
             table.insert(action_btns, HorizontalSpan:new{ width = btn_gap })
+            total_btns_w = total_btns_w + btn_gap
         end
-        table.insert(action_btns, createIconButton{
-            icon = icon,
-            size = btn_size,
-            width = btn_w,
-            height = btn_h,
-            is_focused = is_focused,
-            allow_flash = (id ~= "close"),
-            callback = function()
-                if self.is_touch_device then self.focus_zone = nil end
-                callback()
-            end,
-        })
+        local on_tap = function()
+            if self.is_touch_device then self.focus_zone = nil end
+            callback()
+        end
+        if type(icon_or_label) == "table" then
+            local btn, w = createTextButton{
+                text = icon_or_label.text,
+                icon = icon_or_label.icon,
+                height = btn_h,
+                is_focused = is_focused,
+                callback = on_tap,
+            }
+            table.insert(action_btns, btn)
+            total_btns_w = total_btns_w + w
+        else
+            table.insert(action_btns, createIconButton{
+                icon = icon_or_label,
+                size = btn_size,
+                width = btn_w,
+                height = btn_h,
+                is_focused = is_focused,
+                allow_flash = (id ~= "close"),
+                callback = on_tap,
+            })
+            total_btns_w = total_btns_w + btn_w
+        end
     end
 
     if self.mode == "evolution" then
@@ -2941,7 +3010,7 @@ function EntityListOverlay:buildUI()
 
         -- Summarize button, once there is something to summarize
         if self.mode == "timeline" and p and p.getTimelineSummaryEvents and #p:getTimelineSummaryEvents() > 0 then
-            addHeaderAction("summary", "book-open.svg", function() p:showTimelineSummaryPicker() end)
+            addHeaderAction("summary", { text = (loc and loc:t("timeline_summary_button")) or "Summary", icon = "book-open.svg" }, function() p:showTimelineSummaryPicker() end)
         end
 
         if self.mode == "mentions" then
@@ -2990,8 +3059,6 @@ function EntityListOverlay:buildUI()
     header_actions_group.align = "center"
 
     local is_filtered = (self.search_query and self.search_query ~= "")
-    local num_btns = #self.current_header_actions
-    local total_btns_w = num_btns * btn_w + math.max(0, num_btns - 1) * btn_gap
     local row_w = sw - sc(32)
     local title_container_w = row_w - total_btns_w - sc(12)
     local title_max_w = math.max(sc(140), title_container_w)

@@ -661,9 +661,10 @@ Autor: %s
 Czytelnik chce sobie przypomnieć dotychczasowy przebieg fabuły. Podsumuj poniższe WYDARZENIA Z ROZDZIAŁU w taki sposób, w jaki opowiedziałbyś o nich znajomemu, aby go wprowadzić w sytuację.
 
 Styl:
-- Prosty, bezpośredni język. Mów, kto co zrobił i dlaczego, jeśli wynika to z wydarzeń.
-- Bez opisu scenerii, nastroju, suspensu czy komentarza. Zamiast „napięcie rośnie, gdy uroczystość dobiega końca”, napisz po prostu „rodzina Robina kłóciła się na weselu”.
-- O każdym wydarzeniu powiedz raz. Nigdy nieowijaj w bawełnę, aby osiągnąć określoną długość: jeśli wydarzeń jest niewiele, napisz tylko kilka zdań.
+- Pisz tak, jak przyjaciel wprowadzający cię w bieżące wydarzenia przy kawie: ciepło, naturalnie i przyjemnie w czytaniu, nie jako suchą listę zdarzeń ani raport.
+- Opowiedz to jak historię, nie jak listę. Łącz zdarzenia przyczyną i skutkiem (ponieważ, więc, potem) i pokaż, kto czego chce i o co toczy się gra, ale tylko w takim stopniu, w jakim mówią o tym zdarzenia.
+- Wymieniaj postacie naturalnie (raz pełne imię i nazwisko, potem samo imię lub zaimek) i używaj konkretnego, prostego języka. Bez frazesów, kwiecistego nastroju i zmyślonego dramatu. Mów każdą rzecz raz i nigdy nie rozwlekaj: mało zdarzeń to mało zdań.
+- Zakończ tym, jak sprawy stoją teraz, aby czytelnik był gotowy czytać dalej.
 
 Zasady:
 - Korzystaj wyłącznie z tych wydarzeń. Nie dodawaj żadnych szczegółów, uczuć ani motywów, których w nich nie ma. Żadnej zewnętrznej wiedzy o tej książce, jej kontynuacjach czy adaptacjach, nawet jeśli ją rozpoznajesz.

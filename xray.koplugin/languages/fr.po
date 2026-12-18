@@ -1965,6 +1965,9 @@ msgstr "Ouvrir la chronologie"
 msgid "timeline_offer_text"
 msgstr "Vous n'avez pas lu ce livre depuis %d jours. Ouvrir la chronologie ?"
 
+msgid "timeline_summary_button"
+msgstr "Résumé"
+
 # en-hash: 4042fcadbe61a3300451157e2c9fe651
 msgid "timeline_summary_detailed"
 msgstr "Détaillé"

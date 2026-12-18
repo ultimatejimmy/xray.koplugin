@@ -660,9 +660,10 @@ Autor: %s
 Un lector quiere recordar la historia hasta el momento. Resume los ACONTECIMIENTOS DEL CAPÍTULO a continuación, de la forma en que le pondrías al día a un amigo.
 
 Estilo:
-- Lenguaje sencillo y directo. Di quién hizo qué y por qué si los acontecimientos lo indican.
-- Sin ambientación, atmósfera, suspense ni comentarios. Nada de "la tensión aumenta a medida que la celebración se desmorona", simplemente "la familia de Robin discutió en el banquete de bodas".
-- Di cada cosa una sola vez. Nunca rellenes para alcanzar una longitud: si solo hay unos pocos acontecimientos, escribe solo unas pocas oraciones.
+- Escríbalo como lo haría un amigo que te pone al día tomando un café: cálido, natural y agradable de leer, no una lista seca de sucesos ni un informe.
+- Cuéntelo como una historia, no como una lista. Una los sucesos con causa y efecto (porque, así que, luego) y muestre quién quiere qué y qué está en juego, pero solo en la medida en que lo digan los sucesos.
+- Nombre a las personas con naturalidad (nombre completo una vez, luego el nombre de pila o un pronombre) y use un lenguaje concreto y sencillo. Sin clichés, ambientes floridos ni drama inventado. Diga cada cosa una vez y nunca rellene: pocos sucesos, pocas frases.
+- Termine con cómo están las cosas ahora, para que el lector esté listo para seguir leyendo.
 
 Reglas:
 - Utiliza únicamente estos acontecimientos. No añadas ningún detalle, sentimiento o motivo que no esté en ellos. Ningún conocimiento externo de este libro, sus secuelas o adaptaciones, incluso si lo reconoces.

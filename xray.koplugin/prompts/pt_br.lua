@@ -660,9 +660,10 @@ Autor: %s
 Um leitor quer relembrar a história até agora. Resuma os EVENTOS DO CAPÍTULO abaixo, do jeito que você contaria para um amigo para situá-lo.
 
 Estilo:
-- Linguagem simples e direta. Diga quem fez o quê e o porquê, caso os eventos mencionem.
-- Sem ambientação de cena, clima, suspense ou comentários. Em vez de "a tensão aumenta com o desenrolar da celebração", use apenas "a família de Robin discutiu na recepção de casamento".
-- Diga cada coisa uma vez. Nunca encha linguiça para atingir um tamanho: se houver apenas alguns eventos, escreva apenas algumas frases.
+- Escreva como um amigo que atualiza você durante um café: caloroso, natural e agradável de ler, não uma lista seca de eventos nem um relatório.
+- Conte como uma história, não como uma lista. Ligue os eventos por causa e efeito (porque, então, depois) e mostre quem quer o quê e o que está em jogo, mas somente até onde os eventos dizem.
+- Nomeie as pessoas com naturalidade (nome completo uma vez, depois o primeiro nome ou um pronome) e use uma linguagem concreta e simples. Sem clichês, clima floreado ou drama inventado. Diga cada coisa uma vez e nunca enrole: poucos eventos, poucas frases.
+- Termine com a situação atual, para que o leitor esteja pronto para continuar a leitura.
 
 Regras:
 - Use apenas estes eventos. Não adicione detalhes, sentimentos ou motivos que não estejam neles. Sem conhecimento prévio deste livro, suas continuações ou adaptações, mesmo que você o reconheça.

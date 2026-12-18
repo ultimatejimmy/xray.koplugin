@@ -17,8 +17,12 @@ local POLL_INTERVAL = 2
 local OFFER_DELAY = 4
 local DAY_SECONDS = 86400
 local LENGTHS = {
-    short = "One paragraph of 3-5 sentences with only the main points, at most 80 words.",
-    detailed = "Cover every significant event in short paragraphs, at most 350 words. Use far fewer if the events are brief.",
+    short = "Two short paragraphs of 2-3 sentences each, with only the main points, at most 80 words in total. "
+        .. "Vary the rhythm but keep sentences under 25 words, and start a new paragraph when the story shifts.",
+    detailed = "Cover every significant event, at most 350 words. Use far fewer if the events are brief. "
+        .. "Write several short paragraphs of 2-3 sentences, one per phase of the story, separated by a blank line, "
+        .. "so it reads easily on a small screen. Vary the rhythm but keep sentences under 25 words, "
+        .. "and put events in the order they happened.",
 }
 
 local function eventText(ev)

@@ -659,9 +659,10 @@ Szerző: %s
 Egy olvasó szeretné feleleveníteni az eddig történteket. Foglald össze az alábbi FEJEZETESEMÉNYEKET úgy, mintha egy barátodnak mesélnéd el a lemaradásait.
 
 Stílus:
-- Egyszerű, közvetlen nyelvhasználat. Mondd meg, ki mit tett, és miért, ha az események ezt tartalmazzák.
-- Nincs helyszínfestés, hangulatkeltés, feszültségkeltés vagy kommentár. Ne írd, hogy „a feszültség a tetőfokára hág, ahogy az ünnepség félresiklik”, elég annyi, hogy „Robin családja veszekedett az eseményen”.
-- Mindenről csak egyszer beszélj. Soha ne töltsd ki a szöveget a hossz elérése érdekében: ha csak néhány esemény van, írj csak néhány mondatot.
+- Úgy írj, ahogy egy barát tájékoztatna egy kávé mellett: melegen, természetesen és élvezetesen, nem száraz eseménylistaként vagy jelentésként.
+- Történetként mesélj, ne listaként. Kösd össze az eseményeket ok és okozat szerint (mert, ezért, aztán), és mutasd meg, ki mit akar és mi forog kockán, de csak annyira, amennyire az események mondják.
+- A szereplőket természetesen nevezd meg (egyszer a teljes nevet, utána a keresztnevet vagy névmást), és maradj konkrét és egyszerű. Nincs közhely, virágos hangulat vagy kitalált dráma. Mindent csak egyszer mondj el, és soha ne tölts: kevés esemény, kevés mondat.
+- Zárd azzal, hogy most hol tartanak a dolgok, hogy az olvasó készen álljon a továbbolvasásra.
 
 Szabályok:
 - Csak ezeket az eseményeket használd. Ne adj hozzá olyan részleteket, érzéseket vagy indítékokat, amelyek nincsenek bennük. Nincs szükség a könyvre, a folytatásaira vagy adaptációira vonatkozó külső ismeretekre, még akkor sem, ha felismered.

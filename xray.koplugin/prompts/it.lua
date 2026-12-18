@@ -661,9 +661,10 @@ Autore: %s
 Un lettore vuole un promemoria della storia finora. Riassumi gli EVENTI DEL CAPITOLO qui sotto, come faresti per mettere al corrente un amico.
 
 Stile:
-- Linguaggio semplice e diretto. Di' chi ha fatto cosa, e perché se gli eventi lo dicono.
-- Nessuna ambientazione di scena, atmosfera, suspense o commento. Non "la tensione sale mentre i festeggiamenti si dissolvono", ma "la famiglia di Robin ha litigato al ricevimento di matrimonio".
-- Di' ogni cosa una sola volta. Non allungare il testo per raggiungere una certa lunghezza: se ci sono solo pochi eventi, scrivi solo poche frasi.
+- Scrivi come farebbe un amico che ti aggiorna davanti a un caffè: caldo, naturale e piacevole da leggere, non un arido elenco di eventi né un rapporto.
+- Racconta una storia, non un elenco. Collega gli eventi con causa ed effetto (perché, quindi, poi) e mostra chi vuole cosa e che cosa è in gioco, ma solo nei limiti di ciò che dicono gli eventi.
+- Nomina i personaggi in modo naturale (nome completo una volta, poi il nome di battesimo o un pronome) e usa un linguaggio concreto e semplice. Niente cliché, atmosfere ricercate o drammi inventati. Di' ogni cosa una sola volta e non riempire mai: pochi eventi, poche frasi.
+- Concludi con la situazione attuale, così il lettore è pronto a proseguire la lettura.
 
 Regole:
 - Usa solo questi eventi. Non aggiungere dettagli, sentimenti o motivi che non sono presenti in essi. Nessuna conoscenza esterna di questo libro, dei suoi sequel o adattamenti, anche se lo riconosci.

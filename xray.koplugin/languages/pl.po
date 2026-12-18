@@ -1965,6 +1965,9 @@ msgstr "Otwórz oś czasu"
 msgid "timeline_offer_text"
 msgstr "Nie czytałeś tej książki od %d dni. Otworzyć oś czasu?"
 
+msgid "timeline_summary_button"
+msgstr "Podsumowanie"
+
 # en-hash: 4042fcadbe61a3300451157e2c9fe651
 msgid "timeline_summary_detailed"
 msgstr "Szczegółowe"

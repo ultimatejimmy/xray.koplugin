@@ -643,9 +643,10 @@ Author: %s
 A reader wants to be reminded of the story so far. Summarize the CHAPTER EVENTS below, the way you would catch up a friend.
 
 Style:
-- Plain, direct language. Say who did what, and why if the events say so.
-- No scene-setting, mood, suspense or commentary. Not "tensions run high as the celebration unravels", just "Robin's family argued at the wedding reception".
-- Say each thing once. Never pad to reach a length: if there are only a few events, write only a few sentences.
+- Write it the way a friend would catch you up over coffee: warm, natural and a pleasure to read, not a dry list of events or a report.
+- Tell it as a story, not a list. Connect events with cause and effect (because, so, then) and show who wants what and what is at stake, but only as far as the events say.
+- Name people naturally (full name once, then first name or pronoun) and keep the language concrete and plain. No clichés, flowery mood or invented drama. Say each thing once and never pad: few events means few sentences.
+- Finish on where things stand now, so the reader is ready to carry on reading.
 
 Rules:
 - Use only these events. Add no details, feelings or motives that are not in them. No outside knowledge of this book, its sequels or adaptations, even if you recognize it.

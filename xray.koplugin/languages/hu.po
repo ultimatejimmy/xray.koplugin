@@ -1965,6 +1965,9 @@ msgstr "Idővonal megnyitása"
 msgid "timeline_offer_text"
 msgstr "%d napja nem olvastad ezt a könyvet. Megnyitod az idővonalat?"
 
+msgid "timeline_summary_button"
+msgstr "Összefoglaló"
+
 # en-hash: 4042fcadbe61a3300451157e2c9fe651
 msgid "timeline_summary_detailed"
 msgstr "Részletes"

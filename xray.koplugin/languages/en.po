@@ -1475,6 +1475,9 @@ msgstr "Open timeline"
 msgid "timeline_offer_text"
 msgstr "You haven't read this book in %d days. Open the timeline?"
 
+msgid "timeline_summary_button"
+msgstr "Summary"
+
 msgid "timeline_summary_detailed"
 msgstr "Detailed"
 

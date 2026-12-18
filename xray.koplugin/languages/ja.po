@@ -1965,6 +1965,9 @@ msgstr "タイムラインを開く"
 msgid "timeline_offer_text"
 msgstr "前回の読書から%d日が経過しました。タイムラインを開きますか？"
 
+msgid "timeline_summary_button"
+msgstr "要約"
+
 # en-hash: 4042fcadbe61a3300451157e2c9fe651
 msgid "timeline_summary_detailed"
 msgstr "詳細"

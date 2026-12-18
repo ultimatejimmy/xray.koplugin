@@ -1965,6 +1965,9 @@ msgstr "Abrir linha do tempo"
 msgid "timeline_offer_text"
 msgstr "Você não lê este livro há %d dias. Abrir a linha do tempo?"
 
+msgid "timeline_summary_button"
+msgstr "Resumo"
+
 # en-hash: 4042fcadbe61a3300451157e2c9fe651
 msgid "timeline_summary_detailed"
 msgstr "Detalhado"

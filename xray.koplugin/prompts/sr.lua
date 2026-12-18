@@ -658,9 +658,10 @@ Autor: %s
 Čitalac želi da se podseti dosadašnjeg tok priče. Sumirajte DOGAĐAJE U POGLAVLJU u nastavku, onako kako biste prepričali radnju prijatelju.
 
 Stil:
-- Jednostavan, direktan jezik. Recite ko je šta uradio, i zašto, ako događaji tako nalažu.
-- Bez postavljanja scene, atmosfere, neizvesnosti ili komentara. Ne "tenzije rastu kako se proslava odmotava", već "Robinova porodica se posvađala na svadbenom prijemu".
-- Svaku stvar recite jednom. Nikada ne popunjavajte tekst da biste dostigli dužinu: ako ima samo nekoliko događaja, napišite samo nekoliko rečenica.
+- Пишите као пријатељ који вас уз кафу уводи у причу: топло, природно и пријатно за читање, а не као сув списак догађаја или извештај.
+- Причајте као причу, не као списак. Повезујте догађаје узроком и последицом (јер, зато, затим) и покажите ко шта хоће и шта је на коцки, али само у мери у којој то кажу догађаји.
+- Именујте ликове природно (једном пуно име, затим име или заменица) и користите конкретан и једноставан језик. Без клишеа, китњастог расположења и измишљене драме. Кажите сваку ствар једном и никада не развлачите: мало догађаја, мало реченица.
+- Завршите тиме како ствари стоје сада, да би читалац био спреман да чита даље.
 
 Pravila:
 - Koristite samo ove događaje. Ne dodajite nikakve detalje, osećanja ili motive koji nisu u njima. Bez spoljašnjeg znanja o ovoj knjizi, njenim nastavcima ili adaptacijama, čak i ako ih prepoznajete.

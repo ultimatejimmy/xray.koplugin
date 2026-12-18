@@ -1965,6 +1965,9 @@ msgstr "Відкрити хронологію"
 msgid "timeline_offer_text"
 msgstr "Ви не читали цю книгу %d днів. Відкрити хронологію?"
 
+msgid "timeline_summary_button"
+msgstr "Підсумок"
+
 # en-hash: 4042fcadbe61a3300451157e2c9fe651
 msgid "timeline_summary_detailed"
 msgstr "Детальний"

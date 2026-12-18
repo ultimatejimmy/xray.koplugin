@@ -1965,6 +1965,9 @@ msgstr "Zeitleiste öffnen"
 msgid "timeline_offer_text"
 msgstr "Sie haben dieses Buch seit %d Tagen nicht mehr gelesen. Zeitleiste öffnen?"
 
+msgid "timeline_summary_button"
+msgstr "Zusammenfassung"
+
 # en-hash: 4042fcadbe61a3300451157e2c9fe651
 msgid "timeline_summary_detailed"
 msgstr "Detailliert"

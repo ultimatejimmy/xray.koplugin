@@ -665,9 +665,10 @@ Autor: %s
 Čtenář si chce připomenout dosavadní děj. Shrňte UDÁLOSTI KAPITOLY níže tak, jako byste svému příteli vyprávěli, co se stalo.
 
 Styl:
-- Jednoduchý, přímý jazyk. Řekněte, kdo co udělal, a případně proč, pokud to události uvádějí.
-- Žádné vykreslování scén, atmosféra, napětí ani komentáře. Místo „napětí roste, jak se oslava hroutí“ napište jen „Robinova rodina se pohádala na svatební hostině“.
-- Každou věc řekněte jen jednou. Nikdy text neprodlužujte, abyste dosáhli určité délky: pokud je zde jen pár událostí, napište jen pár vět.
+- Pište tak, jak by vás u kávy uvedl do děje kamarád: vřele, přirozeně a příjemně se čtením, ne jako suchý výčet událostí nebo zpráva.
+- Vyprávějte jako příběh, ne jako seznam. Spojujte události příčinou a následkem (protože, a tak, potom) a ukažte, kdo co chce a o co jde, ale jen v rozsahu, v jakém to události říkají.
+- Postavy pojmenovávejte přirozeně (jednou celé jméno, pak křestní jméno nebo zájmeno) a používejte konkrétní a prostý jazyk. Žádná klišé, květnatá nálada ani vymyšlené drama. Každou věc řekněte jednou a nikdy nenatahujte: málo událostí, málo vět.
+- Skončete tím, jak věci stojí nyní, aby byl čtenář připraven číst dál.
 
 Pravidla:
 - Použijte pouze tyto události. Nevidávejte žádné podrobnosti, pocity ani motivy, které v nich nejsou obsaženy. Nepoužívejte žádné vnější znalosti o této knize, jejích pokračováních nebo adaptacích, i když je poznáváte.

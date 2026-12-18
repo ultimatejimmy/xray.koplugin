@@ -1965,6 +1965,9 @@ msgstr "Otvori vremensku liniju"
 msgid "timeline_offer_text"
 msgstr "Niste čitali ovu knjigu %d dana. Da otvorim vremensku liniju?"
 
+msgid "timeline_summary_button"
+msgstr "Резиме"
+
 # en-hash: 4042fcadbe61a3300451157e2c9fe651
 msgid "timeline_summary_detailed"
 msgstr "Detaljno"

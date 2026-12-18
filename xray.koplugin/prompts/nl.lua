@@ -660,9 +660,10 @@ Auteur: %s
 Een lezer wil een herinnering aan het verhaal tot nu toe. Vat de HOOFDSTUKGEBEURTENISSEN hieronder samen zoals je het aan een vriend zou vertellen.
 
 Stijl:
-- Eenvoudige, directe taal. Zeg wie wat deed, en waarom als de gebeurtenissen dat vermelden.
-- Geen sfeerschepping, stemming, spanning of commentaar. Niet "de spanning loopt hoog op wanneer het feest in het soep loopt", maar "Robins familie ruziede op de huwelijksreceptie".
-- Zeg elk ding één keer. Vul nooit aan om een bepaalde lengte te bereiken: als er maar een paar gebeurtenissen zijn, schrijf dan slechts een paar zinnen.
+- Schrijf zoals een vriend je bij een kop koffie bijpraat: warm, natuurlijk en prettig om te lezen, geen droge opsomming van gebeurtenissen en geen verslag.
+- Vertel het als een verhaal, niet als een lijst. Verbind gebeurtenissen met oorzaak en gevolg (omdat, dus, daarna) en laat zien wie wat wil en wat er op het spel staat, maar alleen voor zover de gebeurtenissen dat zeggen.
+- Noem personen op een natuurlijke manier (één keer de volledige naam, daarna de voornaam of een voornaamwoord) en houd de taal concreet en eenvoudig. Geen clichés, bloemrijke sfeer of verzonnen drama. Zeg alles maar één keer en vul nooit aan: weinig gebeurtenissen betekent weinig zinnen.
+- Sluit af met hoe het er nu voor staat, zodat de lezer klaar is om verder te lezen.
 
 Regels:
 - Gebruik alleen deze gebeurtenissen. Voeg geen details, gevoelens of motieven toe die hier niet in staan. Geen voorkennis van dit boek, vervolgen of bewerkingen, zelfs niet als je het herkent.

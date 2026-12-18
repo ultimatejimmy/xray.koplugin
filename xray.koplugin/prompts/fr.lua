@@ -660,9 +660,10 @@ Auteur : %s
 Un lecteur souhaite se remémorer l'histoire jusqu'à présent. Résumez les ÉVÉNEMENTS DU CHAPITRE ci-dessous, de la même manière que vous mettriez un(e) ami(e) au courant.
 
 Style :
-- Langage simple et direct. Dites qui a fait quoi, et pourquoi si les événements le mentionnent.
-- Pas de mise en scène, d'ambiance, de suspense ou de commentaire. Évitez « les tensions sont vives alors que la fête tourne au vinaigre », préférez « La famille de Robin s'est disputée lors de la réception de mariage ».
-- Dites chaque chose une seule fois. N'ajoutez jamais de remplissage pour atteindre une certaine longueur : s'il n'y a que peu d'événements, n'écrivez que quelques phrases.
+- Écrivez comme un ami qui vous remet au courant autour d'un café : chaleureux, naturel et agréable à lire, pas une liste aride d'événements ni un rapport.
+- Racontez une histoire, pas une liste. Reliez les événements par la cause et l'effet (parce que, alors, puis) et montrez qui veut quoi et ce qui est en jeu, mais uniquement dans la mesure où les événements le disent.
+- Nommez les personnages naturellement (nom complet une fois, puis prénom ou pronom) et restez concret et simple. Pas de clichés, d'ambiance fleurie ni de drame inventé. Dites chaque chose une fois et ne remplissez jamais : peu d'événements, peu de phrases.
+- Terminez sur l'état actuel de l'histoire, pour que le lecteur soit prêt à poursuivre sa lecture.
 
 Règles :
 - Utilisez uniquement ces événements. N'ajoutez aucun détail, sentiment ou motif qui n'y figure pas. Aucune connaissance préalable de ce livre, de ses suites ou de ses adaptations, même si vous les reconnaissez.

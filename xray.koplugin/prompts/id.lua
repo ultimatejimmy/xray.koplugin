@@ -661,9 +661,10 @@ Penulis: %s
 Seorang pembaca ingin diingatkan kembali tentang cerita sejauh ini. Buatlah ringkasan dari PERISTIWA BAB di bawah ini, seperti saat Anda menceritakan ulang kepada seorang teman.
 
 Gaya:
-- Bahasa yang lugas dan langsung. Sebutkan siapa melakukan apa, dan alasannya jika peristiwa tersebut menyatakannya.
-- Tanpa pengaturan adegan, suasana, ketegangan, atau komentar. Bukan "ketegangan meningkat saat perayaan buyar", melainkan "Keluarga Robin bertengkar di resepsi pernikahan".
-- Sampaikan setiap hal sekali saja. Jangan pernah memperpanjang kalimat demi mencapai panjang tertentu: jika hanya ada beberapa peristiwa, tuliskan hanya beberapa kalimat.
+- Tulislah seperti seorang teman yang menyegarkan ingatan Anda sambil ngopi: hangat, alami, dan enak dibaca, bukan daftar peristiwa yang kering atau laporan.
+- Ceritakan sebagai kisah, bukan daftar. Hubungkan peristiwa dengan sebab dan akibat (karena, jadi, lalu) dan tunjukkan siapa menginginkan apa serta apa yang dipertaruhkan, tetapi hanya sejauh yang dikatakan peristiwa.
+- Sebut tokoh secara alami (nama lengkap sekali, lalu nama depan atau kata ganti) dan gunakan bahasa yang konkret dan sederhana. Tanpa klise, suasana berbunga-bunga, atau drama rekaan. Katakan setiap hal sekali saja dan jangan pernah bertele-tele: sedikit peristiwa berarti sedikit kalimat.
+- Akhiri dengan keadaan terkini, agar pembaca siap melanjutkan membaca.
 
 Aturan:
 - Gunakan hanya peristiwa-peristiwa ini. Jangan tambahkan detail, perasaan, atau motif yang tidak ada di dalamnya. Tidak boleh menggunakan pengetahuan luar tentang buku ini, sekuelnya, atau adaptasinya, meskipun Anda mengenalinya.

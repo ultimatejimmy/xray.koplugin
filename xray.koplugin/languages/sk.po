@@ -1965,6 +1965,9 @@ msgstr "Otvoriť časovú os"
 msgid "timeline_offer_text"
 msgstr "Túto knihu ste nečítali %d dní. Otvoriť časovú os?"
 
+msgid "timeline_summary_button"
+msgstr "Zhrnutie"
+
 # en-hash: 4042fcadbe61a3300451157e2c9fe651
 msgid "timeline_summary_detailed"
 msgstr "Podrobné"
