@@ -1150,6 +1150,44 @@ describe("xray_fetch", function()
             assert.is_true(plugin.chapters_fetched["Chapter 1_5"])
         end)
 
+        it("does not skip later virtual segments of a chapter whose first segment already has an event (#188)", function()
+            plugin.timeline = {
+                { chapter = "Chapter 1 (1/3)", page = 5, end_page = 8, chapter_index = 1, event = "Part one" }
+            }
+            plugin.chapters_fetched = { ["Chapter 1 (1/3)_5"] = true }
+            local raw_toc = {
+                { title = "Chapter 1", page = 5 },
+                { title = "Chapter 2", page = 20 }
+            }
+            plugin.ui.document.getToc = function() return raw_toc end
+
+            local ChapterAnalyzer = require("xray_chapteranalyzer")
+            local orig_getText = ChapterAnalyzer.getSingleChapterText
+            ChapterAnalyzer.getSingleChapterText = function()
+                return string.rep("Sample chapter content for analysis test. ", 10)
+            end
+
+            local scanned = false
+            plugin.ai_helper = {
+                hasApiKey = function() return true end,
+                settings = {},
+                buildChapterDeltaPrompt = function() scanned = true; return "mock_prompt" end,
+                buildBatchChapterDeltaPrompt = function() scanned = true; return "mock_prompt" end,
+                buildComprehensiveRequest = function() return { url = "mock" } end,
+                makeRequestAsync = function() return nil, "error_test", "Test stop" end,
+            }
+
+            pcall(function()
+                plugin:queueSequentialChapterScan({
+                    { title = "Chapter 1 (1/3)", page = 5, end_page = 8, toc_index = 1, parent_toc_index = 1, is_virtual_segment = true },
+                    { title = "Chapter 1 (2/3)", page = 9, end_page = 12, toc_index = 1, parent_toc_index = 1, is_virtual_segment = true },
+                }, true, nil, function() end)
+            end)
+            ChapterAnalyzer.getSingleChapterText = orig_getText
+
+            assert.is_true(scanned)
+        end)
+
         it("skips post-fetch duplicate check in queueSequentialChapterScan if zero batches were processed", function()
             plugin.timeline = {
                 { chapter = "Chapter 1", page = 5, chapter_index = 1, event = "Done" }

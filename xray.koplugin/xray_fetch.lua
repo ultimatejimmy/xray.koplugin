@@ -4483,7 +4483,11 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                     for _, ev in ipairs(self.timeline) do
                         local story_match = not is_anthology or not candidate.story_id or (ev.story_id == candidate.story_id)
                         if story_match then
-                            if (ev.chapter_index and ev.chapter_index == cand_idx) or
+                            -- Virtual segments share their parent's toc_index, so only the page
+                            -- tells them apart; an index match would skip every segment after the first.
+                            local same_index = not candidate.is_virtual_segment
+                                and ev.chapter_index and ev.chapter_index == cand_idx
+                            if same_index or
                                (ev.page and candidate.page and tonumber(ev.page) == tonumber(candidate.page)) then
                                 cand_already_fetched = true
                                 self.chapters_fetched[cand_id] = true
