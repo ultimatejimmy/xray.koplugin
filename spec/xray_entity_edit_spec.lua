@@ -99,6 +99,19 @@ describe("xray_entity_edit", function()
             assert.is_not_nil(buttons.xray_delete.label_container[1])
         end)
 
+        it("makes swapped buttons icon buttons so the tap flash does not invert a missing fgcolor", function()
+            local buttons = {
+                xray_edit = { text = "Edit", label_container = {} },
+                xray_delete = { text = "Delete", label_container = {} },
+            }
+            plugin:applyButtonIcons({ getButtonById = function(_, id) return buttons[id] end })
+            for _, button in pairs(buttons) do
+                -- KOReader's Button:_doFeedbackHighlight calls label_widget.fgcolor:invert() whenever text is set
+                assert.is_nil(button.text)
+                assert.are.equal(button.label_container[1], button.label_widget)
+            end
+        end)
+
         it("offers a button for a known entry", function()
             assert.is_not_nil(plugin:getDeleteButton(plugin.characters[1]))
             assert.is_nil(plugin:getDeleteButton({ name = "Nobody" }))

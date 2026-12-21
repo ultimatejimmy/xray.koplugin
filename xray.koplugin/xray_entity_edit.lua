@@ -796,6 +796,8 @@ function M:applyButtonIcons(dialog)
             if button.label_widget and button.label_widget.free then button.label_widget:free() end
             button.label_widget = icon
             button.label_container[1] = icon
+            -- Now an icon button: KOReader's tap flash inverts a text label's fgcolor, which an image lacks
+            button.text = nil
         end
     end
 end
