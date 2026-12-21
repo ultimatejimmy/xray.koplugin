@@ -433,6 +433,87 @@ describe("AI Reasoning Logic", function()
         end)
     end)
 
+    describe("custom slot marked as a reasoning model", function()
+        local OPENROUTER = "https://openrouter.ai/api/v1/chat/completions"
+        local original
+
+        before_each(function() original = AIHelper.providers.custom1 end)
+        after_each(function() AIHelper.providers.custom1 = original end)
+
+        local function setSlot(endpoint, model, effort, is_reasoning)
+            AIHelper.providers.custom1 = { api_key = "test_key", endpoint = endpoint, model = model }
+            AIHelper.settings = {
+                primary_ai = { provider = "custom1", model = model },
+                reasoning_effort = effort,
+                custom1_is_reasoning = is_reasoning,
+            }
+        end
+
+        local function asyncBody()
+            return json.decode(AIHelper:buildComprehensiveRequest("Title", "Author", {})[1].body)
+        end
+
+        local function syncBody(model)
+            local old, captured = AIHelper.makeRequest, nil
+            AIHelper.makeRequest = function(_, _, _, payload)
+                captured = json.decode(payload)
+                return nil, 400, "{}"
+            end
+            local ok, err = pcall(function()
+                AIHelper:callChatGPT("Prompt", AIHelper.providers.custom1, model)
+            end)
+            AIHelper.makeRequest = old
+            assert.is_true(ok, err)
+            return captured
+        end
+
+        it("sends the chosen effort and a single token limit to OpenRouter", function()
+            local model = "meta/muse-ember-1.1"
+            for _, effort in ipairs({ "low", "medium", "high" }) do
+                setSlot(OPENROUTER, model, effort, true)
+                for _, body in ipairs({ asyncBody(), syncBody(model) }) do
+                    assert.are.equal(effort, body.reasoning.effort)
+                    assert.are.equal(32000, body.max_tokens)
+                    assert.is_nil(body.max_completion_tokens)
+                    assert.are.equal("json_object", body.response_format.type)
+                end
+            end
+        end)
+
+        it("defaults to medium effort on OpenRouter when unset", function()
+            setSlot(OPENROUTER, "meta/muse-ember-1.1", nil, true)
+            assert.are.equal("medium", asyncBody().reasoning.effort)
+            assert.are.equal("medium", syncBody("meta/muse-ember-1.1").reasoning.effort)
+        end)
+
+        it("drops JSON mode for OpenAI models on OpenRouter", function()
+            setSlot(OPENROUTER, "openai/gpt-6-luna", "low", true)
+            assert.is_nil(asyncBody().response_format)
+        end)
+
+        it("leaves OpenRouter slots alone when the toggle is off", function()
+            setSlot(OPENROUTER, "meta/muse-ember-1.1", "high", false)
+            local body = asyncBody()
+            assert.is_nil(body.reasoning)
+            assert.are.equal(16384, body.max_tokens)
+        end)
+
+        it("only raises the limit on other endpoints", function()
+            setSlot("https://example.invalid/v1/chat/completions", "some-model", "high", true)
+            local body = asyncBody()
+            assert.is_nil(body.reasoning)
+            assert.are.equal(32000, body.max_tokens)
+            assert.is_nil(body.max_completion_tokens)
+        end)
+
+        it("does not lower the 65000 limit for high-effort OpenAI models", function()
+            setSlot("https://example.invalid/v1/chat/completions", "gpt-6-luna", "high", true)
+            local body = asyncBody()
+            assert.are.equal(65000, body.max_completion_tokens)
+            assert.are.equal("high", body.reasoning_effort)
+        end)
+    end)
+
     describe("loadSettings Migration", function()
         it("should migrate xhigh to high", function()
             -- We can't easily mock io.open for the real loadSettings without more complex mocks,
