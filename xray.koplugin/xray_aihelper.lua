@@ -291,6 +291,29 @@ function AIHelper:getChatGPTTokenConfig(model)
     return "max_tokens", 16384
 end
 
+-- Adjust an OpenAI-format payload for a custom slot marked "Is Reasoning Model".
+function AIHelper:configureCustomReasoningPayload(req_body, provider_id, endpoint, token_param)
+    if provider_id ~= "custom1" and provider_id ~= "custom2" then return end
+    if not (self.settings and self.settings[provider_id .. "_is_reasoning"]) then return end
+
+    -- Raise the existing limit rather than adding a second, conflicting one.
+    -- Keep this at 32000: OpenRouter only routes to providers that allow the requested
+    -- length, and many reasoning models (e.g. DeepSeek R1) stop at 32768.
+    req_body[token_param] = math.max(req_body[token_param] or 0, 32000)
+
+    if (endpoint or ""):find("openrouter.ai", 1, true) then
+        -- Some models default to "max" effort and spend the whole limit thinking, so always
+        -- send one. OpenRouter maps unsupported levels to the nearest supported level.
+        local effort = self.settings.reasoning_effort or "medium"
+        req_body.reasoning_effort = nil
+        req_body.reasoning = { effort = effort }
+        if (req_body.model or ""):find("^openai/") then
+            req_body.response_format = nil  -- incompatible with reasoning effort
+        end
+        self:log(string.format("AIHelper: Custom slot %s reasoning model: effort %s, %s %d", provider_id, effort, token_param, req_body[token_param]))
+    end
+end
+
 -- Resolve the effective model name for a request.
 -- The model picker historically stored the slot name ("custom1"/"custom2") as a
 -- placeholder model when the slot's model was configured in xray_config.lua
@@ -607,12 +630,7 @@ function AIHelper:buildComprehensiveRequest(title, author, context, prompt_overr
                         req_body.stream = true
                         stream_format = "openai"
                     end
-                    -- Per-slot "Is Reasoning Model" setting: raise token ceiling to accommodate reasoning chains
-                    local is_reasoning = self.settings and self.settings[ai.provider .. "_is_reasoning"]
-                    if is_reasoning then
-                        req_body["max_completion_tokens"] = 32000
-                        self:log(string.format("AIHelper: Custom slot %s marked as reasoning model — using 32000 token ceiling", ai.provider))
-                    end
+                    self:configureCustomReasoningPayload(req_body, ai.provider, config.endpoint, token_param)
                 end
                 
                 body = json.encode(req_body)
@@ -2695,6 +2713,12 @@ function AIHelper:callChatGPT(prompt, config, current_model)
         if effort == "high" or effort == "xhigh" then
             request_payload[token_param] = 65000
             self:log(string.format("AIHelper: OpenAI %s at %s effort — dropping json_object mode, raising max_completion_tokens to 65000", model, effort))
+        end
+    end
+
+    for _, slot in ipairs({ "custom1", "custom2" }) do
+        if self.providers[slot] == config then
+            self:configureCustomReasoningPayload(request_payload, slot, config.endpoint, token_param)
         end
     end
 

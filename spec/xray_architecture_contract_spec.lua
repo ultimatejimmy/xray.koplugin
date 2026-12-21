@@ -41,6 +41,10 @@ describe("X-Ray Architecture Contract Spec", function()
     end)
 
     describe("Module Export Contracts", function()
+        it("xray_aihelper exports the custom slot reasoning method", function()
+            assert.are.equal("function", type(xray_aihelper.configureCustomReasoningPayload))
+        end)
+
         it("xray_ui exports all required methods", function()
             local expected_ui_methods = {
                 "showCharacterDetails", "showLocationDetails", "showTermDetails",
