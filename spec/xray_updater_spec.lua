@@ -350,6 +350,57 @@ describe("xray_updater", function()
         end)
     end)
 
+    describe("install success restart", function()
+        local orig_restart, orig_quit, orig_execute, orig_android
+        local restarted, quit_called, commands
+
+        before_each(function()
+            restarted, quit_called, commands = false, false, {}
+            orig_restart = UIManager.restartKOReader
+            orig_quit = UIManager.quit
+            orig_execute = os.execute
+            orig_android = package.loaded["android"]
+            UIManager.restartKOReader = function() restarted = true end
+            UIManager.quit = function() quit_called = true end
+            os.execute = function(cmd) table.insert(commands, cmd); return 0 end
+        end)
+
+        after_each(function()
+            UIManager.restartKOReader = orig_restart
+            UIManager.quit = orig_quit
+            os.execute = orig_execute
+            package.loaded["android"] = orig_android
+            Device.isAndroid = function() return false end
+        end)
+
+        it("shows a non-dismissable success dialog so an outside tap cannot skip restart", function()
+            updater._showInstallSuccessDialog("26.12.21-beta2")
+            local dlg = _G.ui_tracker.last_shown
+            assert.are.equal("ButtonDialog", dlg.type)
+            assert.is_false(dlg.dismissable)
+            assert.are.equal("updater_btn_restart", dlg.buttons[1][2].text)
+        end)
+
+        it("uses UIManager:restartKOReader on non-Android platforms", function()
+            Device.isAndroid = function() return false end
+            updater._restartAfterUpdate()
+            assert.is_true(restarted)
+            assert.is_false(quit_called)
+            assert.are.equal(0, #commands)
+        end)
+
+        it("relaunches the Android activity instead of calling restartKOReader", function()
+            Device.isAndroid = function() return true end
+            package.loaded["android"] = { prop = { flavor = "fdroid" } }
+            updater._restartAfterUpdate()
+            assert.is_false(restarted)
+            assert.is_true(quit_called)
+            assert.are.equal(1, #commands)
+            assert.is_truthy(commands[1]:find("org.koreader.launcher.fdroid/org.koreader.launcher.MainActivity", 1, true))
+            assert.is_truthy(commands[1]:find("/system/bin/am start", 1, true))
+        end)
+    end)
+
     describe("checkSilentForUpdates", function()
         local orig_ffiutil, orig_datastorage
         local scheduled = {}

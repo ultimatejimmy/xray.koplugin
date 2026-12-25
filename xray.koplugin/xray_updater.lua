@@ -414,6 +414,64 @@ local function _isAndroid()
     return ok and Device and Device.isAndroid and Device:isAndroid()
 end
 
+-- Android has no restart wrapper: UIManager:restartKOReader() is quit(85),
+-- Device.canRestart is false, and the launcher does not relaunch the activity.
+local function _androidPackageName()
+    local ok, android = pcall(require, "android")
+    local flavor = ok and android and android.prop and android.prop.flavor
+    if flavor and flavor ~= "" and flavor ~= "prod" and flavor ~= "release" then
+        return "org.koreader.launcher." .. flavor
+    end
+    return "org.koreader.launcher"
+end
+
+local function _restartAfterUpdate()
+    if _isAndroid() then
+        local component = _androidPackageName() .. "/org.koreader.launcher.MainActivity"
+        -- os.execute waits, so detach a delayed relaunch that runs after we quit.
+        local cmd = string.format(
+            "(sleep 2; /system/bin/am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n %s) >/dev/null 2>&1 &",
+            component
+        )
+        logger.info("xray updater: scheduling Android relaunch", component)
+        local ok, err = pcall(os.execute, cmd)
+        if not ok then
+            logger.err("xray updater: Android relaunch schedule failed", err)
+        end
+        UIManager:quit()
+        return
+    end
+    UIManager:restartKOReader()
+end
+
+local function _showInstallSuccessDialog(new_version)
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local success_dlg
+    success_dlg = ButtonDialog:new{
+        title = t("updater_success_restart", new_version),
+        -- A tap outside a dismissable ButtonDialog closes it without restarting.
+        dismissable = false,
+        buttons = {{
+            {
+                text = t("updater_btn_later"),
+                callback = function()
+                    UIManager:close(success_dlg)
+                end,
+            },
+            {
+                text = t("updater_btn_restart"),
+                is_enter_default = true,
+                callback = function()
+                    UIManager:close(success_dlg)
+                    _restartAfterUpdate()
+                end,
+            },
+        }},
+    }
+    UIManager:show(success_dlg)
+    return success_dlg
+end
+
 local function _extractZip(zip_path, dest_dir)
     pcall(require, "ffi/loadlib")
     local ok, Archiver = pcall(require, "ffi/archiver")
@@ -566,28 +624,7 @@ local function _applyUpdate(download_url, new_version)
         end
         _clearCache(true)
         _clearCache(false)
-        local ButtonDialog = require("ui/widget/buttondialog")
-        local success_dlg
-        success_dlg = ButtonDialog:new{
-            title = t("updater_success_restart", new_version),
-            buttons = {{
-                {
-                    text = t("updater_btn_later"),
-                    callback = function()
-                        UIManager:close(success_dlg)
-                    end,
-                },
-                {
-                    text = t("updater_btn_restart"),
-                    is_enter_default = true,
-                    callback = function()
-                        UIManager:close(success_dlg)
-                        UIManager:restartKOReader()
-                    end,
-                },
-            }},
-        }
-        UIManager:show(success_dlg)
+        _showInstallSuccessDialog(new_version)
     end
 
     if ok_tr and Trapper and Trapper.dismissableRunInSubprocess then
@@ -1084,5 +1121,8 @@ M._cleanReleaseNotes = _cleanReleaseNotes
 M._formatInlineNotes = _formatInlineNotes
 M._showUpdateDialog = _showUpdateDialog
 M._extractZip = _extractZip
+M._restartAfterUpdate = _restartAfterUpdate
+M._showInstallSuccessDialog = _showInstallSuccessDialog
+M._androidPackageName = _androidPackageName
 
 return M
