@@ -409,11 +409,21 @@ local function _extractWithArchiver(Archiver, zip_path, dest_dir)
     return true
 end
 
+local function _isAndroid()
+    local ok, Device = pcall(require, "device")
+    return ok and Device and Device.isAndroid and Device:isAndroid()
+end
+
 local function _extractZip(zip_path, dest_dir)
     pcall(require, "ffi/loadlib")
     local ok, Archiver = pcall(require, "ffi/archiver")
     if ok and type(Archiver) == "table" and Archiver.Reader then
         return _extractWithArchiver(Archiver, zip_path, dest_dir)
+    end
+
+    -- Android KOReader subprocesses cannot safely shell out (os.execute/unzip).
+    if _isAndroid() then
+        return nil, "archive API unavailable on Android"
     end
 
     -- Older KOReader builds without ffi/archiver
@@ -423,6 +433,77 @@ local function _extractZip(zip_path, dest_dir)
         return nil, "unzip failed (exit " .. tostring(ret) .. ")"
     end
     return true
+end
+
+local function _loadSavedApiKeys(config_path)
+    local saved_keys = {}
+    local ok, cfg = pcall(dofile, config_path)
+    if ok and type(cfg) == "table" then
+        saved_keys.gemini = cfg.gemini_api_key
+        saved_keys.chatgpt = cfg.chatgpt_api_key
+        saved_keys.deepseek = cfg.deepseek_api_key
+        saved_keys.claude = cfg.claude_api_key
+        saved_keys.custom1_key = cfg.custom1_api_key
+        saved_keys.custom1_endpoint = cfg.custom1_endpoint
+        saved_keys.custom1_model = cfg.custom1_model
+        saved_keys.custom2_key = cfg.custom2_api_key
+        saved_keys.custom2_endpoint = cfg.custom2_endpoint
+        saved_keys.custom2_model = cfg.custom2_model
+    end
+    return saved_keys
+end
+
+local function _mergeSavedApiKeys(saved_keys, config_path)
+    if not ((saved_keys.gemini and saved_keys.gemini ~= "") or
+       (saved_keys.chatgpt and saved_keys.chatgpt ~= "") or
+       (saved_keys.deepseek and saved_keys.deepseek ~= "") or
+       (saved_keys.claude and saved_keys.claude ~= "") or
+       (saved_keys.custom1_key and saved_keys.custom1_key ~= "") or
+       (saved_keys.custom2_key and saved_keys.custom2_key ~= "")) then
+        return
+    end
+
+    local nfh = io.open(config_path, "r")
+    if not nfh then return end
+    local content = nfh:read("*a")
+    nfh:close()
+
+    if saved_keys.gemini and saved_keys.gemini ~= "" then
+        content = content:gsub('gemini_api_key%s*=%s*""', 'gemini_api_key = "' .. saved_keys.gemini .. '"')
+    end
+    if saved_keys.chatgpt and saved_keys.chatgpt ~= "" then
+        content = content:gsub('chatgpt_api_key%s*=%s*""', 'chatgpt_api_key = "' .. saved_keys.chatgpt .. '"')
+    end
+    if saved_keys.deepseek and saved_keys.deepseek ~= "" then
+        content = content:gsub('deepseek_api_key%s*=%s*""', 'deepseek_api_key = "' .. saved_keys.deepseek .. '"')
+    end
+    if saved_keys.claude and saved_keys.claude ~= "" then
+        content = content:gsub('claude_api_key%s*=%s*""', 'claude_api_key = "' .. saved_keys.claude .. '"')
+    end
+    if saved_keys.custom1_key and saved_keys.custom1_key ~= "" then
+        content = content:gsub('custom1_api_key%s*=%s*""', 'custom1_api_key = "' .. saved_keys.custom1_key .. '"')
+    end
+    if saved_keys.custom1_endpoint and saved_keys.custom1_endpoint ~= "" then
+        content = content:gsub('custom1_endpoint%s*=%s*""', 'custom1_endpoint = "' .. saved_keys.custom1_endpoint .. '"')
+    end
+    if saved_keys.custom1_model and saved_keys.custom1_model ~= "" then
+        content = content:gsub('custom1_model%s*=%s*""', 'custom1_model = "' .. saved_keys.custom1_model .. '"')
+    end
+    if saved_keys.custom2_key and saved_keys.custom2_key ~= "" then
+        content = content:gsub('custom2_api_key%s*=%s*""', 'custom2_api_key = "' .. saved_keys.custom2_key .. '"')
+    end
+    if saved_keys.custom2_endpoint and saved_keys.custom2_endpoint ~= "" then
+        content = content:gsub('custom2_endpoint%s*=%s*""', 'custom2_endpoint = "' .. saved_keys.custom2_endpoint .. '"')
+    end
+    if saved_keys.custom2_model and saved_keys.custom2_model ~= "" then
+        content = content:gsub('custom2_model%s*=%s*""', 'custom2_model = "' .. saved_keys.custom2_model .. '"')
+    end
+
+    local outh = io.open(config_path, "w")
+    if outh then
+        outh:write(content)
+        outh:close()
+    end
 end
 
 -- ---------------------------------------------------------------------------
@@ -449,99 +530,32 @@ local function _applyUpdate(download_url, new_version)
     )
 
     local ok_tr, Trapper = pcall(require, "ui/trapper")
+    local config_path = _plugin_dir .. "/xray_config.lua"
+    local saved_keys = _loadSavedApiKeys(config_path)
 
-    local function doDownloadAndInstall()
-        local config_path = _plugin_dir .. "/xray_config.lua"
-        local saved_keys = {}
-        local ok, cfg = pcall(dofile, config_path)
-        if ok and type(cfg) == "table" then
-            saved_keys.gemini = cfg.gemini_api_key
-            saved_keys.chatgpt = cfg.chatgpt_api_key
-            saved_keys.deepseek = cfg.deepseek_api_key
-            saved_keys.claude = cfg.claude_api_key
-            saved_keys.custom1_key = cfg.custom1_api_key
-            saved_keys.custom1_endpoint = cfg.custom1_endpoint
-            saved_keys.custom1_model = cfg.custom1_model
-            saved_keys.custom2_key = cfg.custom2_api_key
-            saved_keys.custom2_endpoint = cfg.custom2_endpoint
-            saved_keys.custom2_model = cfg.custom2_model
-        end
-
-        -- 2. Download the update
+    local function doDownloadOnly()
         local dl_ok, dl_err = _httpGetToFile(download_url, tmp_zip)
         if not dl_ok then
             return { success = false, stage = "download", err = dl_err }
         end
+        return { success = true }
+    end
 
-        -- 3. Extract (overwrites xray_config.lua with the default one)
+    local function finishInstall()
         local uz_ok, uz_err = _extractZip(tmp_zip, parent_dir)
-        os.remove(tmp_zip)
+        pcall(os.remove, tmp_zip)
         if not uz_ok then
             return { success = false, stage = "unzip", err = uz_err }
         end
-
-        -- 4. Smart Merge: Inject keys back into the NEW config file
-        if (saved_keys.gemini and saved_keys.gemini ~= "") or
-           (saved_keys.chatgpt and saved_keys.chatgpt ~= "") or
-           (saved_keys.deepseek and saved_keys.deepseek ~= "") or
-           (saved_keys.claude and saved_keys.claude ~= "") or
-           (saved_keys.custom1_key and saved_keys.custom1_key ~= "") or
-           (saved_keys.custom2_key and saved_keys.custom2_key ~= "") then
-            local nfh = io.open(config_path, "r")
-            if nfh then
-                local content = nfh:read("*a")
-                nfh:close()
-
-                -- Replace empty key placeholders with the saved user keys
-                if saved_keys.gemini and saved_keys.gemini ~= "" then
-                    content = content:gsub('gemini_api_key%s*=%s*""', 'gemini_api_key = "' .. saved_keys.gemini .. '"')
-                end
-                if saved_keys.chatgpt and saved_keys.chatgpt ~= "" then
-                    content = content:gsub('chatgpt_api_key%s*=%s*""', 'chatgpt_api_key = "' .. saved_keys.chatgpt .. '"')
-                end
-                if saved_keys.deepseek and saved_keys.deepseek ~= "" then
-                    content = content:gsub('deepseek_api_key%s*=%s*""', 'deepseek_api_key = "' .. saved_keys.deepseek .. '"')
-                end
-                if saved_keys.claude and saved_keys.claude ~= "" then
-                    content = content:gsub('claude_api_key%s*=%s*""', 'claude_api_key = "' .. saved_keys.claude .. '"')
-                end
-                
-                if saved_keys.custom1_key and saved_keys.custom1_key ~= "" then
-                    content = content:gsub('custom1_api_key%s*=%s*""', 'custom1_api_key = "' .. saved_keys.custom1_key .. '"')
-                end
-                if saved_keys.custom1_endpoint and saved_keys.custom1_endpoint ~= "" then
-                    content = content:gsub('custom1_endpoint%s*=%s*""', 'custom1_endpoint = "' .. saved_keys.custom1_endpoint .. '"')
-                end
-                if saved_keys.custom1_model and saved_keys.custom1_model ~= "" then
-                    content = content:gsub('custom1_model%s*=%s*""', 'custom1_model = "' .. saved_keys.custom1_model .. '"')
-                end
-                
-                if saved_keys.custom2_key and saved_keys.custom2_key ~= "" then
-                    content = content:gsub('custom2_api_key%s*=%s*""', 'custom2_api_key = "' .. saved_keys.custom2_key .. '"')
-                end
-                if saved_keys.custom2_endpoint and saved_keys.custom2_endpoint ~= "" then
-                    content = content:gsub('custom2_endpoint%s*=%s*""', 'custom2_endpoint = "' .. saved_keys.custom2_endpoint .. '"')
-                end
-                if saved_keys.custom2_model and saved_keys.custom2_model ~= "" then
-                    content = content:gsub('custom2_model%s*=%s*""', 'custom2_model = "' .. saved_keys.custom2_model .. '"')
-                end
-
-                local outh = io.open(config_path, "w")
-                if outh then
-                    outh:write(content)
-                    outh:close()
-                end
-            end
-        end
-
+        _mergeSavedApiKeys(saved_keys, config_path)
         return { success = true }
     end
 
     local function handleInstallResult(result)
         _closeWidget(progress_msg)
         if not result or not result.success then
-            local stage = result and result.stage or "unknown"
-            local err   = result and result.err   or "unknown error"
+            local stage = result and result.stage or "subprocess"
+            local err   = result and result.err or "background update worker crashed"
             logger.err("xray updater: failed at", stage, "-", err)
             if stage == "download" then
                 _toast(t("updater_err_download", tostring(err)))
@@ -579,11 +593,17 @@ local function _applyUpdate(download_url, new_version)
     if ok_tr and Trapper and Trapper.dismissableRunInSubprocess then
         _runWithTrapper(Trapper, function()
             local completed, result = Trapper:dismissableRunInSubprocess(
-                doDownloadAndInstall,
+                doDownloadOnly,
                 progress_msg
             )
             if completed then
-                UIManager:scheduleIn(0.2, function() handleInstallResult(result) end)
+                UIManager:scheduleIn(0.2, function()
+                    if result and result.success then
+                        handleInstallResult(finishInstall())
+                    else
+                        handleInstallResult(result)
+                    end
+                end)
             elseif completed == false then
                 _closeWidget(progress_msg)
                 pcall(os.remove, tmp_zip)
@@ -592,7 +612,12 @@ local function _applyUpdate(download_url, new_version)
         end)
     else
         UIManager:scheduleIn(0.3, function()
-            handleInstallResult(doDownloadAndInstall())
+            local dl_result = doDownloadOnly()
+            if dl_result and dl_result.success then
+                handleInstallResult(finishInstall())
+            else
+                handleInstallResult(dl_result)
+            end
         end)
     end
 end

@@ -323,6 +323,7 @@ describe("xray_updater", function()
         end)
 
         it("falls back to unzip when ffi/archiver is unavailable", function()
+            Device.isAndroid = function() return false end
             package.loaded["ffi/archiver"] = nil
             package.preload["ffi/archiver"] = function() error("not available") end
 
@@ -334,6 +335,18 @@ describe("xray_updater", function()
             local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
             assert.is_nil(ok)
             assert.are.equal("unzip failed (exit 256)", err)
+        end)
+
+        it("refuses shell unzip on Android when ffi/archiver is unavailable", function()
+            Device.isAndroid = function() return true end
+            package.loaded["ffi/archiver"] = nil
+            package.preload["ffi/archiver"] = function() error("not available") end
+
+            local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
+
+            assert.is_nil(ok)
+            assert.are.equal("archive API unavailable on Android", err)
+            assert.are.equal(0, #commands)
         end)
     end)
 
