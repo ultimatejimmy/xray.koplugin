@@ -323,6 +323,7 @@ describe("xray_updater", function()
         end)
 
         it("falls back to unzip when ffi/archiver is unavailable", function()
+            Device.isAndroid = function() return false end
             package.loaded["ffi/archiver"] = nil
             package.preload["ffi/archiver"] = function() error("not available") end
 
@@ -334,6 +335,106 @@ describe("xray_updater", function()
             local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
             assert.is_nil(ok)
             assert.are.equal("unzip failed (exit 256)", err)
+        end)
+
+        it("refuses shell unzip on Android when ffi/archiver is unavailable", function()
+            Device.isAndroid = function() return true end
+            package.loaded["ffi/archiver"] = nil
+            package.preload["ffi/archiver"] = function() error("not available") end
+
+            local ok, err = updater._extractZip("/tmp/u.zip", "/plugins")
+
+            assert.is_nil(ok)
+            assert.are.equal("archive API unavailable on Android", err)
+            assert.are.equal(0, #commands)
+        end)
+    end)
+
+    describe("install success restart", function()
+        local orig_restart, orig_quit, orig_execute, orig_android, orig_ffi
+        local restarted, quit_called, commands
+
+        before_each(function()
+            restarted, quit_called, commands = false, false, {}
+            orig_restart = UIManager.restartKOReader
+            orig_quit = UIManager.quit
+            orig_execute = os.execute
+            orig_android = package.loaded["android"]
+            orig_ffi = package.loaded["ffi"]
+            UIManager.restartKOReader = function() restarted = true end
+            UIManager.quit = function() quit_called = true end
+            os.execute = function(cmd) table.insert(commands, cmd); return 0 end
+        end)
+
+        after_each(function()
+            UIManager.restartKOReader = orig_restart
+            UIManager.quit = orig_quit
+            os.execute = orig_execute
+            package.loaded["android"] = orig_android
+            package.loaded["ffi"] = orig_ffi
+            Device.isAndroid = function() return false end
+        end)
+
+        it("shows a non-dismissable success dialog so an outside tap cannot skip restart", function()
+            Device.isAndroid = function() return false end
+            updater._showInstallSuccessDialog("26.12.21-beta2")
+            local dlg = _G.ui_tracker.last_shown
+            assert.are.equal("ButtonDialog", dlg.type)
+            assert.is_false(dlg.dismissable)
+            assert.are.equal("updater_btn_restart", dlg.buttons[1][2].text)
+        end)
+
+        it("labels the Android success action as Quit KOReader instead of Restart", function()
+            Device.isAndroid = function() return true end
+            updater._showInstallSuccessDialog("26.12.21-beta2")
+            local dlg = _G.ui_tracker.last_shown
+            assert.are.equal("Quit KOReader", dlg.buttons[1][2].text)
+            assert.is_truthy(dlg.title:find("Quit KOReader", 1, true))
+        end)
+
+        it("uses UIManager:restartKOReader on non-Android platforms", function()
+            Device.isAndroid = function() return false end
+            updater._restartAfterUpdate()
+            assert.is_true(restarted)
+            assert.is_false(quit_called)
+            assert.are.equal(0, #commands)
+        end)
+
+        it("relaunches the Android activity through JNI instead of calling restartKOReader", function()
+            Device.isAndroid = function() return true end
+            local started = false
+            package.loaded["ffi"] = {
+                new = function(_, value) return value end,
+            }
+            package.loaded["android"] = {
+                app = { activity = { vm = {}, clazz = {} } },
+                jni = {
+                    context = function(_, _, fn)
+                        fn({
+                            env = { [0] = {
+                                ExceptionOccurred = function() return nil end,
+                                ExceptionClear = function() end,
+                            } },
+                            callObjectMethod = function(_, _, method)
+                                if method == "getPackageName" then
+                                    return "org.koreader.launcher.fdroid"
+                                end
+                                return {}
+                            end,
+                            callVoidMethod = function(_, _, method)
+                                if method == "startActivity" then
+                                    started = true
+                                end
+                            end,
+                        })
+                    end,
+                },
+            }
+            updater._restartAfterUpdate()
+            assert.is_false(restarted)
+            assert.is_true(quit_called)
+            assert.is_true(started)
+            assert.are.equal(0, #commands)
         end)
     end)
 
