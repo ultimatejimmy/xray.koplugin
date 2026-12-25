@@ -2272,6 +2272,10 @@ msgstr "Più tardi"
 msgid "updater_btn_open_browser"
 msgstr "Apri nel browser"
 
+# en-hash: 872ee4f0d93f91396f3c201e4cafce55
+msgid "updater_btn_quit_koreader"
+msgstr "Esci da KOReader"
+
 # en-hash: 51cfbcff36da74a9fc47f3a5140f99f2
 msgid "updater_btn_restart"
 msgstr "Riavvia"
@@ -2331,6 +2335,10 @@ msgstr "Note di rilascio di X-Ray %s"
 # en-hash: fa243c194c72bb2d6c10dfad7c375cf3
 msgid "updater_success_restart"
 msgstr "X-Ray %s installato con successo.\n\nRiavviare KOReader per applicare l'aggiornamento?"
+
+# en-hash: 6190f81be3769c5f219523a80bc3aaa1
+msgid "updater_success_quit"
+msgstr "X-Ray %s installato correttamente.\n\nUscire da KOReader per applicare l'aggiornamento?"
 
 # en-hash: 1d506d775154b17218de18195cf130b3
 msgid "updater_up_to_date"

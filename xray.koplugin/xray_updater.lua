@@ -56,6 +56,8 @@ local FALLBACKS = {
     updater_btn_view_notes = "View full release notes",
     updater_btn_back = "Back",
     updater_release_notes_title = "X-Ray %s Release Notes",
+    updater_success_quit = "X-Ray %s successfully installed.\n\nQuit KOReader to apply the update?",
+    updater_btn_quit_koreader = "Quit KOReader",
 }
 
 -- Helper to safely call localizer
@@ -503,9 +505,12 @@ end
 local function _showInstallSuccessDialog(new_version)
     local ButtonDialog = require("ui/widget/buttondialog")
     local success_dlg
+    -- Android has no reliable in-app restart contract: UIManager:restartKOReader()
+    -- only quits. Label the action as quitting KOReader instead of promising Restart.
+    local android = _isAndroid()
     success_dlg = ButtonDialog:new{
-        title = t("updater_success_restart", new_version),
-        -- A tap outside a dismissable ButtonDialog closes it without restarting.
+        title = t(android and "updater_success_quit" or "updater_success_restart", new_version),
+        -- A tap outside a dismissable ButtonDialog closes it without applying the update.
         dismissable = false,
         buttons = {{
             {
@@ -515,7 +520,7 @@ local function _showInstallSuccessDialog(new_version)
                 end,
             },
             {
-                text = t("updater_btn_restart"),
+                text = t(android and "updater_btn_quit_koreader" or "updater_btn_restart"),
                 is_enter_default = true,
                 callback = function()
                     UIManager:close(success_dlg)

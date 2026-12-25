@@ -376,11 +376,20 @@ describe("xray_updater", function()
         end)
 
         it("shows a non-dismissable success dialog so an outside tap cannot skip restart", function()
+            Device.isAndroid = function() return false end
             updater._showInstallSuccessDialog("26.12.21-beta2")
             local dlg = _G.ui_tracker.last_shown
             assert.are.equal("ButtonDialog", dlg.type)
             assert.is_false(dlg.dismissable)
             assert.are.equal("updater_btn_restart", dlg.buttons[1][2].text)
+        end)
+
+        it("labels the Android success action as Quit KOReader instead of Restart", function()
+            Device.isAndroid = function() return true end
+            updater._showInstallSuccessDialog("26.12.21-beta2")
+            local dlg = _G.ui_tracker.last_shown
+            assert.are.equal("Quit KOReader", dlg.buttons[1][2].text)
+            assert.is_truthy(dlg.title:find("Quit KOReader", 1, true))
         end)
 
         it("uses UIManager:restartKOReader on non-Android platforms", function()
