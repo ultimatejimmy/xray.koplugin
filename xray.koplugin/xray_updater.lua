@@ -416,27 +416,83 @@ end
 
 -- Android has no restart wrapper: UIManager:restartKOReader() is quit(85),
 -- Device.canRestart is false, and the launcher does not relaunch the activity.
-local function _androidPackageName()
-    local ok, android = pcall(require, "android")
-    local flavor = ok and android and android.prop and android.prop.flavor
-    if flavor and flavor ~= "" and flavor ~= "prod" and flavor ~= "release" then
-        return "org.koreader.launcher." .. flavor
+-- /system/bin/am cannot start activities from the app UID (package=com.android.shell
+-- does not belong to the KOReader uid). Start our own activity through JNI while
+-- we are still in the foreground, then quit so Android recreates the process.
+local function _androidRelaunch()
+    local ok_android, android = pcall(require, "android")
+    if not ok_android or type(android) ~= "table" or not android.jni or not android.app then
+        return nil, "android JNI unavailable"
     end
-    return "org.koreader.launcher"
+
+    local ok_ffi, ffi = pcall(require, "ffi")
+    if not ok_ffi then
+        return nil, "ffi unavailable"
+    end
+
+    local FLAG_ACTIVITY_NEW_TASK = 0x10000000
+    local FLAG_ACTIVITY_CLEAR_TASK = 0x00008000
+
+    local ok, err = pcall(function()
+        android.jni:context(android.app.activity.vm, function(jni)
+            local function check_exc(where)
+                -- Match KOReader android.lua: methods live on jni.env[0], first arg is jni.env.
+                if not jni.env or not jni.env[0] or not jni.env[0].ExceptionOccurred then
+                    return
+                end
+                local exc = jni.env[0].ExceptionOccurred(jni.env)
+                if exc ~= nil then
+                    if jni.env[0].ExceptionClear then
+                        jni.env[0].ExceptionClear(jni.env)
+                    end
+                    error(where .. " JNI exception", 0)
+                end
+            end
+
+            local activity = android.app.activity.clazz
+            local pm = jni:callObjectMethod(
+                activity,
+                "getPackageManager",
+                "()Landroid/content/pm/PackageManager;"
+            )
+            check_exc("getPackageManager")
+            local pkg = jni:callObjectMethod(
+                activity,
+                "getPackageName",
+                "()Ljava/lang/String;"
+            )
+            check_exc("getPackageName")
+            local intent = jni:callObjectMethod(
+                pm,
+                "getLaunchIntentForPackage",
+                "(Ljava/lang/String;)Landroid/content/Intent;",
+                pkg
+            )
+            check_exc("getLaunchIntentForPackage")
+            if intent == nil then
+                error("no launch intent", 0)
+            end
+
+            local flags = ffi.new("int32_t", FLAG_ACTIVITY_NEW_TASK + FLAG_ACTIVITY_CLEAR_TASK)
+            jni:callObjectMethod(intent, "addFlags", "(I)Landroid/content/Intent;", flags)
+            check_exc("addFlags")
+            jni:callVoidMethod(activity, "startActivity", "(Landroid/content/Intent;)V", intent)
+            check_exc("startActivity")
+        end)
+    end)
+
+    if not ok then
+        return nil, err
+    end
+    return true
 end
 
 local function _restartAfterUpdate()
     if _isAndroid() then
-        local component = _androidPackageName() .. "/org.koreader.launcher.MainActivity"
-        -- os.execute waits, so detach a delayed relaunch that runs after we quit.
-        local cmd = string.format(
-            "(sleep 2; /system/bin/am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n %s) >/dev/null 2>&1 &",
-            component
-        )
-        logger.info("xray updater: scheduling Android relaunch", component)
-        local ok, err = pcall(os.execute, cmd)
+        logger.info("xray updater: relaunching Android activity before quit")
+        local ok, err = _androidRelaunch()
         if not ok then
-            logger.err("xray updater: Android relaunch schedule failed", err)
+            logger.err("xray updater: Android relaunch failed", err)
         end
         UIManager:quit()
         return
@@ -1123,6 +1179,6 @@ M._showUpdateDialog = _showUpdateDialog
 M._extractZip = _extractZip
 M._restartAfterUpdate = _restartAfterUpdate
 M._showInstallSuccessDialog = _showInstallSuccessDialog
-M._androidPackageName = _androidPackageName
+M._androidRelaunch = _androidRelaunch
 
 return M

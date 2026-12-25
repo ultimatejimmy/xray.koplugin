@@ -351,7 +351,7 @@ describe("xray_updater", function()
     end)
 
     describe("install success restart", function()
-        local orig_restart, orig_quit, orig_execute, orig_android
+        local orig_restart, orig_quit, orig_execute, orig_android, orig_ffi
         local restarted, quit_called, commands
 
         before_each(function()
@@ -360,6 +360,7 @@ describe("xray_updater", function()
             orig_quit = UIManager.quit
             orig_execute = os.execute
             orig_android = package.loaded["android"]
+            orig_ffi = package.loaded["ffi"]
             UIManager.restartKOReader = function() restarted = true end
             UIManager.quit = function() quit_called = true end
             os.execute = function(cmd) table.insert(commands, cmd); return 0 end
@@ -370,6 +371,7 @@ describe("xray_updater", function()
             UIManager.quit = orig_quit
             os.execute = orig_execute
             package.loaded["android"] = orig_android
+            package.loaded["ffi"] = orig_ffi
             Device.isAndroid = function() return false end
         end)
 
@@ -389,15 +391,41 @@ describe("xray_updater", function()
             assert.are.equal(0, #commands)
         end)
 
-        it("relaunches the Android activity instead of calling restartKOReader", function()
+        it("relaunches the Android activity through JNI instead of calling restartKOReader", function()
             Device.isAndroid = function() return true end
-            package.loaded["android"] = { prop = { flavor = "fdroid" } }
+            local started = false
+            package.loaded["ffi"] = {
+                new = function(_, value) return value end,
+            }
+            package.loaded["android"] = {
+                app = { activity = { vm = {}, clazz = {} } },
+                jni = {
+                    context = function(_, _, fn)
+                        fn({
+                            env = { [0] = {
+                                ExceptionOccurred = function() return nil end,
+                                ExceptionClear = function() end,
+                            } },
+                            callObjectMethod = function(_, _, method)
+                                if method == "getPackageName" then
+                                    return "org.koreader.launcher.fdroid"
+                                end
+                                return {}
+                            end,
+                            callVoidMethod = function(_, _, method)
+                                if method == "startActivity" then
+                                    started = true
+                                end
+                            end,
+                        })
+                    end,
+                },
+            }
             updater._restartAfterUpdate()
             assert.is_false(restarted)
             assert.is_true(quit_called)
-            assert.are.equal(1, #commands)
-            assert.is_truthy(commands[1]:find("org.koreader.launcher.fdroid/org.koreader.launcher.MainActivity", 1, true))
-            assert.is_truthy(commands[1]:find("/system/bin/am start", 1, true))
+            assert.is_true(started)
+            assert.are.equal(0, #commands)
         end)
     end)
 
