@@ -120,11 +120,11 @@ describe("xray_mentions", function()
             plugin.last_pageno = 100
             local entity = { name = "Frodo", mentions = { {page = 10} } }
             local items = plugin:buildMentionsMenuItems(entity)
-            local mention_item = nil
-            for _, itm in ipairs(items) do
-                if itm.text:find("p.10") then mention_item = itm; break end
+            local mention_item
+            for _, item in ipairs(items) do
+                if item.text:find("10", 1, true) then mention_item = item; break end
             end
-            
+            assert.is_not_nil(mention_item)
             mention_item.callback()
             assert.is_not_nil(plugin.pending_return_banner)
             assert.are.equal(100, plugin.pending_return_banner.return_page)
@@ -519,9 +519,10 @@ describe("xray_mentions", function()
 
         local function tapFirstMention()
             local items = plugin:buildMentionsMenuItems({ name = "Frodo", mentions = { { page = 10 } } })
-            for _, itm in ipairs(items) do
-                if itm.text:find("p.10") then itm.callback(); return end
+            for _, item in ipairs(items) do
+                if item.text:find("10", 1, true) then item.callback(); return end
             end
+            error("Mention page 10 was not rendered")
         end
 
         it("pushes the reading position before the menus close", function()

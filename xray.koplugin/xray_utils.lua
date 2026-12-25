@@ -64,6 +64,118 @@ function M:isTouchDevice()
     return true
 end
 
+--- True if a response body is an HTML page (a gateway/proxy/CDN error page,
+--- a captive portal, a login wall) instead of the JSON an AI API returns.
+function M.looksLikeHTML(body)
+    if type(body) ~= "string" or body == "" then return false end
+    local head = body:sub(1, 512):lower()
+    if head:match("^%s*<!doctype%s+html") or head:match("^%s*<html") then return true end
+    if head:match("^%s*<") and (head:find("<head", 1, true) or head:find("<body", 1, true) or head:find("<title", 1, true)) then
+        return true
+    end
+    return false
+end
+
+--- Build a short, human-readable detail for a failed HTTP request.
+--- JSON bodies contribute their {"error": {"message": ...}} (or {"error": "..."});
+--- HTML bodies contribute their <title> (e.g. Cloudflare's "524: A timeout occurred")
+--- and are tagged "HTML" so getFriendlyError can explain them instead of showing markup.
+function M.describeHttpError(code, body)
+    local detail = "HTTP " .. tostring(code or "Unknown")
+    if type(body) ~= "string" or body == "" then return detail end
+    if M.looksLikeHTML(body) then
+        local title = body:sub(1, 8192):match("<[Tt][Ii][Tt][Ll][Ee][^>]*>%s*(.-)%s*</[Tt][Ii][Tt][Ll][Ee]>")
+        if title and title ~= "" then
+            title = title:gsub("%s+", " "):gsub("&amp;", "&"):gsub("&#39;", "'"):gsub("&quot;", '"')
+            if #title > 120 then title = title:sub(1, 117) .. "..." end
+            return detail .. " (HTML): " .. title
+        end
+        return detail .. " (HTML)"
+    end
+    local ok_json, json = pcall(require, "json")
+    if not ok_json then ok_json, json = pcall(require, "rapidjson") end
+    if ok_json and type(json) == "table" and json.decode then
+        local ok, data = pcall(json.decode, body)
+        if ok and type(data) == "table" then
+            if type(data.error) == "table" and data.error.message then
+                return detail .. ": " .. tostring(data.error.message)
+            elseif type(data.error) == "string" and data.error ~= "" then
+                return detail .. ": " .. data.error
+            end
+        end
+    end
+    return detail
+end
+
+-- English gender/status values the AI often returns verbatim (prompt examples,
+-- the "status" enum, older caches), mapped to localization keys. false = hide.
+local ATTRIBUTE_VALUE_KEYS = {
+    gender = {
+        male = "attr_gender_male", man = "attr_gender_male", m = "attr_gender_male",
+        female = "attr_gender_female", woman = "attr_gender_female", f = "attr_gender_female",
+        unknown = false, ["n/a"] = false, none = false, unspecified = false,
+    },
+    status = {
+        alive = false, living = false, unknown = false,
+        dead = "attr_status_dead", deceased = "attr_status_dead", killed = "attr_status_dead",
+        missing = "attr_status_missing",
+    },
+    -- Term categories the prompts used to give in English (older caches keep them).
+    category = {
+        acronym = "attr_cat_acronym", ["technical term"] = "attr_cat_technical_term",
+        concept = "attr_cat_concept", jargon = "attr_cat_jargon", faction = "attr_cat_faction",
+        ["magic system"] = "attr_cat_magic_system", technology = "attr_cat_technology",
+        creature = "attr_cat_creature", organization = "attr_cat_organization",
+        organisation = "attr_cat_organization", lore = "attr_cat_lore", language = "attr_cat_language",
+    },
+}
+
+--- Localize a character attribute value for display.
+--- Returns the text to show, or nil when the value carries no information
+--- ("Unknown" gender, "alive" status...). Free text the AI already wrote in
+--- the reader's language passes through unchanged.
+function M.localizeAttribute(field, value, loc)
+    if type(value) ~= "string" then return nil end
+    local v = value:match("^%s*(.-)%s*$")
+    if v == "" or v == "---" then return nil end
+    local map = ATTRIBUTE_VALUE_KEYS[field]
+    if not map then return v end
+    local key = map[v:lower()]
+    if key == false then return nil end
+    if key and loc and loc.t then
+        local translated = loc:t(key)
+        if translated and translated ~= key then return translated end
+    end
+    -- Already-localized "unknown"/"alive" equivalents are hidden as well.
+    if loc and loc.t and (field == "gender" or field == "status") then
+        local lv = M:utf8Lower(v)
+        local hide_key = (field == "gender") and "attr_unknown" or "attr_status_alive"
+        local hide = loc:t(hide_key)
+        if hide and hide ~= hide_key and M:utf8Lower(hide) == lv then return nil end
+    end
+    return v
+end
+
+-- Status codes (the prompts ask for "alive", older caches may hold other English
+-- words) mapped to display keys. Unlike localizeAttribute nothing is hidden: used
+-- where a status change is shown, e.g. "alive → deceased" on Story Arc cards.
+local STATUS_DISPLAY_KEYS = {
+    alive = "attr_status_alive", living = "attr_status_alive",
+    dead = "attr_status_dead", deceased = "attr_status_dead", killed = "attr_status_dead",
+    missing = "attr_status_missing", unknown = "attr_unknown",
+}
+
+function M.translateStatus(value, loc)
+    if type(value) ~= "string" then return value end
+    local v = value:match("^%s*(.-)%s*$")
+    local key = STATUS_DISPLAY_KEYS[v:lower()]
+    if key and loc and loc.t then
+        local translated = loc:t(key)
+        if translated and translated ~= key then return translated end
+    end
+    return v
+end
+
 function M:getFriendlyError(error_code, error_msg, loc)
     local title_key = "error_unknown_title"
     local desc_key = "error_unknown_desc"
@@ -87,23 +199,34 @@ function M:getFriendlyError(error_code, error_msg, loc)
         desc_arg = nil
     elseif error_code == "error_api" then
         local msg = tostring(error_msg or ""):lower()
-        if msg:find("401") or msg:find("unauthorized") or msg:find("invalid api key") then
+        local http_code = tonumber(msg:match("http (%d%d%d)") or msg:match("%f[%d]([45]%d%d)%f[%D]"))
+        if msg:find("(html)", 1, true) and not (http_code and (http_code == 401 or http_code == 403 or http_code == 404 or http_code == 429)) then
+            -- An HTML page came back instead of JSON: a gateway/CDN error
+            -- (502, 520-524 from Cloudflare...), a proxy or a captive portal.
+            title_key = "error_service_down_title"
+            desc_key = "error_html_response_desc"
+            desc_arg = tostring(error_msg)
+        elseif http_code == 408 then
+            title_key = "error_timeout_title"
+            desc_key = "error_timeout_desc"
+            desc_arg = nil
+        elseif http_code == 401 or msg:find("unauthorized") or msg:find("invalid api key") then
             title_key = "error_api_key_title"
             desc_key = "error_api_key_desc"
             desc_arg = nil
-        elseif msg:find("403") or msg:find("forbidden") then
+        elseif http_code == 403 or msg:find("forbidden") then
             title_key = "error_model_access_title"
             desc_key = "error_model_access_desc"
             desc_arg = nil
-        elseif msg:find("404") or msg:find("not found") then
+        elseif http_code == 404 or msg:find("not found") then
             title_key = "error_model_not_found_title"
             desc_key = "error_model_not_found_desc"
             desc_arg = nil
-        elseif msg:find("429") or msg:find("quota") or msg:find("rate limit") then
+        elseif http_code == 429 or msg:find("quota") or msg:find("rate limit") then
             title_key = "error_quota_title"
             desc_key = "error_quota_desc"
             desc_arg = nil
-        elseif msg:find("500") or msg:find("503") or msg:find("504") or msg:find("unavailable") or msg:find("overloaded") then
+        elseif (http_code and http_code >= 500) or msg:find("unavailable") or msg:find("overloaded") then
             title_key = "error_service_down_title"
             desc_key = "error_service_down_desc"
             desc_arg = nil
@@ -821,6 +944,43 @@ function M:getDocumentDomFingerprint(doc)
     local size = (ok_attr and type(attr) == "table" and attr.size) or 0
     local mtime = (ok_attr and type(attr) == "table" and attr.modification) or 0
     return string.format("%s:%s", tostring(size), tostring(mtime))
+end
+
+-- True when `stem` occurs in `s` at the start of a word. Plain find, so stems may
+-- contain UTF-8; a preceding byte >= 0x80 counts as part of a letter.
+local function startsWord(s, stem)
+    local init = 1
+    while true do
+        local i = s:find(stem, init, true)
+        if not i then return false end
+        local prev = i > 1 and s:byte(i - 1) or nil
+        if not prev or not (prev >= 128 or (prev >= 48 and prev <= 57)
+                or (prev >= 65 and prev <= 90) or (prev >= 97 and prev <= 122)) then
+            return true
+        end
+        init = i + 1
+    end
+end
+
+-- Ranks Polish role labels (the Polish prompts ask the AI for them), or returns nil.
+-- Stems only match at a word start, so "brat" does not fire on "celebrated".
+-- `r` must already be lowercased.
+function M.polishRoleScore(r)
+    if type(r) ~= "string" then return nil end
+    local function any(...)
+        for _, stem in ipairs({...}) do
+            if startsWord(r, stem) then return true end
+        end
+        return false
+    end
+    if any("g\197\130\195\179wn") and any("bohater", "posta") then return 100 end -- główny bohater / główna postać
+    if any("detektyw", "\197\155ledcz") then return 90 end -- detektyw, śledczy
+    if any("z\197\130oczy\197\132c", "zab\195\179jc", "morderc") then return 70 end -- złoczyńca, zabójca, morderca
+    if any("ofiar", "klient") then return 40 end
+    if any("podejrzan") then return 35 end
+    if any("epizodyczn", "trzecioplanow", "z t\197\130a", "statyst") then return 5 end -- epizodyczna, (postać z) tła, statysta
+    if any("drugoplanow", "poboczn", "przyjaci", "matk", "ojciec", "brat", "siostr") then return 30 end
+    return nil
 end
 
 -- ── Name words ──────────────────────────────────────────────────────────────

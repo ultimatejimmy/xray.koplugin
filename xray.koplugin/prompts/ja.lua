@@ -90,11 +90,11 @@ return {
 
 用語抽出アルゴリズム:
 ステップ0. JSONのルートに"book_type"を"fiction"（フィクション）または"non_fiction"（ノンフィクション）として宣言する。
-ステップ1. ノンフィクションの場合: 専門知識がないと理解できない技術用語、頭字語、専門用語、概念を{NUM_TERMS}個抽出する。適切なカテゴリ（Acronym, Technical Term, Concept, Jargon）を使用する。
+ステップ1. ノンフィクションの場合: 専門知識がないと理解できない技術用語、頭字語、専門用語、概念を{NUM_TERMS}個抽出する。適切なカテゴリ（略語, 専門用語, 概念, 業界用語）を使用する。
 ステップ2. フィクションの場合: 新しい読者に説明が必要な重要な世界観要素（架空の派閥、組織、魔法体系、テクノロジー、生物、言語、伝承など）を{NUM_TERMS}個抽出する。
    - キャラクター名や場所名は含めないこと（別々にトラッキングするため）。
    - 日常的な単語や概念は抽出しないこと。
-   - 適切なカテゴリ（Faction, Magic System, Technology, Creature, Organization, Lore, Language）を使用すること。
+   - 適切なカテゴリ（勢力, 魔法体系, 技術, 生物, 組織, 伝承, 言語）を使用すること。
 ステップ3. "expanded"フィールドに、頭字語やフレーズが何を指すかを記載する。頭字語でない場合は名前を繰り返す。
 ステップ4. 日常的に使われる一般的な単語は含めないこと。
 
@@ -120,7 +120,7 @@ return {
       "name": "正式なフルネーム",
       "aliases": ["別名1", "別名2"],
       "role": "短い役割（3〜5語、例: 'アンタゴニスト', 'プロタゴニスト', '被害者'）",
-      "gender": "Male / Female / Unknown",
+      "gender": "男性 / 女性 / 不明",
       "occupation": "職業/身分",
       "description": "提供されたテキストに厳密に基づく説明。推測や外部知識の追加は禁止。ネタバレ厳禁。（最大{MAX_CHAR_DESC}文字）"
     }
@@ -141,7 +141,7 @@ return {
     {
       "name": "用語または頭字語",
       "expanded": "完全な展開または名前と同じ",
-      "category": "Acronym / Technical Term / Concept / Jargon",
+      "category": "略語 / 専門用語 / 概念 / 業界用語",
       "definition": "文脈における簡潔な定義（最大{MAX_TERM_DEF}文字）"
     }
   ],
@@ -214,7 +214,7 @@ AIの回答が途切れるのを防ぐため、用語の定義は{MAX_TERM_DEF}�
     {
       "name": "用語または頭字語",
       "expanded": "正式名称または名称と同じ",
-      "category": "Faction（派閥） / Magic System（魔法体系） / Technology（技術） / Creature（クリーチャー） / Organization（組織） / Lore（世界観設定） / Language（言語） / Acronym（頭字語） / Technical Term（技術用語） / Concept（概念） / Jargon（専門用語）",
+      "category": "勢力（派閥） / 魔法体系（魔法体系） / 技術（技術） / 生物（クリーチャー） / 組織（組織） / 伝承（世界観設定） / 言語（言語） / 略語（頭字語） / 専門用語（技術用語） / 概念（概念） / 業界用語（専門用語）",
       "definition": "文脈に沿った簡潔な定義（最大 {MAX_TERM_DEF} 文字）"
     }
   ]
@@ -243,7 +243,7 @@ AIの回答が途切れるのを防ぐため、用語の定義は{MAX_TERM_DEF}�
     "name": "フルネーム",
     "aliases": ["別名1", "別名2"],
     "role": "簡潔な役割ラベル（3〜5単語、例：'敵対者', '主人公', '被害者'）",
-    "gender": "Male/Female/Unknown",
+    "gender": "男性/女性/不明",
     "occupation": "職業",
     "description": "短い説明（最大250文字）"
   },
@@ -639,7 +639,7 @@ JSONのみで応答してください:
       "section": 1,
       "page": 42,
       "role": "物語上の役割（登場人物のみ）",
-      "status": "生存（登場人物のみ）",
+      "status": "alive（登場人物のみ）",
       "description": "更新された累積的な説明",
       "evidence": "短い抜粋"
     }

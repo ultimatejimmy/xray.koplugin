@@ -90,11 +90,11 @@ Langkah 1. Ekstrak {NUM_LOCS} lokasi penting. BEBAS SPOILER: Berhenti tepat di t
 
 ALGORITMA UNTUK ISTILAH:
 Langkah 0. Nyatakan "book_type" as "fiction" atau "non_fiction" di root JSON.
-Langkah 1. Jika non_fiction: ekstrak {NUM_TERMS} istilah teknis, akronim, jargon, atau konsep penting yang pembaca tidak akan tahu tanpa pengetahuan khusus. Gunakan kategori yang sesuai seperti Acronym, Technical Term, Concept, atau Jargon.
+Langkah 1. Jika non_fiction: ekstrak {NUM_TERMS} istilah teknis, akronim, jargon, atau konsep penting yang pembaca tidak akan tahu tanpa pengetahuan khusus. Gunakan kategori yang sesuai seperti Akronim, Istilah teknis, Konsep, atau Jargon.
 Langkah 2. Jika fiction: ekstrak {NUM_TERMS} elemen pembangunan dunia yang penting yang perlu dijelaskan kepada pembaca baru—seperti faksi, organisasi, sistem sihir, teknologi, makhluk, bahasa, atau lore dalam alam semesta yang dibuat.
    - JANGAN sertakan nama karakter atau nama lokasi (karena dilacak secara terpisah).
    - JANGAN ekstrak kata atau konsep umum dunia nyata.
-   - Gunakan kategori yang sesuai: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
+   - Gunakan kategori yang sesuai: Faksi, Sistem sihir, Teknologi, Makhluk, Organisasi, Pengetahuan dunia, Bahasa.
 Langkah 3. Sertakan arti dari akronim/frasa tersebut di "expanded". Jika bukan akronim/frasa, ulangi namanya.
 Langkah 4. JANGAN sertakan kata-kata umum sehari-hari.
 
@@ -141,7 +141,7 @@ FORMAT JSON YANG DIPERLUKAN:
     {
       "name": "Istilah atau Akronim",
       "expanded": "Kepanjangan penuh or sama dengan nama",
-      "category": "Acronym / Technical Term / Concept / Jargon",
+      "category": "Akronim / Istilah teknis / Konsep / Jargon",
       "definition": "Definisi ringkas dalam konteks (MAKS {MAX_TERM_DEF} karakter)"
     }
   ],
@@ -214,7 +214,7 @@ FORMAT JSON YANG DIPERLUKAN:
     {
       "name": "Istilah atau Akronim",
       "expanded": "Kepanjangan penuh atau sama dengan nama",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / Acronym / Technical Term / Concept / Jargon",
+      "category": "Faksi / Sistem sihir / Teknologi / Makhluk / Organisasi / Pengetahuan dunia / Bahasa / Akronim / Istilah teknis / Konsep / Jargon",
       "definition": "Definisi ringkas dalam konteks (MAKS {MAX_TERM_DEF} karakter)"
     }
   ]
@@ -634,7 +634,7 @@ Respons hanya dengan JSON:
       "section": 1,
       "page": 42,
       "role": "Peran naratif (khusus karakter)",
-      "status": "hidup (khusus karakter)",
+      "status": "alive (khusus karakter)",
       "description": "Deskripsi kumulatif yang diperbarui",
       "evidence": "Kutipan pendek"
     }

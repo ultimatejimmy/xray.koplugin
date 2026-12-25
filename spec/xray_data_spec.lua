@@ -220,6 +220,53 @@ describe("xray_data", function()
     end)
 
     describe("sortDataByFrequency", function()
+        it("counts declined Polish name forms when the output language is Polish", function()
+            local plugin = setmetatable({ ai_helper = { getEffectiveOutputLanguage = function() return "pl" end } },
+                { __index = xray_data })
+            local list = {
+                { name = "Bartek", role = "Postać drugoplanowa" },
+                { name = "Kasia", role = "Postać drugoplanowa" },
+            }
+            -- "Kasia" appears once in the nominative but four more times declined;
+            -- "martwy" must not count for a stem like "mart" and similar.
+            local text = "Bartek i Kasia. Bartek widzi Kasię. Bez Kasi. Z Kasią. Bartek woła: Kasiu!"
+            plugin:sortDataByFrequency(list, text, "name")
+            assert.are.equal("Kasia", list[1].name)
+        end)
+
+        it("does not apply Polish inflection to other languages", function()
+            local plugin = setmetatable({ ai_helper = { getEffectiveOutputLanguage = function() return "en" end } },
+                { __index = xray_data })
+            local list = {
+                { name = "Bartek", role = "Supporting" },
+                { name = "Kasia", role = "Supporting" },
+            }
+            plugin:sortDataByFrequency(list, "Bartek i Kasia. Bartek widzi Kasię. Bez Kasi. Z Kasią. Bartek woła: Kasiu!", "name")
+            assert.are.equal("Bartek", list[1].name)
+        end)
+
+        it("scores Polish role labels", function()
+            local list = {
+                { name = "Epizod", role = "Postać epizodyczna" },
+                { name = "Bohater", role = "Główny bohater" },
+                { name = "Druga", role = "Postać drugoplanowa" },
+            }
+            xray_data:sortDataByFrequency(list, "", "name")
+            assert.are.equal("Bohater", list[1].name)
+            assert.are.equal("Druga", list[2].name)
+            assert.are.equal("Epizod", list[3].name)
+        end)
+
+        it("matches Polish role stems only at a word start", function()
+            local list = {
+                { name = "Friend", role = "Supporting friend" },
+                { name = "Sherlock", role = "Celebrated detective" },
+            }
+            xray_data:sortDataByFrequency(list, "", "name")
+            -- "brat" inside "celebrated" must not turn the detective into a side character
+            assert.are.equal("Sherlock", list[1].name)
+        end)
+
         it("should rank protagonists higher", function()
             local list = {
                 { name = "Sidekick", role = "Supporting" },
@@ -265,6 +312,38 @@ describe("xray_data", function()
             assert.are.equal("Old Prior Guy", list[3].name)
             assert.are.equal("series_prior", list[3].source)
             assert.is_true(list[3].sort_order >= 10000)
+        end)
+    end)
+
+    describe("rankUnsortedEntries", function()
+        it("slots a late main character above the existing cast by role", function()
+            local list = {
+                { name = "A", role = "Supporting", sort_order = 1 },
+                { name = "B", role = "Minor", sort_order = 2 },
+                { name = "Late Hero", role = "Protagonist" },
+                { name = "Extra", role = "Background extra" },
+            }
+            xray_data:rankUnsortedEntries(list)
+            local by = {}
+            for _, e in ipairs(list) do by[e.name] = e.sort_order end
+            assert.are.equal(1, by["Late Hero"])
+            assert.are.equal(2, by["A"])
+            assert.are.equal(3, by["B"])
+            assert.are.equal(4, by["Extra"])
+        end)
+
+        it("gives every unranked entry a distinct rank and leaves prior-book ranks alone", function()
+            local list = {
+                { name = "Old Loc", sort_order = 1 },
+                { name = "New Loc 1" },
+                { name = "New Loc 2" },
+                { name = "Prior", source = "series_prior", sort_order = 11001 },
+            }
+            xray_data:rankUnsortedEntries(list)
+            assert.are.equal(1, list[1].sort_order)
+            assert.are.equal(2, list[2].sort_order)
+            assert.are.equal(3, list[3].sort_order)
+            assert.are.equal(11001, list[4].sort_order)
         end)
     end)
 

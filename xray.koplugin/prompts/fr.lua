@@ -214,7 +214,7 @@ FORMAT JSON REQUIS :
     {
       "name": "Terme ou Acronyme",
       "expanded": "Expansion complète ou identique au nom",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / Acronym / Terme Technique / Concept / Jargon",
+      "category": "Faction / Système de magie / Technologie / Créature / Organisation / Légende / Langue / Acronyme / Terme Technique / Concept / Jargon",
       "definition": "Définition concise en contexte (MAX {MAX_TERM_DEF} caractères)"
     }
   ]
@@ -633,7 +633,7 @@ Répondez uniquement en JSON :
       "section": 1,
       "page": 42,
       "role": "Rôle narratif (personnages uniquement)",
-      "status": "vivant (personnages uniquement)",
+      "status": "alive (personnages uniquement)",
       "description": "Description cumulative mise à jour",
       "evidence": "Court extrait"
     }

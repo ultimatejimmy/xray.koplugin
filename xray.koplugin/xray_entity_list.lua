@@ -27,6 +27,8 @@ local ok_ffiu, ffiutil= pcall(require, "ffi/util")
 local ok_ds, DataStorage = pcall(require, "datastorage")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
+local function _status(v) return require(plugin_path .. "xray_utils").translateStatus(v, require(plugin_path .. "localization_xray")) end
 local theme = require(plugin_path .. "xray_theme")
 
 local function sc(val)
@@ -344,6 +346,11 @@ local function getRoleScore(role)
     if not role or type(role) ~= "string" then return 0 end
     local r = role:lower()
 
+    -- Polish role labels (the Polish prompts ask for them). "protagonist"/"antagonist"
+    -- below already cover "Protagonista"/"Antagonista(-ka)".
+    local pl_score = require(plugin_path .. "xray_utils").polishRoleScore(r)
+    if pl_score then return pl_score end
+
     if r:find("protagonist") or r:find("main character") or r:find("lead character") or r:find("hero") then
         return 100
     end
@@ -619,7 +626,7 @@ function EntityListOverlay:buildStorySections(items)
                                 table.insert(other_story_items[s_id].items, it)
                             else
                                 other_story_items[s_id] = {
-                                    story = { story_id = s_id, story_title = "Story " .. tostring(s_id) },
+                                    story = { story_id = s_id, story_title = _L("ui_story_n", tostring(s_id)) },
                                     items = { it }
                                 }
                             end
@@ -643,7 +650,7 @@ function EntityListOverlay:buildStorySections(items)
                     if not other_seen[st_id][norm_name] then
                         other_seen[st_id][norm_name] = true
                         other_story_items[st_id] = {
-                            story = { story_id = st_id, story_title = entity.story_title or ("Story " .. tostring(st_id)) },
+                            story = { story_id = st_id, story_title = entity.story_title or _L("ui_story_n", tostring(st_id)) },
                             items = { it }
                         }
                     end
@@ -661,7 +668,7 @@ function EntityListOverlay:buildStorySections(items)
     local loc = self.loc or (p and p.loc)
 
     -- 1. Current story section (expanded by default)
-    local cur_title = cur_story and cur_story.story_title or "Current Story"
+    local cur_title = cur_story and cur_story.story_title or _L("ui_current_story")
     local prefix = (loc and loc:t("anthology_this_story_header")) or "This story"
     local cur_header_title = string.format("%s: %s", prefix, cur_title)
     local show_current_empty = (not self.search_query or self.search_query == "") and (cur_story ~= nil)
@@ -694,7 +701,7 @@ function EntityListOverlay:buildStorySections(items)
                     table.insert(display_items, {
                         is_section_header = true,
                         section_id = sec_id,
-                        title = s.story_title or ("Story " .. s.story_id),
+                        title = s.story_title or _L("ui_story_n", tostring(s.story_id)),
                         count = #grp.items,
                         collapsed = is_collapsed,
                         collapsible = true,
@@ -719,7 +726,7 @@ function EntityListOverlay:buildStorySections(items)
                 table.insert(display_items, {
                     is_section_header = true,
                     section_id = sec_id,
-                    title = grp.story and grp.story.story_title or ("Story " .. st_id),
+                    title = grp.story and grp.story.story_title or _L("ui_story_n", tostring(st_id)),
                     count = #grp.items,
                     collapsed = is_collapsed,
                     collapsible = true,
@@ -932,52 +939,36 @@ function EntityListOverlay:prepareItems()
                 return a._orig_idx < b._orig_idx
             end)
         else
-            -- Default: Frequency of mentions / Importance
+            -- Default: Frequency of mentions / Importance.
+            -- sort_order is the frequency ranking sortDataByFrequency stamps at
+            -- fetch time (text frequency + role + chapter presence), so it leads.
+            -- Per-entity mention lists are NOT used as the primary key: they are
+            -- only filled for characters whose Mentions view was opened (and only
+            -- up to the page it was opened at), so a minor character checked once
+            -- used to jump above unscanned main characters.
+            -- Each entry gets one precomputed key tuple, so the comparator stays a
+            -- strict weak order even when ranked and unranked entities mix.
+            for _, entry in ipairs(entries) do
+                local e = (self.mode == "linked_entries" and entry.item.item) or entry.item
+                local prior = (e.source == "series_prior" and (not e.states or #e.states == 0) and not e.visible_from)
+                entry._k_prior = prior and 1 or 0
+                local o = tonumber(e.sort_order)
+                if o and o > 0 and o < 10000 then
+                    entry._k_ranked, entry._k_val = 0, o
+                else
+                    -- Not ranked yet (added later by chapter analysis, lookup or the
+                    -- reader): after the ranked cast, by importance.
+                    entry._k_ranked, entry._k_val = 1, -calculateImportanceScore(e, self.plugin)
+                end
+                local c, pg = getAppearanceOrder(e, self.plugin)
+                entry._k_chap, entry._k_page = c, pg
+            end
             table.sort(entries, function(a, b)
-                local ea = (self.mode == "linked_entries" and a.item.item) or a.item
-                local eb = (self.mode == "linked_entries" and b.item.item) or b.item
-
-                -- 1. Prior-only characters (not in current book) sort after current book characters
-                local prior_a = (ea.source == "series_prior" and (not ea.states or #ea.states == 0) and not ea.visible_from)
-                local prior_b = (eb.source == "series_prior" and (not eb.states or #eb.states == 0) and not eb.visible_from)
-                if prior_a ~= prior_b then
-                    return not prior_a
-                end
-
-                -- 2. Real mention count if mentions have been scanned
-                local ma = (ea.mentions and #ea.mentions) or 0
-                local mb = (eb.mentions and #eb.mentions) or 0
-                if ma ~= mb then
-                    return ma > mb
-                end
-
-                -- 3. Composite importance score (Role weight + Chapter presence)
-                local sa = calculateImportanceScore(ea, self.plugin)
-                local sb = calculateImportanceScore(eb, self.plugin)
-                if sa ~= sb then
-                    return sa > sb
-                end
-
-                -- 4. sort_order if both have valid numeric sort_order (1, 2, 3...)
-                local oa = tonumber(ea.sort_order)
-                local ob = tonumber(eb.sort_order)
-                local valid_oa = oa and oa > 0 and oa < 10000
-                local valid_ob = ob and ob > 0 and ob < 10000
-                if valid_oa and valid_ob and oa ~= ob then
-                    return oa < ob
-                end
-
-                -- 5. Earlier appearance order
-                local ca, pa = getAppearanceOrder(ea, self.plugin)
-                local cb, pb = getAppearanceOrder(eb, self.plugin)
-                if ca ~= cb then
-                    return ca < cb
-                end
-                if pa ~= pb then
-                    return pa < pb
-                end
-
-                -- 6. Guaranteed stable fallback to natural list order in raw_items
+                if a._k_prior ~= b._k_prior then return a._k_prior < b._k_prior end
+                if a._k_ranked ~= b._k_ranked then return a._k_ranked < b._k_ranked end
+                if a._k_val ~= b._k_val then return a._k_val < b._k_val end
+                if a._k_chap ~= b._k_chap then return a._k_chap < b._k_chap end
+                if a._k_page ~= b._k_page then return a._k_page < b._k_page end
                 return a._orig_idx < b._orig_idx
             end)
         end
@@ -1058,11 +1049,11 @@ function EntityListOverlay:onJumpPage()
     local SpinWidget = require("ui/widget/spinwidget")
     UIManager:show(SpinWidget:new{
         modal = true,
-        title_text = "Go to page",
+        title_text = _L("ui_go_to_page"),
         value = self.current_page,
         value_min = 1,
         value_max = self.total_pages,
-        ok_text = "Go",
+        ok_text = _L("ui_go"),
         callback = function(spin)
             if spin and spin.value and spin.value ~= self.current_page then
                 self.current_page = spin.value
@@ -1660,23 +1651,23 @@ function EntityListOverlay:toggleEvolutionRevealFuture()
     end
 
     local InfoMessage = require("ui/widget/infomessage")
-    local ch_str = cur_chap and ("Ch. " .. tostring(cur_chap)) or ""
-    local pg_str = cur_page and ("p. " .. tostring(cur_page)) or ""
+    local ch_str = cur_chap and _L("ui_chapter_abbr", tostring(cur_chap)) or ""
+    local pg_str = cur_page and _L("ui_page_abbr", tostring(cur_page)) or ""
     local pos_str = (ch_str ~= "" and pg_str ~= "") and (ch_str .. ", " .. pg_str) or (ch_str ~= "" and ch_str) or pg_str
     if pos_str ~= "" then pos_str = " (" .. pos_str .. ")" end
 
     local msg
     if self.reveal_future then
         if has_any_locked then
-            msg = "Revealed future milestones (spoiler protection disabled)."
+            msg = _L("ui_future_revealed_locked")
         else
-            msg = string.format("Future milestones revealed (all %d milestones are already within current reading position%s).", total_m, pos_str)
+            msg = _L("ui_future_revealed_all", total_m, pos_str)
         end
     else
         if has_any_locked then
-            msg = "Future milestones hidden (spoiler protection active)."
+            msg = _L("ui_future_hidden_locked")
         else
-            msg = string.format("Spoiler protection active (all %d milestones are already within current reading position%s).", total_m, pos_str)
+            msg = _L("ui_future_hidden_all", total_m, pos_str)
         end
     end
     UIManager:show(InfoMessage:new{ text = msg, timeout = 3 })
@@ -1720,7 +1711,7 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
             radius = sc(3),
             background = Blitbuffer.Color8(220),
             TextWidget:new{
-                text = "Recap",
+                text = _L("ui_recap"),
                 face = Font:getFace("cfont", 11),
                 bold = true,
                 fgcolor = Blitbuffer.Color8(60),
@@ -1850,7 +1841,7 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
             title_str = title_str .. " (p. " .. tostring(item.page) .. ")"
         end
     elseif is_mentions then
-        title_str = "p. " .. tostring(item.page or "")
+        title_str = _L("ui_page_abbr", tostring(item.page or ""))
         if item.chapter and item.chapter ~= "" then
             title_str = title_str .. " — " .. item.chapter
         end
@@ -2205,7 +2196,7 @@ function EntityListOverlay:onItemSelect(item)
         if item.is_locked then
             local InfoMessage = require("ui/widget/infomessage")
             UIManager:show(InfoMessage:new{
-                text = "Locked by spoiler protection. Keep reading to unlock this milestone.",
+                text = _L("ui_milestone_locked_toast"),
                 timeout = 3,
             })
             return
@@ -2268,8 +2259,8 @@ function EntityListOverlay:renderEvolutionCard(item, content_w, card_h, is_focus
             is_icon = true,
             alpha = true,
         }
-        local ch_str = item.chapter_title or (item.chapter_index and ("Ch. " .. tostring(item.chapter_index))) or ("Milestone " .. tostring(item.idx))
-        local locked_str = string.format("%s · Hidden by spoiler protection", ch_str)
+        local ch_str = item.chapter_title or (item.chapter_index and _L("ui_chapter_abbr", tostring(item.chapter_index))) or _L("ui_milestone_n", tostring(item.idx))
+        local locked_str = _L("ui_milestone_locked_label", ch_str)
         local locked_w = TextWidget:new{
             text = locked_str,
             face = Font:getFace("cfont", card_ch_fs),
@@ -2319,19 +2310,19 @@ function EntityListOverlay:renderEvolutionCard(item, content_w, card_h, is_focus
             or (t_lower == "ch " .. tostring(idx))
             or (t_lower == tostring(idx))
         if is_generic_ch then
-            ch_label = string.format("Chapter %d", idx)
+            ch_label = _L("ui_chapter_n", tostring(idx))
         else
-            ch_label = string.format("Ch. %d · %s", idx, t)
+            ch_label = _L("ui_chapter_abbr", tostring(idx)) .. " · " .. t
         end
     elseif t and t ~= "" then
         ch_label = t
     elseif idx then
-        ch_label = string.format("Chapter %d", idx)
+        ch_label = _L("ui_chapter_n", tostring(idx))
     else
-        ch_label = string.format("Milestone %d", item.idx)
+        ch_label = _L("ui_milestone_n", tostring(item.idx))
     end
 
-    local page_str = item.page and string.format("p. %d", item.page) or ""
+    local page_str = item.page and _L("ui_page_abbr", tostring(item.page)) or ""
     local page_w = TextWidget:new{
         text = page_str,
         face = Font:getFace("cfont", card_page_fs),
@@ -2344,21 +2335,21 @@ function EntityListOverlay:renderEvolutionCard(item, content_w, card_h, is_focus
     -- 2. Pills
     local pills = {}
     if item.idx == 1 then
-        table.insert(pills, createPillWidget("FIRST SEEN", false, false, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_pill_first_seen"), false, false, card_pill_fs))
     end
     if item.is_current then
-        table.insert(pills, createPillWidget("CURRENT", true, false, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_pill_current"), true, false, card_pill_fs))
     end
     if item.role_from and item.role_from ~= "" and item.role and item.role ~= "" then
-        table.insert(pills, createPillWidget(string.format("Role: %s → %s", item.role_from, item.role), false, true, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_role_change", item.role_from, item.role), false, true, card_pill_fs))
     end
     if item.status_from and item.status_from ~= "" and item.status and item.status ~= "" then
-        table.insert(pills, createPillWidget(string.format("Status: %s → %s", item.status_from, item.status), false, true, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_status_change", _status(item.status_from), _status(item.status)), false, true, card_pill_fs))
     end
     if item.kind == "key" and item.idx > 1 then
-        table.insert(pills, createPillWidget("NEW DETAILS", false, false, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_pill_new_details"), false, false, card_pill_fs))
     elseif item.kind == "reworded" then
-        table.insert(pills, createPillWidget("REWORDED", false, false, card_pill_fs))
+        table.insert(pills, createPillWidget(_L("ui_pill_reworded"), false, false, card_pill_fs))
     end
 
     local ch_w = TextWidget:new{
@@ -2530,15 +2521,15 @@ function EntityListOverlay:buildEvolutionDetailUI()
 
     local ch_info_str
     if cur_item.chapter_index and cur_item.page then
-        ch_info_str = string.format("Ch. %d · p. %d", cur_item.chapter_index, cur_item.page)
+        ch_info_str = _L("ui_chapter_abbr", tostring(cur_item.chapter_index)) .. " · " .. _L("ui_page_abbr", tostring(cur_item.page))
     elseif cur_item.chapter_title and cur_item.page then
-        ch_info_str = string.format("%s · p. %d", cur_item.chapter_title, cur_item.page)
+        ch_info_str = cur_item.chapter_title .. " · " .. _L("ui_page_abbr", tostring(cur_item.page))
     elseif cur_item.chapter_index then
-        ch_info_str = string.format("Ch. %d", cur_item.chapter_index)
+        ch_info_str = _L("ui_chapter_abbr", tostring(cur_item.chapter_index))
     elseif cur_item.page then
-        ch_info_str = string.format("p. %d", cur_item.page)
+        ch_info_str = _L("ui_page_abbr", tostring(cur_item.page))
     else
-        ch_info_str = string.format("Milestone %d", cur_idx)
+        ch_info_str = _L("ui_milestone_n", tostring(cur_idx))
     end
 
     local ch_info_w = TextWidget:new{
@@ -2610,7 +2601,7 @@ function EntityListOverlay:buildEvolutionDetailUI()
         })
         table.insert(content_items, VerticalSpan:new{ width = sc(12) })
         local locked_msg = TextBoxWidget:new{
-            text = "This milestone is hidden by spoiler protection because it occurs beyond your current reading position.\n\nTap below to reveal future milestones for testing.",
+            text = _L("ui_milestone_locked_msg"),
             face = Font:getFace("cfont", math.max(16, book_fs - 2)),
             width = inner_w,
             alignment = "center",
@@ -2621,21 +2612,21 @@ function EntityListOverlay:buildEvolutionDetailUI()
         -- Pills row
         local pills = {}
         if cur_item.idx == 1 then
-            table.insert(pills, createPillWidget("FIRST SEEN", false, false, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_pill_first_seen"), false, false, pill_fs))
         end
         if cur_item.is_current then
-            table.insert(pills, createPillWidget("CURRENT", true, false, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_pill_current"), true, false, pill_fs))
         end
         if cur_item.role_from and cur_item.role_from ~= "" and cur_item.role and cur_item.role ~= "" then
-            table.insert(pills, createPillWidget(string.format("Role: %s → %s", cur_item.role_from, cur_item.role), false, true, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_role_change", cur_item.role_from, cur_item.role), false, true, pill_fs))
         end
         if cur_item.status_from and cur_item.status_from ~= "" and cur_item.status and cur_item.status ~= "" then
-            table.insert(pills, createPillWidget(string.format("Status: %s → %s", cur_item.status_from, cur_item.status), false, true, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_status_change", _status(cur_item.status_from), _status(cur_item.status)), false, true, pill_fs))
         end
         if cur_item.kind == "key" and cur_item.idx > 1 then
-            table.insert(pills, createPillWidget("NEW DETAILS", false, false, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_pill_new_details"), false, false, pill_fs))
         elseif cur_item.kind == "reworded" then
-            table.insert(pills, createPillWidget("REWORDED", false, false, pill_fs))
+            table.insert(pills, createPillWidget(_L("ui_pill_reworded"), false, false, pill_fs))
         end
 
         if #pills > 0 then
@@ -2651,10 +2642,10 @@ function EntityListOverlay:buildEvolutionDetailUI()
         -- 1. WHAT CHANGED Section
         local change_lines = {}
         if cur_item.role_from and cur_item.role_from ~= "" and cur_item.role and cur_item.role ~= "" then
-            table.insert(change_lines, string.format("• Role: %s → %s", cur_item.role_from, cur_item.role))
+            table.insert(change_lines, "• " .. _L("ui_role_change", cur_item.role_from, cur_item.role))
         end
         if cur_item.status_from and cur_item.status_from ~= "" and cur_item.status and cur_item.status ~= "" then
-            table.insert(change_lines, string.format("• Status: %s → %s", cur_item.status_from, cur_item.status))
+            table.insert(change_lines, "• " .. _L("ui_status_change", _status(cur_item.status_from), _status(cur_item.status)))
         end
         if cur_item.change and cur_item.change ~= "" and cur_item.change ~= "---" then
             table.insert(change_lines, "• " .. cur_item.change)
@@ -2666,14 +2657,14 @@ function EntityListOverlay:buildEvolutionDetailUI()
         end
         if #change_lines == 0 then
             if cur_item.kind == "reworded" then
-                table.insert(change_lines, "Reworded only: no new facts recorded since the previous milestone.")
+                table.insert(change_lines, _L("ui_reworded_only"))
             elseif cur_idx == 1 then
-                table.insert(change_lines, "Initial character introduction.")
+                table.insert(change_lines, _L("ui_initial_intro"))
             end
         end
 
         table.insert(content_items, TextWidget:new{
-            text = "WHAT CHANGED",
+            text = _L("ui_what_changed"),
             face = Font:getFace("cfont", section_hdr_fs),
             bold = true,
             fgcolor = Blitbuffer.Color8(90),
@@ -2696,7 +2687,7 @@ function EntityListOverlay:buildEvolutionDetailUI()
 
         -- 2. AT THIS POINT Section
         table.insert(content_items, TextWidget:new{
-            text = "AT THIS POINT",
+            text = _L("ui_at_this_point"),
             face = Font:getFace("cfont", section_hdr_fs),
             bold = true,
             fgcolor = Blitbuffer.Color8(90),
@@ -2737,7 +2728,7 @@ function EntityListOverlay:buildEvolutionDetailUI()
                 background = Blitbuffer.Color8(235),
                 radius = sc(3),
                 TextWidget:new{
-                    text = "Read Full Description...",
+                    text = _L("ui_read_full_desc"),
                     face = Font:getFace("cfont", math.max(14, book_fs - 4)),
                     bold = true,
                     fgcolor = Blitbuffer.COLOR_BLACK,
@@ -2808,7 +2799,7 @@ function EntityListOverlay:buildEvolutionDetailUI()
     }
 
     local milestone_label = TextWidget:new{
-        text = string.format("Milestone %d of %d", self.current_page, math.max(1, self.total_pages)),
+        text = _L("ui_milestone_of", self.current_page, math.max(1, self.total_pages)),
         face = Font:getFace("cfont", footer_fs),
         bold = true,
         fgcolor = Blitbuffer.COLOR_BLACK,
@@ -3175,7 +3166,7 @@ function EntityListOverlay:buildUI()
                     or (self.plugin and self.plugin.ui and self.plugin.ui.document and self.plugin.ui.document.getProps and self.plugin.ui.document:getProps())
                 local cur_book_title = (self.plugin and self.plugin.book_data and (self.plugin.book_data.book_title or self.plugin.book_data.title))
                     or (doc_props and doc_props.title)
-                local cur_header_title = (cur_book_title and cur_book_title ~= "") and ("Current Book: " .. cur_book_title) or "Current Book Timeline"
+                local cur_header_title = (cur_book_title and cur_book_title ~= "") and _L("ui_current_book_prefix", cur_book_title) or _L("ui_current_book_timeline")
                 table.insert(display_items, {
                     is_current_header = true,
                     title = cur_header_title,
@@ -3280,7 +3271,7 @@ function EntityListOverlay:buildUI()
                 empty_str = (loc and loc:t("no_linked_entries")) or "No linked entries found"
             end
         elseif self.search_query and self.search_query ~= "" then
-            empty_str = "No items matching \"" .. self.search_query .. "\""
+            empty_str = _L("ui_no_items_matching", self.search_query)
         end
         local empty_w = TextWidget:new{
             text = empty_str,
@@ -3346,11 +3337,11 @@ function EntityListOverlay:buildUI()
                     local raw_header = (loc and loc:t("series_prior_books_header")) or "Prior Books in Series"
                     local clean_header = raw_header:gsub("^%s*[─%-–—]+%s*", ""):gsub("%s*[─%-–—]+%s*$", "")
                     if clean_header == "" or clean_header:lower() == "prior books" then
-                        clean_header = "Prior Books in Series"
+                        clean_header = _L("ui_prior_books_in_series")
                     end
                     header_title = string.format("%s (%d)", clean_header, it.count or 0)
                 else
-                    header_title = string.format("%s (%d)", it.title or "Section", it.count or 0)
+                    header_title = string.format("%s (%d)", it.title or _L("ui_section"), it.count or 0)
                 end
                 local sec_txt = TextWidget:new{
                     text = header_title,
@@ -3405,7 +3396,7 @@ function EntityListOverlay:buildUI()
                 end
             elseif it.is_current_header then
                 local cur_txt = TextWidget:new{
-                    text = it.title or "Current Book Timeline",
+                    text = it.title or _L("ui_current_book_timeline"),
                     face = Font:getFace("cfont", 15),
                     bold = true,
                     fgcolor = Blitbuffer.COLOR_BLACK,
@@ -3497,7 +3488,7 @@ function EntityListOverlay:buildUI()
     }
 
     local page_label = TextWidget:new{
-        text = string.format("Page %d of %d", self.current_page, math.max(1, self.total_pages)),
+        text = _L("ui_page_of", self.current_page, math.max(1, self.total_pages)),
         face = Font:getFace("cfont", math.max(13, math.min(15, book_fs - 8))),
         bold = true,
         fgcolor = Blitbuffer.COLOR_BLACK,

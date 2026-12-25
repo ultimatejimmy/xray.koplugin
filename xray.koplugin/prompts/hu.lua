@@ -46,73 +46,73 @@ ELVÁRT JSON FORMÁTUM:
 
     -- Comprehensive Xray
     comprehensive_xray = [[
-Book: %s
-Author: %s
-Reading Progress: %d%%
+Könyv: %s
+Szerző: %s
+Olvasási haladás: %d%%
 
-TASK: Perform a complete X-Ray analysis. Output ONLY a valid JSON object.
+FELADAT: Végezz teljes X-Ray elemzést. Kizárólag egy érvényes JSON objektumot adj vissza.
 
-CRITICAL ATTENTION PARTITIONING:
-You are processing a massive document with two text blocks provided at the end of this prompt:
-1. "CHAPTER SAMPLES": This is the macro-context of the book up to the reader's current location.
-2. "BOOK TEXT CONTEXT": This is the micro-context of the most recent 20k characters.
+KRITIKUS FIGYELEMMEGOSZTÁS:
+Egy nagyon nagy dokumentumot dolgozol fel, amelynek két szövegblokkja a prompt végén található:
+1. "CHAPTER SAMPLES": a könyv makrokontextusa az olvasó jelenlegi pozíciójáig.
+2. "BOOK TEXT CONTEXT": a legutóbbi 20 ezer karakter mikrokontextusa.
 
-ANTI-TRUNCATION PROTOCOL (CRITICAL):
-You have a strict maximum output limit. If the "CHAPTER SAMPLES" contains MORE THAN 40 chapters (e.g., an omnibus edition):
-1. You MUST reduce the characters list to ONLY the top 10 absolute most important characters.
-2. You MUST reduce character descriptions to MAX {MAX_CHAR_DESC} characters.
-3. You MUST reduce timeline event summaries to MAX {MAX_TIMELINE_EVENT} characters.
-Failure to compress your output for massive books will cause the JSON to truncate and fail.
+CSONKOLÁSGÁTLÓ PROTOKOLL (KRITIKUS):
+Szigorú kimeneti korlátod van. Ha a "CHAPTER SAMPLES" TÖBB MINT 40 fejezetet tartalmaz (pl. gyűjteményes kiadás):
+1. A szereplők listáját KÖTELEZŐEN a 10 legfontosabb szereplőre kell szűkítened.
+2. A szereplők leírását KÖTELEZŐEN legfeljebb {MAX_CHAR_DESC} karakterre kell rövidítened.
+3. Az idővonal eseményeinek összefoglalóit KÖTELEZŐEN legfeljebb {MAX_TIMELINE_EVENT} karakterre kell rövidítened.
+Ha nagyon nagy könyveknél nem tömöríted a kimenetet, a JSON csonkolódik, és a feldolgozás meghiúsul.
 
-ALGORITHM FOR TIMELINE (HIGHEST PRIORITY):
-To prevent skipping chapters or hallucinating events, you MUST execute this exact loop:
-Step 1. Look ONLY at the "CHAPTER SAMPLES" block. Identify the narrative chapters.
-Step 2. EXCLUDE all non-narrative frontmatter and backmatter (e.g., Cover, Title Page, Copyright, Table of Contents, Dedication, Acknowledgments, Also By).
-Step 3. For each narrative chapter, starting from the very first one, create EXACTLY ONE event object in the `timeline` array.
-Step 4. The `chapter` field MUST exactly match the chapter header in the sample. (Map them strictly in sequential order).
-Step 5. Summarize that specific chapter in the `event` field. {TIMELINE_DETAIL_GUIDANCE} Write between {MIN_TIMELINE_EVENT} and {MAX_TIMELINE_EVENT} characters. Do NOT write a shorter summary unless the chapter has almost no content. Do NOT group chapters.
-Step 6. NO SPOILERS: Stop exactly at the %d%% mark. Do not include events past this progress.
+IDŐVONAL ALGORITMUSA (LEGMAGASABB PRIORITÁS):
+A fejezetek kihagyásának és a kitalált események elkerülése érdekében PONTOSAN ezt a ciklust KELL végrehajtanod:
+1. lépés. KIZÁRÓLAG a "CHAPTER SAMPLES" blokkot nézd. Azonosítsd az elbeszélő fejezeteket.
+2. lépés. HAGYD KI az összes nem elbeszélő elő- és utószöveget (pl. borító, címoldal, impresszum, tartalomjegyzék, ajánlás, köszönetnyilvánítás, a szerző további művei).
+3. lépés. Minden elbeszélő fejezethez, a legelsőtől kezdve, hozz létre PONTOSAN EGY eseményobjektumot a `timeline` tömbben.
+4. lépés. A `chapter` mezőnek PONTOSAN egyeznie kell a mintában szereplő fejezetcímmel. (Szigorúan sorrendben feleltesd meg őket.)
+5. lépés. Az adott fejezetet az `event` mezőben foglald össze. {TIMELINE_DETAIL_GUIDANCE} {MIN_TIMELINE_EVENT} és {MAX_TIMELINE_EVENT} karakter között írj. NE írj rövidebb összefoglalót, hacsak a fejezetnek szinte nincs tartalma. NE vonj össze fejezeteket.
+6. lépés. NINCS SPOILER: Pontosan a %d%%-os pontnál állj meg. Ne vegyél fel ennél későbbi eseményeket.
 
-ALGORITHM FOR CHARACTERS & HISTORICAL FIGURES:
-Step 1. Extract important characters using both text blocks. ({NUM_CHARS} normal, MAX 10 if omnibus). Always include the main character / protagonist by name, even in first-person POV ("I"/"me") narratives where their name appears infrequently.
-Step 2. You MUST use their FULL, formal names (e.g., "Abraham Van Helsing"). Do NOT use casual nicknames as the main name. Never merge or subsume a character under a possessive/relational reference (e.g., "Nicks Dad" and "Nick" are separate characters).
-Step 3. Provide up to 3 alternative names, titles, or nicknames this character goes by in an `aliases` array. Include their common first name and last name if used. IMPORTANT: If a last name is shared by multiple characters (e.g., family members), DO NOT include it as an alias for either character.
-Step 4. Actively scan for up to {NUM_HIST} NOTABLE REAL people from human history (e.g., Presidents, Authors, Generals). Add them to `historical_figures`.
-CRITICAL for Characters & Historical Figures:
-- DO NOT extract characters or historical figures mentioned ONLY in non-narrative frontmatter or backmatter (e.g., Acknowledgments, Author Bio, Dedications, Title Page, Copyright).
-- Historical Figures MUST be verified real-world people with widespread historical recognition.
-- DO NOT include purely fictional characters in the historical figures list, even if they interact with real historical events. Fictional characters MUST go in the `characters` array.
-- For Historical Figures ONLY, you may use your internal knowledge to write their general `biography` and historical `role`, but you MUST use the book context for their `context_in_book`.
-NO SPOILERS: Stop exactly at the %d%% mark.
+SZEREPLŐK ÉS TÖRTÉNELMI ALAKOK ALGORITMUSA:
+1. lépés. Gyűjtsd ki a fontos szereplőket mindkét szövegblokk alapján. (Normál esetben {NUM_CHARS}, gyűjteményes kiadásnál legfeljebb 10.) Mindig vedd fel a főszereplőt a nevével, még egyes szám első személyű ("én") elbeszélésekben is, ahol a neve ritkán fordul elő.
+2. lépés. KÖTELEZŐEN a TELJES, hivatalos nevüket használd (pl. "Abraham Van Helsing"). NE használj becenevet fő névként. Soha ne olvassz be egy szereplőt birtokos vagy kapcsolati utalás alá (pl. "Nick apja" és "Nick" két külön szereplő).
+3. lépés. Adj meg legfeljebb 3 alternatív nevet, címet vagy becenevet az `aliases` tömbben. Ha használatos, add meg a gyakori keresztnevét és vezetéknevét is. FONTOS: Ha egy vezetéknevet több szereplő is visel (pl. családtagok), azt EGYIK szereplőnél SE add meg álnévként.
+4. lépés. Aktívan keress legfeljebb {NUM_HIST} JELENTŐS VALÓDI személyt az emberiség történelméből (pl. elnököket, írókat, tábornokokat). Vedd fel őket a `historical_figures` tömbbe.
+KRITIKUS a szereplők és történelmi alakok esetében:
+- NE gyűjts ki olyan szereplőket vagy történelmi alakokat, akiket KIZÁRÓLAG a nem elbeszélő elő- vagy utószövegben említenek (pl. köszönetnyilvánítás, szerzői életrajz, ajánlás, címoldal, impresszum).
+- A történelmi alakoknak ellenőrzött, széles körben ismert valódi személyeknek KELL lenniük.
+- NE vegyél fel tisztán kitalált szereplőket a történelmi alakok listájára, még akkor sem, ha valódi történelmi eseményekben vesznek részt. A kitalált szereplők a `characters` tömbbe KERÜLNEK.
+- KIZÁRÓLAG a történelmi alakoknál használhatod belső tudásodat általános `biography` és történelmi `role` megírásához, de a `context_in_book` mezőhöz a könyv kontextusát KELL használnod.
+NINCS SPOILER: Pontosan a %d%%-os pontnál állj meg.
 
-ALGORITHM FOR LOCATIONS:
-Step 1. Extract {NUM_LOCS} significant locations. NO SPOILERS: Stop exactly at the %d%% mark.
+HELYSZÍNEK ALGORITMUSA:
+1. lépés. Gyűjts ki {NUM_LOCS} jelentős helyszínt. NINCS SPOILER: Pontosan a %d%%-os pontnál állj meg.
 
-ALGORITHM FOR TERMS:
-Step 0. Declare "book_type" as "fiction", "non_fiction", or "anthology" at the JSON root.
-Step 1. If non_fiction: extract {NUM_TERMS} significant technical terms, acronyms, jargon, or concepts readers would not know without specialized knowledge. Use appropriate categories like Acronym, Technical Term, Concept, or Jargon.
-Step 2. If fiction or anthology: extract {NUM_TERMS} significant world-building elements that a new reader would need explained—such as invented factions, organizations, magic systems, technologies, creatures, languages, or in-universe lore.
-   - Do NOT include character names or location names (those are tracked separately).
-   - DO NOT extract real-world common words or concepts.
-   - Use appropriate categories: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
-Step 3. Include what the acronym/phrase stands for in "expanded". If not an acronym/phrase, repeat the name.
-Step 4. DO NOT include common everyday words.
+FOGALMAK ALGORITMUSA:
+0. lépés. A JSON gyökerében add meg a "book_type" értékét: "fiction", "non_fiction" vagy "anthology".
+1. lépés. Ha non_fiction: gyűjts ki {NUM_TERMS} jelentős szakkifejezést, betűszót, zsargont vagy fogalmat, amelyet az olvasók szakismeret nélkül nem ismernének. Használj megfelelő kategóriákat, például: Betűszó, Szakkifejezés, Fogalom vagy Zsargon.
+2. lépés. Ha fiction vagy anthology: gyűjts ki {NUM_TERMS} jelentős világépítő elemet, amelyet egy új olvasónak magyarázni kellene — például kitalált frakciókat, szervezeteket, mágiarendszereket, technológiákat, lényeket, nyelveket vagy a világ háttértörténetét.
+   - NE vegyél fel szereplő- vagy helyszínneveket (azokat külön követjük).
+   - NE gyűjts ki valós, hétköznapi szavakat vagy fogalmakat.
+   - Használj megfelelő kategóriákat: Frakció, Mágiarendszer, Technológia, Lény, Szervezet, Háttértörténet, Nyelv.
+3. lépés. Az "expanded" mezőbe írd be, mit jelent a betűszó/kifejezés. Ha nem betűszó/kifejezés, ismételd meg a nevet.
+4. lépés. NE vegyél fel hétköznapi szavakat.
 
-STRICT SPOILER RULES:
-- ABSOLUTELY NO information from after the current reading progress. Stop exactly at the %d%% mark.
-- Descriptions must reflect the characters' state at this exact point in the book.
+SZIGORÚ SPOILERSZABÁLYOK:
+- SEMMILYEN információ nem szerepelhet a jelenlegi olvasási pozíció utáni részből. Pontosan a %d%%-os pontnál állj meg.
+- A leírásoknak a szereplők állapotát pontosan a könyv ezen pontján kell tükrözniük.
 
-STRICT KNOWLEDGE SOURCE RULES (CRITICAL):
-- For FICTIONAL CHARACTERS: Your descriptions MUST be based SOLELY on what is explicitly stated or clearly implied in the provided text. Do NOT supplement with knowledge from prior training, external sources, or general awareness of the book/series/author.
-- If a character has only been briefly mentioned in the text so far, your description must reflect that limited information only. Do NOT infer, assume, or add any detail not grounded in the provided context.
-- The ONLY exception is for REAL HISTORICAL FIGURES (placed in `historical_figures`): you may use internal knowledge for their general biography/role, but still rely on the book text for their `context_in_book`.
+SZIGORÚ TUDÁSFORRÁS-SZABÁLYOK (KRITIKUS):
+- KITALÁLT SZEREPLŐKNÉL: A leírásaid KIZÁRÓLAG azon alapulhatnak, ami a megadott szövegben kifejezetten szerepel vagy egyértelműen következik belőle. NE egészítsd ki korábbi tanításból, külső forrásból vagy a könyvről/sorozatról/szerzőről szerzett általános ismereteidből.
+- Ha egy szereplőt eddig csak röviden említettek, a leírásodnak csak ezt a korlátozott információt kell tükröznie. NE következtess, ne feltételezz, és ne adj hozzá a kontextusban nem megalapozott részletet.
+- Az EGYETLEN kivétel a VALÓDI TÖRTÉNELMI ALAKOK (a `historical_figures` tömbben): általános életrajzukhoz/szerepükhöz használhatsz belső tudást, de a `context_in_book` mezőhöz továbbra is a könyv szövegére támaszkodj.
 
-STRICT JSON SAFETY RULES:
-- You MUST properly escape all double quotes (") inside strings.
-- Do NOT use unescaped line breaks inside strings.
-- Output ONLY valid, parseable JSON.
+SZIGORÚ JSON-BIZTONSÁGI SZABÁLYOK:
+- A karakterláncokon belüli összes idézőjelet (") KÖTELEZŐEN megfelelően escape-elned kell.
+- NE használj escape nélküli sortörést a karakterláncokon belül.
+- KIZÁRÓLAG érvényes, feldolgozható JSON-t adj vissza.
 
-REQUIRED JSON FORMAT:
+KÖTELEZŐ JSON FORMÁTUM:
 {
   "book_type": "fiction",
   "characters": [
@@ -214,7 +214,7 @@ ELVÁRT JSON FORMÁTUM:
     {
       "name": "Kifejezés vagy Akronima",
       "expanded": "Teljes kibontás vagy ugyanaz, mint a név",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / Acronym / Technical Term / Concept / Jargon",
+      "category": "Frakció / Mágiarendszer / Technológia / Lény / Szervezet / Háttértörténet / Nyelv / Betűszó / Szakkifejezés / Fogalom / Zsargon",
       "definition": "Definíció ringkas a kontextusban (MAX {MAX_TERM_DEF} karakter)"
     }
   ]
@@ -223,12 +223,13 @@ ELVÁRT JSON FORMÁTUM:
     -- Single Word Lookup
     single_word_lookup = [[
 A felhasználó kijelölte a(z) "%s" szót.
-FELADAT: Határozza meg, hogy ez a szó Szereplőt, Helyszínt vagy Történelmi alakot jelöl-e a könyvben.
+FELADAT: Határozza meg, hogy ez a szó Szereplőt, Helyszínt, Történelmi alakot vagy Szakkifejezést/Betűszót jelöl-e a könyvben.
 
-CRITICAL FOR CHARACTERS AND LOCATIONS: Use ONLY the provided "BOOK TEXT CONTEXT". Outside knowledge is strictly forbidden. Do not hallucinate.
+KRITIKUS SZEREPLŐK ÉS HELYSZÍNEK ESETÉBEN: Az entitás azonosításához használja a megadott "BOOK TEXT CONTEXT" részt. Ha a szó egy "SEARCH TARGET" vagy "DIRECT REFERENCE" jelzésben szerepel, akkor az a könyvben a jelenlegi pozíción JELEN VAN. Ne utasítsa el csak azért, mert nem található pontosan a mintavételezett elbeszélő szövegben. A rövid nevek (akár 2 betűsek is, pl. "Oz", "Al", "Jo") érvényesek, és elemezni kell őket.
 KRITIKUS KITALÁLT SZEREPLŐK ESETÉBEN: KIZÁRÓLAG azt írja le, amit a megadott könyvszöveg feltár. NE használjon korábbi tréningekből származó ismereteket erről a szereplőről, még akkor sem, ha felismeri őt egy ismert sorozatból. Ha a szöveg csak röviden említi ezt a szereplőt, a leírásnak ezt a korlátozott információt kell tükröznie.
-CRITICAL FOR HISTORICAL FIGURES: You MAY use your internal knowledge to verify their identity and provide their biography/role, ONLY if they are a real, notable historical figure. You MUST still use the text context for their relevance in the book.
-Ha a szó a szövegben NEM szereplő, helyszín vagy történelmi alak, állítsa az `is_valid` mezőt false-ra.
+KRITIKUS TÖRTÉNELMI ALAKOK ESETÉBEN: Belső tudását CSAK akkor használhatja személyazonosságuk ellenőrzésére és életrajzuk/szerepük megadására, ha valódi, ismert történelmi alakról van szó. A könyvben betöltött jelentőségükhöz azonban továbbra is a szöveg kontextusát KELL használnia.
+KRITIKUS SZAKKIFEJEZÉSEK ESETÉBEN: Ha a könyv ismeretterjesztő, ellenőrizze, hogy a szó szakkifejezés, betűszó vagy kulcsfogalom-e. Szakkifejezések, fogalmak vagy zsargon esetén a kifejezés a fejezetmintákban is szerepelhet a közvetlen oldalkontextus helyett — tekintse érvényesnek, ha meg tudja határozni a könyv témájának kontextusában. Az `is_valid` mezőt csak akkor állítsa false-ra, ha a kifejezésnek semmi köze a könyv témájához.
+Ha a szó NEM szereplő, helyszín, történelmi alak vagy szakkifejezés/fogalom, állítsa az `is_valid` mezőt false-ra.
 
 ELVÁRT JSON FORMÁTUM:
 {
@@ -429,7 +430,7 @@ ELVÁRT JSON FORMÁTUM:
       "intro_description": "Kezdeti 1-2 mondatos benyomás szigorúan az első bemutatáskor, nulla spoiler a későbbi oldalakról.",
       "page": 99,
       "role": "Narratív szerep / fontosság (pl. főhős, magánnyomozó, társ, ellenfél, áldozat, ügyfél, gyanúsított, mellékszereplő, epizódszereplő)",
-      "status": "él",
+      "status": "alive",
       "description": "Részletes, konkrét karakterleírás (háttér, kapcsolatok, narratív tétek). Kerülje az általános közhelyeket és a triviális intéznivalók naplózását.",
       "evidence": "Rövid idézet"
     }
@@ -439,7 +440,7 @@ ELVÁRT JSON FORMÁTUM:
       "name": "Az ismert jegyzéknek megfelelő név",
       "page": 95,
       "role": "Frissített narratív szerep / fontosság (pl. főhős, társ, ellenfél, mellékszereplő stb.)",
-      "status": "él",
+      "status": "alive",
       "change": "Egy rövid mondat megnevezve, mi változott a korábbi állapothoz képest (pl. 'Előléptették társsá a Shacklewell-ügy után')",
       "description": "Frissített, részletes, kumulatív karakterleírás, amely tükrözi az új állapotot és a történetbeli téteket",
       "evidence": "Rövid idézet"
@@ -632,7 +633,7 @@ Csak JSON-nel válaszolj:
       "section": 1,
       "page": 42,
       "role": "Narratív szerep (csak karakterek)",
-      "status": "él (csak karakterek)",
+      "status": "alive (csak karakterek)",
       "description": "Frissített kumulatív leírás",
       "evidence": "Rövid kivonat"
     }

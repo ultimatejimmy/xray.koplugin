@@ -29,6 +29,7 @@ local ok_ffiu, ffiutil = pcall(require, "ffi/util")
 local ok_ds, DataStorage = pcall(require, "datastorage")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local theme = require(plugin_path .. "xray_theme")
 local xray_utils = require(plugin_path .. "xray_utils")
 
@@ -914,7 +915,7 @@ function ImageGallery:buildUI()
         alpha = true,
     }
 
-    local filter_label_str = (self.filter_mode == "maps_only" or self.filter_mode == "large_only") and "Maps & Diagrams Only" or "All Images"
+    local filter_label_str = (self.filter_mode == "maps_only" or self.filter_mode == "large_only") and _L("ui_maps_only") or _L("ui_all_images")
     local title_max_w = sw - sc(32) - actions_total_w - sc(36)
     
     local title_text = TextWidget:new{
@@ -1606,7 +1607,7 @@ function ImageGallery:renderMosaicCard(img, cell_w, is_focused_or_idx, opt_idx)
         end
         if not image_widget then
             local placeholder_txt = TextWidget:new{
-                text = "🖼 " .. (img.category or "Image"):upper(),
+                text = "🖼 " .. (img.category or _L("ui_image")):upper(),
                 face = Font:getFace("cfont", 13),
                 fgcolor = theme.color_label_dim,
             }
@@ -1863,7 +1864,7 @@ function ImageGallery:renderGridCard(img, cell_w, is_focused_or_idx, opt_idx)
     }
 
     local display_title = img.title or (p.loc:t("img_untitled") or "Untitled")
-    local page_str = img.page and ("Page " .. tostring(img.page)) or ""
+    local page_str = img.page and _L("ui_page_n", tostring(img.page)) or ""
     if (not page_str or page_str == "") and img.source_book_title then
         page_str = tostring(img.source_book_title)
     end
@@ -2110,7 +2111,7 @@ function ImageGallery:renderListRow(img, content_w, is_focused_or_idx, opt_idx)
         max_width = text_avail_w,
     }
 
-    local sub_str = img.page and ("Page " .. tostring(img.page)) or ""
+    local sub_str = img.page and _L("ui_page_n", tostring(img.page)) or ""
     if img.source_book_title then
         if sub_str ~= "" then
             sub_str = sub_str .. "  ·  " .. tostring(img.source_book_title)

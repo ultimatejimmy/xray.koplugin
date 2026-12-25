@@ -89,11 +89,11 @@ Korak 1. Izvucite {NUM_LOCS} značajnih lokacija. BEZ SPOJLERA: Zaustavite se ta
 
 ALGORITAM ZA POJMOVE:
 Korak 0. Deklarišite "book_type" kao "fiction", "non_fiction" ili "anthology" u korenu JSON-a.
-Korak 1. Ako je non_fiction: izvucite {NUM_TERMS} značajnih stručnih pojmova, skraćenica, žargona ili koncepata koje čitaoci ne bi znali bez specijalizovanog znanja. Koristite odgovarajuće kategorije kao što su Acronym, Technical Term, Concept ili Jargon.
+Korak 1. Ako je non_fiction: izvucite {NUM_TERMS} značajnih stručnih pojmova, skraćenica, žargona ili koncepata koje čitaoci ne bi znali bez specijalizovanog znanja. Koristite odgovarajuće kategorije kao što su Skraćenica, Stručni termin, Koncept ili Žargon.
 Korak 2. Ako je fiction ili anthology: izvucite {NUM_TERMS} značajnih elemenata gradnje sveta koje bi novom čitaocu trebalo objasniti—kao što su izmišljene frakcije, organizacije, magijski sistemi, tehnologije, stvorenja, jezici ili predanja unutar univerzuma.
    - NEMOJTE uključivati imena likova niti nazive lokacija (oni se prate odvojeno).
    - NEMOJTE izvlačiti uobičajene reči ili koncepte iz stvarnog sveta.
-   - Koristite odgovarajuće kategorije: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
+   - Koristite odgovarajuće kategorije: Frakcija, Magijski sistem, Tehnologija, Stvorenje, Organizacija, Predanje, Jezik.
 Korak 3. Uključite šta skraćenica/fraza znači u polju "expanded". Ako nije skraćenica/fraza, ponovite naziv.
 Korak 4. NEMOJTE uključivati uobičajene svakodnevne reči.
 
@@ -140,7 +140,7 @@ ZAHTEVANI JSON FORMAT:
     {
       "name": "Pojam ili skraćenica",
       "expanded": "Pun naziv skraćenice ili isto kao ime",
-      "category": "Acronym / Technical Term / Concept / Jargon",
+      "category": "Skraćenica / Stručni termin / Koncept / Žargon",
       "definition": "Sažeta definicija u kontekstu (NAJVIŠE {MAX_TERM_DEF} znakova)"
     }
   ],
@@ -212,7 +212,7 @@ ZAHTEVANI JSON FORMAT:
     {
       "name": "Термин или скраћеница",
       "expanded": "Пуно значење или исто као име",
-      "category": "Faction / Magic System / Technology / Creature / Organization / Lore / Language / Acronym / Technical Term / Concept / Jargon",
+      "category": "Frakcija / Magijski sistem / Tehnologija / Stvorenje / Organizacija / Predanje / Jezik / Skraćenica / Stručni termin / Koncept / Žargon",
       "definition": "Сажета дефиниција у контексту (Максимум {MAX_TERM_DEF} карактера)"
     }
   ]
@@ -630,10 +630,10 @@ Odgovori samo sa JSON-om:
     {
       "section": 1,
       "page": 42,
-      "role": "Narrative role (characters only)",
-      "status": "alive (characters only)",
-      "description": "Updated cumulative description",
-      "evidence": "Short excerpt"
+      "role": "Narativna uloga (samo likovi)",
+      "status": "alive (samo likovi)",
+      "description": "Ažurirani kumulativni opis",
+      "evidence": "Kratak odlomak"
     }
   ]
 }]],

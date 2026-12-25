@@ -7,6 +7,7 @@ local ok_log, logger = pcall(require, "logger")
 if not ok_log then logger = { info = function() end, warn = function() end, error = function() end } end
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local function _L(key, ...) return require(plugin_path .. "localization_xray"):t(key, ...) end
 local ok_xl, XRayLogger = pcall(require, plugin_path .. "xray_logger")
 local ok_xc, XRayConfig = pcall(require, plugin_path .. "xray_config")
 local utils = require(plugin_path .. "xray_utils")
@@ -1297,7 +1298,7 @@ function XRayPlugin:onPageUpdate(pageno)
                         end
                     end
                 end
-                chapter_title = chapter_title or ("Page " .. tostring(pageno))
+                chapter_title = chapter_title or _L("ui_page_n", tostring(pageno))
 
                 if not (self.bg_fetch_pending or self.bg_fetch_active or self.is_sequential_scan_active) then
                     self.bg_fetch_pending = true
@@ -1353,7 +1354,7 @@ function XRayPlugin:onPageUpdate(pageno)
                 end
             end
         end
-        chapter_title = chapter_title or ("Page " .. tostring(pageno))
+        chapter_title = chapter_title or _L("ui_page_n", tostring(pageno))
 
         self:clearChapterFetchTimer()
         local cb
