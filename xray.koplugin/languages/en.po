@@ -5,6 +5,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "age_in_this_chapter"
+msgstr "in this chapter"
+
 msgid "ai_error"
 msgstr "AI Error: "
 
@@ -53,6 +56,9 @@ msgstr "Remove the alias %s?"
 msgid "alias_was_wrong"
 msgstr "It was wrong"
 
+msgid "analyze_selection"
+msgstr "Analyze this name with AI"
+
 msgid "anthology_detected_status"
 msgstr "Currently active: Anthology Mode (%d stories detected)"
 
@@ -70,6 +76,24 @@ msgstr "Born: "
 
 msgid "author_died"
 msgstr "Died: "
+
+msgid "auto_chapter_fetch_done"
+msgstr "Chapter extraction finished."
+
+msgid "auto_chapter_fetch_failed"
+msgstr "Chapter extraction did not finish."
+
+msgid "auto_chapter_fetch_started"
+msgstr "Extracting the current chapter in the background."
+
+msgid "auto_chapter_scan_done"
+msgstr "Automatic chapter scan finished."
+
+msgid "auto_chapter_scan_failed"
+msgstr "Automatic chapter scan did not finish."
+
+msgid "auto_chapter_scan_started"
+msgstr "Automatic chapter scan started in the background."
 
 msgid "auto_dupe_check_disabled"
 msgstr "Disabled"
@@ -127,6 +151,9 @@ msgstr "Beta Channel Enabled"
 
 msgid "beta_preference_desc"
 msgstr "Select your update channel preference:"
+
+msgid "birth_about"
+msgstr "c. "
 
 msgid "book_mode_auto"
 msgstr "Auto"
@@ -187,6 +214,21 @@ msgstr "Cancel"
 
 msgid "cancel_scan"
 msgstr "Cancel Scan"
+
+msgid "character_correction_analyze"
+msgstr "Correct"
+
+msgid "character_correction_failed"
+msgstr "Could not correct the sheet."
+
+msgid "character_correction_hint_description"
+msgstr "The AI rewrites the sheet from the passage and your note."
+
+msgid "character_correction_hint_placeholder"
+msgstr "What is wrong? e.g. under 5 years old in June 1316"
+
+msgid "character_correction_hint_title"
+msgstr "Fix this sheet"
 
 msgid "character_not_found"
 msgstr "No character found matching '%s'"
@@ -259,6 +301,9 @@ msgstr "Clear the configured API key for %s?"
 
 msgid "continue_in_background"
 msgstr "Close"
+
+msgid "correct_this_person"
+msgstr "Fix this sheet"
 
 msgid "current_mode"
 msgstr "Current: "
@@ -608,6 +653,39 @@ msgstr "This may take a moment.\nTap Cancel to stop."
 msgid "find_mentions"
 msgstr "Find Mentions"
 
+msgid "force_scan_busy"
+msgstr "A scan is already running. Try again in a moment."
+
+msgid "force_scan_done_companion"
+msgstr "Chapter scan finished. The companion has the new data."
+
+msgid "force_scan_done_local"
+msgstr "Chapter scan finished and saved. The companion could not be updated."
+
+msgid "force_scan_done_next"
+msgstr "Next chapter scan finished. It stays hidden on the companion until you reach that chapter."
+
+msgid "force_scan_failed"
+msgstr "The chapter scan did not finish."
+
+msgid "force_scan_next_confirm"
+msgstr "Scan the next chapter in the background? Characters, places, timeline and relations stay hidden until you reach it."
+
+msgid "force_scan_next_go"
+msgstr "Scan next chapter"
+
+msgid "force_scan_no_current"
+msgstr "The current chapter could not be found."
+
+msgid "force_scan_no_next"
+msgstr "There is no next chapter to scan."
+
+msgid "force_scan_offline"
+msgstr "This scan needs a connection."
+
+msgid "force_scan_started"
+msgstr "Chapter scan started in the background. Unread pages stay hidden."
+
 msgid "full_book_option"
 msgstr "Full Book Mode"
 
@@ -769,6 +847,9 @@ msgstr "Related character"
 
 msgid "graph_pick_type"
 msgstr "How is %s related to %s?"
+
+msgid "graph_rel_pair"
+msgstr "%s and %s are %s"
 
 msgid "graph_rel_sentence"
 msgstr "%s is %s of %s"
@@ -962,6 +1043,9 @@ msgstr "[OK] Connected (%d ms)"
 msgid "keys_cleared"
 msgstr "All API keys cleared."
 
+msgid "label_age"
+msgstr "Age"
+
 msgid "label_aliases"
 msgstr "Aliases"
 
@@ -982,6 +1066,9 @@ msgstr "DEFINITION"
 
 msgid "label_description"
 msgstr "DESCRIPTION"
+
+msgid "label_events"
+msgstr "EVENTS"
 
 msgid "label_expanded"
 msgstr "STANDS FOR"
@@ -1021,6 +1108,9 @@ msgstr "AI Reasoning"
 
 msgid "label_role"
 msgstr "ROLE"
+
+msgid "label_sex"
+msgstr "SEX"
 
 msgid "label_status"
 msgstr "STATUS"
@@ -1141,6 +1231,27 @@ msgstr "Volume #"
 
 msgid "manual_pick"
 msgstr "Manual Pick"
+
+msgid "mention_correction_analyze"
+msgstr "Analyze again"
+
+msgid "mention_correction_failed"
+msgstr "The passage could not be reassigned."
+
+msgid "mention_correction_hint_description"
+msgstr "Optional hint for the AI. The wrong link is removed on this page."
+
+msgid "mention_correction_hint_placeholder"
+msgstr "e.g. Philip's daughter, under five years old"
+
+msgid "mention_correction_hint_title"
+msgstr "Who is this person?"
+
+msgid "mention_correction_same"
+msgstr "This passage still points to the same person."
+
+msgid "mention_correction_wait"
+msgstr "Reading this passage again..."
 
 msgid "mention_dismiss_btn"
 msgstr "✕"
@@ -1264,6 +1375,12 @@ msgstr "Refresh recap of previous books"
 
 msgid "menu_fetch_xray"
 msgstr "Fetch characters of this book"
+
+msgid "menu_force_scan_current"
+msgstr "Force scan and relations of the current chapter"
+
+msgid "menu_force_scan_next"
+msgstr "Force scan and relations of the next chapter"
 
 msgid "menu_frequency"
 msgstr "Frequency"
@@ -1507,6 +1624,12 @@ msgstr "No timeline data yet.\n\nPlease use 'Fetch X-Ray Data' first.\n\nAI will
 
 msgid "no_toc_found"
 msgstr "No table of contents found in this document."
+
+msgid "none_of_these_people"
+msgstr "None of these people"
+
+msgid "not_this_person"
+msgstr "This is not that person"
 
 msgid "ok"
 msgstr "OK"
@@ -1891,6 +2014,12 @@ msgstr "Catch up missing relationships when the scan finishes"
 
 msgid "series_scan_use_default"
 msgstr "Use this start chapter"
+
+msgid "sex_female"
+msgstr "Female"
+
+msgid "sex_male"
+msgstr "Male"
 
 msgid "single_key_cleared"
 msgstr "%s API key cleared."
@@ -2377,6 +2506,9 @@ msgstr "Button in Menu (Default)"
 
 msgid "xray_mode_desc"
 msgstr "Adds an 'X-Ray' button to dictionary and selection menus for instant lookups."
+
+msgid "years_old"
+msgstr "years"
 
 msgid "yes"
 msgstr "Yes"

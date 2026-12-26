@@ -1272,6 +1272,9 @@ function XRayPlugin:checkPrefetchHorizon()
         if self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or "") then
             return false
         end
+        if self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, index) then
+            return false
+        end
         if is_anthology and cur_story then
             if ch.page and cur_story.end_page and ch.page > cur_story.end_page then
                 return false
@@ -1288,7 +1291,12 @@ function XRayPlugin:checkPrefetchHorizon()
         local already = self.chapters_fetched[unique_id]
         if not already and self.timeline then
             for _, ev in ipairs(self.timeline) do
-                if ev.chapter_index and tonumber(ev.chapter_index) == (ch.toc_index or index) then
+                local want = ch.toc_index or index
+                if self.narrativeChapterForTocIndex then
+                    local narrative = self:narrativeChapterForTocIndex(want)
+                    if narrative ~= nil then want = narrative end
+                end
+                if ev.chapter_index and tonumber(ev.chapter_index) == want then
                     already = true
                     break
                 end
@@ -1299,9 +1307,19 @@ function XRayPlugin:checkPrefetchHorizon()
         if not already then
             needs_pass = true
         elseif self.chapterNeedsCompanionPass then
-            needs_pass = self:chapterNeedsCompanionPass(ch.toc_index or index)
+            local pass_idx = ch.toc_index or index
+            if self.narrativeChapterForTocIndex then
+                local narrative = self:narrativeChapterForTocIndex(pass_idx)
+                if narrative ~= nil then pass_idx = narrative end
+            end
+            needs_pass = self:chapterNeedsCompanionPass(pass_idx)
         else
-            needs_pass = not self:chapterHasStoredRelations(ch.toc_index or index)
+            local pass_idx = ch.toc_index or index
+            if self.narrativeChapterForTocIndex then
+                local narrative = self:narrativeChapterForTocIndex(pass_idx)
+                if narrative ~= nil then pass_idx = narrative end
+            end
+            needs_pass = not self:chapterHasStoredRelations(pass_idx)
         end
         if not needs_pass then return false end
         if already then
@@ -1336,8 +1354,13 @@ function XRayPlugin:checkPrefetchHorizon()
     end
 
     local cur_chap_name = expanded_toc[cur_chap_idx] and (expanded_toc[cur_chap_idx].parent_title or expanded_toc[cur_chap_idx].title) or "Unknown"
+    local cur_chap_number = cur_chap_idx
+    if self.narrativeChapterForTocIndex then
+        local narrative = self:narrativeChapterForTocIndex(cur_chap_idx)
+        if narrative ~= nil then cur_chap_number = narrative end
+    end
     self:log(string.format("XRayPlugin: Horizon check - Current page: %d (Chap %d: '%s'), Horizon: +%d chapters, Queued: %d upcoming chapters.",
-        cur_page, cur_chap_idx, tostring(cur_chap_name), horizon, #target_chapters))
+        cur_page, cur_chap_number, tostring(cur_chap_name), horizon, #target_chapters))
 
     if #target_chapters > 0 then
         self:queueSequentialChapterScan(target_chapters, false)
@@ -1420,7 +1443,12 @@ function XRayPlugin:onDocumentRerendered()
     self._box_cache_sig = nil
     self._entity_box_cache_sig = nil
     self.last_pageno = self.getCurrentPage and self:getCurrentPage() or self.last_pageno
-    if self._rebuildEntityPageBuckets then
+    -- Underlines are drawn for the visible chapter. Mark stored page numbers
+    -- stale and let the next paint refresh only that chapter.
+    if self.entity_xp_matches and #self.entity_xp_matches > 0 then
+        self._entity_pages_stale = true
+        self._entity_chapters_refreshed = nil
+    elseif self._rebuildEntityPageBuckets then
         self:_rebuildEntityPageBuckets()
     end
     if self.unit_xp_matches and self._rebuildUnitPageBuckets then
@@ -1973,7 +2001,10 @@ function XRayPlugin:autoLoadCache()
         self:log("XRayPlugin: Cache loaded successfully")
         -- Stage 1: Fast data restore (immediate)
         self.book_data = cached_data
-        self.characters = cached_data.characters or {}
+        if self.migrateChapterNumbering then
+            pcall(function() self:migrateChapterNumbering() end)
+        end
+        self.characters = self.book_data.characters or cached_data.characters or {}
         self.locations = cached_data.locations or {}
         self.timeline = cached_data.timeline or {}
         self.historical_figures = cached_data.historical_figures or {}
@@ -2108,6 +2139,9 @@ function XRayPlugin:autoLoadCache()
                     end)
                 end
                 self:log("XRayPlugin: Stage 3 - Repairing pages and deduplicating")
+                if self.migrateChapterNumbering then
+                    pcall(function() self:migrateChapterNumbering() end)
+                end
                 local utils = require(plugin_path .. "xray_utils")
                 local toc = utils:flattenTOC(self.ui.document:getToc())
                 self:assignTimelinePages(self.timeline, toc, false)

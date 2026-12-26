@@ -17,6 +17,7 @@ local SeriesGraph = require(plugin_path .. "xray_series_graph")
 local Gedcom = require(plugin_path .. "xray_gedcom")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local utils = require(plugin_path .. "xray_utils")
+local Horizon = require(plugin_path .. "xray_horizon")
 
 local M = {}
 
@@ -294,6 +295,7 @@ end
 function M:buildSeriesScanChapters(toc, is_non_narrative)
     local chapters = {}
     local numbered = 0
+    local narrative = Horizon.buildNarrativeChapterMap(toc, is_non_narrative)
     for i, entry in ipairs(toc or {}) do
         local title = entry.title or ""
         local skip = false
@@ -302,13 +304,15 @@ function M:buildSeriesScanChapters(toc, is_non_narrative)
         if not skip then
             local roman = roman_prefix(title)
             if roman then numbered = numbered + 1 end
+            local narrative_chapter = narrative.by_toc[entry.toc_index or i]
             table.insert(chapters, {
                 title = title,
                 page = entry.page,
                 xpointer = entry.xpointer,
                 toc_index = entry.toc_index or i,
                 depth = entry.depth,
-                numbered_index = roman and numbered or nil,
+                numbered_index = roman and numbered or (narrative_chapter == 0 and 0 or nil),
+                narrative_chapter = narrative_chapter,
                 scan_index = #chapters + 1,
             })
         end
@@ -966,8 +970,9 @@ function M:seriesScanHorizonIndex(book, chapters)
     if full_book then return nil end
     local page = self.getReadingProgressPage and self:getReadingProgressPage()
         or (self.getCurrentDocPage and self:getCurrentDocPage()) or nil
-    local toc_chapter = self.getCurrentChapterIndex and self:getCurrentChapterIndex(page) or nil
-    if not toc_chapter then return nil end
+    local toc_chapter = self.getCurrentTocIndex and self:getCurrentTocIndex(page)
+        or (self.getCurrentChapterIndex and self:getCurrentChapterIndex(page)) or nil
+    if toc_chapter == nil then return nil end
     local last = nil
     for _, chapter in ipairs(chapters or {}) do
         if (tonumber(chapter.toc_index) or 0) <= tonumber(toc_chapter) then
@@ -1016,12 +1021,31 @@ function M:_seriesScanProcess(job)
     local ChapterAnalyzer = require(plugin_path .. "xray_chapteranalyzer")
     local next_chapter = book.chapters[chapter.scan_index + 1]
     local text = ""
-    self:withSeriesScanBookState(book, book.cache, job.handle, function()
-        text = self:extractSeriesScanChapterText(job.handle, chapter, next_chapter) or ""
-    end)
+    -- The open book can yield between pages. A single getTextFromXPointers call
+    -- on a long chapter froze the reader for the whole scan step.
+    if job.handle and not job.handle.owned and not chapter._scan_text_ready
+        and ChapterAnalyzer.extractChapterTextYielding then
+        local hold = chapter
+        ChapterAnalyzer:extractChapterTextYielding(job.handle.ui, chapter, next_chapter, MAX_CHAPTER_CHARS, function(extracted)
+            hold._scan_text = extracted or ""
+            hold._scan_text_ready = true
+            if self.destroyed or not self:isSeriesScanActive() then return end
+            self:_seriesScanProcess(job)
+        end)
+        return
+    end
+    if chapter._scan_text_ready then
+        text = chapter._scan_text or ""
+        chapter._scan_text = nil
+        chapter._scan_text_ready = nil
+    else
+        self:withSeriesScanBookState(book, book.cache, job.handle, function()
+            text = self:extractSeriesScanChapterText(job.handle, chapter, next_chapter) or ""
+        end)
+    end
     if not text or #text < MIN_CHAPTER_CHARS then
         book.cache.chapters_fetched[chapter_id(chapter)] = true
-        RichFields.markChapterEnriched(book.cache, chapter, chapter.toc_index or chapter.scan_index)
+        RichFields.markChapterEnriched(book.cache, chapter, chapter.narrative_chapter or chapter.toc_index or chapter.scan_index)
         self:rememberSeriesScanEnrichment(book, book.cache)
         job.chapter_i = job.chapter_i + 1
         self:saveSeriesScanCache(book.path, book.cache)
@@ -1112,14 +1136,15 @@ function M:_seriesScanProcess(job)
         end
         self:withSeriesScanBookState(book, book.cache, job.handle, function()
             if self.mergeSequentialChapterDelta then
-                self:mergeSequentialChapterDelta(delta, chapter, chapter.toc_index or chapter.scan_index, true)
+                self:mergeSequentialChapterDelta(delta, chapter, chapter.narrative_chapter or chapter.toc_index or chapter.scan_index, true)
             end
+            local stored_chapter = chapter.narrative_chapter or chapter.toc_index or chapter.scan_index
             if self.mergeChapterRichFieldsFromDelta then
-                self:mergeChapterRichFieldsFromDelta(delta, chapter, chapter.toc_index or chapter.scan_index, {
+                self:mergeChapterRichFieldsFromDelta(delta, chapter, stored_chapter, {
                     book_index = book.index,
                 })
             else
-                RichFields.mergeChapterRichFields(self, delta, chapter, chapter.toc_index or chapter.scan_index, {
+                RichFields.mergeChapterRichFields(self, delta, chapter, stored_chapter, {
                     book_index = book.index,
                 })
             end
@@ -1134,7 +1159,7 @@ function M:_seriesScanProcess(job)
             end
         end)
         book.cache.chapters_fetched[chapter_id(chapter)] = true
-        RichFields.markChapterEnriched(book.cache, chapter, chapter.toc_index or chapter.scan_index)
+        RichFields.markChapterEnriched(book.cache, chapter, chapter.narrative_chapter or chapter.toc_index or chapter.scan_index)
         self:rememberSeriesScanEnrichment(book, book.cache)
         self:saveSeriesScanCache(book.path, book.cache)
         self:feedSeriesGraphFromScan(book, book.cache)
@@ -1147,7 +1172,7 @@ function M:_seriesScanProcess(job)
             pcall(function()
                 self:mergeChapterDeltaRelations(delta, {
                     book_index = book.index,
-                    chapter_index = chapter.toc_index or chapter.scan_index or chapter.numbered_index,
+                    chapter_index = chapter.narrative_chapter or chapter.toc_index or chapter.scan_index or chapter.numbered_index,
                     page_hint = chapter.page,
                     characters = feed_chars,
                     cache = book.cache,

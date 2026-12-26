@@ -1565,10 +1565,11 @@ function M:makeLinkedDescriptionWidget(text, opts)
         if ok_box and HtmlBoxWidget and Geom then
             -- Start short and grow: a tall first page leaves a blank band above the text.
             local line_h = math.max(font_px + 6, 18)
-            local box_h = math.min(max_h, line_h * 3)
-            local cap_h = math.max(max_h, math.floor(Screen:getHeight() * 0.7))
+            -- Layout on one tall page. A short first page splits the text, and a
+            -- tall page can leave a blank band above the first line.
+            local cap_h = math.max(max_h, math.floor(Screen:getHeight() * 1.6))
             local box = HtmlBoxWidget:new{
-                dimen = Geom:new{ w = opts.width, h = box_h },
+                dimen = Geom:new{ w = opts.width, h = cap_h },
                 html_link_tapped_callback = on_link,
             }
             local function layout_box()
@@ -1579,11 +1580,13 @@ function M:makeLinkedDescriptionWidget(text, opts)
                 box:setContent(html, css, font_px)
             end
             local laid_out = pcall(layout_box)
-            local grow = 0
-            while laid_out and box.page_count and box.page_count > 1 and box.dimen.h < cap_h and grow < 12 do
-                box.dimen.h = math.min(cap_h, box.dimen.h + line_h * 4)
-                laid_out = pcall(layout_box)
-                grow = grow + 1
+            if laid_out and box.page_count and box.page_count > 1 then
+                local grow = 0
+                while laid_out and box.page_count and box.page_count > 1 and grow < 8 do
+                    box.dimen.h = box.dimen.h + math.floor(Screen:getHeight() * 0.5)
+                    laid_out = pcall(layout_box)
+                    grow = grow + 1
+                end
             end
             if laid_out and (not box.page_count or box.page_count <= 1) then
                 local used = box.getSinglePageHeight and box:getSinglePageHeight()
@@ -1732,13 +1735,12 @@ function M:showCharacterDetails(character, opts)
     local align = self:isRTL() and "right" or "left"
     local vg_components = { align = align }
 
-    -- 1. Bold Name (no label)
-    table.insert(vg_components, TextBoxWidget:new{
-        text = ((self.getDisplayName and self:getDisplayName(character)) or character.name) or "???",
-        face = Font:getFace("cfont", fs),
-        width = title_group_width,
-        bold = true,
-        alignment = align,
+    Sheet.appendHeader(vg_components, ((self.getDisplayName and self:getDisplayName(character)) or character.name) or "???", {
+        width = title_group_width, face = Font:getFace("cfont", fs), fs = fs, align = align,
+        on_close = function()
+            if self.active_details_dialog then UIManager:close(self.active_details_dialog) end
+            self.active_details_dialog = nil
+        end,
     })
 
     local resolved_role, resolved_status, resolved_desc = self:resolveEntityState(character)
@@ -1930,13 +1932,12 @@ function M:showLocationDetails(loc_item, opts)
     local align = self:isRTL() and "right" or "left"
     local vg_components = { align = align }
 
-    -- 1. Bold Name (no label)
-    table.insert(vg_components, TextBoxWidget:new{
-        text = ((self.getDisplayName and self:getDisplayName(loc_item)) or loc_item.name) or "???",
-        face = Font:getFace("cfont", fs),
-        width = title_group_width,
-        bold = true,
-        alignment = align,
+    Sheet.appendHeader(vg_components, ((self.getDisplayName and self:getDisplayName(loc_item)) or loc_item.name) or "???", {
+        width = title_group_width, face = Font:getFace("cfont", fs), fs = fs, align = align,
+        on_close = function()
+            if self.active_details_dialog then UIManager:close(self.active_details_dialog) end
+            self.active_details_dialog = nil
+        end,
     })
 
     -- 2. Description (no label)
@@ -2081,13 +2082,12 @@ function M:showTermDetails(term, opts)
     local align = self:isRTL() and "right" or "left"
     local vg_components = { align = align }
 
-    -- 1. Bold Name (no label)
-    table.insert(vg_components, TextBoxWidget:new{
-        text = ((self.getDisplayName and self:getDisplayName(term)) or term.name) or "???",
-        face = Font:getFace("cfont", fs),
-        width = title_group_width,
-        bold = true,
-        alignment = align,
+    Sheet.appendHeader(vg_components, ((self.getDisplayName and self:getDisplayName(term)) or term.name) or "???", {
+        width = title_group_width, face = Font:getFace("cfont", fs), fs = fs, align = align,
+        on_close = function()
+            if self.active_details_dialog then UIManager:close(self.active_details_dialog) end
+            self.active_details_dialog = nil
+        end,
     })
 
     local resolved_definition = self:resolveDescriptionForPage(term)
@@ -3396,13 +3396,12 @@ function M:showTimelineEventDetails(ev, opts)
     local align = self:isRTL() and "right" or "left"
     local vg_components = { align = align }
 
-    -- 1. Chapter title (bold)
-    table.insert(vg_components, TextBoxWidget:new{
-        text      = SeriesManager.displayBookChapterLabel(ev.chapter, ev.source_book, self.loc),
-        face      = Font:getFace("cfont", fs),
-        width     = content_width,
-        bold      = true,
-        alignment = align,
+    Sheet.appendHeader(vg_components, SeriesManager.displayBookChapterLabel(ev.chapter, ev.source_book, self.loc), {
+        width = content_width, face = Font:getFace("cfont", fs), fs = fs, align = align,
+        on_close = function()
+            if self.active_details_dialog then UIManager:close(self.active_details_dialog) end
+            self.active_details_dialog = nil
+        end,
     })
 
     local event_text = ev.event or ""
@@ -3501,13 +3500,12 @@ function M:showHistoricalFigureDetails(fig, opts)
     local align = self:isRTL() and "right" or "left"
     local vg_components = { align = align }
 
-    -- 1. Bold Name (no label)
-    table.insert(vg_components, TextBoxWidget:new{
-        text = ((self.getDisplayName and self:getDisplayName(fig)) or fig.name) or "???",
-        face = Font:getFace("cfont", fs),
-        width = title_group_width,
-        bold = true,
-        alignment = align,
+    Sheet.appendHeader(vg_components, ((self.getDisplayName and self:getDisplayName(fig)) or fig.name) or "???", {
+        width = title_group_width, face = Font:getFace("cfont", fs), fs = fs, align = align,
+        on_close = function()
+            if self.active_details_dialog then UIManager:close(self.active_details_dialog) end
+            self.active_details_dialog = nil
+        end,
     })
 
     local bio = self:resolveDescriptionForPage(fig)

@@ -192,7 +192,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
         local f = io.open("/tmp/test_entity_book.epub.sdr/xray_entity_cache.cache", "r")
         assert.is_not_nil(f)
         local sig = f:read("*l")
-        assert.is_true(sig:find("^v[345678]|") ~= nil)
+        assert.is_true(sig:find("^v9|") ~= nil)
         f:close()
     end)
 
@@ -290,6 +290,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
             [1] = plugin.entity_xp_matches
         }
         plugin.last_pageno = 1
+        plugin.ui.paging.getCurrentPage = function() return 1 end
 
         plugin.ai_helper.settings.entity_mention_mode = "first"
         plugin:_resolveEntityHighlightBoxes()
@@ -310,6 +311,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
         }
         plugin.entity_matches_by_page = { [1] = plugin.entity_xp_matches }
         plugin.last_pageno = 1
+        plugin.ui.paging.getCurrentPage = function() return 1 end
 
         plugin.isEntityVisibleAtCurrentPosition = function(self_pl, ent)
             return false -- hidden behind spoiler gate
@@ -331,17 +333,17 @@ describe("xray_entityscanner async background scanning & overlay", function()
             { x = 100, y = 200, w = 120, h = 20, entity_name = "Sherlock Holmes", category = "character", matched_text = "Sherlock Holmes" }
         }
 
-        local lookup_called = false
+        local opened = nil
         plugin.lookup_manager = {
-            handleLookup = function(self_lm, name)
-                lookup_called = (name == "Sherlock Holmes")
+            showResult = function(_, item)
+                opened = item and item.name
             end
         }
 
         -- Tap inside box (105, 205)
         local handled = plugin:_handleEntityTap({ pos = { x = 105, y = 205 } })
         assert.is_true(handled)
-        assert.is_true(lookup_called)
+        assert.are.equal("Sherlock Holmes", opened)
 
         -- Tap outside box (50, 50)
         local missed = plugin:_handleEntityTap({ pos = { x = 50, y = 50 } })
@@ -474,8 +476,9 @@ describe("xray_entityscanner async background scanning & overlay", function()
             assert.is_not_nil(lookup["master peter"])
             assert.are.equal("Master Peter Cratchit", lookup["master peter"].canonical)
 
-            -- Cratchit is claimed by 3 entities, so it MUST NOT be registered as a derived term!
-            assert.is_nil(lookup["cratchit"])
+            -- A shared surname is still scanned. The chapter decides whether it can be shown.
+            assert.is_not_nil(lookup["cratchit"])
+            assert.is_true(lookup["cratchit"].ambiguous)
         end)
 
         it("deduplicates overlapping character intervals on the same text node keeping longest match", function()
@@ -799,7 +802,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
 
             local cache_dir = "/tmp/test_xray_legacy_cache_" .. tostring(os.time())
             os.execute("mkdir -p " .. cache_dir)
-            local legacy_sig = "v8|true|true|true|true|Sherlock Holmes||||1234:5678:b0"
+            local legacy_sig = "v9|true|true|true|true|Sherlock Holmes||||1234:5678:b0"
             local ok_save = plugin:saveEntityCache(cache_dir, {
                 {
                     start_xp = "xp_s1",
@@ -820,7 +823,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
             assert.are.equal("Sherlock Holmes", plugin.entity_xp_matches[1].entity_name)
 
             -- Earlier versions may hold wrongly underlined words, so they are scanned again
-            for _, old in ipairs({ "v6", "v7" }) do
+            for _, old in ipairs({ "v6", "v7", "v8" }) do
                 assert.is_true(plugin:saveEntityCache(cache_dir, {
                     { start_xp = "xp_s1", end_xp = "xp_e1", matched_text = "Sherlock Holmes",
                       category = "character", entity_name = "Sherlock Holmes", page = 1 },
@@ -871,7 +874,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
             end)
 
             it("accepts an unsorted cache of the current version", function()
-                local sig = "v8|true|true|true|true|Zed,Smith, John,Amy|Cato,Brutus|York,Bath||1:2"
+                local sig = "v9|true|true|true|true|Zed,Smith, John,Amy|Cato,Brutus|York,Bath||1:2"
                 assert.is_true(plugin:saveEntityCache(cache_dir, row, "t", sig))
                 assert.is_true(plugin:loadEntityCache(cache_dir))
                 assert.is_false(plugin._entity_cache_needs_refresh)
@@ -955,6 +958,76 @@ describe("xray_entityscanner async background scanning & overlay", function()
             xray_utils.isLowMemory = orig_low_mem
         end)
 
+        it("does not walk every underline when the current page window is empty", function()
+            local sync_rebuild_called = false
+            local orig_sync = plugin._rebuildEntityPageBuckets
+            plugin._rebuildEntityPageBuckets = function()
+                sync_rebuild_called = true
+            end
+            plugin.entity_xp_matches = {
+                { start_xp = "xp_1", end_xp = "xp_2", matched_text = "Sherlock Holmes", entity_name = "Sherlock Holmes", category = "character", page = 4 },
+            }
+            plugin.entity_matches_by_page = { [4] = plugin.entity_xp_matches }
+            plugin._entity_bucket_page_count = 10
+            plugin._entity_bucket_render_hash = "hash"
+            plugin.ui.document.getPageCount = function() return 10 end
+            plugin.ui.document.getDocumentRenderingHash = function() return "hash" end
+            plugin.ui.document.getPageFromXPointer = function() return 4 end
+            plugin.last_pageno = 1
+            plugin._entity_box_cache_sig = nil
+
+            plugin:_resolveEntityHighlightBoxes()
+            assert.is_false(sync_rebuild_called)
+            assert.are.equal(0, #plugin.entity_boxes)
+            plugin._rebuildEntityPageBuckets = orig_sync
+        end)
+
+        it("refreshes only the visible chapter when pagination changes", function()
+            local page_lookups = {}
+            plugin.entity_xp_matches = {
+                { start_xp = "xp_ch1", end_xp = "xp_ch1e", matched_text = "Sherlock Holmes", entity_name = "Sherlock Holmes", category = "character", page = 1 },
+                { start_xp = "xp_ch2", end_xp = "xp_ch2e", matched_text = "Holmes", entity_name = "Sherlock Holmes", category = "character", page = 8 },
+            }
+            plugin.entity_matches_by_page = {
+                [1] = { plugin.entity_xp_matches[1] },
+                [8] = { plugin.entity_xp_matches[2] },
+            }
+            plugin._entity_bucket_page_count = 10
+            plugin._entity_bucket_render_hash = "old_hash"
+            plugin._entity_pages_stale = true
+            plugin.ui.paging.getCurrentPage = function() return 2 end
+            plugin.ui.document.getPageCount = function() return 12 end
+            plugin.ui.document.getDocumentRenderingHash = function() return "new_hash" end
+            plugin.ui.document.getToc = function()
+                return {
+                    { title = "Chapter 1", page = 1, xpointer = "xp_ch1_start" },
+                    { title = "Chapter 2", page = 6, xpointer = "xp_ch2_start" },
+                }
+            end
+            plugin.ui.document.compareXPointers = function(_, xp1, xp2)
+                local order = { xp_ch1_start = 1, xp_ch1 = 2, xp_ch1e = 3, xp_ch2_start = 4, xp_ch2 = 5, xp_ch2e = 6 }
+                local a, b = order[xp1] or 0, order[xp2] or 0
+                if a == b then return 0 end
+                if b > a then return 1 end
+                return -1
+            end
+            plugin.ui.document.getPageFromXPointer = function(_, xp)
+                page_lookups[xp] = (page_lookups[xp] or 0) + 1
+                if xp == "xp_ch1" then return 2 end
+                if xp == "xp_ch2" then return 9 end
+                return 1
+            end
+            plugin._entity_box_cache_sig = nil
+
+            plugin:_resolveEntityHighlightBoxes()
+
+            assert.are.equal(1, page_lookups.xp_ch1)
+            assert.is_nil(page_lookups.xp_ch2)
+            assert.are.equal(2, plugin.entity_xp_matches[1].page)
+            assert.are.equal(8, plugin.entity_xp_matches[2].page)
+            assert.is_nil(plugin._entity_bucket_rebuilding)
+        end)
+
         it("schedules sliced page-bucket rebuild instead of blocking _resolveEntityHighlightBoxes", function()
             local sync_rebuild_called = false
             local orig_sync = plugin._rebuildEntityPageBuckets
@@ -998,6 +1071,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
             }
             plugin.entity_matches_by_page = { [1] = plugin.entity_xp_matches }
             plugin.last_pageno = 1
+            plugin.ui.paging.getCurrentPage = function() return 1 end
             plugin.ai_helper.settings.entity_mention_mode = "all"
 
             plugin.ui.document.getScreenBoxesFromPositions = function(self_doc, start_xp, end_xp)

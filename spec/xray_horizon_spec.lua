@@ -859,4 +859,92 @@ describe("xray_horizon_spec", function()
             assert.is_true(plugin:isEntityVisibleAtCurrentPosition(prior_term, 1, 1))
         end)
     end)
+
+    describe("narrative chapter numbers", function()
+        local toc
+
+        before_each(function()
+            toc = {
+                { title = "PROLOGUE", page = 4, depth = 1 },
+                { title = "PREMIÈRE PARTIE PHILIPPE PORTES-CLOSES", page = 8, depth = 1 },
+                { title = "I LA REINE BLANCHE", page = 10, depth = 2 },
+                { title = "II UN CARDINAL", page = 23, depth = 2 },
+                { title = "III LES PORTES DE LYON", page = 37, depth = 2 },
+                { title = "VI DE NEAUPHLE À SAINT-MARCEL", page = 72, depth = 2 },
+                { title = "DEUXIÈME PARTIE L'ARTOIS", page = 120, depth = 1 },
+                { title = "I L'ARRIVÉE DU COMTE ROBERT", page = 122, depth = 2 },
+                { title = "RÉPERTOIRE BIOGRAPHIQUE", page = 200, depth = 1 },
+            }
+            plugin.ui = plugin.ui or {}
+            plugin.ui.document = plugin.ui.document or {}
+            plugin.ui.document.getToc = function() return toc end
+            plugin.ui.document.getPageCount = function() return 220 end
+            plugin.ui.toc = {
+                getTocIndexByPage = function(_, page)
+                    local best = 1
+                    for i, entry in ipairs(toc) do
+                        if entry.page <= page then best = i end
+                    end
+                    return best
+                end,
+            }
+            plugin._cached_toc = toc
+            plugin._narrative_chapter_map = nil
+            plugin.isNonNarrativeChapter = plugin.isNonNarrativeChapter
+        end)
+
+        it("does not count parts and numbers the prologue 0", function()
+            local Horizon = require("xray_horizon")
+            local map = Horizon.buildNarrativeChapterMap(toc, function(title)
+                return plugin.isNonNarrativeChapter and plugin:isNonNarrativeChapter(title)
+            end)
+            assert.are.equal(0, map.by_toc[1])
+            assert.are.equal(0, map.by_toc[2])
+            assert.are.equal(1, map.by_toc[3])
+            assert.are.equal(3, map.by_toc[5])
+            assert.are.equal(4, map.by_toc[6])
+            assert.are.equal(4, map.by_toc[7])
+            assert.are.equal(5, map.by_toc[8])
+            assert.are.equal(5, map.by_toc[9])
+        end)
+
+        it("reports chapter 3 while reading III LES PORTES DE LYON", function()
+            assert.are.equal(5, plugin:getCurrentTocIndex(40))
+            assert.are.equal(3, plugin:getCurrentChapterIndex(40))
+            assert.are.equal(0, plugin:getCurrentChapterIndex(5))
+            assert.are.equal(4, plugin:getCurrentChapterIndex(80))
+            local start_p, end_p = plugin:getChapterPageBounds(3)
+            assert.are.equal(37, start_p)
+            assert.are.equal(71, end_p)
+        end)
+
+        it("remaps stored TOC indexes once and leaves prior-book gates alone", function()
+            plugin.book_data = {
+                series_index = 4,
+                characters = {
+                    {
+                        name = "Philippe",
+                        source_book = 2,
+                        visible_from = { chapter_index = 5, page_hint = 37 },
+                        states = { { chapter_index = 6, page_hint = 72 } },
+                    },
+                    {
+                        name = "Ancien",
+                        source = "series_prior",
+                        source_book = 1,
+                        visible_from = { chapter_index = 5 },
+                    },
+                },
+                chapter_relations = { ["4:5"] = { { from = "A", to = "B" } } },
+            }
+            plugin.characters = plugin.book_data.characters
+            plugin.saveCurrentBookCache = function() return true end
+            assert.is_true(plugin:migrateChapterNumbering())
+            assert.are.equal(3, plugin.book_data.characters[1].visible_from.chapter_index)
+            assert.are.equal(4, plugin.book_data.characters[1].states[1].chapter_index)
+            assert.are.equal(5, plugin.book_data.characters[2].visible_from.chapter_index)
+            assert.is_not_nil(plugin.book_data.chapter_relations["4:3"])
+            assert.is_false(plugin:migrateChapterNumbering())
+        end)
+    end)
 end)

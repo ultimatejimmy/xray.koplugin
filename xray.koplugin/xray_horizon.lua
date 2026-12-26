@@ -255,7 +255,131 @@ function M:getSpoilerPage()
     return self:getCurrentDocPage()
 end
 
-function M:getCurrentChapterIndex(current_page)
+local CHAPTER_NUMBERING = "narrative_v1"
+
+local function fold_chapter_title(title)
+    return tostring(title or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+end
+
+local function is_prologue_title(title)
+    local s = fold_chapter_title(title)
+    return s:match("^prologue") ~= nil
+        or s:match("^prolog%f[%A]") ~= nil
+        or s:match("^prologo") ~= nil
+        or s:match("^πρόλογος") ~= nil
+end
+
+local function is_part_title(title)
+    local s = fold_chapter_title(title)
+    return s:find("partie", 1, true) ~= nil
+        or s:match("^part%s+") ~= nil
+        or s:match("^book%s+") ~= nil
+        or s:match("^volume%s+") ~= nil
+        or s:match("^tome%s+") ~= nil
+end
+
+-- Parts group chapters. They are not chapters, even when the TOC lists them
+-- as their own entries. A shallower entry followed by a deeper one is the
+-- same kind of container.
+function M.buildNarrativeChapterMap(toc, is_non_narrative)
+    local map = { by_toc = {}, start_toc = {}, title = {} }
+    if type(toc) ~= "table" then return map end
+    local next_number = 0
+    local last = 0
+    local seen_chapter = false
+    for i, entry in ipairs(toc) do
+        local title = entry and entry.title or ""
+        local depth = tonumber(entry and entry.depth) or 1
+        local nxt = toc[i + 1]
+        local next_depth = nxt and (tonumber(nxt.depth) or 1) or nil
+        local container = is_part_title(title) or (next_depth ~= nil and next_depth > depth)
+        local non_narrative = false
+        if type(is_non_narrative) == "function" then
+            non_narrative = is_non_narrative(title) and true or false
+        end
+        local number
+        if is_prologue_title(title) and not seen_chapter then
+            number = 0
+            last = 0
+        elseif container or non_narrative then
+            number = last
+        else
+            next_number = next_number + 1
+            number = next_number
+            last = number
+            seen_chapter = true
+            map.start_toc[number] = i
+            map.title[number] = title
+        end
+        map.by_toc[i] = number
+        if number == 0 and not map.start_toc[0] and is_prologue_title(title) then
+            map.start_toc[0] = i
+            map.title[0] = title
+        end
+    end
+    return map
+end
+
+function M:narrativeChapterMap(toc)
+    local owned = toc == nil
+    toc = toc or self:flatReadingToc()
+    if type(toc) ~= "table" or #toc == 0 then return nil end
+    if owned and self._narrative_chapter_map and self._narrative_chapter_toc == toc then
+        return self._narrative_chapter_map
+    end
+    local map = M.buildNarrativeChapterMap(toc, function(title)
+        return self.isNonNarrativeChapter and self:isNonNarrativeChapter(title)
+    end)
+    if owned then
+        self._narrative_chapter_map = map
+        self._narrative_chapter_toc = toc
+    end
+    return map
+end
+
+function M:narrativeChapterForTocIndex(toc_index, toc)
+    toc_index = tonumber(toc_index)
+    if not toc_index then return nil end
+    local map = self:narrativeChapterMap(toc)
+    if not map then return nil end
+    return map.by_toc[toc_index]
+end
+
+function M:pageForNarrativeChapter(chapter_number, toc)
+    chapter_number = tonumber(chapter_number)
+    if chapter_number == nil then return nil end
+    toc = toc or self:flatReadingToc()
+    local map = self:narrativeChapterMap(toc)
+    local idx = map and map.start_toc[chapter_number]
+    local entry = idx and toc and toc[idx]
+    return entry and tonumber(entry.page) or nil
+end
+
+function M:titleForNarrativeChapter(chapter_number, toc)
+    chapter_number = tonumber(chapter_number)
+    if chapter_number == nil then return nil end
+    local map = self:narrativeChapterMap(toc)
+    return map and map.title[chapter_number] or nil
+end
+
+function M:isTocChapterContainer(entry, toc, index)
+    if not entry then return false end
+    local title = entry.title or entry.parent_title or ""
+    if is_part_title(title) then return true end
+    toc = toc or self:flatReadingToc()
+    index = tonumber(index)
+    if not index and toc then
+        for i, item in ipairs(toc) do
+            if item == entry then index = i; break end
+        end
+    end
+    local nxt = index and toc and toc[index + 1]
+    local depth = tonumber(entry.depth) or 1
+    local next_depth = nxt and (tonumber(nxt.depth) or 1) or nil
+    return next_depth ~= nil and next_depth > depth
+end
+
+function M:getCurrentTocIndex(current_page)
     current_page = current_page or self:getSpoilerPage()
     if not self.ui or not self.ui.document then return 1 end
 
@@ -267,13 +391,7 @@ function M:getCurrentChapterIndex(current_page)
     end)
     if toc_idx and toc_idx > 0 then return toc_idx end
 
-    local raw_toc
-    pcall(function()
-        if self.ui.document.getToc then
-            raw_toc = self.ui.document:getToc()
-        end
-    end)
-    local toc = utils:flattenTOC(raw_toc)
+    local toc = self:flatReadingToc()
     if not toc or #toc == 0 then return 1 end
     local best_idx = 1
     local max_page = -1
@@ -288,6 +406,142 @@ function M:getCurrentChapterIndex(current_page)
         end
     end
     return best_idx
+end
+
+function M:getCurrentChapterIndex(current_page)
+    local toc_idx = self:getCurrentTocIndex(current_page)
+    local narrative = self:narrativeChapterForTocIndex(toc_idx)
+    if narrative ~= nil then return narrative end
+    return toc_idx or 1
+end
+
+local function remap_stored_chapter(value, map)
+    local n = tonumber(value)
+    if n == nil or not map then return value end
+    local mapped = map.by_toc[n]
+    if mapped == nil then return value end
+    return mapped
+end
+
+local function walk_remap_chapters(node, map, seen, current_book, inherited_book, require_book)
+    if type(node) ~= "table" then return end
+    -- A table can be shared with a prior-book copy. Skipping that copy must not
+    -- mark the table done, or the current-book visit would leave old TOC indexes.
+    if seen[node] == "done" then return end
+    -- source_book is the book where a person first appeared. Returning characters
+    -- keep that mark, but their chapter gates in this cache belong to this book.
+    local foreign = node.source == "series_prior"
+    if foreign then
+        if seen[node] ~= "skipped" then seen[node] = "skipped" end
+        return
+    end
+    seen[node] = "done"
+    local book = tonumber(node.book_index) or inherited_book
+    local book_ok
+    if require_book then
+        book_ok = book ~= nil and current_book ~= nil and book == current_book
+    else
+        book_ok = book == nil or current_book == nil or book == current_book
+    end
+    if node.chapter_index ~= nil and book_ok then
+        node.chapter_index = remap_stored_chapter(node.chapter_index, map)
+    end
+    for _, child in pairs(node) do
+        if type(child) == "table" then
+            walk_remap_chapters(child, map, seen, current_book, book, require_book)
+        end
+    end
+end
+
+local function remap_chapter_keys(tbl, map, book_index)
+    if type(tbl) ~= "table" or not map then return tbl, false end
+    local changed = false
+    local out = {}
+    for key, value in pairs(tbl) do
+        local new_key = key
+        local book, chap = tostring(key):match("^(%d+):(%-?%d+)$")
+        if chap and (book_index == nil or tonumber(book) == tonumber(book_index)) then
+            local mapped = map.by_toc[tonumber(chap)]
+            if mapped ~= nil then
+                new_key = tostring(book) .. ":" .. tostring(mapped)
+            end
+        elseif tostring(key):match("^%-?%d+$") then
+            local mapped = map.by_toc[tonumber(key)]
+            if mapped ~= nil then new_key = tostring(mapped) end
+        end
+        if new_key ~= key then changed = true end
+        if out[new_key] == nil then
+            out[new_key] = value
+        elseif type(out[new_key]) == "table" and type(value) == "table" then
+            for _, item in ipairs(value) do
+                table.insert(out[new_key], item)
+            end
+            changed = true
+        end
+    end
+    return out, changed
+end
+
+function M:migrateChapterNumbering()
+    local data = self.book_data
+    if type(data) ~= "table" then return false end
+    if data.chapter_numbering == CHAPTER_NUMBERING then return false end
+    local toc = self:flatReadingToc()
+    local map = self:narrativeChapterMap(toc)
+    if not map or not next(map.by_toc) then return false end
+    local book = tonumber(data.series_index or data.book_index)
+    walk_remap_chapters(data, map, {}, book, book, false)
+    if type(data.chapter_relations) == "table" then
+        data.chapter_relations = remap_chapter_keys(data.chapter_relations, map, book)
+    end
+    if type(data.chapter_narratives) == "table" then
+        data.chapter_narratives = remap_chapter_keys(data.chapter_narratives, map, book)
+    end
+    if type(data.companion_repair_attempted) == "table" then
+        data.companion_repair_attempted = remap_chapter_keys(data.companion_repair_attempted, map, book)
+        self._companion_repair_attempted = data.companion_repair_attempted
+    end
+    data.chapter_numbering = CHAPTER_NUMBERING
+    self.characters = data.characters or self.characters
+    self.locations = data.locations or self.locations
+    self.timeline = data.timeline or self.timeline
+    self.historical_figures = data.historical_figures or self.historical_figures
+    self.terms = data.terms or self.terms
+    if self.saveCurrentBookCache then
+        pcall(function() self:saveCurrentBookCache(data) end)
+    end
+    if self.log then
+        self:log("XRayPlugin: Chapter numbers now skip parts; prologue is chapter 0.")
+    end
+    return true
+end
+
+function M:migrateGraphChapterNumbering(graph, book_index)
+    if type(graph) ~= "table" then return false end
+    book_index = tonumber(book_index)
+    if not book_index then return false end
+    graph.chapter_numbering = graph.chapter_numbering or {}
+    if graph.chapter_numbering[book_index] == CHAPTER_NUMBERING
+        or graph.chapter_numbering[tostring(book_index)] == CHAPTER_NUMBERING then
+        return false
+    end
+    local map = self:narrativeChapterMap()
+    if not map or not next(map.by_toc) then return false end
+    walk_remap_chapters(graph, map, {}, book_index, nil, true)
+    if tonumber(graph.built_book) == book_index and graph.built_chapter ~= nil then
+        graph.built_chapter = remap_stored_chapter(graph.built_chapter, map)
+    end
+    if type(graph.chapter_narratives) == "table" then
+        graph.chapter_narratives = remap_chapter_keys(graph.chapter_narratives, map, book_index)
+    end
+    graph.chapter_numbering[book_index] = CHAPTER_NUMBERING
+    if self.getSeriesGraphStore and graph.series_slug then
+        local store = self:getSeriesGraphStore()
+        if store and store.save then
+            pcall(function() store:save(graph.series_slug, graph) end)
+        end
+    end
+    return true
 end
 
 function M:hasEntityEvolution(entity)
@@ -305,17 +559,31 @@ end
 
 function M:getChapterPageBounds(cur_chap)
     cur_chap = tonumber(cur_chap)
-    if not cur_chap then return nil, nil end
+    if cur_chap == nil then return nil, nil end
     local toc = (self._getFlatToc and self:_getFlatToc()) or (self.ui and self.ui.document and self.ui.document.getToc and utils:flattenTOC(self.ui.document:getToc()))
     if not toc or next(toc) == nil then return nil, nil end
-    local entry = toc[cur_chap]
+    local map = self.narrativeChapterMap and self:narrativeChapterMap(toc)
+    local start_idx = map and map.start_toc[cur_chap] or nil
+    -- Callers that still pass a TOC index keep working when that entry is the chapter start.
+    if not start_idx and toc[cur_chap] and (not map or map.start_toc[map.by_toc[cur_chap]] == cur_chap) then
+        start_idx = cur_chap
+    end
+    local entry = start_idx and toc[start_idx]
     if not entry or not entry.page then return nil, nil end
     local start_p = tonumber(entry.page)
-    local next_entry = toc[cur_chap + 1]
     local end_p = nil
-    if next_entry and next_entry.page then
-        end_p = tonumber(next_entry.page) - 1
-    else
+    local owner = map and map.by_toc[start_idx] or cur_chap
+    for i = (start_idx or cur_chap) + 1, #toc do
+        local next_number = map and map.by_toc[i]
+        local starts_new = map and map.start_toc[next_number] == i and next_number ~= owner
+        if starts_new or (not map and toc[i]) then
+            if toc[i] and toc[i].page then
+                end_p = tonumber(toc[i].page) - 1
+            end
+            break
+        end
+    end
+    if not end_p then
         local total_p = self.ui and self.ui.document and self.ui.document.getPageCount and self.ui.document:getPageCount()
         end_p = tonumber(total_p)
     end

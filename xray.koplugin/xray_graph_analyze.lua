@@ -603,7 +603,19 @@ function M:collectGraphAnalyzeExistingRelations(graph, people, ctx, store)
     for id, name in pairs(ids) do
         for _, row in ipairs(store:listRelations(graph, id, ctx) or {}) do
             if ids[row.other_id] then
-                table.insert(lines, string.format("- %s — %s — %s", name, tostring(row.role or row.kind), ids[row.other_id]))
+                local role = tostring(row.pair_label or row.role or row.kind)
+                local lang = ctx and ctx.language
+                if lang and store.relationLanguage then
+                    lang = store:relationLanguage(graph, ctx)
+                end
+                local flag = ""
+                if lang and role ~= "" then
+                    local RelationLabels = require(plugin_path .. "xray_relation_labels")
+                    if RelationLabels.needsLanguage(role, lang) then
+                        flag = " [label is not in the output language; rewrite it]"
+                    end
+                end
+                table.insert(lines, string.format("- %s — %s — %s%s", name, role, ids[row.other_id], flag))
             end
         end
     end
@@ -631,7 +643,7 @@ function M:buildGraphAnalyzePrompt(people, ctx, book_text, cache_notes, extra)
 
     local prompt = table.concat({
         "You extract relationships for a series character graph.",
-        "This is a CATCH-UP pass: propose only still-missing links.",
+        "This is a CATCH-UP pass: propose still-missing links, and rewrite stored labels that are not in the output language.",
         "Book: " .. tostring(title),
         "Series: " .. tostring(series),
         extra.title and ("Chapter batch: " .. tostring(extra.title)) or "",
@@ -640,7 +652,7 @@ function M:buildGraphAnalyzePrompt(people, ctx, book_text, cache_notes, extra)
         "KNOWN PEOPLE (use these exact names or ids; do NOT invent new people):",
         self:buildGraphAnalyzeManifest(people),
         "",
-        "ALREADY KNOWN RELATIONSHIPS (do not repeat these):",
+        "ALREADY KNOWN RELATIONSHIPS (do not repeat these, except to rewrite a label that is not in the output language):",
         extra.existing_relations or "(none yet)",
         "",
         "CACHE NOTES / CHARACTER SHEETS:",
@@ -653,6 +665,7 @@ function M:buildGraphAnalyzePrompt(people, ctx, book_text, cache_notes, extra)
         "- Return relationships ONLY among the known people listed above.",
         "- Propose only links that are still missing from ALREADY KNOWN RELATIONSHIPS.",
         "- If a known pair has no pair label, or a directed pair is missing the reverse role, return that missing label or reciprocal for the existing pair. Do not invent a new relationship.",
+        "- If a known role, reciprocal, or pair label is not written in the output language, return that same pair again with rela, reciprocal, and label rewritten in the output language. Keep the meaning. Do not invent a new relationship.",
         "- Blood and family links are mandatory whenever the cached sheets state or clearly confirm them.",
         "- Distinguish blood/family (kind=FAM) from other links (kind=ASSO).",
         "- FAM type must be one of: spouse, parent, child, sibling, grandparent, grandchild, uncle, aunt, niece, nephew, cousin.",
@@ -660,10 +673,10 @@ function M:buildGraphAnalyzePrompt(people, ctx, book_text, cache_notes, extra)
         "- For child, `from` is the child and `to` is the parent.",
         "- For grandparent, `from` is the grandparent and `to` is the grandchild.",
         "- For uncle or aunt, `from` is the uncle or aunt and `to` is the niece or nephew.",
-        "- ASSO needs a short rela: the role of `from` toward `to`, a few words, such as Ally, Rival, Mentor, Servant, plus a note or quote that makes the link concrete.",
+        "- ASSO needs a short rela: the role of `from` toward `to`, a few words, written in the output language, plus a note or quote that makes the link concrete. Name roles such as ally, rival, mentor, or servant in that language, never as English words unless the output language is English.",
         "- If `to` has a different role toward `from`, put that other role in `reciprocal`. Leave reciprocal empty when both directions use the same name, including gendered pairs such as amant/amante.",
         "- Write one relation object per pair. Never join the two directions into one rela. Use \" / \" only for several aspects of the same pair, for example \"amis / amants\".",
-        "- Every relation needs a `label`: one short undirected phrase for the pair, in the output language, when the pair is named the same both ways. Examples: frères, époux, père et fils.",
+        "- Every relation needs a `label`: one short undirected phrase for the pair, in the output language, when the pair is named the same both ways.",
         "- For a directed pair whose two roles differ, label may stay empty.",
         "- The label and the roles must match the supplied notes. Do not invent an aspect, and do not write two directional sentences.",
         "- Attach visible_from.book_index and visible_from.chapter_index when you can.",
@@ -671,9 +684,12 @@ function M:buildGraphAnalyzePrompt(people, ctx, book_text, cache_notes, extra)
         "- Skip uncertain guesses. Other links are welcome only when they are real and evidenced.",
         "",
         "Return ONLY JSON of this shape:",
-        '{"relations":[{"kind":"ASSO","type":"asso","from":"Name A","to":"Name B","rela":"Mentor","reciprocal":"Disciple","label":"","note":"","quote":"","visible_from":{"book_index":1,"chapter_index":1}},{"kind":"FAM","type":"sibling","from":"Name A","to":"Name B","rela":"","reciprocal":"","label":"frères","note":"","quote":"","visible_from":{"book_index":1,"chapter_index":1}}]}',
+        '{"relations":[{"kind":"ASSO","type":"asso","from":"Name A","to":"Name B","rela":"role in the output language","reciprocal":"","label":"pair phrase in the output language","note":"","quote":"","visible_from":{"book_index":1,"chapter_index":1}},{"kind":"FAM","type":"sibling","from":"Name A","to":"Name B","rela":"","reciprocal":"","label":"pair phrase in the output language","note":"","quote":"","visible_from":{"book_index":1,"chapter_index":1}}]}',
     }, "\n")
 
+    if helper and helper.relationLanguageInstruction then
+        prompt = prompt .. "\n\n" .. helper:relationLanguageInstruction()
+    end
     if helper and helper.getTargetLanguageMandate then
         prompt = prompt .. "\n\n" .. helper:getTargetLanguageMandate()
     end
@@ -769,6 +785,17 @@ function M:_graphAnalyzeProcess(job)
 
     discreet(self:getGraphAnalyzeProgressText())
     local graph, ctx, store = self:loadOrCreateSeriesGraph()
+    local lang = (self.loc and self.loc.getLanguage and self.loc:getLanguage())
+        or (self.ai_helper and self.ai_helper.getEffectiveOutputLanguage and self.ai_helper:getEffectiveOutputLanguage())
+        or "fr"
+    ctx.language = lang
+    if store.relocalizeRelationLabels then
+        local rewritten = store:relocalizeRelationLabels(graph, lang)
+        if rewritten and rewritten > 0 then
+            store:save(ctx.slug, graph)
+            self._series_graph = graph
+        end
+    end
     local people = self:resolveGraphAnalyzeBatchPeople(batch, graph, ctx, store)
     if #people < 2 then
         job.batch_i = (job.batch_i or 1) + 1
@@ -783,6 +810,7 @@ function M:_graphAnalyzeProcess(job)
         book_index = batch.book_index,
         chapter_index = batch.chapter_index,
         page = ctx.page,
+        language = lang,
         full_book = ctx.full_book and tonumber(batch.book_index) < tonumber(ctx.book_index),
     }
     if not ctx.full_book and tonumber(batch.book_index) == tonumber(ctx.book_index) then
@@ -870,6 +898,7 @@ function M:_graphAnalyzeProcess(job)
         local merge_ctx = {
             book_index = batch.book_index,
             chapter_index = batch.chapter_index,
+            language = lang,
             require_visible = not previous,
             full_book = previous and true or false,
         }
@@ -1192,15 +1221,19 @@ function M:buildPairRelationPrompt(person, other, ctx, notes)
         "- Other links use kind=ASSO and a short rela: the role of `from` toward `to`, plus a note or quote that makes the link concrete.",
         "- If the other person has a different role in return, put that role in `reciprocal`. Leave reciprocal empty when both directions use the same name.",
         "- Write one relation object per pair. Never join the two directions into one rela. Use \" / \" only for several aspects of the same pair.",
-        "- Every relation needs a `label`: one short undirected phrase for the pair, in the output language, when the pair is named the same both ways. Examples: frères, époux, amis / amants.",
+        "- Every relation needs a `label`: one short undirected phrase for the pair, in the output language, when the pair is named the same both ways.",
+        "- Write rela, reciprocal, and label in the output language. Do not use English role words unless the output language is English.",
         "- For a directed pair whose two roles differ, label may stay empty.",
         "- If the pair has more than one real aspect, join them with \" / \".",
         "- If the notes do not establish a real link, return {\"relations\":[]}.",
         "- Do NOT invent a link.",
         "",
         "Return ONLY JSON of this shape:",
-        '{"relations":[{"kind":"FAM","type":"grandparent","from":"Name A","to":"Name B","rela":"","reciprocal":"","label":"grand-père et petit-fils","note":"","quote":""},{"kind":"ASSO","type":"asso","from":"Name A","to":"Name B","rela":"Mentor","reciprocal":"Disciple","label":"","note":"","quote":""}]}',
+        '{"relations":[{"kind":"FAM","type":"grandparent","from":"Name A","to":"Name B","rela":"","reciprocal":"","label":"pair phrase in the output language","note":"","quote":""},{"kind":"ASSO","type":"asso","from":"Name A","to":"Name B","rela":"role in the output language","reciprocal":"","label":"","note":"","quote":""}]}',
     }, "\n")
+    if helper and helper.relationLanguageInstruction then
+        prompt = prompt .. "\n\n" .. helper:relationLanguageInstruction()
+    end
     if helper and helper.getTargetLanguageMandate then
         prompt = prompt .. "\n\n" .. helper:getTargetLanguageMandate()
     end

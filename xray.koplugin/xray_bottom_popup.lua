@@ -330,9 +330,14 @@ function XRayBottomPopup:_buildContent()
 
     local icon_box = math.floor(fs * 1.8)
     local icon_gap = math.max(6, math.floor(fs * 0.4))
+    -- The reading font can be small. The close cross still needs a finger-sized target.
+    local close_icon = math.max(math.floor(fs * 1.1), Screen.scaleBySize and Screen:scaleBySize(40) or 40)
+    local close_box = math.max(icon_box, Screen.scaleBySize and Screen:scaleBySize(64) or 64)
     local function make_icon_btn(bdef, is_focused)
         -- No box around the icon unless it has hardware-key focus
         local border = is_focused and 3 or 0
+        local box = bdef.icon == "x.svg" and close_box or icon_box
+        local glyph = bdef.icon == "x.svg" and close_icon or math.floor(fs * 1.1)
         local frame = FrameContainer:new{
             padding    = 0,
             margin     = 0,
@@ -340,11 +345,11 @@ function XRayBottomPopup:_buildContent()
             bordersize = border,
             color      = Blitbuffer.COLOR_BLACK,
             CenterContainer:new{
-                dimen = Geom:new{ w = icon_box - 2 * border, h = icon_box - 2 * border },
+                dimen = Geom:new{ w = box - 2 * border, h = box - 2 * border },
                 ImageWidget:new{
                     file = getAssetPath(bdef.icon),
-                    width = math.floor(fs * 1.1),
-                    height = math.floor(fs * 1.1),
+                    width = glyph,
+                    height = glyph,
                     scale_factor = 0,
                     is_icon = true,
                     alpha = true,
@@ -352,7 +357,7 @@ function XRayBottomPopup:_buildContent()
             },
         }
         local item = InputContainer:new{ frame }
-        item.getSize = function() return { w = icon_box, h = icon_box } end
+        item.getSize = function() return { w = box, h = box } end
         item.ges_events = {
             Tap = { GestureRange:new{ ges = "tap", range = function()
                 return frame.dimen or Geom:new{ x = -1, y = -1, w = 1, h = 1 }
@@ -672,7 +677,7 @@ function XRayBottomPopup:_buildContent()
                 icons_w = icons_w + icon_gap
             end
             table.insert(icons, b)
-            icons_w = icons_w + icon_box
+            icons_w = icons_w + b:getSize().w
         end
     end
     local name_widget = make_text(tostring(e.name or "?"), face_normal, "justify", true,
@@ -693,11 +698,24 @@ function XRayBottomPopup:_buildContent()
     end
 
     local body = VerticalGroup:new(vg_components)
-    local max_popup_h = sh - (Screen.scaleBySize and Screen:scaleBySize(12) or 12)
+    -- Frame padding and the name row sit outside the body. Leaving them out of
+    -- the budget makes the sheet taller than the screen, and the name is clipped.
+    local line_h = (Size.line and Size.line.thick) or 2
+    local pad_top_px = math.max(math.floor(fs * 0.9), Screen.scaleBySize and Screen:scaleBySize(36) or 36)
+    local pad_bottom_px = math.floor(fs * 0.85)
+    if Device:isAndroid() then
+        local safe_bottom = Screen.scaleBySize and Screen:scaleBySize(20) or 20
+        pad_bottom_px = pad_bottom_px + safe_bottom
+    end
     local name_h = widget_height(name_widget)
     local btn_h = widget_height(btn_row)
-    local chrome_h = name_h + btn_h + math.floor(fs * 1.6) + 8
-    local body_budget = math.max(math.floor(sh * 0.28), max_popup_h - chrome_h)
+    local name_gap = math.max(8, math.floor(fs * 0.25))
+    local btn_gap = 0
+    if btn_row and #btn_row > 0 then
+        btn_gap = has_read_more and math.max(14, gap * 3) or math.max(18, gap * 4)
+    end
+    local chrome_h = line_h + pad_top_px + pad_bottom_px + name_h + name_gap + btn_h + btn_gap
+    local body_budget = math.max(math.floor(sh * 0.22), sh - chrome_h)
     local body_widget = body
     if widget_height(body) > body_budget then
         local ok_scroll, ScrollableContainer = pcall(require, "ui/widget/container/scrollablecontainer")
@@ -712,30 +730,19 @@ function XRayBottomPopup:_buildContent()
     end
 
     local vg_parts = { align = "left", name_widget }
-    table.insert(vg_parts, VerticalSpan:new{ width = math.max(8, math.floor(fs * 0.25)) })
+    table.insert(vg_parts, VerticalSpan:new{ width = name_gap })
     table.insert(vg_parts, body_widget)
     if btn_row and #btn_row > 0 then
-        table.insert(vg_parts, VerticalSpan:new{ width = has_read_more and math.max(14, gap * 3) or math.max(18, gap * 4) })
+        table.insert(vg_parts, VerticalSpan:new{ width = btn_gap })
         table.insert(vg_parts, btn_row)
     end
     local vg = VerticalGroup:new(vg_parts)
 
     -- ── frame: line flush on top, then padded content ─────────────────────
-    local line_h    = (Size.line and Size.line.thick) or 2
     local separator = LineWidget:new{
         dimen      = Geom:new{ w = sw, h = line_h },
         background = Blitbuffer.COLOR_DARK_GRAY,
     }
-
-    local pad_top_px    = math.floor(fs * 0.55)
-    local pad_bottom_px = math.floor(fs * 0.85)
-    if Device:isAndroid() then
-        local safe_bottom = 20
-        if Screen.scaleBySize then
-            safe_bottom = Screen:scaleBySize(20)
-        end
-        pad_bottom_px = pad_bottom_px + safe_bottom
-    end
 
     local outer_vg = VerticalGroup:new{
         align = "left",

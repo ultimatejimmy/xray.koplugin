@@ -28,6 +28,25 @@ local function _getCurrentPage(plugin)
     return utils:getCurrentPage(plugin)
 end
 
+local function _locText(plugin, key, fallback)
+    if plugin and plugin.loc and plugin.loc.t then
+        local text = plugin.loc:t(key)
+        if text and text ~= key then return text end
+    end
+    return fallback
+end
+
+-- Background chapter work should stay readable without blocking the page.
+local function _chapterScanToast(text, timeout)
+    if not text or text == "" then return end
+    local ok, Notification = pcall(require, "ui/widget/notification")
+    if ok and Notification then
+        UIManager:show(Notification:new{ text = text, timeout = timeout or 3 })
+        return
+    end
+    UIManager:show(InfoMessage:new{ text = text, timeout = timeout or 3 })
+end
+
 local M = {}
 
 function M:isRequestTimedOut(started_at, timeout_seconds)
@@ -642,6 +661,16 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
     local function notifyComplete(success, err_code, err_msg)
         if completed then return end
         completed = true
+        if is_silent and self._auto_chapter_fetch_announced then
+            self._auto_chapter_fetch_announced = nil
+            if success then
+                _chapterScanToast(_locText(self, "auto_chapter_fetch_done",
+                    "Chapter extraction finished."))
+            elseif err_code ~= "ALREADY_COVERED" and err_code ~= "cancelled" then
+                _chapterScanToast(_locText(self, "auto_chapter_fetch_failed",
+                    "Chapter extraction did not finish."), 4)
+            end
+        end
         if on_complete_cb then
             pcall(on_complete_cb, success, err_code, err_msg)
         end
@@ -901,6 +930,11 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
             return
         end
 
+        if is_silent then
+            self._auto_chapter_fetch_announced = true
+            _chapterScanToast(_locText(self, "auto_chapter_fetch_started",
+                "Extracting the current chapter in the background."))
+        end
         local book_text = self.chapter_analyzer:getTextForAnalysis(self.ui, 20000, nil, end_page_analysis, first_missing_page, nil, current_story)
         local known_chapters = {}
         if is_update and self.timeline then
@@ -3522,6 +3556,12 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         chapter = chapter or {}
     end
     chapter_idx = chapter_idx or chapter.toc_index or 1
+    local toc_idx = tonumber(chapter.toc_index) or tonumber(chapter_idx)
+    local narrative = chapter.narrative_chapter
+    if narrative == nil and self.narrativeChapterForTocIndex and toc_idx then
+        narrative = self:narrativeChapterForTocIndex(toc_idx)
+    end
+    if narrative ~= nil then chapter_idx = narrative end
     local ch_title = chapter.title or ("Chapter " .. tostring(chapter_idx))
     local ch_page = tonumber(chapter.page)
     local ch_end_page = tonumber(chapter.end_page) or ch_page
@@ -3552,9 +3592,9 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         local st = nil
         if ch_page then
             st = self:getCurrentStory(ch_page)
-        elseif chapter_idx and self.chapter_analyzer and self.chapter_analyzer.getStoryForTocIndex then
+        elseif toc_idx and self.chapter_analyzer and self.chapter_analyzer.getStoryForTocIndex then
             local custom_depth = self.book_data and self.book_data.story_toc_depth
-            st = self.chapter_analyzer:getStoryForTocIndex(self.ui, chapter_idx, custom_depth)
+            st = self.chapter_analyzer:getStoryForTocIndex(self.ui, toc_idx, custom_depth)
         end
         if st then
             ch_story_id = st.story_id
@@ -4304,8 +4344,8 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     end
                 end
             end
-            if not st and chapter_idx then
-                st = self.chapter_analyzer:getStoryForTocIndex(self.ui, chapter_idx)
+            if not st and (chapter and chapter.toc_index or chapter_idx) then
+                st = self.chapter_analyzer:getStoryForTocIndex(self.ui, (chapter and chapter.toc_index) or chapter_idx)
             end
             if st then
                 ch_story_id = st.story_id
@@ -4484,6 +4524,14 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         end
         if ch then
             ch.toc_index = idx or ch.toc_index or 1
+            if self.narrativeChapterForTocIndex then
+                ch.narrative_chapter = self:narrativeChapterForTocIndex(ch.toc_index)
+            end
+            if self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, ch.toc_index) then
+                ch = nil
+            end
+        end
+        if ch then
             if self.isAnthologyMode and self:isAnthologyMode() and self.chapter_analyzer then
                 local st = self.chapter_analyzer:getStoryForTocIndex(self.ui, ch.toc_index)
                 if st then
@@ -4552,11 +4600,27 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 self.active_sequential_total_chapters
             )
         end
+        -- Automatic scans have no progress callback. Show the same chapter
+        -- count the manual scan puts in the menu.
+        if not self.active_sequential_is_manual and not self.active_sequential_user_requested then
+            local done = self.active_sequential_completed_chapters or self.active_sequential_completed or 0
+            local total = self.active_sequential_total_chapters or self.active_sequential_total or 0
+            if done > 0 and done ~= self._auto_scan_progress_done then
+                self._auto_scan_progress_done = done
+                local fmt = _locText(self, "pregeneration_progress", "Scanning this book: chapter %d of %d...")
+                _chapterScanToast(string.format(fmt, done, total))
+            end
+        end
     end
 
     local scan_mode = is_manual and "Manual full-book pre-generation" or "Horizon prefetch"
     self:log(string.format("XRayPlugin: %s started - %d chapters (%d segments) queued.",
         scan_mode, self.active_sequential_total_chapters, self.active_sequential_total))
+    if not is_manual and not self.active_sequential_user_requested and not self.is_sequential_scan_active then
+        self._auto_scan_progress_done = nil
+        _chapterScanToast(_locText(self, "auto_chapter_scan_started",
+            "Automatic chapter scan started in the background."))
+    end
 
     -- If a scan is already running, re-targeting the queue is sufficient;
     -- the running step will pick up from the new active_sequential_queue when finished.
@@ -4579,11 +4643,21 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
 
     local function finishScan(success, err_msg)
         releaseSequentialSlot()
+        local auto_scan = not self.active_sequential_is_manual and not self.active_sequential_user_requested
         self.is_sequential_scan_active = false
         self.active_sequential_queue = nil
         local cb = self.active_sequential_on_done
         self.active_sequential_on_done = nil
         self.active_sequential_on_progress = nil
+        if auto_scan then
+            if success and (batches_processed or 0) > 0 then
+                _chapterScanToast(_locText(self, "auto_chapter_scan_done",
+                    "Automatic chapter scan finished."), 4)
+            elseif not success then
+                _chapterScanToast(_locText(self, "auto_chapter_scan_failed",
+                    "Automatic chapter scan did not finish."), 4)
+            end
+        end
         if success then
             if self.sortTimelineByTOC and self.timeline and #self.timeline > 1 then
                 self:sortTimelineByTOC(self.timeline)
@@ -4725,7 +4799,9 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 local ch_text
                 if candidate._scan_text_ready then
                     ch_text = candidate._scan_text
-                elseif not self.active_sequential_is_manual and ChapterAnalyzer.extractChapterTextYielding then
+                    candidate._scan_text = nil
+                    candidate._scan_text_ready = nil
+                elseif ChapterAnalyzer.extractChapterTextYielding then
                     local hold = candidate
                     ChapterAnalyzer:extractChapterTextYielding(self.ui, candidate, next_chapter, 50000, function(text)
                         hold._scan_text = text or ""
@@ -5003,7 +5079,8 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                         local target_idx = ch_delta.chapter_index
                                         if target_idx then
                                             for _, bi in ipairs(batch_items) do
-                                                if (bi.toc_index or bi.chapter_index) == target_idx then
+                                                if (bi.narrative_chapter or bi.toc_index or bi.chapter_index) == target_idx
+                                                    or bi.toc_index == target_idx then
                                                     target_item = bi
                                                     break
                                                 end
@@ -5018,7 +5095,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                             end
                                         end
                                         target_item = target_item or batch_items[1]
-                                        local resolved_idx = target_item.toc_index or target_idx or 1
+                                        local resolved_idx = target_item.narrative_chapter or target_item.toc_index or target_idx or 1
                                         self:mergeSequentialChapterDelta(ch_delta, target_item, resolved_idx, true)
                                         table.insert(pending_relations, {
                                             delta = ch_delta,
@@ -5027,10 +5104,10 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                         })
                                     end
                                 else
-                                    self:mergeSequentialChapterDelta(data, batch_items[1], batch_items[1].toc_index or 1, true)
+                                    self:mergeSequentialChapterDelta(data, batch_items[1], batch_items[1].narrative_chapter or batch_items[1].toc_index or 1, true)
                                     table.insert(pending_relations, {
                                         delta = data,
-                                        chapter_index = batch_items[1].toc_index or 1,
+                                        chapter_index = batch_items[1].narrative_chapter or batch_items[1].toc_index or 1,
                                         page_hint = batch_items[1].page,
                                     })
                                 end
@@ -5142,7 +5219,9 @@ function M:forcedScanChapterGroup(which)
         for i = cur_idx + 1, #toc do
             local ch = toc[i]
             local key = parent_key(ch, i)
-            if key ~= current_key and not (self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or "")) then
+            if key ~= current_key
+                and not (self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or ""))
+                and not (self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, i)) then
                 target_key = key
                 break
             end
@@ -5196,8 +5275,8 @@ function M:forceScanChapterAndRelations(which)
     local function start()
         self._companion_repair_attempted = self._companion_repair_attempted or {}
         for _, chapter in ipairs(group) do
-            local idx = tonumber(chapter.toc_index or chapter.chapter_index)
-            if idx then self._companion_repair_attempted[idx] = nil end
+            local idx = tonumber(chapter.narrative_chapter or chapter.toc_index or chapter.chapter_index)
+            if idx ~= nil then self._companion_repair_attempted[idx] = nil end
         end
         if self.book_data then
             self.book_data.companion_repair_attempted = self._companion_repair_attempted
@@ -5267,6 +5346,44 @@ function M:forceScanChapterAndRelations(which)
         return
     end
     start()
+end
+
+function M:saveMentionBinding(text, character, opts)
+    if not text or text == "" or type(character) ~= "table" or not character.name then return end
+    opts = opts or {}
+    local page = tonumber(opts.page) or _getCurrentPage(self)
+    local start_xp = opts.start_xp or opts.pos0
+    self.book_data = self.book_data or {}
+    self.book_data.mention_bindings = self.book_data.mention_bindings or {}
+    local kept = {}
+    local want = tostring(text):lower()
+    for _, binding in ipairs(self.book_data.mention_bindings) do
+        local same_text = binding and tostring(binding.text or ""):lower() == want
+        local same_page = binding and tonumber(binding.page) == page
+        local same_xp = not start_xp or not binding or not binding.start_xp or binding.start_xp == "" or binding.start_xp == start_xp
+        if not (same_text and same_page and same_xp) then
+            table.insert(kept, binding)
+        end
+    end
+    table.insert(kept, {
+        text = text,
+        page = page,
+        start_xp = start_xp,
+        end_xp = opts.end_xp or opts.pos1,
+        chosen = character.name,
+    })
+    self.book_data.mention_bindings = kept
+    if self._retargetEntityMentionOnPage then
+        pcall(function()
+            self:_retargetEntityMentionOnPage(text, character.name, page, { start_xp = start_xp })
+        end)
+    end
+    self._entity_box_cache_sig = nil
+    local doc_file = self.ui and self.ui.document and self.ui.document.file
+    if doc_file then
+        if not self.cache_manager then self.cache_manager = require(plugin_path .. "xray_cachemanager"):new() end
+        self.cache_manager:asyncSaveCache(doc_file, self.book_data)
+    end
 end
 
 function M:mentionBindingFor(text, opts)

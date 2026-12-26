@@ -44,7 +44,7 @@ local ENTITY_LOW_MEM_MAX_RETRIES = 3    -- Max retries when deferred due to low 
 local ENTITY_LOW_MEM_RETRY_DELAY = 60   -- Seconds between low-memory retries
 local ENTITY_AUTO_RETRY_DELAY = 30      -- Seconds before single auto-scan subprocess retry
 local ENTITY_BUCKET_SLICE_SIZE = 100    -- Matches processed per slice during async bucket rebuild
-local ENTITY_CACHE_LOGIC_VERSION = "v8" -- v8: parts of aliases and mid-word hits no longer underlined
+local ENTITY_CACHE_LOGIC_VERSION = "v9" -- v9: bare given names, including names with particles
 local MIN_TERM_LEN = 3                  -- Minimum character length for entity terms
 local MAX_REGEX_LEN = 3000              -- SRELL regex engine safe chunk size
 
@@ -201,6 +201,11 @@ local function _stripPossessive(token)
     return token:gsub("['’][sS]$", ""):gsub("^%p+", ""):gsub("%p+$", "")
 end
 
+local NAME_PARTICLES = {
+    de = true, da = true, of = true, van = true, von = true, du = true, des = true,
+    ["the"] = true, ["and"] = true,
+}
+
 local function _derivePersonSubNames(phrase)
     if type(phrase) ~= "string" or phrase == "" then return {} end
     local clean = _normalize(phrase)
@@ -215,26 +220,37 @@ local function _derivePersonSubNames(phrase)
     local n = #raw_tokens
     if n < 2 then return {} end
 
-    -- Check if name has connecting conjunctions/prepositions like "of", "the", "and"
-    for _, tok in ipairs(raw_tokens) do
-        local low = tok:lower()
-        if low == "of" or low == "the" or low == "and" or low == "van" or low == "von" or low == "de" or low == "da" then
-            return {}
-        end
-    end
-
     local derived = {}
     local seen = {}
     local function addCandidate(candidate)
         if not candidate or #candidate < MIN_TERM_LEN then return end
         local low = candidate:lower()
-        if PERSON_HONORIFICS[low] or PERSON_STOP_WORDS[low] then return end
+        if PERSON_HONORIFICS[low] or PERSON_STOP_WORDS[low] or NAME_PARTICLES[low] then return end
         -- "one" in "Little one" is a common word, not a name
         if xray_utils:isLowerCaseWord(candidate) then return end
         if not seen[low] then
             seen[low] = true
             table.insert(derived, candidate)
         end
+    end
+
+    local has_particle = false
+    for _, tok in ipairs(raw_tokens) do
+        if NAME_PARTICLES[tok:lower()] then
+            has_particle = true
+            break
+        end
+    end
+    -- "Marie de Cressay" still yields the given name. The family name is often a place.
+    if has_particle then
+        for _, tok in ipairs(raw_tokens) do
+            local low = tok:lower()
+            if not PERSON_HONORIFICS[low] and not NAME_PARTICLES[low] and not PERSON_STOP_WORDS[low] then
+                addCandidate(tok)
+                break
+            end
+        end
+        return derived
     end
 
     local first_low = raw_tokens[1]:lower()
@@ -246,6 +262,9 @@ local function _derivePersonSubNames(phrase)
         -- Core name stripped of honorific: e.g. "Peter", "Cratchit"
         addCandidate(raw_tokens[2])
         addCandidate(raw_tokens[n])
+    elseif has_honorific and n == 2 then
+        -- "Dame Eliabel" -> "Eliabel"
+        addCandidate(raw_tokens[2])
     elseif not has_honorific then
         -- Given name and surname (e.g. "Martha Cratchit" -> "Martha", "Cratchit")
         addCandidate(raw_tokens[1])
@@ -385,13 +404,16 @@ local function _collectEntityTerms(self, settings)
     end
 
     for cand_low, claims in pairs(candidate_claims) do
-        if #claims == 1 and not explicit_registered[cand_low] then
+        -- A shared given name is still scanned. The current chapter decides
+        -- which person it belongs to, or hides it when that stays ambiguous.
+        if #claims >= 1 and not explicit_registered[cand_low] then
             local claim = claims[1]
             register_term_variants(claim.candidate, {
                 entity = claim.entity,
                 category = claim.category,
-                canonical = claim.entity.name,
+                canonical = (#claims == 1) and claim.entity.name or claim.candidate,
                 is_derived = true,
+                ambiguous = #claims > 1,
             })
         end
     end
@@ -444,6 +466,7 @@ local function _buildChunks(terms, max_regex_len)
 end
 
 M._collectEntityTerms = _collectEntityTerms
+M._derivePersonSubNames = _derivePersonSubNames
 M._buildChunks = _buildChunks
 M._deduplicateEntityHits = _deduplicateEntityHits
 M._isWholeWordHit = _isWholeWordHit
@@ -565,8 +588,12 @@ local function _cacheCoversCurrentEntities(saved_sig, expected_sig)
     if (saved[10] or "") ~= (expected[10] or "") then return false end
     for i = 6, 9 do
         local saved_tokens = _signatureTokenSet(saved[i])
-        for token in pairs(_signatureTokenSet(expected[i])) do
+        local expected_tokens = _signatureTokenSet(expected[i])
+        for token in pairs(expected_tokens) do
             if not saved_tokens[token] then return false end
+        end
+        for token in pairs(saved_tokens) do
+            if not expected_tokens[token] then return false end
         end
     end
     return true
@@ -662,6 +689,33 @@ function M:loadEntityCache(resolved_dir, expected_sig)
     local cache_file = self:_getEntityCachePath(resolved_dir)
     if not cache_file then return false end
 
+    -- The delayed auto-scan used to re-read thousands of underline rows even
+    -- when startup had already loaded the same cache. A changed entity list
+    -- still has to invalidate that in-memory copy.
+    local settings_now = self.ai_helper and self.ai_helper.settings or {}
+    local expected_now = expected_sig or _getEntitySettingsSignature(self, settings_now)
+    if self.entity_xp_matches and #self.entity_xp_matches > 0
+        and self._entity_cache_path == cache_file
+        and self._entity_cache_sig then
+        local sig_ok = _isCompatibleCacheSignature(self._entity_cache_sig, expected_now)
+        if not sig_ok and _cacheCoversCurrentEntities(self._entity_cache_sig, expected_now) then
+            sig_ok = true
+        end
+        local unchanged = true
+        local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+        if not ok_lfs or type(lfs) ~= "table" then
+            ok_lfs, lfs = pcall(require, "lfs")
+        end
+        if ok_lfs and lfs and lfs.attributes then
+            local attr = lfs.attributes(cache_file)
+            local key = attr and (tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)) or nil
+            unchanged = key ~= nil and key == self._entity_cache_file_key
+        end
+        if sig_ok and unchanged then
+            return true
+        end
+    end
+
     local f = io.open(cache_file, "r")
     if not f then return false end
 
@@ -730,6 +784,17 @@ function M:loadEntityCache(resolved_dir, expected_sig)
     self._entity_bucket_page_count = doc and doc.getPageCount and doc:getPageCount()
     self._entity_bucket_render_hash = doc and doc.getDocumentRenderingHash and doc:getDocumentRenderingHash(true)
     self._entity_box_cache_sig = nil
+    self._entity_cache_path = cache_file
+    self._entity_cache_sig = signature
+    self._entity_cache_expected_sig = expected_sig
+    do
+        local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+        if not ok_lfs or type(lfs) ~= "table" then
+            ok_lfs, lfs = pcall(require, "lfs")
+        end
+        local attr = ok_lfs and lfs and lfs.attributes and lfs.attributes(cache_file)
+        self._entity_cache_file_key = attr and (tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)) or nil
+    end
     log("loadEntityCache: loaded " .. tostring(#matches) .. " matches from cache")
     if #matches > 0 and next(by_page) == nil and doc and doc.getPageFromXPointer then
         self:_scheduleRebuildEntityPageBuckets(self._entity_bucket_page_count, self._entity_bucket_render_hash)
@@ -768,11 +833,150 @@ function M:_rebuildEntityPageBuckets(skip_recompute)
     log(string.format("_rebuildEntityPageBuckets: rebuilt %d matches in %.2fs", #self.entity_xp_matches, os.clock() - t0))
 end
 
+-- compareXPointers(a, b) returns 1 when b is after a, -1 when b is before a, 0 when equal.
+local function _matchInXPointerRange(doc, match, start_xp, end_xp)
+    if not doc or type(doc.compareXPointers) ~= "function" or not match or not match.start_xp then
+        return nil
+    end
+    if start_xp then
+        local ok, order = pcall(doc.compareXPointers, doc, start_xp, match.start_xp)
+        if not ok or order == nil then return nil end
+        if order < 0 then return false end
+    end
+    if end_xp then
+        local ok, order = pcall(doc.compareXPointers, doc, match.start_xp, end_xp)
+        if not ok or order == nil then return nil end
+        if order <= 0 then return false end
+    end
+    return true
+end
+
+local function _entityToc(self)
+    if self._getFlatToc then
+        local ok, toc = pcall(self._getFlatToc, self)
+        if ok and type(toc) == "table" and #toc > 0 then return toc end
+    end
+    local doc = self.ui and self.ui.document
+    if doc and doc.getToc then
+        local ok, toc = pcall(doc.getToc, doc)
+        if ok and type(toc) == "table" and #toc > 0 then return toc end
+    end
+    return nil
+end
+
+-- Page numbers stored with each underline belong to the pagination that was
+-- current when they were saved. After a font or layout change, only the
+-- chapters touching the visible page need fresh page numbers.
+function M:_refreshVisibleChapterEntityPages(current_page)
+    local doc = self.ui and self.ui.document
+    local matches = self.entity_xp_matches
+    if not doc or not matches or #matches == 0 then return false end
+    current_page = tonumber(current_page) or _getCurrentPage(self)
+    local page_count = doc.getPageCount and doc:getPageCount()
+    local render_hash = doc.getDocumentRenderingHash and doc:getDocumentRenderingHash(true)
+    local stale = self._entity_pages_stale
+        or (page_count and self._entity_bucket_page_count and page_count ~= self._entity_bucket_page_count)
+        or (render_hash and self._entity_bucket_render_hash and render_hash ~= self._entity_bucket_render_hash)
+    if not stale then return false end
+
+    local toc = _entityToc(self)
+    if not toc then
+        self:_scheduleRebuildEntityPageBuckets(page_count, render_hash)
+        return false
+    end
+
+    local window_start = math.max(1, (current_page or 1) - 1)
+    local window_end = (current_page or 1) + 1
+    local chapters = {}
+    for i, chapter in ipairs(toc) do
+        local start_page = tonumber(chapter.page)
+        if start_page then
+            local end_page = page_count or start_page
+            for j = i + 1, #toc do
+                local next_page = tonumber(toc[j].page)
+                if next_page then
+                    end_page = math.max(start_page, next_page - 1)
+                    break
+                end
+            end
+            if end_page >= window_start and start_page <= window_end then
+                local next_xp = nil
+                for j = i + 1, #toc do
+                    if toc[j].xpointer then
+                        next_xp = toc[j].xpointer
+                        break
+                    end
+                end
+                table.insert(chapters, {
+                    index = i,
+                    start_page = start_page,
+                    end_page = end_page,
+                    start_xp = chapter.xpointer,
+                    end_xp = next_xp,
+                })
+            end
+        end
+    end
+    if #chapters == 0 then
+        self:_scheduleRebuildEntityPageBuckets(page_count, render_hash)
+        return false
+    end
+
+    self._entity_chapters_refreshed = self._entity_chapters_refreshed or {}
+    local hash_key = tostring(render_hash or "") .. ":" .. tostring(page_count or "")
+    if self._entity_chapter_refresh_hash ~= hash_key then
+        self._entity_chapters_refreshed = {}
+        self._entity_chapter_refresh_hash = hash_key
+    end
+
+    local refreshed = 0
+    local used_xpointers = false
+    for _, chapter in ipairs(chapters) do
+        local chapter_key = tostring(chapter.index)
+        if not self._entity_chapters_refreshed[chapter_key] then
+            local chapter_used_xp = chapter.start_xp and type(doc.compareXPointers) == "function"
+            for _, hit in ipairs(matches) do
+                local in_chapter
+                if chapter_used_xp then
+                    in_chapter = _matchInXPointerRange(doc, hit, chapter.start_xp, chapter.end_xp)
+                end
+                if in_chapter == nil then
+                    local cached_page = tonumber(hit.page)
+                    in_chapter = cached_page and cached_page >= chapter.start_page and cached_page <= chapter.end_page
+                else
+                    used_xpointers = true
+                end
+                if in_chapter and doc.getPageFromXPointer then
+                    local ok, pg = pcall(doc.getPageFromXPointer, doc, hit.start_xp)
+                    if ok and pg then
+                        hit.page = pg
+                        refreshed = refreshed + 1
+                    end
+                end
+            end
+            self._entity_chapters_refreshed[chapter_key] = true
+        end
+    end
+
+    self:_rebuildEntityPageBuckets(true)
+    self._entity_bucket_page_count = page_count
+    self._entity_bucket_render_hash = render_hash
+    self._entity_pages_stale = nil
+    self._entity_box_cache_sig = nil
+    log(string.format("visible chapter underlines refreshed: %d matches, xpointers=%s", refreshed, tostring(used_xpointers)))
+    return true
+end
+
 function M:_scheduleRebuildEntityPageBuckets(target_page_count, target_render_hash)
     if self._entity_bucket_rebuilding then return end
     local doc = self.ui and self.ui.document
     local matches = self.entity_xp_matches
     if not doc or not matches or #matches == 0 then return end
+    if target_page_count and self._entity_bucket_page_count == target_page_count
+        and target_render_hash and self._entity_bucket_render_hash == target_render_hash
+        and self.entity_matches_by_page and next(self.entity_matches_by_page) ~= nil then
+        return
+    end
 
     self._entity_bucket_rebuilding = true
     local t0 = os.clock()
@@ -1338,6 +1542,112 @@ local function _getEntityCacheSig(self)
     return table.concat({ tostring(page), tostring(pos), tostring(hash), tostring(sw), tostring(sh) }, "|")
 end
 
+local function _bareName(text)
+    local clean = _normalize(text or "")
+    if clean == "" or clean:find("%s") then return nil end
+    return clean
+end
+
+local function _sameTitle(a, b)
+    if not a or not b or a == "" or b == "" then return false end
+    return tostring(a):lower() == tostring(b):lower()
+end
+
+function M:personClaimsBareName(entity, bare)
+    if type(entity) ~= "table" or not bare or bare == "" then return false end
+    local want = bare:lower()
+    if entity.name and _normalize(entity.name):lower() == want then return true end
+    for _, alias in ipairs(entity.aliases or {}) do
+        if type(alias) == "string" and _normalize(alias):lower() == want then return true end
+    end
+    local names = { entity.name }
+    for _, alias in ipairs(entity.aliases or {}) do
+        table.insert(names, alias)
+    end
+    for _, name in ipairs(names) do
+        for _, cand in ipairs(_derivePersonSubNames(name)) do
+            if cand:lower() == want then return true end
+        end
+    end
+    return false
+end
+
+function M:personAppearsInChapter(entity, chapter, page)
+    if type(entity) ~= "table" then return false end
+    chapter = tonumber(chapter)
+    local title = nil
+    if chapter and self.titleForNarrativeChapter then
+        title = self:titleForNarrativeChapter(chapter)
+    end
+    local start_page, end_page = nil, nil
+    if chapter and self.getChapterPageBounds then
+        start_page, end_page = self:getChapterPageBounds(chapter)
+    end
+    local function page_in_chapter(value)
+        local n = tonumber(value)
+        return n and start_page and end_page and n >= start_page and n <= end_page
+    end
+    for _, state in ipairs(entity.states or {}) do
+        if _sameTitle(state.chapter_title, title) or page_in_chapter(state.page_hint) or page_in_chapter(state.ch_start_page) then
+            return true
+        end
+    end
+    for _, item in ipairs(entity.history or {}) do
+        if _sameTitle(item.chapter, title) or page_in_chapter(item.page) or page_in_chapter(item.page_hint) then
+            return true
+        end
+    end
+    return false
+end
+
+-- One bare given name, resolved for this page. ambiguous means several people still fit.
+function M:resolveBarePersonMatch(text, page, start_xp)
+    local bare = _bareName(text)
+    if not bare then return nil, false end
+    if self.mentionBindingFor then
+        local bound = self:mentionBindingFor(bare, { page = page, start_xp = start_xp })
+        if bound and bound.item then return bound.item, false, bound.item_type or "character" end
+    end
+    local blocked = {}
+    if self.mentionBlockedNames then
+        blocked = self:mentionBlockedNames(bare, { page = page, start_xp = start_xp }) or {}
+    end
+    local claimants = {}
+    local function consider(list, category)
+        for _, entity in ipairs(list or {}) do
+            local name = entity and entity.name
+            if name and not blocked[tostring(name):lower()] and self:personClaimsBareName(entity, bare) then
+                local visible = true
+                if self.isEntityVisibleAtCurrentPosition then
+                    visible = self:isEntityVisibleAtCurrentPosition(entity, nil, page)
+                end
+                if visible then
+                    table.insert(claimants, { entity = entity, category = category })
+                end
+            end
+        end
+    end
+    consider(self.characters, "character")
+    consider(self.historical_figures, "historical_figure")
+    if #claimants == 0 then return nil, false end
+
+    local chapter = self.getCurrentChapterIndex and self:getCurrentChapterIndex(page) or nil
+    local in_chapter = {}
+    for _, claim in ipairs(claimants) do
+        if self:personAppearsInChapter(claim.entity, chapter, page) then
+            table.insert(in_chapter, claim)
+        end
+    end
+    if #in_chapter == 1 then
+        return in_chapter[1].entity, false, in_chapter[1].category
+    end
+    if #in_chapter > 1 then return nil, true end
+    if #claimants == 1 then
+        return claimants[1].entity, false, claimants[1].category
+    end
+    return nil, true
+end
+
 function M:_isEntityAllowedByVisibility(entity, category, matched_text)
     if not entity then return false end
     -- 1. Check if category is enabled in settings
@@ -1406,15 +1716,13 @@ function M:_resolveEntityHighlightBoxes()
         return
     end
 
-    local page_count = doc.getPageCount and doc:getPageCount()
-    local render_hash = doc.getDocumentRenderingHash and doc:getDocumentRenderingHash(true)
-    if (self._entity_bucket_page_count and page_count and self._entity_bucket_page_count ~= page_count)
-        or (self._entity_bucket_render_hash and render_hash and self._entity_bucket_render_hash ~= render_hash) then
-        self:_scheduleRebuildEntityPageBuckets(page_count, render_hash)
-    end
-
     local settings = self.ai_helper and self.ai_helper.settings or {}
     local current_page = _getCurrentPage(self)
+    -- A layout change used to remap every underline in the book. The page only
+    -- draws the current chapter, so refresh that chapter and leave the rest.
+    if self._refreshVisibleChapterEntityPages then
+        self:_refreshVisibleChapterEntityPages(current_page)
+    end
 
     -- Page window: resolve only matches near current page
     local matches_to_resolve = {}
@@ -1431,23 +1739,11 @@ function M:_resolveEntityHighlightBoxes()
             end
         end
         if #matches_to_resolve == 0 and self.entity_xp_matches and #self.entity_xp_matches > 0 then
-            if not self._entity_bucket_rebuilding then
-                self:_rebuildEntityPageBuckets(false)
-                by_page = self.entity_matches_by_page or {}
-                for _, pg in ipairs({ current_page - 1, current_page, current_page + 1 }) do
-                    local bucket = by_page[pg]
-                    if bucket then
-                        for _, m in ipairs(bucket) do
-                            table.insert(matches_to_resolve, m)
-                        end
-                    end
-                end
-            end
-            if #matches_to_resolve == 0 then
-                self._entity_box_cache_sig = nil
-                self.entity_boxes = nil
-                return
-            end
+            -- A page with no underline is normal. Walking every xpointer here
+            -- blocked the page turn. Hash changes already schedule a sliced rebuild.
+            self.entity_boxes = {}
+            self._entity_box_cache_sig = sig
+            return
         end
         if #matches_to_resolve == 0 then
             self.entity_boxes = {}
@@ -1464,7 +1760,21 @@ function M:_resolveEntityHighlightBoxes()
         if not entity and match.matched_text and match.matched_text ~= match.entity_name then
             entity = self:_findEntityByNameAndCategory(match.matched_text, match.category)
         end
-        if entity and self:_isEntityAllowedByVisibility(entity, match.category, match.matched_text) then
+        local box_category = match.category
+        local box_name = match.entity_name
+        local bare = match.matched_text and not tostring(match.matched_text):find("%s")
+        if bare and (match.category == "character" or match.category == "historical_figure") then
+            local owner, ambiguous, owner_category = self:resolveBarePersonMatch(
+                match.matched_text, match.page or current_page, match.start_xp)
+            if ambiguous then
+                entity = nil
+            elseif owner then
+                entity = owner
+                box_category = owner_category or box_category
+                box_name = owner.name
+            end
+        end
+        if entity and self:_isEntityAllowedByVisibility(entity, box_category, match.matched_text) then
             local ok, boxes = pcall(doc.getScreenBoxesFromPositions, doc, match.start_xp, match.end_xp, true)
             if ok and boxes and #boxes > 0 then
                 local group_boxes = {}
@@ -1476,8 +1786,8 @@ function M:_resolveEntityHighlightBoxes()
                         w = box.w,
                         h = box.h,
                         matched_text = match.matched_text,
-                        category = match.category,
-                        entity_name = match.entity_name,
+                        category = box_category,
+                        entity_name = box_name,
                         start_xp = match.start_xp,
                         end_xp = match.end_xp,
                     })
@@ -1486,7 +1796,7 @@ function M:_resolveEntityHighlightBoxes()
                     end
                 end
                 table.insert(groups, {
-                    key = (match.category or "") .. "|" .. (match.entity_name or ""),
+                    key = (box_category or "") .. "|" .. (box_name or ""),
                     sort_y = top_y or 0,
                     sort_x = top_x or 0,
                     matched_len = #(match.matched_text or ""),
@@ -2128,12 +2438,18 @@ function M:showEntityFootnote(box)
     local popup_style = settings.entity_popup_style or "footnote"
 
     if popup_style == "footnote" then
-        if self.lookup_manager and self.lookup_manager.handleLookup then
-            self.lookup_manager:handleLookup(box.matched_text or box.entity_name, box.start_xp, box.end_xp, {
+        -- The underline already chose the person. Asking again from the bare
+        -- first name would ignore that choice and reopen the same question.
+        if self.lookup_manager and self.lookup_manager.showResult then
+            local item_type = box.category
+            if item_type == "historical_figure" then item_type = "historical" end
+            self.lookup_manager:showResult(entity, item_type, {
                 source = "in_text",
                 lookup_text = box.matched_text or box.entity_name,
                 start_xp = box.start_xp,
                 end_xp = box.end_xp,
+                pos0 = box.start_xp,
+                pos1 = box.end_xp,
             })
             return
         end

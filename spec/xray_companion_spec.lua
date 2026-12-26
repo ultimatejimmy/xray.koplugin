@@ -95,6 +95,18 @@ describe("xray_companion", function()
         assert.are.equal(0.6842, manifest.chapter_pct)
     end)
 
+    it("rebuilds a stale graph, but not the same incomplete caches twice", function()
+        local plugin = {}
+        setmetatable(plugin, { __index = Companion })
+        plugin.companionCacheSignature = function() return "1:10;2:20" end
+        assert.is_true(plugin:companionGraphNeedsRebuild(true, false, { people = { I0001 = {} } }, false))
+        assert.is_true(plugin:companionGraphNeedsRebuild(false, true, { people = { I0001 = {} } }, false))
+        plugin._graph_frieze_rebuild_sig = "1:10;2:20"
+        assert.is_false(plugin:companionGraphNeedsRebuild(false, true, { people = { I0001 = {} } }, false))
+        assert.is_true(plugin:companionGraphNeedsRebuild(false, true, { people = { I0001 = {} } }, true))
+        assert.is_false(plugin:companionGraphNeedsRebuild(false, false, { people = { I0001 = {} } }, false))
+    end)
+
     it("does not treat a book cache as newer when its saved time matches the graph", function()
         assert.is_false(Companion.cacheIsNewerThanGraph(1798226161, 1798226161))
         assert.is_false(Companion.cacheIsNewerThanGraph(1798226161, 1798226100))

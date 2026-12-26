@@ -11,6 +11,7 @@ local DataStorage = require("datastorage")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local RichFields = require(plugin_path .. "xray_rich_fields")
+local RelationLabels = require(plugin_path .. "xray_relation_labels")
 local utils = require(plugin_path .. "xray_utils")
 
 local SeriesGraph = {}
@@ -254,6 +255,13 @@ function SeriesGraph:save(slug, graph)
         if ok_lfs and lfs and lfs.touch then
             pcall(lfs.touch, saved_path)
         end
+        -- updated_at sits at the end of a large graph file. A stamp file keeps
+        -- the next stale check from scanning that file on a page turn.
+        local stamp = io.open(saved_path .. ".stamp", "w")
+        if stamp then
+            stamp:write(tostring(graph.updated_at or os.time()))
+            stamp:close()
+        end
     end
 
     if utils and utils.atomicWriteFile then
@@ -274,13 +282,7 @@ function SeriesGraph:save(slug, graph)
     local ok = os.rename(tmp, path)
     if not ok then pcall(os.remove, tmp) end
     if ok then
-        local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
-        if not ok_lfs or type(lfs) ~= "table" then
-            ok_lfs, lfs = pcall(require, "lfs")
-        end
-        if ok_lfs and lfs and lfs.touch then
-            pcall(lfs.touch, path)
-        end
+        touch_saved(path)
         if SeriesGraph._load_mem then SeriesGraph._load_mem[path] = nil end
     end
     return ok and true or false
@@ -1635,12 +1637,22 @@ end
 function SeriesGraph:addAssociation(graph, from_id, to_id, rela, note, ctx)
     if not graph or not from_id or not to_id or from_id == to_id then return nil end
     if not graph.people[from_id] or not graph.people[to_id] then return nil end
-    rela = present(rela) and trim(rela) or "Associated"
+    local lang = self:relationLanguage(graph, ctx)
+    local from_person = graph.people[from_id]
+    rela = present(rela) and trim(rela) or (lang and RelationLabels.associatedLabel(lang) or "Associated")
+    if lang then
+        rela = RelationLabels.localize(rela, lang, from_person and from_person.sex) or rela
+    end
+    local label = ctx and present(ctx.label) and trim(ctx.label) or nil
+    if label and lang then
+        label = RelationLabels.localize(label, lang, from_person and from_person.sex) or label
+    end
     graph.associations = graph.associations or {}
     for _, asso in ipairs(graph.associations) do
-        if asso.from == from_id and asso.to == to_id and norm(asso.rela) == norm(rela) then
+        if asso.from == from_id and asso.to == to_id and (norm(asso.rela) == norm(rela) or RelationLabels.sameRole(asso.rela, rela)) then
             if present(note) then asso.note = trim(note) end
-            if ctx and present(ctx.label) then asso.label = trim(ctx.label) end
+            if present(label) then asso.label = label end
+            if lang and RelationLabels.needsLanguage(asso.rela, lang) then asso.rela = rela end
             return asso
         end
     end
@@ -1648,7 +1660,7 @@ function SeriesGraph:addAssociation(graph, from_id, to_id, rela, note, ctx)
         from = from_id,
         to = to_id,
         rela = rela,
-        label = ctx and present(ctx.label) and trim(ctx.label) or nil,
+        label = label,
         note = present(note) and trim(note) or nil,
         visible_from = ctx and (copy_gate(ctx.visible_from) or (ctx.book_index and { book_index = ctx.book_index, chapter_index = ctx.chapter_index })) or nil,
         quote = ctx and present(ctx.quote) and trim(ctx.quote) or nil,
@@ -1718,10 +1730,12 @@ function SeriesGraph:mergePairLabel(graph, a_id, b_id, label, ctx)
             gate = { book_index = ctx.book_index, chapter_index = ctx.chapter_index }
         end
     end
+    local lang = (ctx and ctx.language) or graph.pair_language
     for _, text in ipairs(parts) do
+        if lang then text = RelationLabels.localize(text, lang) or text end
         local found = nil
         for _, aspect in ipairs(entry.aspects) do
-            if norm(aspect.text) == norm(text) then
+            if norm(aspect.text) == norm(text) or RelationLabels.sameRole(aspect.text, text) then
                 found = aspect
                 break
             end
@@ -1771,16 +1785,17 @@ local function fam_type(raw)
     end
     if raw == "grandparent" or raw == "grandmother" or raw == "grandfather"
         or raw == "grand-mere" or raw == "grand mere" or raw == "grand-pere" or raw == "grand pere"
-        or raw == "grandmere" or raw == "grandpere" then
+        or raw == "grandmere" or raw == "grandpere" or raw == "grand-parent" or raw == "grand parent" then
         return "grandparent"
     end
     if raw == "grandchild" or raw == "granddaughter" or raw == "grandson"
-        or raw == "petite-fille" or raw == "petit-fils" or raw == "petite fille" or raw == "petit fils" then
+        or raw == "petite-fille" or raw == "petit-fils" or raw == "petite fille" or raw == "petit fils"
+        or raw == "petit-enfant" or raw == "petit enfant" then
         return "grandchild"
     end
     if raw == "uncle" or raw == "oncle" then return "uncle" end
     if raw == "aunt" or raw == "tante" then return "aunt" end
-    if raw == "niece" or raw == "niece" then return "niece" end
+    if raw == "niece" or raw == "nièce" then return "niece" end
     if raw == "nephew" or raw == "neveu" then return "nephew" end
     if raw == "cousin" or raw == "cousine" then return "cousin" end
     return nil
@@ -2166,6 +2181,7 @@ local function roles_same(a, b)
     local left, right = norm(a), norm(b)
     if left == right then return true end
     if left == "" or right == "" then return false end
+    if RelationLabels.sameRole(a, b) then return true end
     if left .. "e" == right or right .. "e" == left then return true end
     if left .. "s" == right or right .. "s" == left then return true end
     return false
@@ -2278,11 +2294,84 @@ local function family_pair_phrase(kind, left, right, lang)
     return nil
 end
 
+function SeriesGraph:relationLanguage(graph, ctx)
+    ctx = ctx or {}
+    local lang = ctx.language or (graph and graph.pair_language)
+    if type(lang) ~= "string" or lang == "" then return nil end
+    return RelationLabels.normalizeLang(lang)
+end
+
+function SeriesGraph:relocalizeRelationLabels(graph, lang)
+    if not graph then return 0 end
+    lang = lang or graph.pair_language
+    if type(lang) ~= "string" or lang == "" then return 0 end
+    lang = RelationLabels.normalizeLang(lang)
+    graph.pair_language = lang
+    local changed = 0
+    local function rewrite(text, sex)
+        if not present(text) then return text, false end
+        local next_text = RelationLabels.localize(text, lang, sex)
+        if next_text ~= text then return next_text, true end
+        return text, false
+    end
+    for _, asso in ipairs(graph.associations or {}) do
+        local from_person = graph.people and graph.people[asso.from]
+        local to_person = graph.people and graph.people[asso.to]
+        local next_rela, rela_changed = rewrite(asso.rela, from_person and from_person.sex)
+        if rela_changed then
+            asso.rela = next_rela
+            changed = changed + 1
+        end
+        local next_label, label_changed = rewrite(asso.label, from_person and from_person.sex)
+        if label_changed then
+            asso.label = next_label
+            changed = changed + 1
+        end
+        local next_reciprocal, reciprocal_changed = rewrite(asso.reciprocal, to_person and to_person.sex)
+        if reciprocal_changed then
+            asso.reciprocal = next_reciprocal
+            changed = changed + 1
+        end
+    end
+    for _, entry in pairs(graph.pair_labels or {}) do
+        local sex = nil
+        for _, asso in ipairs(graph.associations or {}) do
+            if (asso.from == entry.a and asso.to == entry.b) or (asso.from == entry.b and asso.to == entry.a) then
+                local holder = graph.people and graph.people[asso.from]
+                if holder and holder.sex then sex = holder.sex end
+                if kinship_asso_role(asso.rela) then break end
+            end
+        end
+        local kept, seen = {}, {}
+        for _, aspect in ipairs(entry.aspects or {}) do
+            local next_text, aspect_changed = rewrite(aspect.text, sex)
+            if aspect_changed then
+                aspect.text = next_text
+                changed = changed + 1
+            end
+            local stamp = norm(aspect.text)
+            if stamp ~= "" and not seen[stamp] then
+                seen[stamp] = true
+                table.insert(kept, aspect)
+            elseif stamp ~= "" then
+                changed = changed + 1
+            end
+        end
+        entry.aspects = kept
+    end
+    return changed
+end
+
 function SeriesGraph:ensurePairLabels(graph, ctx)
     if not graph then return 0 end
     ctx = ctx or {}
     local lang = ctx.language or graph.pair_language or "fr"
-    graph.pair_language = lang
+    if ctx.language then
+        graph.pair_language = ctx.language
+    end
+    if graph.pair_language then
+        self:relocalizeRelationLabels(graph, graph.pair_language)
+    end
     local added = 0
     local function remember(a_id, b_id, label, gate)
         if not a_id or not b_id or not present(label) then return end
@@ -2498,6 +2587,7 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
     local stats = { added = 0, skipped = 0, duplicates = 0 }
     if not graph or type(payload) ~= "table" then return stats end
     ctx = ctx or {}
+    self:relocalizeRelationLabels(graph, self:relationLanguage(graph, ctx))
 
     local items = payload.relations or payload
     if payload.families or payload.associations then
@@ -2594,16 +2684,21 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                         self:addSibling(graph, from_p.id, to_p.id, rel_ctx)
                     elseif KINSHIP_ASSO[rel] then
                         local from_id, to_id = from_p.id, to_p.id
-                        local rela = KINSHIP_ASSO[rel]
+                        local lang = self:relationLanguage(graph, ctx)
                         if rel == "grandchild" then
                             from_id, to_id = to_p.id, from_p.id
-                            rela = "Grandparent"
                         elseif rel == "niece" or rel == "nephew" then
                             from_id, to_id = to_p.id, from_p.id
-                            rela = "Uncle"
-                        elseif rel == "aunt" then
-                            rela = "Uncle"
                         end
+                        local holder = graph.people[from_id]
+                        local holder_kind = rel
+                        if rel == "grandchild" then
+                            holder_kind = "grandparent"
+                        elseif rel == "niece" or rel == "nephew" or rel == "aunt" then
+                            holder_kind = "uncle"
+                        end
+                        local rela = (lang and RelationLabels.kinshipLabel(holder_kind, lang, holder and holder.sex))
+                            or KINSHIP_ASSO[holder_kind] or KINSHIP_ASSO[rel]
                         for _, asso in ipairs(graph.associations or {}) do
                             if ((asso.from == from_id and asso.to == to_id) or (asso.from == to_id and asso.to == from_id))
                                 and kinship_asso_role(asso.rela) then
@@ -2623,19 +2718,30 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                         end
                     end
                 else
-                    local rela = present(item.rela) and trim(item.rela) or (present(item.type) and trim(item.type) or "Associated")
+                    local lang = self:relationLanguage(graph, ctx)
+                    local rela = present(item.rela) and trim(item.rela) or (present(item.type) and trim(item.type) or (lang and RelationLabels.associatedLabel(lang) or "Associated"))
+                    if lang then
+                        rela = RelationLabels.localize(rela, lang, from_p.sex) or rela
+                    end
                     local already = false
                     for _, asso in ipairs(graph.associations or {}) do
                         if ((asso.from == from_p.id and asso.to == to_p.id) or (asso.from == to_p.id and asso.to == from_p.id))
-                            and norm(asso.rela) == norm(rela) then
+                            and (norm(asso.rela) == norm(rela) or RelationLabels.sameRole(asso.rela, rela)) then
                             already = true
+                            if lang and RelationLabels.needsLanguage(asso.rela, lang) then
+                                asso.rela = rela
+                            end
                             break
                         end
                     end
                     local rel_ctx = relation_ctx(ctx, item)
+                    rel_ctx.language = lang
                     self:addAssociation(graph, from_p.id, to_p.id, rela, item.note, rel_ctx)
                     local reciprocal = present(item.reciprocal) and trim(item.reciprocal)
                         or (present(item.to_rela) and trim(item.to_rela) or nil)
+                    if reciprocal and lang then
+                        reciprocal = RelationLabels.localize(reciprocal, lang, to_p.sex) or reciprocal
+                    end
                     if reciprocal and not roles_same(rela, reciprocal) then
                         self:addAssociation(graph, to_p.id, from_p.id, reciprocal, item.note, rel_ctx)
                     end
@@ -2646,7 +2752,13 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                     end
                 end
                 if present(item.label) then
-                    self:mergePairLabel(graph, from_p.id, to_p.id, item.label, relation_ctx(ctx, item))
+                    local label_ctx = relation_ctx(ctx, item)
+                    label_ctx.language = self:relationLanguage(graph, ctx)
+                    local label = item.label
+                    if label_ctx.language then
+                        label = RelationLabels.localize(item.label, label_ctx.language, from_p.sex) or item.label
+                    end
+                    self:mergePairLabel(graph, from_p.id, to_p.id, label, label_ctx)
                 end
             end
         end
@@ -2894,6 +3006,7 @@ end
 function SeriesGraph:snapshotAt(graph, ctx)
     ctx = ctx or {}
     if ctx.language then graph.pair_language = ctx.language end
+    self:relocalizeRelationLabels(graph, self:relationLanguage(graph, ctx))
     self:normalizeAssociations(graph)
     self:ensurePairLabels(graph, ctx)
     local snap = self:emptyGraph(graph.series_slug, graph.series_name)

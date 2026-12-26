@@ -1298,10 +1298,25 @@ describe("xray_fetch", function()
             local attempts = 0
             local scheduled_delay = nil
             local scheduled_cb = nil
+            local queued = {}
             local orig_schedule = UIManager.scheduleIn
             UIManager.scheduleIn = function(self_ui, delay, cb)
-                scheduled_delay = delay
-                scheduled_cb = cb
+                local fn = type(delay) == "function" and delay or cb
+                local wait = type(delay) == "number" and delay or 0
+                if wait == 0 then
+                    table.insert(queued, fn)
+                    return
+                end
+                scheduled_delay = wait
+                scheduled_cb = fn
+            end
+            local function drain()
+                local guard = 0
+                while #queued > 0 and guard < 40 do
+                    guard = guard + 1
+                    local fn = table.remove(queued, 1)
+                    fn()
+                end
             end
 
             plugin.timeline = nil
@@ -1329,6 +1344,7 @@ describe("xray_fetch", function()
 
             local ok, err_run = pcall(function()
                 plugin:queueSequentialChapterScan({ { title = "Chapter 1", page = 5, toc_index = 1 } }, true)
+                drain()
 
                 assert.are.equal(1, attempts)
                 assert.are.equal(2, scheduled_delay)
@@ -1336,6 +1352,7 @@ describe("xray_fetch", function()
 
                 -- Invoke scheduled retry
                 scheduled_cb()
+                drain()
                 assert.are.equal(2, attempts)
                 assert.is_true(plugin.is_sequential_scan_active)
             end)

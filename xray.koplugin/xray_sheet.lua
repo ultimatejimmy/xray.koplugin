@@ -9,6 +9,8 @@ local Font = require("ui/font")
 local Geom = require("ui/geometry")
 local Screen = require("device").screen
 local FrameContainer = require("ui/widget/container/framecontainer")
+local HorizontalGroup = require("ui/widget/horizontalgroup")
+local HorizontalSpan = require("ui/widget/horizontalspan")
 local LineWidget = require("ui/widget/linewidget")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -97,15 +99,98 @@ end
 
 local function quotes_of(entity)
     local quotes = entity.quotes or {}
-    if type(quotes) ~= "table" or #quotes == 0 then return nil end
+    if type(quotes) ~= "table" then return nil end
     local lines = {}
-    for i = 1, math.min(#quotes, 4) do
-        if present(quotes[i]) then
-            table.insert(lines, "« " .. trim(quotes[i]) .. " »")
+    for _, quote in ipairs(quotes) do
+        local text = quote
+        if type(quote) == "table" then text = quote.text or quote.quote or quote.phrase end
+        if present(text) then
+            table.insert(lines, "« " .. trim(text) .. " »")
+        end
+        if #lines >= 6 then break end
+    end
+    if #lines == 0 then return nil end
+    return table.concat(lines, "\n")
+end
+
+local function sex_of(plugin, entity)
+    local raw = detail(plugin, entity, "gender") or entity.gender or entity.sex
+    if not present(raw) then return nil end
+    local key = trim(raw):lower()
+    if key == "f" or key == "female" or key == "féminin" or key == "feminin" or key == "femme" then
+        return loc_t(plugin, "sex_female", "Female")
+    end
+    if key == "m" or key == "male" or key == "masculin" or key == "homme" then
+        return loc_t(plugin, "sex_male", "Male")
+    end
+    return trim(raw)
+end
+
+local function events_of(entity)
+    local events = entity.events
+    if type(events) ~= "table" or #events == 0 then return nil end
+    local lines = {}
+    for _, event in ipairs(events) do
+        if #lines >= 6 then break end
+        if type(event) == "table" then
+            local when = trim(event.date or event.date_label or "")
+            local place = trim(event.place or "")
+            local note = trim(event.note or event.summary or event.type or "")
+            local head = table.concat({ when, place }, when ~= "" and place ~= "" and " · " or "")
+            local line = head
+            if note ~= "" then
+                line = head ~= "" and (head .. " — " .. note) or note
+            end
+            if line ~= "" then table.insert(lines, line) end
+        elseif present(event) then
+            table.insert(lines, trim(event))
         end
     end
     if #lines == 0 then return nil end
     return table.concat(lines, "\n")
+end
+
+local function missing(value)
+    if value == nil then return true end
+    if type(value) == "table" then return #value == 0 end
+    return not present(value)
+end
+
+function M.enrichCharacter(plugin, entity)
+    entity = entity or {}
+    local copy = {}
+    for key, value in pairs(entity) do copy[key] = value end
+    if not plugin or not plugin.loadOrCreateSeriesGraph then return copy end
+    local ok, graph, ctx, store = pcall(function()
+        return plugin:loadOrCreateSeriesGraph()
+    end)
+    if not ok or type(graph) ~= "table" or not store then return copy end
+    local person = nil
+    if copy.graph_id and graph.people then person = graph.people[copy.graph_id] end
+    if not person and store.findPersonByName then
+        person = store:findPersonByName(graph, copy.name)
+    end
+    if not person then return copy end
+    if store.isPersonVisible and ctx and not store:isPersonVisible(person, ctx) then
+        return copy
+    end
+    local view = person
+    if store.resolvePersonAt and ctx then
+        view = store:resolvePersonAt(person, ctx) or person
+    end
+    for _, field in ipairs(RichFields.TEXT_FIELDS) do
+        if missing(copy[field]) and present(view[field]) then
+            copy[field] = view[field]
+        end
+    end
+    if missing(copy.sex) and present(view.sex) then copy.sex = view.sex end
+    if missing(copy.quotes) and type(view.quotes) == "table" then copy.quotes = view.quotes end
+    if missing(copy.events) and type(view.events) == "table" then copy.events = view.events end
+    if missing(copy.opinions) then
+        local opinions = RichFields.opinionsOf(view)
+        if opinions then copy.opinions = opinions end
+    end
+    return copy
 end
 
 function M.fieldsFor(plugin, entity, kind)
@@ -151,26 +236,86 @@ function M.fieldsFor(plugin, entity, kind)
 
     -- Character sheet: identity, then the portrait, then the spoken lines,
     -- then the supporting details a reader looks up afterwards.
+    entity = M.enrichCharacter(plugin, entity)
     add(fields, loc_t(plugin, "label_role", "ROLE"), entity.role)
     add(fields, loc_t(plugin, "label_age", "AGE"), RichFields.ageDisplayForCharacter(plugin, entity))
+    add(fields, loc_t(plugin, "label_sex", "SEX"), sex_of(plugin, entity))
     if present(entity.status) and trim(entity.status):lower() ~= "alive" then
         add(fields, loc_t(plugin, "label_status", "STATUS"), entity.status)
     end
     add(fields, loc_t(plugin, "label_description", "DESCRIPTION"), description_of(entity), true)
     add(fields, loc_t(plugin, "label_quotes", "QUOTES"), quotes_of(entity), true)
+    if present(entity.first_mention) then
+        add(fields, loc_t(plugin, "label_first_mention", "FIRST MENTION"), "« " .. trim(entity.first_mention) .. " »", true)
+    end
     add(fields, loc_t(plugin, "label_aliases", "ALIAS"), aliases_of(plugin, entity))
     add(fields, loc_t(plugin, "label_occupation", "OCCUPATION"), detail(plugin, entity, "occupation"))
-    add(fields, loc_t(plugin, "label_gender", "GENDER"), detail(plugin, entity, "gender"))
     add(fields, loc_t(plugin, "label_birth", "BIRTH"), birth_of(plugin, entity), true)
     add(fields, loc_t(plugin, "label_death", "DEATH"), death_of(entity), true)
     add(fields, loc_t(plugin, "label_physical_traits", "PHYSICAL TRAITS"), entity.physical_traits, true)
     add(fields, loc_t(plugin, "label_mental_traits", "MENTAL TRAITS"), entity.mental_traits, true)
     add(fields, loc_t(plugin, "label_opinions", "OPINIONS"), RichFields.opinionsOf(entity), true)
     add(fields, loc_t(plugin, "label_decisive_actions", "DECISIVE ACTIONS"), entity.decisive_actions, true)
-    if present(entity.first_mention) then
-        add(fields, loc_t(plugin, "label_first_mention", "FIRST MENTION"), "« " .. trim(entity.first_mention) .. " »", true)
-    end
+    add(fields, loc_t(plugin, "label_events", "EVENTS"), events_of(entity), true)
     return fields
+end
+
+local function scale(value)
+    if Screen.scaleBySize then return Screen:scaleBySize(value) end
+    return value
+end
+
+function M.appendHeader(components, title, opts)
+    opts = opts or {}
+    local align = opts.align or "left"
+    local width = opts.width or 400
+    local face = opts.face or Font:getFace("cfont", opts.fs or 22)
+    local close_size = math.max(scale(48), math.floor((opts.fs or 22) * 1.8))
+    table.insert(components, VerticalSpan:new{ width = scale(18) })
+    local title_widget = TextBoxWidget:new{
+        text = title or "???",
+        face = face,
+        width = math.max(40, width - close_size - scale(12)),
+        bold = true,
+        alignment = align,
+    }
+    local close_widget = nil
+    if opts.on_close then
+        local ok_button, Button = pcall(require, "ui/widget/button")
+        if ok_button and Button then
+            local ok_close, button = pcall(function()
+                return Button:new{
+                    text = "✕",
+                    text_font_size = math.max(28, math.floor(close_size * 0.55)),
+                    text_font_bold = true,
+                    width = close_size,
+                    height = close_size,
+                    bordersize = scale(2),
+                    radius = scale(6),
+                    margin = 0,
+                    padding = 0,
+                    callback = opts.on_close,
+                }
+            end)
+            if ok_close then close_widget = button end
+        end
+    end
+    if close_widget then
+        local row = HorizontalGroup:new{ align = "center" }
+        if align == "right" then
+            table.insert(row, close_widget)
+            table.insert(row, HorizontalSpan:new{ width = scale(8) })
+            table.insert(row, title_widget)
+        else
+            table.insert(row, title_widget)
+            table.insert(row, HorizontalSpan:new{ width = scale(8) })
+            table.insert(row, close_widget)
+        end
+        table.insert(components, row)
+    else
+        table.insert(components, title_widget)
+    end
+    table.insert(components, VerticalSpan:new{ width = scale(8) })
 end
 
 local function card_pad(opts)
@@ -265,7 +410,12 @@ function M.fitHeight(widget, width, max_ratio)
     if not widget or not widget.getSize then return widget end
     local ok, size = pcall(function() return widget:getSize() end)
     if not ok or not size or not size.h then return widget end
-    local max_h = math.floor(Screen:getHeight() * (max_ratio or 0.58))
+    local screen_h = Screen:getHeight()
+    -- Leave room for the action rows and the close icon row. A sheet capped
+    -- only by a screen ratio can still push the dialog past the screen edges.
+    local reserved = math.max(scale(220), math.floor(screen_h * 0.30))
+    local max_h = math.min(math.floor(screen_h * (max_ratio or 0.62)), screen_h - reserved)
+    max_h = math.max(scale(160), max_h)
     if size.h <= max_h then return widget end
     local ok_scroll, ScrollableContainer = pcall(require, "ui/widget/container/scrollablecontainer")
     if not ok_scroll or not ScrollableContainer then return widget end

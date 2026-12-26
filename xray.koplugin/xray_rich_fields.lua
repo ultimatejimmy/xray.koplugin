@@ -479,7 +479,13 @@ function M.mergeChapterRichFields(plugin, delta, chapter, chapter_idx, ctx)
     if type(plugin) ~= "table" or type(delta) ~= "table" then return end
     ctx = ctx or {}
     chapter = chapter or {}
-    chapter_idx = chapter_idx or chapter.toc_index or chapter.scan_index or 1
+    chapter_idx = chapter_idx or chapter.narrative_chapter or chapter.toc_index or chapter.scan_index or 1
+    if chapter.narrative_chapter ~= nil then
+        chapter_idx = chapter.narrative_chapter
+    elseif plugin.narrativeChapterForTocIndex and chapter.toc_index then
+        local narrative = plugin:narrativeChapterForTocIndex(chapter.toc_index)
+        if narrative ~= nil then chapter_idx = narrative end
+    end
     local gate = {
         book_index = ctx.book_index,
         chapter_index = chapter_idx,
@@ -1296,9 +1302,67 @@ function M.narrativeContextForPlugin(plugin)
         end
     end
     local stamp = trim((narrative and (narrative.start or narrative.date or narrative.date_label)) or "")
-    local year = M.parseYearFromDate(stamp)
+    local year = M.parseYearFromDate(stamp) or M.parseYearFromDate(narrative and narrative.date_label)
     if not year then return nil end
     return { year = year, label = stamp, narrative = narrative }
+end
+
+local MONTHS = {
+    en = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" },
+    fr = { "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre" },
+    es = { "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre" },
+    de = { "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember" },
+    it = { "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre" },
+}
+
+local function language_of(loc)
+    if loc and loc.getLanguage then
+        local ok, lang = pcall(function() return loc:getLanguage() end)
+        if ok and type(lang) == "string" and lang ~= "" then return lang end
+    end
+    return "en"
+end
+
+local function looks_like_iso(value)
+    return tostring(value or ""):match("^%d%d%d%d%-%d%d") ~= nil
+end
+
+local function looks_approximate(value)
+    local text = tostring(value or ""):lower()
+    return text:find("abt", 1, true) or text:find("circa", 1, true)
+        or text:find("vers ", 1, true) or text:find("~", 1, true)
+        or text:find("environ", 1, true) or text:sub(1, 2) == "c."
+end
+
+function M.formatNarrativeDate(narrative, loc)
+    narrative = narrative or {}
+    local label = trim(narrative.date_label or "")
+    if label ~= "" and not looks_like_iso(label) then
+        if looks_approximate(label) and label:sub(1, 1) ~= "~" then
+            return "~" .. label
+        end
+        return label
+    end
+    local stamp = label ~= "" and label or trim(narrative.start or narrative.date or "")
+    local year, month = stamp:match("^(%d%d%d%d)%-(%d%d)")
+    if not year then
+        year = stamp:match("(%d%d%d%d)")
+        if not year then return label ~= "" and label or nil end
+        local shown = year
+        if looks_approximate(stamp) or looks_approximate(label) then shown = "~" .. shown end
+        return shown
+    end
+    local lang = language_of(loc)
+    local months = MONTHS[lang] or MONTHS[lang:sub(1, 2)] or MONTHS.en
+    local month_name = months[tonumber(month)] or month
+    if lang == "fr" and month_name ~= "" then
+        month_name = month_name:sub(1, 1):upper() .. month_name:sub(2)
+    end
+    local shown = month_name .. " " .. year
+    if looks_approximate(stamp) or looks_approximate(narrative.date_label) then
+        shown = "~" .. shown
+    end
+    return shown
 end
 
 function M.ageDisplayForCharacter(plugin, character)
@@ -1309,15 +1373,20 @@ function M.ageDisplayForCharacter(plugin, character)
     local birth_year = M.parseYearFromDate(character.birth_date)
     local loc = plugin and plugin.loc
     local years_word = (loc and loc.t and loc:t("years_old")) or "years"
+    local in_chapter = (loc and loc.t and loc:t("age_in_this_chapter")) or "in this chapter"
+    if in_chapter == "age_in_this_chapter" then in_chapter = "in this chapter" end
     if ctx and ctx.year and birth_year then
         local computed = ctx.year - birth_year
+        local when = M.formatNarrativeDate(ctx.narrative, loc) or tostring(ctx.year)
+        local age
         if under and stated then
-            return string.format("< %d %s (%s)", stated, years_word, ctx.label or ctx.year)
+            age = string.format("< %d %s", stated, years_word)
+        elseif stated and stated > 0 then
+            age = string.format("%d %s", stated, years_word)
+        else
+            age = string.format("~%d %s", computed, years_word)
         end
-        if stated and stated > 0 then
-            return string.format("%d %s (%s)", stated, years_word, ctx.label or ctx.year)
-        end
-        return string.format("~%d %s (%s)", computed, years_word, ctx.label or ctx.year)
+        return string.format("%s %s (%s)", age, in_chapter, when)
     end
     if stated and stated > 0 then
         if under then return "< " .. stated .. " " .. years_word end

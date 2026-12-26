@@ -63,7 +63,10 @@ describe("xray_series_scan", function()
         local titles = {}
         for _, ch in ipairs(chapters) do table.insert(titles, ch.title) end
         assert.are.equal("PROLOGUE", titles[1])
+        assert.are.equal(0, chapters[1].numbered_index)
+        assert.are.equal(0, chapters[1].narrative_chapter)
         assert.are.equal("I LA REINE SANS AMOUR", titles[2])
+        assert.are.equal(1, chapters[2].narrative_chapter)
         assert.are.equal("IX LES TIRE-LAINE", titles[10])
         assert.are.equal(8, chapters[9].numbered_index)
         assert.are.equal(9, chapters[10].numbered_index)

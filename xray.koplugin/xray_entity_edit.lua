@@ -786,7 +786,7 @@ function M:applyButtonIcons(dialog)
     for id, file in pairs({ xray_edit = "edit-3.svg", xray_delete = "trash-2.svg", xray_close = "x.svg" }) do
         local button = dialog:getButtonById(id)
         if button and button.label_container then
-            local size = Screen:scaleBySize(24)
+            local size = Screen:scaleBySize(id == "xray_close" and 40 or 28)
             local icon = ImageWidget:new{
                 file = dir .. "assets/" .. file,
                 width = size,

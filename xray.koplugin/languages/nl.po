@@ -5,6 +5,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "age_in_this_chapter"
+msgstr ""
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "AI-fout: "
@@ -69,6 +72,10 @@ msgstr "Alias %s verwijderen?"
 msgid "alias_was_wrong"
 msgstr "Het was fout"
 
+# en-hash: 19b25cb7f4b57a5ffa6a42d2f3e0ebfb
+msgid "analyze_selection"
+msgstr "Deze naam analyseren met AI"
+
 # en-hash: 92bf6045d6ab18f624a09ab3db94e6e8
 msgid "anthology_detected_status"
 msgstr "Actief: Antologiemodus (%d verhalen gedetecteerd)"
@@ -92,6 +99,24 @@ msgstr "Geboren: "
 # en-hash: 94e26ed13a62af4b3549ff9e583a0691
 msgid "author_died"
 msgstr "Overleden: "
+
+msgid "auto_chapter_fetch_done"
+msgstr ""
+
+msgid "auto_chapter_fetch_failed"
+msgstr ""
+
+msgid "auto_chapter_fetch_started"
+msgstr ""
+
+msgid "auto_chapter_scan_done"
+msgstr ""
+
+msgid "auto_chapter_scan_failed"
+msgstr ""
+
+msgid "auto_chapter_scan_started"
+msgstr ""
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "auto_dupe_check_disabled"
@@ -168,6 +193,10 @@ msgstr "Bètakanaal ingeschakeld"
 # en-hash: ee4ee500762b7cab66634e1a2df9a053
 msgid "beta_preference_desc"
 msgstr "Selecteer uw updatekanaalvoorkeur:"
+
+# en-hash: 03a9fafc618fcad7f7fc63eebe07e8c0
+msgid "birth_about"
+msgstr "ca. "
 
 # en-hash: 06b9281e396db002010bde1de57262eb
 msgid "book_mode_auto"
@@ -248,6 +277,26 @@ msgstr "Annuleren"
 # en-hash: 8ca52642289980168e6599c23ed1a785
 msgid "cancel_scan"
 msgstr "Scan annuleren"
+
+# en-hash: d0a3892a5b340ce4f3472dc7595dce02
+msgid "character_correction_analyze"
+msgstr "Corrigeren"
+
+# en-hash: 032de4188e3988f3ac4b3afe391307ec
+msgid "character_correction_failed"
+msgstr "Het fiche kon niet worden gecorrigeerd."
+
+# en-hash: 3f470ed025edf90bd54cf69078b9ffc3
+msgid "character_correction_hint_description"
+msgstr "De AI herschrijft het fiche op basis van de passage en uw notitie."
+
+# en-hash: eb55494f178c304fcc86a4339de545ff
+msgid "character_correction_hint_placeholder"
+msgstr "Wat klopt er niet? bijv. jonger dan 5 jaar in juni 1316"
+
+# en-hash: d5cd92792ec1c6d762051e5b31c405b1
+msgid "character_correction_hint_title"
+msgstr "Dit fiche corrigeren"
 
 # en-hash: 261d30af0907fa3e87d73d7719d2b4ef
 msgid "character_not_found"
@@ -332,6 +381,10 @@ msgstr "De geconfigureerde API-sleutel voor %s wissen?"
 # en-hash: d3d2e617335f08df83599665eef8a418
 msgid "continue_in_background"
 msgstr "Sluiten"
+
+# en-hash: d5cd92792ec1c6d762051e5b31c405b1
+msgid "correct_this_person"
+msgstr "Dit fiche corrigeren"
 
 # en-hash: 97b9ad7336ac722cf16044cf603bfe10
 msgid "current_mode"
@@ -797,6 +850,50 @@ msgstr "⏳ Even geduld...\nDit proces kan 10-50 seconden duren."
 msgid "find_mentions"
 msgstr "Vermeldingen zoeken"
 
+# en-hash: d66e0a76f7375818453d7fafaac92fbd
+msgid "force_scan_busy"
+msgstr "Er loopt al een scan. Probeer het zo opnieuw."
+
+# en-hash: f924810f041be011086de833d0303364
+msgid "force_scan_done_companion"
+msgstr "Hoofdstukscan voltooid. De companion heeft de nieuwe gegevens."
+
+# en-hash: 23284575ed1e6339b2cea3118d7d0294
+msgid "force_scan_done_local"
+msgstr "Hoofdstukscan voltooid en opgeslagen. De companion kon niet worden bijgewerkt."
+
+# en-hash: c0edf0c6339083b3e12713c75f1593cb
+msgid "force_scan_done_next"
+msgstr "Scan van het volgende hoofdstuk voltooid. Die blijft verborgen op de companion tot u daar bent."
+
+# en-hash: b00c9021c74ae385da3484c022f664cd
+msgid "force_scan_failed"
+msgstr "De hoofdstukscan is niet voltooid."
+
+# en-hash: abe7da97cb46e220ab1e4fdc7bae62ae
+msgid "force_scan_next_confirm"
+msgstr "Het volgende hoofdstuk op de achtergrond scannen? Personages, plaatsen, tijdlijn en relaties blijven verborgen tot u daar bent."
+
+# en-hash: fb1aa4dbff20c45e3f9ebd73560b3aae
+msgid "force_scan_next_go"
+msgstr "Volgend hoofdstuk scannen"
+
+# en-hash: bdf4964b35e11461f385a17b551cd217
+msgid "force_scan_no_current"
+msgstr "Het huidige hoofdstuk is niet gevonden."
+
+# en-hash: f6c9056f2ddb154f5ca292e5b73af1f6
+msgid "force_scan_no_next"
+msgstr "Er is geen volgend hoofdstuk om te scannen."
+
+# en-hash: 1373067ac262355b353421898428b7e6
+msgid "force_scan_offline"
+msgstr "Deze scan heeft een verbinding nodig."
+
+# en-hash: e13bee3a87ab82e2aca3dc7b27d03588
+msgid "force_scan_started"
+msgstr "Hoofdstukscan op de achtergrond gestart. Ongelezen pagina's blijven verborgen."
+
 # en-hash: 68aeeb5f5f2b6deb964d2c1cebfe0e62
 msgid "full_book_option"
 msgstr "Volledig boek modus"
@@ -994,6 +1091,10 @@ msgstr "Gerelateerd personage"
 # en-hash: 70c014aadd6677b0a97a2a65d2e048f8
 msgid "graph_pick_type"
 msgstr "Hoe is %s gerelateerd aan %s?"
+
+# en-hash: 2caa51d588326b47805d7167dd5efe0a
+msgid "graph_rel_pair"
+msgstr "%s en %s zijn %s"
 
 # en-hash: 42c7995d6ec06c0d072975e8f20d97c5
 msgid "graph_rel_sentence"
@@ -1236,6 +1337,10 @@ msgstr "[OK] Verbonden (%d ms)"
 msgid "keys_cleared"
 msgstr "Alle API-sleutels zijn gewist."
 
+# en-hash: 9d8d2d5ab12b515182a505f54db7f538
+msgid "label_age"
+msgstr "Leeftijd"
+
 # en-hash: 9ab81f57823f6aeb02362291f23883e6
 msgid "label_aliases"
 msgstr "ALIASSEN"
@@ -1260,6 +1365,9 @@ msgstr "DEFINITIE"
 # en-hash: 35ba4a2677442e210c23a00a5601aba3
 msgid "label_description"
 msgstr "BESCHRIJVING"
+
+msgid "label_events"
+msgstr ""
 
 # en-hash: 2301836d10bf537bc0a170ebeda4a7ea
 msgid "label_expanded"
@@ -1305,6 +1413,9 @@ msgstr "AI REDENERING"
 # en-hash: 612f9988ac7994ee666d3a59dad71b28
 msgid "label_role"
 msgstr "ROL"
+
+msgid "label_sex"
+msgstr ""
 
 msgid "label_status"
 msgstr ""
@@ -1463,6 +1574,34 @@ msgstr "Deel #"
 # en-hash: 6ca35323241366b4da17cd03396f1f69
 msgid "manual_pick"
 msgstr "Handmatig kiezen"
+
+# en-hash: 9481f70d50997b52919c3ba2ff1f6b32
+msgid "mention_correction_analyze"
+msgstr "Opnieuw analyseren"
+
+# en-hash: 669ab92eca9a57c39c511bd7e68f2efd
+msgid "mention_correction_failed"
+msgstr "De passage kon niet opnieuw worden toegewezen."
+
+# en-hash: 4c7e8d24d13e2a193df999b48ead2f80
+msgid "mention_correction_hint_description"
+msgstr "Optionele hint voor de AI. De verkeerde koppeling wordt op deze pagina verwijderd."
+
+# en-hash: d854b85c3990e68eb4ef2a26ea761a69
+msgid "mention_correction_hint_placeholder"
+msgstr "bijv. de dochter van Filips, jonger dan vijf jaar"
+
+# en-hash: 51dc29f0fc5109927bdee5fa23afb09f
+msgid "mention_correction_hint_title"
+msgstr "Wie is deze persoon?"
+
+# en-hash: 0a3a5dc6372cf9f74e1b42c9114d6caf
+msgid "mention_correction_same"
+msgstr "Deze passage wijst nog steeds naar dezelfde persoon."
+
+# en-hash: affbd5936453d9736fc18d356fb2644a
+msgid "mention_correction_wait"
+msgstr "Deze passage wordt opnieuw gelezen..."
 
 # en-hash: 9899bf3319fb8c6b34520d599f30281e
 msgid "mention_dismiss_btn"
@@ -1627,6 +1766,14 @@ msgstr "Seriecontext ophalen / vernieuwen"
 # en-hash: 93e404d03aa36c8211558b109361bc21
 msgid "menu_fetch_xray"
 msgstr "X-Ray-gegevens ophalen"
+
+# en-hash: 7ea9c24b5e2c541915966a63d24bb396
+msgid "menu_force_scan_current"
+msgstr "Scan en relaties van het huidige hoofdstuk forceren"
+
+# en-hash: 07e117667fa81a3c899d61b5cddd643b
+msgid "menu_force_scan_next"
+msgstr "Scan en relaties van het volgende hoofdstuk forceren"
 
 # en-hash: 7cf395303ce3665a9834721d4b748e4b
 msgid "menu_frequency"
@@ -1950,6 +2097,14 @@ msgstr "Nog geen tijdlijngegevens.\n\nGebruik eerst 'X-Ray-gegevens ophalen'.\n\
 # en-hash: 5e629935d4d1f381d41aa5df7596bdd2
 msgid "no_toc_found"
 msgstr "Geen inhoudsopgave gevonden in dit document."
+
+# en-hash: 31b307c41b0c50bb60ac36cb17ac53e1
+msgid "none_of_these_people"
+msgstr "Geen van deze personen"
+
+# en-hash: ff4c90baf7887ad417b4a842e543304f
+msgid "not_this_person"
+msgstr "Dit is niet die persoon"
 
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
@@ -2438,6 +2593,12 @@ msgstr ""
 # en-hash: 11dc9a7915580f770d3a144d165a580a
 msgid "series_scan_use_default"
 msgstr "Dit starthoofdstuk gebruiken"
+
+msgid "sex_female"
+msgstr ""
+
+msgid "sex_male"
+msgstr ""
 
 # en-hash: 4307bc48de0a1f321210a63396bea390
 msgid "single_key_cleared"
@@ -3086,6 +3247,10 @@ msgstr "Knop in menu (Standaard)"
 # en-hash: aa3045baed0aad489f96655b14b671ac
 msgid "xray_mode_desc"
 msgstr "Voegt een 'X-Ray'-knop toe aan woordenboek- en selectiemenu's voor direct opzoeken."
+
+# en-hash: 75aeb98e5241592ad6a6c2c4c78a16ef
+msgid "years_old"
+msgstr "jaar"
 
 # en-hash: 93cba07454f06a4a960172bbd6e2a435
 msgid "yes"

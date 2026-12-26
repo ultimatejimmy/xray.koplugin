@@ -734,6 +734,26 @@ function M:loadUnitCache(resolved_dir)
     resolved_dir = resolved_dir or _getResolvedDirection(self)
     local cache_file = self:_getUnitCachePath(resolved_dir)
     if not cache_file then return false end
+
+    local settings_now = self.ai_helper and self.ai_helper.settings or {}
+    local current_sig_now = _getSettingsSignature(self, settings_now)
+    if self.unit_xp_matches and #self.unit_xp_matches > 0
+        and self._unit_cache_path == cache_file
+        and self._unit_cache_sig == current_sig_now then
+        local unchanged = true
+        local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+        if not ok_lfs or type(lfs) ~= "table" then
+            ok_lfs, lfs = pcall(require, "lfs")
+        end
+        if ok_lfs and lfs and lfs.attributes then
+            local attr = lfs.attributes(cache_file)
+            local key = attr and (tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)) or nil
+            unchanged = key ~= nil and key == self._unit_cache_file_key
+        end
+        if unchanged then
+            return true
+        end
+    end
     
     local f, err = io.open(cache_file, "r")
     if not f then return false end
@@ -805,6 +825,16 @@ function M:loadUnitCache(resolved_dir)
     self.unit_xp_matches = matches
     self:_rebuildUnitPageBuckets()
     self._box_cache_sig = nil
+    self._unit_cache_path = cache_file
+    self._unit_cache_sig = current_sig
+    do
+        local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+        if not ok_lfs or type(lfs) ~= "table" then
+            ok_lfs, lfs = pcall(require, "lfs")
+        end
+        local attr = ok_lfs and lfs and lfs.attributes and lfs.attributes(cache_file)
+        self._unit_cache_file_key = attr and (tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)) or nil
+    end
     log("loadUnitCache: Successfully loaded " .. tostring(#self.unit_xp_matches) .. " matches from cache")
     if self.ui and self.ui.view then
         if self.ui.view.dialog then

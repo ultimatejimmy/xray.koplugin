@@ -477,6 +477,14 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
     local all
     if bound then
         all = { bound }
+    elseif self.plugin and self.plugin.resolveBarePersonMatch and text and not tostring(text):find("%s") then
+        local owner, ambiguous, category = self.plugin:resolveBarePersonMatch(text, opts.page, opts.start_xp or pos0)
+        if owner and not ambiguous then
+            local item_type = category == "historical_figure" and "historical" or "character"
+            all = {{ item = owner, item_type = item_type, score = 100 }}
+        else
+            all = self:lookupAll(text, opts)
+        end
     elseif opts.candidates and #opts.candidates > 0 then
         all = {}
         for _, candidate in ipairs(opts.candidates) do
@@ -530,6 +538,9 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
                     text = display_name,
                     callback = function()
                         UIManager:close(dialog)
+                        if captured_type == "character" and self.plugin and self.plugin.saveMentionBinding then
+                            self.plugin:saveMentionBinding(text, captured_item, opts)
+                        end
                         self:showResult(captured_item, captured_type, opts)
                     end,
                 }

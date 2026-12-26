@@ -85,6 +85,7 @@ function M:getSeriesGraphContext()
         chapter_index = chapter,
         page = page,
         full_book = full_book and true or false,
+        language = self.loc and self.loc.getLanguage and self.loc:getLanguage() or nil,
     }
     if self.getChapterPageBounds then
         local start_page, end_page = self:getChapterPageBounds(chapter)
@@ -157,7 +158,13 @@ function M:loadOrCreateSeriesGraph()
         graph = store:load(ctx.slug) or store:emptyGraph(ctx.slug, ctx.series_name)
         self._series_graph = graph
     end
+    if self.migrateGraphChapterNumbering then
+        pcall(function() self:migrateGraphChapterNumbering(graph, ctx.book_index) end)
+    end
     graph.series_name = ctx.series_name or graph.series_name
+    if ctx.language then
+        graph.pair_language = ctx.language
+    end
     self._series_graph_ctx = ctx
     return graph, ctx, store
 end
@@ -302,6 +309,7 @@ function M:feedSeriesGraphRelations(graph, ctx, store, book, slice)
                 full_book = book_is_fully_readable(book.index, ctx),
                 chapter_index = ctx.chapter_index,
                 page = ctx.page,
+                language = ctx.language,
             })
         end
     end
@@ -311,6 +319,7 @@ function M:feedSeriesGraphRelations(graph, ctx, store, book, slice)
             chapter_index = ctx.chapter_index,
             page = ctx.page,
             full_book = book_is_fully_readable(book.index, ctx),
+            language = ctx.language,
         })
         if #harvested > 0 then
             store:mergeAnalyzedRelations(graph, { relations = harvested }, {
@@ -318,6 +327,7 @@ function M:feedSeriesGraphRelations(graph, ctx, store, book, slice)
                 full_book = book_is_fully_readable(book.index, ctx),
                 chapter_index = ctx.chapter_index,
                 page = ctx.page,
+                language = ctx.language,
             })
         end
         if store.repairContradictedParents then
@@ -344,6 +354,7 @@ function M:feedSeriesGraphRelations(graph, ctx, store, book, slice)
                     full_book = book_is_fully_readable(book.index, ctx),
                     chapter_index = ctx.chapter_index,
                     page = ctx.page,
+                    language = ctx.language,
                 })
             end
         end
@@ -372,6 +383,10 @@ function M:finishSeriesGraphRebuild(graph, ctx, store)
     end
     if store.repairRelationBookGates then
         store:repairRelationBookGates(graph)
+    end
+    if store.relocalizeRelationLabels then
+        local lang = (ctx and ctx.language) or (self.loc and self.loc.getLanguage and self.loc:getLanguage()) or "fr"
+        store:relocalizeRelationLabels(graph, lang)
     end
     graph.built_book = ctx.book_index
     graph.built_chapter = ctx.chapter_index
@@ -656,6 +671,7 @@ function M:mergeChapterDeltaRelations(delta, opts)
         page = feed_ctx.page,
         require_visible = true,
         full_book = false,
+        language = self.loc and self.loc.getLanguage and self.loc:getLanguage() or ctx.language,
     }
     local stats = store:mergeAnalyzedRelations(graph, { relations = stamped }, merge_ctx)
     if store.harvestCacheKinship then

@@ -263,4 +263,39 @@ describe("xray_rich_fields", function()
         assert.are.equal("46", person.age)
         assert.are.equal("Grand et froid", person.physical_traits)
     end)
+
+    it("shows age with a natural chapter date instead of an ISO timestamp", function()
+        local plugin = {
+            loc = {
+                t = function(_, key)
+                    local labels = {
+                        years_old = "ans",
+                        age_in_this_chapter = "dans ce chapitre",
+                    }
+                    return labels[key] or key
+                end,
+                getLanguage = function() return "fr" end,
+            },
+            getCurrentDocPage = function() return 87 end,
+            getCurrentChapterIndex = function() return 6 end,
+            book_data = {
+                series_index = 4,
+                chapter_narratives = {
+                    ["4:6"] = {
+                        chapter_index = 6,
+                        start = "1316-07-05T04:00:00",
+                        date_label = "Début juillet 1316",
+                    },
+                },
+            },
+        }
+        local text = RichFields.ageDisplayForCharacter(plugin, {
+            name = "Eliabel de Cressay",
+            birth_date = "ABT 1275",
+        })
+        assert.are.equal("~41 ans dans ce chapitre (Début juillet 1316)", text)
+        assert.are.equal("Juillet 1316", RichFields.formatNarrativeDate({
+            start = "1316-07-05T04:00:00",
+        }, plugin.loc))
+    end)
 end)

@@ -441,9 +441,22 @@ function AIHelper:getTargetLanguageMandate()
     local code = self:getEffectiveOutputLanguage()
     local label = self:getTargetLanguageLabel(code)
     return string.format(
-        "CRITICAL OUTPUT LANGUAGE REQUIREMENT:\n- Write ALL human-readable JSON string values (including descriptions, roles, occupations, genders, biographies, definitions, expansions, categories, timeline events, state-change notes, reasons, and error messages) STRICTLY in %s (%s).\n- Keep JSON object keys, boolean values, and machine enum codes (such as `book_type` and `status` values) exact as specified.",
-        label, code
+        "CRITICAL OUTPUT LANGUAGE REQUIREMENT:\n- Write ALL human-readable JSON string values (including descriptions, roles, occupations, genders, biographies, definitions, expansions, categories, timeline events, state-change notes, reasons, error messages, and relationship labels) STRICTLY in %s (%s).\n- Relationship fields `rela`, `reciprocal`, and `label` are human-readable and must use %s. Do not write them in English unless %s is English.\n- Keep JSON object keys, boolean values, and machine enum codes (such as `book_type`, `status`, and FAM `type` values) exact as specified.",
+        label, code, label, label
     )
+end
+
+function AIHelper:relationLanguageInstruction()
+    local code = self:getEffectiveOutputLanguage()
+    local label = self:getTargetLanguageLabel(code)
+    return table.concat({
+        "RELATION LABEL LANGUAGE:",
+        "- Write every human-readable relation string strictly in " .. label .. " (" .. code .. ").",
+        "- This includes `rela`, `reciprocal`, `label`, and any pair phrase.",
+        "- Do not write relation labels in English unless the output language is English.",
+        "- Do not copy English example words such as Ally, Rival, Mentor, Servant, Uncle, Aunt, or Grandparent into the JSON.",
+        "- FAM `type` stays a machine code: spouse, parent, child, sibling, grandparent, grandchild, uncle, aunt, niece, nephew, cousin.",
+    }, "\n")
 end
 
 function AIHelper:getSystemInstructionText()
@@ -3343,12 +3356,12 @@ function AIHelper:chapterDeltaRelationsInstruction(batch)
         "- For child, `from` is the child and `to` is the parent.",
         "- For grandparent, `from` is the grandparent and `to` is the grandchild.",
         "- For uncle or aunt, `from` is the uncle or aunt and `to` is the niece or nephew.",
-        "- ASSO needs a short rela: the role of `from` toward `to`, a few words, such as Ally, Rival, Mentor, Servant, plus a note or quote that makes the link concrete.",
+        "- ASSO needs a short rela: the role of `from` toward `to`, a few words, written in the output language, plus a note or quote that makes the link concrete. Name roles such as ally, rival, mentor, or servant in that language, never as English words unless the output language is English.",
         "- If `to` has a different role toward `from`, put that other role in `reciprocal`. Example: from Adam, to Philippe, rela \"Chambellan\", reciprocal \"Maître\".",
         "- Leave reciprocal empty when both directions use the same name. Gendered pairs such as amant/amante are the same relation, not two different roles.",
         "- Write one relation object per pair. Do not emit the reverse link as a second object.",
         "- Never join the two directions into one rela such as \"Chambellan et maître\". Use \" / \" only for several aspects of the same pair, for example \"amis / amants\".",
-        "- Every relation needs a `label`: one short undirected phrase for the pair, in the output language, when the pair is named the same both ways. Examples: frères, époux, père et fils, oncle et neveu, amis / amants.",
+        "- Every relation needs a `label`: one short undirected phrase for the pair, in the output language, when the pair is named the same both ways. The examples below show the form only; write the actual words in the output language.",
         "- For a directed pair whose two roles differ, label may stay empty. The two roles are shown near each person.",
         "- The label and the roles must match what THIS chapter establishes. Do not invent an aspect, and do not write two directional sentences.",
         "- Include a short quote from this chapter when the text supports the link.",
@@ -3417,6 +3430,7 @@ function AIHelper:buildChapterDeltaPrompt(title, author, chapter_title, manifest
     )
     prompt = prompt .. "\n\n" .. self:chapterDeltaIdentityInstruction(false)
     prompt = prompt .. "\n\n" .. self:chapterDeltaRelationsInstruction(false)
+    prompt = prompt .. "\n\n" .. self:relationLanguageInstruction()
     prompt = prompt .. "\n\n" .. self:chapterDeltaRichFieldsInstruction(false)
     prompt = prompt .. "\n\n" .. self:getTargetLanguageMandate()
     return self:sanitize_utf8(prompt)
@@ -3437,7 +3451,7 @@ function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, ma
     local summary_parts = {}
     local text_blocks = {}
     for _, ch in ipairs(batch_chapters) do
-        local ch_idx = ch.toc_index or ch.chapter_index or 1
+        local ch_idx = ch.narrative_chapter or ch.chapter_index or ch.toc_index or 1
         local ch_title = ch.title or ("Chapter " .. tostring(ch_idx))
         table.insert(summary_parts, string.format("[%d] %s", ch_idx, ch_title))
         local block = string.format("=== CHAPTER %d: %s ===\n%s", ch_idx, ch_title, ch.text or "")
@@ -3456,6 +3470,7 @@ function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, ma
     )
     prompt = prompt .. "\n\n" .. self:chapterDeltaIdentityInstruction(true)
     prompt = prompt .. "\n\n" .. self:chapterDeltaRelationsInstruction(true)
+    prompt = prompt .. "\n\n" .. self:relationLanguageInstruction()
     prompt = prompt .. "\n\n" .. self:chapterDeltaRichFieldsInstruction(true)
     prompt = prompt .. "\n\n" .. self:getTargetLanguageMandate()
     return self:sanitize_utf8(prompt)

@@ -418,6 +418,43 @@ function M:companionDataSignature()
     return companionSignatureFromStamps(self, true)
 end
 
+-- Cache stamps only. The graph stamp changes when the graph is saved, so it
+-- cannot tell whether another rebuild would see new book data.
+function M:companionCacheSignature()
+    local parts = {}
+    for _, book in ipairs(companionBookCaches(self)) do
+        local cache_path = cache_path_for(book.path)
+        local cache_stamp = 0
+        local content_file = cache_path and io.open(cache_path .. ".content", "r")
+        if content_file then
+            cache_stamp = tonumber(content_file:read("*l")) or 0
+            content_file:close()
+        end
+        if cache_stamp <= 0 then
+            cache_stamp = file_stamp(cache_path, "cached_at")
+        end
+        if cache_stamp <= 0 then cache_stamp = file_mtime(cache_path) end
+        table.insert(parts, tostring(book.index or 0) .. ":" .. tostring(cache_stamp))
+    end
+    return table.concat(parts, ";")
+end
+
+-- A rebuild copies friezes that the caches already contain. If the same caches
+-- still look incomplete afterwards, rebuilding again only freezes the reader.
+function M:companionGraphNeedsRebuild(stale, missing, graph, force)
+    if force or stale or not graph or not next(graph.people or {}) then
+        return true
+    end
+    if not missing then
+        return false
+    end
+    local sig = self.companionCacheSignature and self:companionCacheSignature() or ""
+    if sig ~= "" and self._graph_frieze_rebuild_sig == sig then
+        return false
+    end
+    return true
+end
+
 -- Older publishes stored cached_at. A content stamp can replace that clock
 -- without the sheets themselves having changed.
 function M:companionLegacyDataSignature()
@@ -532,6 +569,9 @@ function M:ensureCompanionGraph()
     end
     self._series_graph = graph
     self._series_graph_ctx = ctx
+    if self.migrateGraphChapterNumbering then
+        pcall(function() self:migrateGraphChapterNumbering(graph, ctx.book_index) end)
+    end
     return graph, ctx, store
 end
 
@@ -540,6 +580,12 @@ function M:buildCompanionSnapshotPayload(graph, ctx, store)
     local lang = self.loc and self.loc.getLanguage and self.loc:getLanguage() or "en"
     ctx = ctx or {}
     ctx.language = lang
+    if store.relocalizeRelationLabels then
+        local rewritten = store:relocalizeRelationLabels(graph, lang)
+        if rewritten and rewritten > 0 and ctx.slug then
+            store:save(ctx.slug, graph)
+        end
+    end
     local snap = store:snapshotAt(graph, ctx)
     local mention = (lang == "fr") and "Première mention" or "First mention"
     local ged = Gedcom.write(snap, {
@@ -750,6 +796,12 @@ function M:syncCompanionNow(opts)
         local graph, _, store = self:ensureCompanionGraph()
         ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or ctx
         ctx.language = self.loc and self.loc.getLanguage and self.loc:getLanguage() or ctx.language or "en"
+        if store.relocalizeRelationLabels then
+            local rewritten = store:relocalizeRelationLabels(graph, ctx.language)
+            if rewritten and rewritten > 0 and ctx.slug then
+                store:save(ctx.slug, graph)
+            end
+        end
         local data_sig = self:companionDataSignature()
         local snap = store:snapshotAt(graph, ctx)
         local vis_sig = M.companionVisibilitySignature(snap)
@@ -784,9 +836,11 @@ function M:syncCompanionNow(opts)
             end
             if code ~= 200 then
                 logger.warn("XRay companion sync failed:", tostring(code), tostring(response))
+                self._companion_snapshot_retry_at = os.time() + 45
                 finish_sync(false, tostring(code or response or "sync failed"))
                 return
             end
+            self._companion_snapshot_retry_at = nil
             if payload.ged and payload.sidecar then
                 pcall(function() self:writeCompanionExport(payload.ged, payload.sidecar, ctx) end)
             end
@@ -883,11 +937,19 @@ function M:scheduleCompanionSnapshot(on_done, opts)
         self._companion_snapshot_pending = true
         return
     end
+    local force = (opts.force or self._companion_snapshot_force) and true or false
+    if not force and self._companion_snapshot_retry_at and os.time() < self._companion_snapshot_retry_at then
+        local waiters = self._companion_snapshot_waiters
+        self._companion_snapshot_waiters = nil
+        for _, waiter in ipairs(waiters or {}) do
+            pcall(waiter, false, "retry_later")
+        end
+        return
+    end
     self._companion_snapshot_running = true
     self._companion_snapshot_pending = false
     local gen = (self._companion_snapshot_gen or 0) + 1
     self._companion_snapshot_gen = gen
-    local force = self._companion_snapshot_force and true or false
     self._companion_snapshot_force = nil
 
     local function finish(ok, reason)
@@ -936,8 +998,13 @@ function M:scheduleCompanionSnapshot(on_done, opts)
             local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
             local function decide(missing)
                 if self.destroyed or self._companion_snapshot_gen ~= gen then return end
-                if (stale or missing or force or not graph or not next(graph.people or {})) and self.scheduleRebuildSeriesGraphFromCaches then
+                local needs_rebuild = self.companionGraphNeedsRebuild
+                    and self:companionGraphNeedsRebuild(stale, missing, graph, force)
+                    or (stale or missing or force or not graph or not next(graph.people or {}))
+                if needs_rebuild and self.scheduleRebuildSeriesGraphFromCaches then
+                    local cache_sig = self.companionCacheSignature and self:companionCacheSignature() or nil
                     self:scheduleRebuildSeriesGraphFromCaches(function()
+                        if cache_sig then self._graph_frieze_rebuild_sig = cache_sig end
                         send_snapshot()
                     end)
                     return
@@ -989,10 +1056,10 @@ function M:scheduleCompanionSync()
     -- Chapter changes tell the companion immediately that new people are loading.
     -- Ordinary page turns stay debounced so rapid turns do not pile up posts.
     local delay = chapter_changed and 0.2 or 2.5
-    -- The first snapshot after opening rebuilds the series graph. Give the book
-    -- time to paint before that work starts.
+    -- The first snapshot after opening can rebuild the series graph. Give the
+    -- book time to paint, and leave the first chapter change free of that work.
     if chapter_changed and not self._companion_has_snapshot then
-        delay = 2.5
+        delay = 8
     end
     UIManager:scheduleIn(delay, function()
         if self.destroyed or gen ~= self._companion_sync_gen then return end

@@ -778,7 +778,12 @@ function M:assignTimelinePages(timeline, raw_toc, allow_findtext)
 
             local page = matched_info and matched_info.page or nil
             if matched_info and matched_info.toc_index then
-                ev.chapter_index = tonumber(matched_info.toc_index)
+                local idx = tonumber(matched_info.toc_index)
+                if self.narrativeChapterForTocIndex then
+                    local narrative = self:narrativeChapterForTocIndex(idx)
+                    if narrative ~= nil then idx = narrative end
+                end
+                ev.chapter_index = idx
             end
 
             -- Strategy 6: NO-TOC FALLBACK - search document text for the chapter heading.

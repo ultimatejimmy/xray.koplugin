@@ -495,8 +495,13 @@ local function getAppearanceOrder(entity, plugin)
     end
 
     -- If we have chapter but no page, try to resolve page from toc
-    if min_chap and not min_page and plugin and plugin.toc and plugin.toc[min_chap] then
-        local tp = tonumber(plugin.toc[min_chap].page)
+    if min_chap and not min_page and plugin then
+        local tp = nil
+        if plugin.pageForNarrativeChapter then
+            tp = tonumber(plugin:pageForNarrativeChapter(min_chap))
+        elseif plugin.toc and plugin.toc[min_chap] then
+            tp = tonumber(plugin.toc[min_chap].page)
+        end
         if tp and tp > 0 then min_page = tp end
     end
 
@@ -771,7 +776,7 @@ function EntityListOverlay:prepareItems()
                 local t = title
                 if not idx and page and p and p.getCurrentChapterIndex then
                     local looked_up = p:getCurrentChapterIndex(page)
-                    if looked_up and looked_up > 0 then idx = looked_up end
+                    if looked_up ~= nil then idx = looked_up end
                 end
                 if not idx and t and p and p.toc then
                     for i, ch in ipairs(p.toc) do
@@ -781,8 +786,12 @@ function EntityListOverlay:prepareItems()
                         end
                     end
                 end
-                if idx and not t and p and p.toc and p.toc[idx] then
-                    t = p.toc[idx].title
+                if idx and not t and p then
+                    if p.titleForNarrativeChapter then
+                        t = p:titleForNarrativeChapter(idx)
+                    elseif p.toc and p.toc[idx] then
+                        t = p.toc[idx].title
+                    end
                 end
                 return idx, t
             end

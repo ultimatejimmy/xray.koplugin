@@ -595,6 +595,57 @@ describe("xray_series_graph", function()
         assert.is_false(jeanne_is_louis_child)
         assert.is_nil(store:addSibling(graph, philippe.id, louis.id, { book_index = 4 }))
     end)
+
+    it("stores kinship and known English relation labels in the plugin language", function()
+        local graph = store:emptyGraph(slug, "Les Rois maudits")
+        store:upsertCharacter(graph, { name = "Hugues de Bouville", gender = "Male" }, { book_index = 4 })
+        store:upsertCharacter(graph, { name = "Guccio Baglioni", gender = "Male" }, { book_index = 4 })
+        store:upsertCharacter(graph, { name = "Marie de Cressay", gender = "Female" }, { book_index = 4 })
+        local hugues = store:findPersonByName(graph, "Hugues de Bouville")
+        local guccio = store:findPersonByName(graph, "Guccio Baglioni")
+
+        store:mergeAnalyzedRelations(graph, {
+            relations = {
+                { kind = "FAM", type = "uncle", from = "Hugues de Bouville", to = "Guccio Baglioni" },
+                { kind = "ASSO", type = "asso", from = "Guccio Baglioni", to = "Marie de Cressay", rela = "Ally", label = "Ally" },
+            },
+        }, { book_index = 4, full_book = true, language = "fr" })
+
+        local uncle_rela
+        for _, asso in ipairs(graph.associations) do
+            if asso.from == hugues.id and asso.to == guccio.id then uncle_rela = asso.rela end
+        end
+        assert.are.equal("Oncle", uncle_rela)
+
+        local ally_rela
+        for _, asso in ipairs(graph.associations) do
+            if asso.rela == "Allié" or asso.rela == "Ally" then ally_rela = asso.rela end
+        end
+        assert.are.equal("Allié", ally_rela)
+    end)
+
+    it("rewrites stored English relation labels when the graph is shown in French", function()
+        local graph = store:emptyGraph(slug, "Les Rois maudits")
+        store:upsertCharacter(graph, { name = "Jean de Cressay", gender = "Male" }, { book_index = 4 })
+        store:upsertCharacter(graph, { name = "Pierre de Cressay", gender = "Male" }, { book_index = 4 })
+        local jean = store:findPersonByName(graph, "Jean de Cressay")
+        local pierre = store:findPersonByName(graph, "Pierre de Cressay")
+        graph.pair_language = "en"
+        store:addAssociation(graph, jean.id, pierre.id, "Rival / Uncle", nil, { language = "en", book_index = 4 })
+        store:mergePairLabel(graph, jean.id, pierre.id, "Rival / Uncle", { language = "en", book_index = 4 })
+
+        local changed = store:relocalizeRelationLabels(graph, "fr")
+        assert.is_true(changed > 0)
+        assert.are.equal("Rival / Oncle", graph.associations[1].rela)
+
+        local snap = store:snapshotAt(graph, { book_index = 4, full_book = true, language = "fr" })
+        local seen = {}
+        for _, asso in ipairs(snap.associations) do seen[asso.rela] = true end
+        for _, pair in ipairs(snap.pair_labels or {}) do seen[pair.label] = true end
+        assert.is_nil(seen["Uncle"])
+        assert.is_nil(seen["Rival / Uncle"])
+        assert.is_true(seen["Oncle"] or seen["Rival / Oncle"])
+    end)
 end)
 
 describe("xray_gedcom", function()

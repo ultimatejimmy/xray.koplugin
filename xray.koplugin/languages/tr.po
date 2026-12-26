@@ -5,6 +5,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "age_in_this_chapter"
+msgstr ""
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "Yapay Zeka Hatası: "
@@ -69,6 +72,10 @@ msgstr "%s takma adı kaldırılsın mı?"
 msgid "alias_was_wrong"
 msgstr "Yanlıştı"
 
+# en-hash: 19b25cb7f4b57a5ffa6a42d2f3e0ebfb
+msgid "analyze_selection"
+msgstr "Bu adı yapay zeka ile çözümle"
+
 # en-hash: 92bf6045d6ab18f624a09ab3db94e6e8
 msgid "anthology_detected_status"
 msgstr "Aktif: Antoloji Modu (%d hikaye tespit edildi)"
@@ -92,6 +99,24 @@ msgstr "Doğum: "
 # en-hash: 94e26ed13a62af4b3549ff9e583a0691
 msgid "author_died"
 msgstr "Ölüm: "
+
+msgid "auto_chapter_fetch_done"
+msgstr ""
+
+msgid "auto_chapter_fetch_failed"
+msgstr ""
+
+msgid "auto_chapter_fetch_started"
+msgstr ""
+
+msgid "auto_chapter_scan_done"
+msgstr ""
+
+msgid "auto_chapter_scan_failed"
+msgstr ""
+
+msgid "auto_chapter_scan_started"
+msgstr ""
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "auto_dupe_check_disabled"
@@ -168,6 +193,10 @@ msgstr "Beta Channel Etkinleştirildi"
 # en-hash: ee4ee500762b7cab66634e1a2df9a053
 msgid "beta_preference_desc"
 msgstr "Güncelleme kanalı tercihinizi seçin:"
+
+# en-hash: 03a9fafc618fcad7f7fc63eebe07e8c0
+msgid "birth_about"
+msgstr "yak. "
 
 # en-hash: 06b9281e396db002010bde1de57262eb
 msgid "book_mode_auto"
@@ -248,6 +277,26 @@ msgstr "İptal"
 # en-hash: 8ca52642289980168e6599c23ed1a785
 msgid "cancel_scan"
 msgstr "Taramayı İptal Et"
+
+# en-hash: d0a3892a5b340ce4f3472dc7595dce02
+msgid "character_correction_analyze"
+msgstr "Düzelt"
+
+# en-hash: 032de4188e3988f3ac4b3afe391307ec
+msgid "character_correction_failed"
+msgstr "Kart düzeltilemedi."
+
+# en-hash: 3f470ed025edf90bd54cf69078b9ffc3
+msgid "character_correction_hint_description"
+msgstr "Yapay zeka kartı pasaj ve notunuza göre yeniden yazar."
+
+# en-hash: eb55494f178c304fcc86a4339de545ff
+msgid "character_correction_hint_placeholder"
+msgstr "Ne yanlış? örn. Haziran 1316'da 5 yaşından küçük"
+
+# en-hash: d5cd92792ec1c6d762051e5b31c405b1
+msgid "character_correction_hint_title"
+msgstr "Bu kartı düzelt"
 
 # en-hash: 261d30af0907fa3e87d73d7719d2b4ef
 msgid "character_not_found"
@@ -332,6 +381,10 @@ msgstr "%s için yapılandırılmış API anahtarı temizlensin mi?"
 # en-hash: d3d2e617335f08df83599665eef8a418
 msgid "continue_in_background"
 msgstr "Kapat"
+
+# en-hash: d5cd92792ec1c6d762051e5b31c405b1
+msgid "correct_this_person"
+msgstr "Bu kartı düzelt"
 
 # en-hash: 97b9ad7336ac722cf16044cf603bfe10
 msgid "current_mode"
@@ -797,6 +850,50 @@ msgstr "⏳ Lütfen bekleyin...\nBu işlem 10-50 saniye sürebilir."
 msgid "find_mentions"
 msgstr "Bahsedilenleri Bul"
 
+# en-hash: d66e0a76f7375818453d7fafaac92fbd
+msgid "force_scan_busy"
+msgstr "Bir tarama zaten çalışıyor. Biraz sonra yeniden deneyin."
+
+# en-hash: f924810f041be011086de833d0303364
+msgid "force_scan_done_companion"
+msgstr "Bölüm taraması bitti. Companion yeni verilere sahip."
+
+# en-hash: 23284575ed1e6339b2cea3118d7d0294
+msgid "force_scan_done_local"
+msgstr "Bölüm taraması bitti ve kaydedildi. Companion güncellenemedi."
+
+# en-hash: c0edf0c6339083b3e12713c75f1593cb
+msgid "force_scan_done_next"
+msgstr "Sonraki bölüm taraması bitti. Siz oraya gelene kadar companion'da gizli kalır."
+
+# en-hash: b00c9021c74ae385da3484c022f664cd
+msgid "force_scan_failed"
+msgstr "Bölüm taraması tamamlanmadı."
+
+# en-hash: abe7da97cb46e220ab1e4fdc7bae62ae
+msgid "force_scan_next_confirm"
+msgstr "Sonraki bölüm arka planda taransın mı? Karakterler, yerler, zaman çizelgesi ve ilişkiler siz oraya gelene kadar gizli kalır."
+
+# en-hash: fb1aa4dbff20c45e3f9ebd73560b3aae
+msgid "force_scan_next_go"
+msgstr "Sonraki bölümü tara"
+
+# en-hash: bdf4964b35e11461f385a17b551cd217
+msgid "force_scan_no_current"
+msgstr "Geçerli bölüm bulunamadı."
+
+# en-hash: f6c9056f2ddb154f5ca292e5b73af1f6
+msgid "force_scan_no_next"
+msgstr "Taranacak sonraki bölüm yok."
+
+# en-hash: 1373067ac262355b353421898428b7e6
+msgid "force_scan_offline"
+msgstr "Bu tarama için bağlantı gerekir."
+
+# en-hash: e13bee3a87ab82e2aca3dc7b27d03588
+msgid "force_scan_started"
+msgstr "Bölüm taraması arka planda başladı. Okunmamış sayfalar gizli kalır."
+
 # en-hash: 68aeeb5f5f2b6deb964d2c1cebfe0e62
 msgid "full_book_option"
 msgstr "Tam Kitap Modu"
@@ -994,6 +1091,10 @@ msgstr "İlişkili karakter"
 # en-hash: 70c014aadd6677b0a97a2a65d2e048f8
 msgid "graph_pick_type"
 msgstr "%s, %s ile nasıl ilişkili?"
+
+# en-hash: 2caa51d588326b47805d7167dd5efe0a
+msgid "graph_rel_pair"
+msgstr "%s ve %s: %s"
 
 msgid "graph_rel_sentence"
 msgstr "%s is %s of %s"
@@ -1223,6 +1324,10 @@ msgstr "[OK] Bağlandı (%d ms)"
 msgid "keys_cleared"
 msgstr "Tüm API anahtarları temizlendi."
 
+# en-hash: 9d8d2d5ab12b515182a505f54db7f538
+msgid "label_age"
+msgstr "Yaş"
+
 # en-hash: 9ab81f57823f6aeb02362291f23883e6
 msgid "label_aliases"
 msgstr "TAKMA ADLAR"
@@ -1247,6 +1352,9 @@ msgstr "TANIM"
 # en-hash: 35ba4a2677442e210c23a00a5601aba3
 msgid "label_description"
 msgstr "AÇIKLAMA"
+
+msgid "label_events"
+msgstr ""
 
 # en-hash: 2301836d10bf537bc0a170ebeda4a7ea
 msgid "label_expanded"
@@ -1292,6 +1400,9 @@ msgstr "YZ AKIL YÜRÜTME"
 # en-hash: 612f9988ac7994ee666d3a59dad71b28
 msgid "label_role"
 msgstr "ROL"
+
+msgid "label_sex"
+msgstr ""
 
 msgid "label_status"
 msgstr ""
@@ -1450,6 +1561,34 @@ msgstr "Cilt No"
 # en-hash: 6ca35323241366b4da17cd03396f1f69
 msgid "manual_pick"
 msgstr "Manuel Seçim"
+
+# en-hash: 9481f70d50997b52919c3ba2ff1f6b32
+msgid "mention_correction_analyze"
+msgstr "Yeniden çözümle"
+
+# en-hash: 669ab92eca9a57c39c511bd7e68f2efd
+msgid "mention_correction_failed"
+msgstr "Pasaj yeniden atanamadı."
+
+# en-hash: 4c7e8d24d13e2a193df999b48ead2f80
+msgid "mention_correction_hint_description"
+msgstr "Yapay zeka için isteğe bağlı ipucu. Yanlış bağlantı bu sayfada kaldırılır."
+
+# en-hash: d854b85c3990e68eb4ef2a26ea761a69
+msgid "mention_correction_hint_placeholder"
+msgstr "örn. Philippe'in kızı, beş yaşından küçük"
+
+# en-hash: 51dc29f0fc5109927bdee5fa23afb09f
+msgid "mention_correction_hint_title"
+msgstr "Bu kişi kim?"
+
+# en-hash: 0a3a5dc6372cf9f74e1b42c9114d6caf
+msgid "mention_correction_same"
+msgstr "Bu pasaj hâlâ aynı kişiyi gösteriyor."
+
+# en-hash: affbd5936453d9736fc18d356fb2644a
+msgid "mention_correction_wait"
+msgstr "Bu pasaj yeniden okunuyor..."
 
 # en-hash: 9899bf3319fb8c6b34520d599f30281e
 msgid "mention_dismiss_btn"
@@ -1614,6 +1753,14 @@ msgstr "Seri Bağlamını Getir / Yenile"
 # en-hash: 93e404d03aa36c8211558b109361bc21
 msgid "menu_fetch_xray"
 msgstr "X-Ray Verilerini Al"
+
+# en-hash: 7ea9c24b5e2c541915966a63d24bb396
+msgid "menu_force_scan_current"
+msgstr "Geçerli bölümün taramasını ve ilişkilerini zorla"
+
+# en-hash: 07e117667fa81a3c899d61b5cddd643b
+msgid "menu_force_scan_next"
+msgstr "Sonraki bölümün taramasını ve ilişkilerini zorla"
 
 # en-hash: 7cf395303ce3665a9834721d4b748e4b
 msgid "menu_frequency"
@@ -1937,6 +2084,14 @@ msgstr "Henüz zaman çizelgesi verisi yok.\n\nLütfen önce 'X-Ray Verilerini �
 # en-hash: 5e629935d4d1f381d41aa5df7596bdd2
 msgid "no_toc_found"
 msgstr "Bu belgede içindekiler tablosu bulunamadı."
+
+# en-hash: 31b307c41b0c50bb60ac36cb17ac53e1
+msgid "none_of_these_people"
+msgstr "Bu kişilerden hiçbiri"
+
+# en-hash: ff4c90baf7887ad417b4a842e543304f
+msgid "not_this_person"
+msgstr "Bu o kişi değil"
 
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
@@ -2425,6 +2580,12 @@ msgstr ""
 # en-hash: 11dc9a7915580f770d3a144d165a580a
 msgid "series_scan_use_default"
 msgstr "Bu başlangıç bölümünü kullan"
+
+msgid "sex_female"
+msgstr ""
+
+msgid "sex_male"
+msgstr ""
 
 # en-hash: 4307bc48de0a1f321210a63396bea390
 msgid "single_key_cleared"
@@ -3073,6 +3234,10 @@ msgstr "Menüde Düğme (Varsayılan)"
 # en-hash: aa3045baed0aad489f96655b14b671ac
 msgid "xray_mode_desc"
 msgstr "Anında arama yapmak için sözlük ve seçim menülerine bir 'X-Ray' düğmesi ekler."
+
+# en-hash: 75aeb98e5241592ad6a6c2c4c78a16ef
+msgid "years_old"
+msgstr "yaş"
 
 # en-hash: 93cba07454f06a4a960172bbd6e2a435
 msgid "yes"

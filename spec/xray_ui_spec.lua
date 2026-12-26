@@ -205,7 +205,7 @@ describe("xray_ui", function()
             assert.is_truthy(joined:find("Detective", 1, true))
             assert.is_truthy(joined:find("Female", 1, true))
             assert.is_truthy(joined:find("label_role", 1, true) or joined:find("ROLE", 1, true))
-            assert.is_truthy(joined:find("label_gender", 1, true) or joined:find("GENDER", 1, true))
+            assert.is_truthy(joined:find("label_sex", 1, true) or joined:find("SEX", 1, true) or joined:find("label_gender", 1, true) or joined:find("GENDER", 1, true))
             assert.is_truthy(joined:find("label_occupation", 1, true) or joined:find("OCCUPATION", 1, true))
             assert.is_nil(joined:find("Protagonist | Detective | Female", 1, true))
 
@@ -3968,6 +3968,9 @@ describe("xray_ui", function()
                 seen[node] = true
                 if node.type == "TextBoxWidget" and node.args and node.args.text then
                     table.insert(texts, node.args.text)
+                end
+                if node.type == "HtmlBoxWidget" and (node.html_body or (node.args and node.args.html_body)) then
+                    table.insert(texts, node.html_body or node.args.html_body)
                 end
                 for k, v in pairs(node) do
                     if type(v) == "table" and k ~= "parent" then collect(v) end

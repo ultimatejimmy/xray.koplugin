@@ -59,7 +59,10 @@ describe("X-Ray Architecture Contract Spec", function()
                 "startFullBookPreGeneration", "confirmAndRebuildXRay",
                 "showImages", "showImageActions", "openImageViewer", "jumpToImagePage",
                 "showManageSeriesDialog", "showSeriesContextPrompt", "checkSeriesContext",
-                "getCurrentDocPage", "getCurrentChapterIndex", "getChapterPageBounds",
+                "getCurrentDocPage", "getCurrentChapterIndex", "getCurrentTocIndex", "getChapterPageBounds",
+                "narrativeChapterForTocIndex", "narrativeChapterMap", "migrateChapterNumbering",
+                "migrateGraphChapterNumbering", "pageForNarrativeChapter", "titleForNarrativeChapter",
+                "isTocChapterContainer",
                 "isPositionGateUnlocked", "getUnlockedAliases", "getUnlockedStateCount",
                 "isEntityVisibleAtCurrentPosition", "resolveEntityState", "resolveDescriptionForPage",
                 "showPastEvolution", "hasEntityEvolution",
@@ -207,7 +210,8 @@ describe("X-Ray Architecture Contract Spec", function()
                 "_startEntityScanSubprocess", "_cancelEntityScanChild",
                 "_resolveEntityHighlightBoxes", "_isEntityAllowedByVisibility",
                 "mountEntityTapHandler", "_handleEntityTap",
-                "_rebuildEntityPageBuckets", "_scheduleRebuildEntityPageBuckets", "_deduplicateEntityHits"
+                "_rebuildEntityPageBuckets", "_scheduleRebuildEntityPageBuckets",
+                "_refreshVisibleChapterEntityPages", "_deduplicateEntityHits"
             }
             for _, m in ipairs(expected_entity_methods) do
                 assert.is_not_nil(xray_entityscanner[m], "Missing method on xray_entityscanner: " .. m)
@@ -276,8 +280,11 @@ describe("X-Ray Architecture Contract Spec", function()
             end
 
             local expected_horizon_methods = {
-                "getCurrentDocPage", "getCurrentChapterIndex", "hasEntityEvolution",
-                "getChapterPageBounds", "isPositionGateUnlocked", "getUnlockedAliases",
+                "getCurrentDocPage", "getCurrentChapterIndex", "getCurrentTocIndex", "hasEntityEvolution",
+                "getChapterPageBounds", "narrativeChapterForTocIndex", "narrativeChapterMap",
+                "migrateChapterNumbering", "migrateGraphChapterNumbering",
+                "pageForNarrativeChapter", "titleForNarrativeChapter", "isTocChapterContainer",
+                "isPositionGateUnlocked", "getUnlockedAliases",
                 "getUnlockedStateCount", "isEntityVisibleAtCurrentPosition",
                 "resolveEntityState", "resolveDescriptionForPage", "showPastEvolution"
             }
@@ -373,7 +380,8 @@ describe("X-Ray Architecture Contract Spec", function()
                 "companionSettings", "companionConfigured", "companionLiveUrl",
                 "syncCompanionNow", "scheduleCompanionSync", "companionSyncPlan",
                 "ensureCompanionGraph", "buildCompanionSnapshotPayload",
-                "companionGraphMissingFriezes",
+                "companionGraphMissingFriezes", "companionCacheSignature",
+                "companionGraphNeedsRebuild",
             }) do
                 assert.is_true(xray_companion[m] ~= nil, "Missing xray_companion." .. m)
             end
