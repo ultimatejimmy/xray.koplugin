@@ -356,7 +356,7 @@ function M:getFieldValue(entity, field)
 end
 
 local function currentPosition(self)
-    local page = tonumber(self:getCurrentDocPage()) or 1
+    local page = tonumber(self.getReadingProgressPage and self:getReadingProgressPage() or self:getCurrentDocPage()) or 1
     local chapter = tonumber(self:getCurrentChapterIndex(page)) or 1
     local first, last = self:getChapterPageBounds(chapter)
     local pct
@@ -714,7 +714,7 @@ end
 -- The reader's corrections, in full, for any request that rewrites entries. Empty when none apply.
 function M:getReaderCorrections(story_id)
     local lines = {}
-    local page = self:getCurrentDocPage()
+    local page = self.getReadingProgressPage and self:getReadingProgressPage() or self:getCurrentDocPage()
     local chapter = self:getCurrentChapterIndex(page)
     for _, category in ipairs(CATEGORIES) do
         for _, item in ipairs(self[category] or {}) do

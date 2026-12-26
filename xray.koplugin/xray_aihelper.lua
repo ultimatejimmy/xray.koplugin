@@ -1233,11 +1233,161 @@ function AIHelper:makeRequestAsync(request_params, result_file)
     return false
 end
 
+local function async_result_file_exists(path)
+    if not path then return false end
+    local f = io.open(path, "r")
+    if not f then return false end
+    f:close()
+    return true
+end
+
+local function parsed_async_result_path(result_file)
+    return tostring(result_file) .. ".parsed"
+end
+
+function AIHelper:_finishAsyncResultCleanup(result_file, expected_pid)
+    pcall(function() os.remove(result_file) end)
+    pcall(function() os.remove(parsed_async_result_path(result_file)) end)
+    local tracked_pid = self._async_child_pid
+    local owns_result = not self._async_result_file or self._async_result_file == result_file
+    if tracked_pid and owns_result and (not expected_pid or expected_pid == tracked_pid) then
+        if not self:_reapAsyncChild(tracked_pid) then
+            self:_clearAsyncChildState(tracked_pid)
+            if not self:_scheduleAsyncChildReap(tracked_pid) then
+                self:log("AIHelper: Could not schedule collection of completed child PID " .. tostring(tracked_pid))
+            end
+        end
+    end
+    if self._async_parse and self._async_parse.result_file == result_file then
+        self._async_parse = nil
+    end
+end
+
+function AIHelper:_readParsedAsyncResult(result_file, expected_pid)
+    local parsed_file = parsed_async_result_path(result_file)
+    local f = io.open(parsed_file, "r")
+    if not f then return nil end
+    local status = f:read("*l")
+    local payload = f:read("*a") or ""
+    f:close()
+    self:_finishAsyncResultCleanup(result_file, expected_pid)
+    if status == "OK" then
+        local ok, data = pcall(json.decode, payload)
+        if ok and type(data) == "table" then
+            return data
+        end
+        return false, "error_parse", "Parsed AI result was not valid JSON"
+    end
+    local err_code, err_msg = payload:match("^([^\n]*)\n?(.*)$")
+    return false, err_code ~= "" and err_code or "error_parse", err_msg or "AI parse failed"
+end
+
+function AIHelper:_writeParsedAsyncResult(result_file, data, err_code, err_msg)
+    local parsed_file = parsed_async_result_path(result_file)
+    local tmp = parsed_file .. ".tmp"
+    local f = io.open(tmp, "w")
+    if not f then return false end
+    if type(data) == "table" then
+        local ok, encoded = pcall(json.encode, data)
+        if not ok or not encoded then
+            f:write("ERR\nerror_parse\nCould not encode parsed AI result")
+        else
+            f:write("OK\n")
+            f:write(encoded)
+        end
+    else
+        f:write("ERR\n")
+        f:write(tostring(err_code or "error_parse"))
+        f:write("\n")
+        f:write(tostring(err_msg or "AI parse failed"))
+    end
+    f:close()
+    pcall(os.remove, parsed_file)
+    local renamed = os.rename(tmp, parsed_file)
+    if not renamed then
+        pcall(os.remove, tmp)
+        return false
+    end
+    return true
+end
+
+function AIHelper:_canParseAsyncOffThread()
+    if _G.XRAY_DISABLE_AI_PARSE_SUBPROCESS then return false end
+    local ffiutil = getFFIUtil()
+    return ffiutil and ffiutil.runInSubProcess ~= nil
+end
+
+function AIHelper:_startAsyncResultParse(result_file, expected_pid)
+    if self._async_parse and self._async_parse.result_file == result_file then
+        return true
+    end
+    local ffiutil = getFFIUtil()
+    if not ffiutil or not ffiutil.runInSubProcess then return false end
+    local helper = self
+    local child_logic = function()
+        local data, err_code, err_msg = helper:_parseAsyncResultNow(result_file, nil, true)
+        helper:_writeParsedAsyncResult(result_file, data, err_code, err_msg)
+        if process_ffi then
+            pcall(function() process_ffi.C._exit(0) end)
+        end
+        os.exit(0)
+    end
+    local pid = ffiutil.runInSubProcess(child_logic, true)
+    if not pid or pid <= 0 then return false end
+    self._async_parse = {
+        result_file = result_file,
+        expected_pid = expected_pid,
+        pid = pid,
+        started = os.time(),
+        failures = (self._async_parse and self._async_parse.failures) or 0,
+    }
+    self:log("AIHelper: Parsing AI response off the UI thread (PID " .. tostring(pid) .. ")")
+    return true
+end
+
 -- Check if the async result file exists and parse it. Returns:
 --   nil (still pending)
 --   book_data table (success)
 --   false, error_code, error_msg (failed)
+-- Large responses are parsed in a subprocess so page turns stay responsive.
 function AIHelper:checkAsyncResult(result_file, expected_pid)
+    if expected_pid then
+        local owns_expected_request = self._async_child_pid == expected_pid
+            and self._async_result_file == result_file
+        if not owns_expected_request then
+            self:log("AIHelper: Ignoring stale async result poll for PID " .. tostring(expected_pid))
+            return false, "error_stale", "Async result belongs to a different request"
+        end
+    end
+
+    if async_result_file_exists(parsed_async_result_path(result_file)) then
+        return self:_readParsedAsyncResult(result_file, expected_pid)
+    end
+
+    local parse_job = self._async_parse
+    if parse_job and parse_job.result_file == result_file then
+        if self:_isAsyncChildDone(parse_job.pid) and not async_result_file_exists(parsed_async_result_path(result_file)) then
+            self._async_parse_failures = (self._async_parse_failures or 0) + 1
+            self._async_parse = nil
+            if self._async_parse_failures >= 2 then
+                self:log("AIHelper: Off-thread AI parse failed twice; parsing on the caller thread")
+                self._async_parse_failures = 0
+                return self:_parseAsyncResultNow(result_file, expected_pid, false)
+            end
+        else
+            return nil
+        end
+    end
+
+    if not async_result_file_exists(result_file) then return nil end
+
+    if self:_canParseAsyncOffThread() and self:_startAsyncResultParse(result_file, expected_pid) then
+        return nil
+    end
+    return self:_parseAsyncResultNow(result_file, expected_pid, false)
+end
+
+function AIHelper:_parseAsyncResultNow(result_file, expected_pid, keep_files)
     if expected_pid then
         local owns_expected_request = self._async_child_pid == expected_pid
             and self._async_result_file == result_file
@@ -1252,19 +1402,15 @@ function AIHelper:checkAsyncResult(result_file, expected_pid)
 
     local content = f:read("*a")
     f:close()
-    os.remove(result_file)
+    if not keep_files then
+        os.remove(result_file)
+    end
 
     -- Reap only the child that owns this result. A stale poll from an older
-    -- request must never clear the PID of a newer request.
-    local tracked_pid = self._async_child_pid
-    local owns_result = not self._async_result_file or self._async_result_file == result_file
-    if tracked_pid and owns_result and (not expected_pid or expected_pid == tracked_pid) then
-        if not self:_reapAsyncChild(tracked_pid) then
-            self:_clearAsyncChildState(tracked_pid)
-            if not self:_scheduleAsyncChildReap(tracked_pid) then
-                self:log("AIHelper: Could not schedule collection of completed child PID " .. tostring(tracked_pid))
-            end
-        end
+    -- request must never clear the PID of a newer request. The parse child
+    -- leaves the original request files for the parent to collect.
+    if not keep_files then
+        self:_finishAsyncResultCleanup(result_file, expected_pid)
     end
 
     -- Parse: first line = code, second line = provider, rest = response body
@@ -1407,6 +1553,12 @@ function AIHelper:cancelAsyncChild(expected_pid)
     self:_clearAsyncChildState(pid)
     if result_file then
         pcall(function() os.remove(result_file) end)
+        pcall(function() os.remove(result_file .. ".parsed") end)
+        pcall(function() os.remove(result_file .. ".parsed.tmp") end)
+    end
+    if self._async_parse and (not result_file or self._async_parse.result_file == result_file) and self._async_parse.pid then
+        self:_terminateAsyncProcess(self._async_parse.pid, true)
+        self._async_parse = nil
     end
     if not self:_isAsyncChildDone(pid) and not self:_scheduleAsyncChildReap(pid) then
         self:log("AIHelper: Could not schedule collection of cancelled child PID " .. tostring(pid))
@@ -1756,6 +1908,16 @@ function AIHelper:loadSettings()
     if not settings.default_book_mode  then settings.default_book_mode  = "auto"   end
     if not settings.terms_visibility   then settings.terms_visibility   = "always" end
     if settings.series_context_enabled == nil then settings.series_context_enabled = true end
+    -- One chapter ahead, analyzed in the background and hidden until the reader arrives.
+    if settings.prefetch_horizon_default_v1 == nil then
+        if settings.prefetch_horizon_chapters == nil or tonumber(settings.prefetch_horizon_chapters) == 0 then
+            settings.prefetch_horizon_chapters = 1
+        end
+        settings.prefetch_horizon_default_v1 = true
+        migrated = true
+    elseif settings.prefetch_horizon_chapters == nil then
+        settings.prefetch_horizon_chapters = 1
+    end
     
     -- Migration to unified Primary and Secondary AI logic
     if type(settings.primary_ai) ~= "table" then
@@ -2476,6 +2638,68 @@ function AIHelper:lookupSingleWordAsync(text, context, result_file)
     return pid
 end
 
+function AIHelper:mentionCorrectionPrompt(selected, rejected_name, context_text, known_names, user_hint)
+    local known = known_names or "None"
+    local hint_line = ""
+    if type(user_hint) == "string" and user_hint:match("%S") then
+        hint_line = "Reader hint (trust this for identity): \"" .. user_hint .. "\""
+    end
+    local prompt = table.concat({
+        "The reader says the selected wording does NOT refer to the person X-Ray opened.",
+        "Selected wording: \"" .. tostring(selected or "") .. "\"",
+        "Rejected person: \"" .. tostring(rejected_name or "") .. "\"",
+        hint_line,
+        "Use ONLY the passage below. Do not use later chapters or outside knowledge.",
+        "Identify the person this passage actually names.",
+        "If that person is already in the known list under a different full name, return that full name.",
+        "If this is a different person from the rejected one, return a distinguishing full name taken from the passage: parent, title, place, or role.",
+        "Do not return the rejected person's name unless the passage can only mean that person. In that case set same_person to true.",
+        "Do not attach the selected wording to another unrelated known person. If the passage names a different individual, return their distinguishing full name or create one from the passage.",
+        "Fill the sheet from this passage: role, description, gender, occupation, age, birth if stated, and relations this passage establishes.",
+        "If the passage or reader hint gives an age at the story date, birth_date must match that age at the story date (use ABT YYYY only when the year is estimated).",
+        "Relations use the same shape as chapter analysis: kind FAM or ASSO, from, to, rela, reciprocal, label, note, quote.",
+        "Known people:",
+        known,
+        "PASSAGE:",
+        tostring(context_text or ""),
+        "Return ONLY JSON:",
+        '{"same_person":false,"item":{"name":"","aliases":[],"role":"","description":"","gender":"","occupation":"","age":""},"relations":[]}',
+        self:getTargetLanguageMandate(),
+    }, "\n")
+    return self:sanitize_utf8(prompt)
+end
+
+function AIHelper:mentionCorrectionAsync(selected, rejected_name, context_text, known_names, result_file, user_hint)
+    local prompt = self:mentionCorrectionPrompt(selected, rejected_name, context_text, known_names, user_hint)
+    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt)
+    if not requests then return nil, error_code, error_msg end
+    return self:makeRequestAsync(requests, result_file)
+end
+
+function AIHelper:characterSheetCorrectionPrompt(name, issue, passage, story_date, sheet_summary)
+    return self:sanitize_utf8(table.concat({
+        "The reader reports errors on this character sheet. Fix the sheet using ONLY the passage and the reader note.",
+        "Character: " .. tostring(name or ""),
+        "Reader note: " .. tostring(issue or ""),
+        "Story date for this chapter if known: " .. tostring(story_date or "unknown"),
+        "Current sheet summary:",
+        tostring(sheet_summary or ""),
+        "Keep the same person. Return a corrected sheet. birth_date must match stated age at the story date.",
+        "PASSAGE:",
+        tostring(passage or ""),
+        "Return ONLY JSON:",
+        '{"item":{"name":"","role":"","description":"","gender":"","occupation":"","age":"","birth_date":"","birth_estimated":true}}',
+        self:getTargetLanguageMandate(),
+    }, "\n"))
+end
+
+function AIHelper:characterSheetCorrectionAsync(name, issue, passage, story_date, sheet_summary, result_file)
+    local prompt = self:characterSheetCorrectionPrompt(name, issue, passage, story_date, sheet_summary)
+    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt)
+    if not requests then return nil, error_code, error_msg end
+    return self:makeRequestAsync(requests, result_file)
+end
+
 function AIHelper:mergeDescriptionsWithAI(primary_desc, secondary_desc)
     if not self.prompts then self:loadLanguage() end
     local template = self.prompts.merge_descriptions
@@ -3119,11 +3343,33 @@ function AIHelper:chapterDeltaRelationsInstruction(batch)
         "- For child, `from` is the child and `to` is the parent.",
         "- For grandparent, `from` is the grandparent and `to` is the grandchild.",
         "- For uncle or aunt, `from` is the uncle or aunt and `to` is the niece or nephew.",
-        "- ASSO needs a short rela label such as Ally, Rival, Mentor, Servant, plus a note or quote that makes the link concrete.",
+        "- ASSO needs a short rela: the role of `from` toward `to`, a few words, such as Ally, Rival, Mentor, Servant, plus a note or quote that makes the link concrete.",
+        "- If `to` has a different role toward `from`, put that other role in `reciprocal`. Example: from Adam, to Philippe, rela \"Chambellan\", reciprocal \"Maître\".",
+        "- Leave reciprocal empty when both directions use the same name. Gendered pairs such as amant/amante are the same relation, not two different roles.",
+        "- Write one relation object per pair. Do not emit the reverse link as a second object.",
+        "- Never join the two directions into one rela such as \"Chambellan et maître\". Use \" / \" only for several aspects of the same pair, for example \"amis / amants\".",
+        "- Every relation needs a `label`: one short undirected phrase for the pair, in the output language, when the pair is named the same both ways. Examples: frères, époux, père et fils, oncle et neveu, amis / amants.",
+        "- For a directed pair whose two roles differ, label may stay empty. The two roles are shown near each person.",
+        "- The label and the roles must match what THIS chapter establishes. Do not invent an aspect, and do not write two directional sentences.",
         "- Include a short quote from this chapter when the text supports the link.",
         "- Skip uncertain guesses. Other links are welcome only when they are real and evidenced. If this chapter establishes no relationship, return an empty relations array.",
         "- Add a `relations` array to " .. scope .. ":",
-        '"relations":[{"kind":"FAM","type":"spouse","from":"Name A","to":"Name B","rela":"","note":"","quote":""}]',
+        '"relations":[{"kind":"ASSO","type":"asso","from":"Name A","to":"Name B","rela":"Chambellan","reciprocal":"Maître","label":"","note":"","quote":""},{"kind":"FAM","type":"sibling","from":"Name A","to":"Name B","rela":"","reciprocal":"","label":"frères","note":"","quote":""}]',
+    }, "\n")
+end
+
+function AIHelper:chapterDeltaIdentityInstruction(batch)
+    local scope = batch and "each chapter" or "this chapter"
+    return table.concat({
+        "NAMED PEOPLE IN THIS CHAPTER:",
+        "- Keep every person who is named in " .. scope .. ", including a person mentioned only once, by a title, or by a given name.",
+        "- A named person who is not already in the known-entities manifest MUST appear in new_characters, with a sheet: full distinguishing name, role, and what this chapter says about them.",
+        "- An already-known person who is named in this chapter MUST appear in character_profiles, so the sheet is enriched even when the plot role does not change.",
+        "- Do not drop a named person because they seem minor, absent from the scene, or mentioned only as a relative.",
+        "- A shared given name is not identity. If the sentence gives an age, a parent, a title, a spouse, or a place that does not fit the known person, create a distinct character.",
+        "- Give that distinct character a distinguishing full name taken from this chapter, such as a parent, title, or place. Do not reuse the known person's sheet.",
+        "- Put the bare given name in aliases only when this chapter uses it for that person.",
+        "- Then write the relations this chapter states for every such person, including relatives who are only mentioned.",
     }, "\n")
 end
 
@@ -3141,6 +3387,11 @@ function AIHelper:chapterDeltaRichFieldsInstruction(batch)
         "- Each moment must name the place where that scene happens. Each travel must use place names that match known or newly extracted locations.",
         "- When the chapter gives a day, use ISO-like times for start, end, and moment.at: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS. If only a part of the day is known, keep the calendar date and space the moments in order.",
         "- Keep moments and travels spoiler-safe and limited to this chapter. Character names in moments and travels must match known or newly extracted people.",
+        "- The JSON example earlier may show timeline_event as a short string or as an object with only chapter and event. That example is incomplete. Never return timeline_event as a plain string.",
+        "- Return timeline_event as this object: {\"chapter\":\"...\",\"event\":\"...\",\"date\":\"YYYY-MM-DD\",\"date_label\":\"...\",\"place\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:SS\",\"end\":\"YYYY-MM-DDTHH:MM:SS\",\"span_label\":\"...\",\"location\":\"...\",\"note\":\"...\",\"source_quote\":\"...\",\"moments\":[{\"at\":\"YYYY-MM-DDTHH:MM:SS\",\"label\":\"...\",\"summary\":\"...\",\"place\":\"...\",\"characters\":[\"...\"]}],\"travels\":[{\"from\":\"...\",\"to\":\"...\",\"characters\":[\"...\"],\"label\":\"...\",\"summary\":\"...\"}]}",
+        "- On every new character, character state update, and character profile, also include gender, occupation, physical_traits, mental_traits, opinions, decisive_actions, first_mention, quotes, birth, death, age, and events when this chapter supports them.",
+        "- On every new or updated location, include lat, lon, accuracy_km, approximate, wikipedia_title, and wikipedia_url when the place can be positioned.",
+        "- Include a relations array on " .. scope .. ", even when it is empty.",
         "- Add these fields to " .. scope .. ".",
     }, "\n")
 end
@@ -3164,6 +3415,7 @@ function AIHelper:buildChapterDeltaPrompt(title, author, chapter_title, manifest
         chapter_title or "Current Chapter",
         chapter_text or ""
     )
+    prompt = prompt .. "\n\n" .. self:chapterDeltaIdentityInstruction(false)
     prompt = prompt .. "\n\n" .. self:chapterDeltaRelationsInstruction(false)
     prompt = prompt .. "\n\n" .. self:chapterDeltaRichFieldsInstruction(false)
     prompt = prompt .. "\n\n" .. self:getTargetLanguageMandate()
@@ -3202,6 +3454,7 @@ function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, ma
         manifest_text or "None",
         combined_texts
     )
+    prompt = prompt .. "\n\n" .. self:chapterDeltaIdentityInstruction(true)
     prompt = prompt .. "\n\n" .. self:chapterDeltaRelationsInstruction(true)
     prompt = prompt .. "\n\n" .. self:chapterDeltaRichFieldsInstruction(true)
     prompt = prompt .. "\n\n" .. self:getTargetLanguageMandate()

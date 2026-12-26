@@ -71,8 +71,13 @@ end
 M._getFFIUtil = _getFFIUtil
 
 local function _getCurrentPage(plugin)
+    local live = xray_utils:getCurrentPage(plugin)
+    if live then
+        if plugin then plugin.last_pageno = live end
+        return live
+    end
     if plugin and plugin.last_pageno then return plugin.last_pageno end
-    return xray_utils:getCurrentPage(plugin) or 1
+    return 1
 end
 
 -- SRELL ECMAScript regex escaping: escape only ^ $ . * + ? ( ) [ ] { } | \
@@ -527,6 +532,72 @@ local function _isCompatibleCacheSignature(signature, expected_sig)
     return false, false
 end
 
+local function _signatureFields(sig)
+    local fields = {}
+    for field in ((sig or "") .. "|"):gmatch("([^|]*)|") do
+        fields[#fields + 1] = field
+    end
+    return fields
+end
+
+local function _signatureTokenSet(field)
+    local set = {}
+    local flat = tostring(field or ""):gsub("[:;]", ",")
+    for token in (flat .. ","):gmatch("([^,]*),") do
+        if token ~= "" then set[token] = true end
+    end
+    return set
+end
+
+-- Post-load dedup can drop duplicate names that the saved underline cache already
+-- scanned. Those matches stay valid. A new name or alias still needs a rescan.
+local function _cacheCoversCurrentEntities(saved_sig, expected_sig)
+    saved_sig = tostring(saved_sig or ""):gsub(":b[01]$", "")
+    expected_sig = tostring(expected_sig or ""):gsub(":b[01]$", "")
+    local saved = _signatureFields(saved_sig)
+    local expected = _signatureFields(expected_sig)
+    if saved[1] ~= ENTITY_CACHE_LOGIC_VERSION or expected[1] ~= ENTITY_CACHE_LOGIC_VERSION then
+        return false
+    end
+    for i = 2, 5 do
+        if saved[i] ~= expected[i] then return false end
+    end
+    if (saved[10] or "") ~= (expected[10] or "") then return false end
+    for i = 6, 9 do
+        local saved_tokens = _signatureTokenSet(saved[i])
+        for token in pairs(_signatureTokenSet(expected[i])) do
+            if not saved_tokens[token] then return false end
+        end
+    end
+    return true
+end
+
+local function _canonicalScannedName(self, category, name)
+    if type(name) ~= "string" or name == "" then return name end
+    local lists
+    if category == "location" then
+        lists = { self.locations }
+    elseif category == "term" then
+        lists = { self.terms }
+    else
+        lists = { self.characters, self.historical_figures }
+    end
+    local needle = name:lower()
+    for _, list in ipairs(lists) do
+        for _, entity in ipairs(list or {}) do
+            if type(entity.name) == "string" and entity.name:lower() == needle then
+                return entity.name
+            end
+            for _, alias in ipairs(entity.aliases or {}) do
+                if type(alias) == "string" and alias:lower() == needle then
+                    return entity.name
+                end
+            end
+        end
+    end
+    return name
+end
+
 function M:saveEntityCache(resolved_dir, matches, suffix, signature)
     local cache_file = self:_getEntityCachePath(resolved_dir)
     if not cache_file then return false end
@@ -604,6 +675,13 @@ function M:loadEntityCache(resolved_dir, expected_sig)
     local settings = self.ai_helper and self.ai_helper.settings or {}
     expected_sig = expected_sig or _getEntitySettingsSignature(self, settings)
     local sig_ok, needs_refresh, legacy_ver = _isCompatibleCacheSignature(signature, expected_sig)
+    local rewrite_sig = false
+    if not sig_ok and _cacheCoversCurrentEntities(signature, expected_sig) then
+        sig_ok = true
+        needs_refresh = false
+        rewrite_sig = true
+        log("loadEntityCache: kept underline cache after duplicate names were merged")
+    end
     if not sig_ok then
         f:close()
         log("loadEntityCache: signature mismatch, cache invalidated")
@@ -629,6 +707,7 @@ function M:loadEntityCache(resolved_dir, expected_sig)
                 local ok_p, computed_pg = pcall(doc.getPageFromXPointer, doc, start_xp)
                 if ok_p and computed_pg then pg = computed_pg end
             end
+            entity_name = _canonicalScannedName(self, category, entity_name)
             local match_item = {
                 start_xp = start_xp,
                 end_xp = end_xp,
@@ -652,6 +731,12 @@ function M:loadEntityCache(resolved_dir, expected_sig)
     self._entity_bucket_render_hash = doc and doc.getDocumentRenderingHash and doc:getDocumentRenderingHash(true)
     self._entity_box_cache_sig = nil
     log("loadEntityCache: loaded " .. tostring(#matches) .. " matches from cache")
+    if #matches > 0 and next(by_page) == nil and doc and doc.getPageFromXPointer then
+        self:_scheduleRebuildEntityPageBuckets(self._entity_bucket_page_count, self._entity_bucket_render_hash)
+    end
+    if rewrite_sig then
+        self:saveEntityCache(resolved_dir, matches, nil, expected_sig)
+    end
     if self.ui and self.ui.view then
         if self.ui.view.dialog then
             UIManager:setDirty(self.ui.view.dialog, "ui")
@@ -1133,8 +1218,12 @@ function M:scanBookForEntities(force)
         local cache_loaded = self:loadEntityCache(sidecar, expected_sig)
         if cache_loaded then
             if not self._entity_cache_needs_refresh then
-                log("scanBookForEntities: cache is up-to-date, skipping scan")
-                return
+                local match_count = #(self.entity_xp_matches or {})
+                if match_count > 0 then
+                    log("scanBookForEntities: cache is up-to-date, skipping scan")
+                    return
+                end
+                log("scanBookForEntities: cache has no matches, rescanning")
             end
             if not _getFFIUtil() or (xray_utils.isLowMemory and xray_utils:isLowMemory()) then
                 log("scanBookForEntities: compatible legacy cache loaded, skipping background refresh (no fork or low memory)")
@@ -1303,13 +1392,17 @@ function M:_resolveEntityHighlightBoxes()
 
     local sig = _getEntityCacheSig(self)
     if self._entity_box_cache_sig == sig and self.entity_boxes then
-        return
+        local cached_count = #self.entity_boxes
+        local pending = self.entity_xp_matches and #self.entity_xp_matches > 0 and cached_count == 0
+        if not pending and not self._entity_bucket_rebuilding then
+            return
+        end
     end
 
-    self._entity_box_cache_sig = sig
     local doc = self.ui.document
     if not self.entity_xp_matches or #self.entity_xp_matches == 0 then
         self.entity_boxes = {}
+        self._entity_box_cache_sig = sig
         return
     end
 
@@ -1337,8 +1430,28 @@ function M:_resolveEntityHighlightBoxes()
                 end
             end
         end
+        if #matches_to_resolve == 0 and self.entity_xp_matches and #self.entity_xp_matches > 0 then
+            if not self._entity_bucket_rebuilding then
+                self:_rebuildEntityPageBuckets(false)
+                by_page = self.entity_matches_by_page or {}
+                for _, pg in ipairs({ current_page - 1, current_page, current_page + 1 }) do
+                    local bucket = by_page[pg]
+                    if bucket then
+                        for _, m in ipairs(bucket) do
+                            table.insert(matches_to_resolve, m)
+                        end
+                    end
+                end
+            end
+            if #matches_to_resolve == 0 then
+                self._entity_box_cache_sig = nil
+                self.entity_boxes = nil
+                return
+            end
+        end
         if #matches_to_resolve == 0 then
             self.entity_boxes = {}
+            self._entity_box_cache_sig = sig
             return
         end
     else
@@ -1348,6 +1461,9 @@ function M:_resolveEntityHighlightBoxes()
     local groups = {}
     for _, match in ipairs(matches_to_resolve) do
         local entity = self:_findEntityByNameAndCategory(match.entity_name, match.category)
+        if not entity and match.matched_text and match.matched_text ~= match.entity_name then
+            entity = self:_findEntityByNameAndCategory(match.matched_text, match.category)
+        end
         if entity and self:_isEntityAllowedByVisibility(entity, match.category, match.matched_text) then
             local ok, boxes = pcall(doc.getScreenBoxesFromPositions, doc, match.start_xp, match.end_xp, true)
             if ok and boxes and #boxes > 0 then
@@ -1416,8 +1532,85 @@ function M:_resolveEntityHighlightBoxes()
         end
     end
 
+    if #resolved == 0 and self.entity_xp_matches and #self.entity_xp_matches > 0 then
+        local stash = self._entity_underline_page_stash and self._entity_underline_page_stash[current_page]
+        if stash and #stash > 0 then
+            resolved = stash
+        end
+    elseif #resolved > 0 then
+        self._entity_underline_page_stash = self._entity_underline_page_stash or {}
+        self._entity_underline_page_stash[current_page] = resolved
+    end
+
     self.entity_boxes = resolved
+    if #resolved > 0 or not self.entity_xp_matches or #self.entity_xp_matches == 0 then
+        self._entity_box_cache_sig = sig
+    else
+        self._entity_box_cache_sig = nil
+    end
     log(string.format("_resolveEntityHighlightBoxes: page=%s, candidates=%d, resolved_boxes=%d", tostring(current_page), #matches_to_resolve, #resolved))
+end
+
+function M:_clearWrongEntityMention(selected, rejected_names, page, opts)
+    if not self.entity_xp_matches or selected == "" then return end
+    opts = opts or {}
+    local function is_rejected(name)
+        for _, rejected in ipairs(rejected_names or {}) do
+            if tostring(rejected or ""):lower() == tostring(name or ""):lower() then return true end
+        end
+        return false
+    end
+    page = tonumber(page)
+    local want = tostring(selected):lower()
+    local start_xp = opts.start_xp
+    local kept = {}
+  local dropped = false
+    for _, match in ipairs(self.entity_xp_matches) do
+        local text_ok = tostring(match.matched_text or ""):lower() == want
+        local page_ok = not page or tonumber(match.page) == page
+        local xp_ok = not start_xp or start_xp == "" or match.start_xp == start_xp
+        if text_ok and page_ok and xp_ok and is_rejected(match.entity_name) then
+            dropped = true
+        else
+            table.insert(kept, match)
+        end
+    end
+    if not dropped then return end
+    self.entity_xp_matches = kept
+    self:_rebuildEntityPageBuckets(true)
+    self._entity_box_cache_sig = nil
+    local sidecar = self.ui and self.ui.document and DocSettings:getSidecarDir(self.ui.document.file)
+    if sidecar then
+        local settings = self.ai_helper and self.ai_helper.settings or {}
+        self:saveEntityCache(sidecar, self.entity_xp_matches, nil, _getEntitySettingsSignature(self, settings))
+    end
+end
+
+function M:_retargetEntityMentionOnPage(selected, entity_name, page, opts)
+    if not self.entity_xp_matches or selected == "" or entity_name == "" then return end
+    page = tonumber(page)
+    local want = tostring(selected):lower()
+    local start_xp = opts and opts.start_xp
+    local changed = false
+    for _, match in ipairs(self.entity_xp_matches) do
+        local text_ok = tostring(match.matched_text or ""):lower() == want
+        local page_ok = not page or tonumber(match.page) == page
+        local xp_ok = not start_xp or start_xp == "" or match.start_xp == start_xp
+        if text_ok and page_ok and xp_ok then
+            match.entity_name = entity_name
+            match.category = match.category or "character"
+            changed = true
+        end
+    end
+    if not changed then return end
+    self:_rebuildEntityPageBuckets(true)
+    self._entity_box_cache_sig = nil
+    local sidecar = self.ui and self.ui.document and DocSettings:getSidecarDir(self.ui.document.file)
+    if sidecar then
+        local settings = self.ai_helper and self.ai_helper.settings or {}
+        local expected_sig = _getEntitySettingsSignature(self, settings)
+        self:saveEntityCache(sidecar, self.entity_xp_matches, nil, expected_sig)
+    end
 end
 
 function M:addEntityToUnderlines(entity, category)
@@ -1589,11 +1782,43 @@ end
 
 -- ===== Overlay Underline Drawing =====
 
+function M:stashEntityUnderlineBoxes()
+    local page = _getCurrentPage(self)
+    if self.entity_boxes and #self.entity_boxes > 0 and page then
+        self._entity_underline_page_stash = self._entity_underline_page_stash or {}
+        self._entity_underline_page_stash[page] = self.entity_boxes
+    end
+end
+
+function M:refreshEntityUnderlinesAfterSheet()
+    if self.destroyed or not self.ui or not self.ui.document then return end
+    self._entity_box_cache_sig = nil
+    if self.entity_xp_matches and #self.entity_xp_matches > 0 then
+        self:_rebuildEntityPageBuckets(false)
+    else
+        local sidecar = DocSettings:getSidecarDir(self.ui.document.file)
+        if sidecar and self.loadEntityCache then
+            pcall(function() self:loadEntityCache(sidecar) end)
+        end
+    end
+    local UIManager = require("ui/uimanager")
+    UIManager:nextTick(function()
+        if self.destroyed or not self.ui or not self.ui.document then return end
+        self._entity_box_cache_sig = nil
+        if self.ui.view and self.ui.view.dialog then
+            UIManager:setDirty(self.ui.view.dialog, "ui")
+        end
+        UIManager:setDirty(nil, "ui")
+        if UIManager.forceRePaint then pcall(function() UIManager:forceRePaint() end) end
+    end)
+end
+
 function M:clearEntityUnderlines()
     self.entity_boxes = nil
     self.entity_xp_matches = nil
     self.entity_matches_by_page = nil
     self._entity_box_cache_sig = nil
+    self._entity_underline_page_stash = nil
     if self.ui and self.ui.view and self.ui.view.dialog then
         UIManager:setDirty(self.ui.view.dialog, "ui")
     end
@@ -1904,7 +2129,12 @@ function M:showEntityFootnote(box)
 
     if popup_style == "footnote" then
         if self.lookup_manager and self.lookup_manager.handleLookup then
-            self.lookup_manager:handleLookup(box.entity_name)
+            self.lookup_manager:handleLookup(box.matched_text or box.entity_name, box.start_xp, box.end_xp, {
+                source = "in_text",
+                lookup_text = box.matched_text or box.entity_name,
+                start_xp = box.start_xp,
+                end_xp = box.end_xp,
+            })
             return
         end
         if box.category == "character" and self.showCharacterDetails then

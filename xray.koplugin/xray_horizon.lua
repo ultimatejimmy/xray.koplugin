@@ -35,8 +35,228 @@ function M:getCurrentDocPage()
     return doc_page or self.last_pageno or 1
 end
 
+local function foldVisitTitle(title)
+    local folded = tostring(title or "")
+    folded = folded:gsub("É", "e"):gsub("È", "e"):gsub("Ê", "e"):gsub("é", "e"):gsub("è", "e"):gsub("ê", "e")
+    folded = folded:gsub("À", "a"):gsub("Â", "a"):gsub("à", "a"):gsub("â", "a")
+    folded = folded:gsub("Ç", "c"):gsub("ç", "c")
+    folded = folded:gsub("Ù", "u"):gsub("Û", "u"):gsub("ù", "u"):gsub("û", "u")
+    folded = folded:gsub("Î", "i"):gsub("Ï", "i"):gsub("î", "i"):gsub("ï", "i")
+    folded = folded:gsub("Ô", "o"):gsub("ô", "o")
+    return folded:lower():gsub("^%s+", ""):gsub("%s+$", "")
+end
+
+function M:isEndMatterTitle(title)
+    if not title or title == "" then return false end
+    local lower = foldVisitTitle(title)
+    if lower:match("^cover") or lower:match("^title") or lower:match("^copyright")
+        or lower:match("^contents") or lower:match("^table ") or lower:match("^dedication")
+        or lower:match("^preface") or lower:match("^foreword") or lower:match("^epigraph")
+        or lower:match("^half") then
+        return false
+    end
+    if lower:match("^notes$") or lower:match("^notes ") or lower:match("^endnotes")
+        or lower:match("^footnotes") or lower:match("^glossary") or lower:match("^index$")
+        or lower:match("^appendix") or lower:match("^bibliography") or lower:match("^colophon")
+        or lower:match("^about the") or lower:match("^also by") or lower:match("^other books")
+        or lower:match("^books by") then
+        return true
+    end
+    if lower:find("repertoire", 1, true) or lower:find("biograph", 1, true)
+        or lower:find("academie", 1, true) then
+        return true
+    end
+    return false
+end
+
+function M:flatReadingToc()
+    if self._getFlatToc then
+        local ok, toc = pcall(function() return self:_getFlatToc() end)
+        if ok and type(toc) == "table" and #toc > 0 then return toc end
+    end
+    local raw
+    pcall(function()
+        if self.ui and self.ui.document and self.ui.document.getToc then
+            raw = self.ui.document:getToc()
+        end
+    end)
+    return utils:flattenTOC(raw) or {}
+end
+
+function M:chapterTitleAtPage(page)
+    page = tonumber(page)
+    if not page then return nil end
+    local toc = self:flatReadingToc()
+    local title, best = nil, -1
+    for _, entry in ipairs(toc) do
+        local entry_page = tonumber(entry.page)
+        if not entry_page and entry.xpointer and self.ui and self.ui.document and self.ui.document.getPageFromXPointer then
+            pcall(function() entry_page = self.ui.document:getPageFromXPointer(entry.xpointer) end)
+            entry_page = tonumber(entry_page)
+        end
+        if entry_page and entry_page <= page and entry_page >= best then
+            best = entry_page
+            title = entry.title
+        end
+    end
+    return title
+end
+
+function M:isEndMatterPage(page)
+    return self:isEndMatterTitle(self:chapterTitleAtPage(page))
+end
+
+function M:firstEndMatterPage()
+    local toc = self:flatReadingToc()
+    for _, entry in ipairs(toc) do
+        if self:isEndMatterTitle(entry.title) then
+            local entry_page = tonumber(entry.page)
+            if not entry_page and entry.xpointer and self.ui and self.ui.document and self.ui.document.getPageFromXPointer then
+                pcall(function() entry_page = self.ui.document:getPageFromXPointer(entry.xpointer) end)
+                entry_page = tonumber(entry_page)
+            end
+            if entry_page then return entry_page end
+        end
+    end
+    return nil
+end
+
+function M:noteReturnPage()
+    local stack = self.ui and self.ui.link and self.ui.link.location_stack
+    if type(stack) ~= "table" or #stack == 0 then return nil end
+    local loc = stack[#stack]
+    if type(loc) ~= "table" then return nil end
+    if loc.xpointer and self.ui.document and self.ui.document.getPageFromXPointer then
+        local ok, page = pcall(function() return self.ui.document:getPageFromXPointer(loc.xpointer) end)
+        if ok and tonumber(page) then return tonumber(page) end
+    end
+    if tonumber(loc.page) then return tonumber(loc.page) end
+    if type(loc[1]) == "table" and tonumber(loc[1].page) then return tonumber(loc[1].page) end
+    return nil
+end
+
+function M:rememberFootnoteJump(link)
+    local origin = self:getCurrentDocPage()
+    if not origin then return end
+    local document = self.ui and self.ui.document
+    local footnote = false
+    if type(link) == "table" and document and document.isLinkToFootnote and link.xpointer then
+        local source = link.from_xpointer or link.a_xpointer
+        if not source and self.ui.rolling and self.ui.rolling.getBookLocation then
+            pcall(function() source = self.ui.rolling:getBookLocation() end)
+        end
+        if source then
+            local flags = 0xE75E
+            local ok, is_footnote = pcall(function()
+                return document:isLinkToFootnote(source, link.xpointer, flags, 10000)
+            end)
+            footnote = ok and is_footnote and true or false
+        end
+    end
+    local dest_page = nil
+    if type(link) == "table" then
+        if link.xpointer and document and document.getPageFromXPointer then
+            pcall(function() dest_page = document:getPageFromXPointer(link.xpointer) end)
+        elseif tonumber(link.page) then
+            -- KOReader PDF links are zero-based.
+            dest_page = tonumber(link.page) + 1
+        end
+    end
+    dest_page = tonumber(dest_page)
+    if footnote or (dest_page and self:isEndMatterPage(dest_page)) then
+        self._pending_note_origin = origin
+        self._pending_note_footnote = footnote and true or false
+    end
+end
+
+function M:installNoteJumpHook()
+    local link = self.ui and self.ui.link
+    if not link or link._xray_note_hooked or type(link.onGotoLink) ~= "function" then return end
+    local plugin = self
+    local original = link.onGotoLink
+    link.onGotoLink = function(link_self, target, ...)
+        pcall(function() plugin:rememberFootnoteJump(target) end)
+        return original(link_self, target, ...)
+    end
+    link._xray_note_hooked = true
+end
+
+function M:syncReadingProgress(physical_page)
+    local physical = tonumber(physical_page) or tonumber(self:getCurrentDocPage())
+    if not physical then return end
+    local saved = self.book_data and tonumber(self.book_data.reading_progress_page) or nil
+    if not self._reading_progress_page then
+        self._reading_progress_page = saved or physical
+    end
+
+    local end_matter = self:isEndMatterPage(physical)
+    if not saved and end_matter then
+        local fetched = self.book_data and tonumber(self.book_data.last_fetch_page) or nil
+        if fetched and fetched > 0 and fetched < physical and fetched < (self._reading_progress_page or physical) then
+            self._reading_progress_page = fetched
+        end
+    end
+
+    local anchor = tonumber(self._note_visit_anchor)
+    local return_page = self:noteReturnPage()
+    local end_start = self:firstEndMatterPage()
+    if anchor then
+        local stack_holds_reading = return_page and return_page <= anchor + 1
+        local still_in_notes = end_matter or (end_start and physical >= end_start)
+        if physical <= anchor then
+            self._note_visit_anchor = nil
+            self._note_visit_footnote = nil
+        elseif still_in_notes or (self._note_visit_footnote and stack_holds_reading) then
+            -- Stay on the page where the note was opened.
+        else
+            self._note_visit_anchor = nil
+            self._note_visit_footnote = nil
+        end
+    end
+
+    if not self._note_visit_anchor then
+        local pending = tonumber(self._pending_note_origin)
+        local progress = tonumber(self._reading_progress_page) or physical
+        if pending and physical > pending then
+            self._note_visit_anchor = pending
+            self._note_visit_footnote = self._pending_note_footnote and true or false
+            self._reading_progress_page = pending
+        elseif end_matter and progress < physical then
+            self._note_visit_anchor = progress
+            self._reading_progress_page = progress
+        elseif return_page and physical > return_page + 1 and end_start and physical >= end_start then
+            self._note_visit_anchor = return_page
+            self._reading_progress_page = return_page
+        end
+        self._pending_note_origin = nil
+        self._pending_note_footnote = nil
+    end
+
+    if self._note_visit_anchor then
+        self._reading_progress_page = self._note_visit_anchor
+    elseif not end_matter then
+        self._reading_progress_page = physical
+    end
+    if self.book_data and self._reading_progress_page then
+        self.book_data.reading_progress_page = self._reading_progress_page
+    end
+end
+
+function M:getReadingProgressPage()
+    local physical = self:getCurrentDocPage()
+    self:syncReadingProgress(physical)
+    return tonumber(self._note_visit_anchor) or tonumber(self._reading_progress_page) or physical or 1
+end
+
+function M:getSpoilerPage()
+    if self.getReadingProgressPage then
+        return self:getReadingProgressPage()
+    end
+    return self:getCurrentDocPage()
+end
+
 function M:getCurrentChapterIndex(current_page)
-    current_page = current_page or self:getCurrentDocPage()
+    current_page = current_page or self:getSpoilerPage()
     if not self.ui or not self.ui.document then return 1 end
 
     local toc_idx = nil
@@ -111,7 +331,7 @@ function M:isPositionGateUnlocked(gate, cur_chap, cur_page, opts)
     -- enforce_position gates at the reading position whatever the spoiler setting
     if is_full_book and not (opts and opts.enforce_position) then return true end
 
-    cur_page = tonumber(cur_page) or tonumber(self:getCurrentDocPage())
+    cur_page = tonumber(cur_page) or tonumber(self:getSpoilerPage())
     cur_chap = tonumber(cur_chap) or tonumber(self:getCurrentChapterIndex(cur_page)) or 1
 
     local g_chap = tonumber(gate.chapter_index)
@@ -206,7 +426,7 @@ function M:getUnlockedAliases(entity, cur_chap, cur_page)
     if is_full_book or not (type(gates) == "table" or hidden or entity.name_history) then
         return entity.aliases
     end
-    cur_page = tonumber(cur_page) or tonumber(self:getCurrentDocPage())
+    cur_page = tonumber(cur_page) or tonumber(self:getSpoilerPage())
     cur_chap = tonumber(cur_chap) or tonumber(self:getCurrentChapterIndex(cur_page)) or 1
     -- While an earlier name is shown, it is the name and not an alias
     local shown = entity.name_history and self.getDisplayName and self:getDisplayName(entity, cur_page)
@@ -237,7 +457,7 @@ function M:getUnlockedStateCount(entity, cur_chap, cur_page, is_full_book)
         return has_states and #entity.states or #entity.history
     end
 
-    cur_page = tonumber(cur_page) or tonumber(self:getCurrentDocPage()) or 1
+    cur_page = tonumber(cur_page) or tonumber(self:getSpoilerPage()) or 1
     cur_chap = tonumber(cur_chap) or tonumber(self:getCurrentChapterIndex(cur_page)) or 1
 
     if has_states then
@@ -280,7 +500,7 @@ end
 
 function M:isEntityVisibleAtCurrentPosition(entity, current_chapter_idx, current_page)
     if not entity then return false end
-    local page = current_page or (self.getCurrentDocPage and self:getCurrentDocPage()) or 0
+    local page = current_page or (self.getSpoilerPage and self:getSpoilerPage()) or 0
     local chapter = current_chapter_idx or (self.getCurrentChapterIndex and self:getCurrentChapterIndex(page)) or 0
     local cache_key = tostring(chapter) .. ":" .. tostring(page)
     if self._visibility_cache_key ~= cache_key then
@@ -301,7 +521,7 @@ function M:computeEntityVisibleAtCurrentPosition(entity, current_chapter_idx, cu
     local is_full_book = (self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book")
     if is_full_book then return true end
 
-    current_page = current_page or self:getCurrentDocPage()
+    current_page = current_page or self:getSpoilerPage()
     current_chapter_idx = current_chapter_idx or self:getCurrentChapterIndex(current_page)
 
     -- Carried over from a prior book and never given a current-book gate
@@ -398,14 +618,14 @@ end
 function M:resolveEntityDetail(entity, field, current_page)
     if not entity then return nil end
     if not entity.user_edits then return entity[field] end
-    current_page = current_page or self:getCurrentDocPage()
+    current_page = current_page or self:getSpoilerPage()
     return self:applyUserEdit(entity, field, entity[field], self:getCurrentChapterIndex(current_page), current_page)
 end
 
 function M:resolveEntityState(entity, current_chapter_idx, current_page)
     local role, status, desc = self:resolveAIEntityState(entity, current_chapter_idx, current_page)
     if not entity or not entity.user_edits then return role, status, desc end
-    current_page = current_page or self:getCurrentDocPage()
+    current_page = current_page or self:getSpoilerPage()
     current_chapter_idx = current_chapter_idx or self:getCurrentChapterIndex(current_page)
     return self:applyUserEdit(entity, "role", role, current_chapter_idx, current_page),
         self:applyUserEdit(entity, "status", status, current_chapter_idx, current_page),
@@ -415,7 +635,7 @@ end
 function M:resolveAIEntityState(entity, current_chapter_idx, current_page)
     if not entity then return nil, nil, nil end
     local is_full_book = (self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book")
-    current_page = current_page or self:getCurrentDocPage()
+    current_page = current_page or self:getSpoilerPage()
     current_chapter_idx = current_chapter_idx or self:getCurrentChapterIndex(current_page)
 
     local desc_key = (entity.biography and "biography") or (entity.definition and "definition") or "description"
@@ -512,7 +732,7 @@ end
 function M:resolveDescriptionForPage(entity, current_page)
     local desc = self:resolveAIDescription(entity, current_page)
     if not entity or not entity.user_edits then return desc end
-    current_page = current_page or self:getCurrentDocPage()
+    current_page = current_page or self:getSpoilerPage()
     return self:applyUserEdit(entity, "description", desc, self:getCurrentChapterIndex(current_page), current_page)
 end
 
@@ -536,7 +756,7 @@ function M:resolveAIDescription(entity, current_page)
     end
 
     -- Default current_page fallback
-    current_page = current_page or self:getCurrentDocPage()
+    current_page = current_page or self:getSpoilerPage()
 
     -- History entries hold current-book text only; add the prior-book sections, and nothing newer
     local prior = SeriesManager.priorSections(entity[desc_key] or entity.description or entity.definition)

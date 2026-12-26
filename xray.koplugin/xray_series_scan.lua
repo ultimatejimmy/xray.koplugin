@@ -450,12 +450,25 @@ function M:listSeriesScanBooks()
 
     local function prefer(existing, candidate)
         if not existing then return candidate end
+        local function cache_exists(path)
+            if not path then return false end
+            local cache_path
+            local ok, DocSettings = pcall(require, "docsettings")
+            if ok and DocSettings and DocSettings.getSidecarDir then
+                cache_path = DocSettings:getSidecarDir(path) .. "/xray_cache.lua"
+            else
+                cache_path = path .. ".sdr/xray_cache.lua"
+            end
+            local fh = cache_path and io.open(cache_path, "r")
+            if not fh then return false end
+            fh:close()
+            return true
+        end
         local function score(b)
             local n = 0
-            if b.path and self.cache_manager and self.cache_manager.loadCache then
-                local ok, cache = pcall(function() return self.cache_manager:loadCache(b.path) end)
-                if ok and cache then n = n + 2 end
-            end
+            -- Existence is enough to prefer a volume. Loading every cache here
+            -- froze page turns when the companion asked for the series book list.
+            if cache_exists(b.path) then n = n + 2 end
             if b.path and doc_file and b.path == doc_file then n = n + 1 end
             return n
         end
@@ -675,6 +688,11 @@ function M:saveSeriesScanCache(path, cache)
     end
     cache.cached_at = os.time()
     cache.cache_version = cache.cache_version or "6.1"
+    -- Relation merges run while the reader is turning pages. A synchronous
+    -- rewrite of the whole book cache freezes KOReader for many seconds.
+    if self.cache_manager.asyncSaveCache then
+        return self.cache_manager:asyncSaveCache(path, cache)
+    end
     return self.cache_manager:saveCache(path, cache)
 end
 
@@ -946,7 +964,8 @@ function M:seriesScanHorizonIndex(book, chapters)
     local full_book = self.ai_helper and self.ai_helper.settings
         and self.ai_helper.settings.spoiler_setting == "full_book"
     if full_book then return nil end
-    local page = self.getCurrentDocPage and self:getCurrentDocPage() or nil
+    local page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage()) or nil
     local toc_chapter = self.getCurrentChapterIndex and self:getCurrentChapterIndex(page) or nil
     if not toc_chapter then return nil end
     local last = nil

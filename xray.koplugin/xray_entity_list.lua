@@ -547,7 +547,8 @@ function EntityListOverlay:buildStorySections(items)
     local is_spoiler_free = (p and p.ai_helper and p.ai_helper.settings and p.ai_helper.settings.spoiler_setting or "spoiler_free") == "spoiler_free"
     local show_all = (self.reveal_future == true) or (not is_spoiler_free) or (p and p.anthology_show_all_stories == true) or (self.search_query and self.search_query ~= "")
 
-    local cur_page = p.getCurrentDocPage and p:getCurrentDocPage()
+    local cur_page = p.getReadingProgressPage and p:getReadingProgressPage()
+        or (p.getCurrentDocPage and p:getCurrentDocPage())
     local cur_story = p.getCurrentStory and p:getCurrentStory(cur_page)
     local cur_story_id = cur_story and cur_story.story_id
 
@@ -757,7 +758,8 @@ end
 
 function EntityListOverlay:prepareItems()
     local p = self.plugin
-    local cur_page = p and p.getCurrentDocPage and p:getCurrentDocPage()
+    local cur_page = p and ((p.getReadingProgressPage and p:getReadingProgressPage())
+        or (p.getCurrentDocPage and p:getCurrentDocPage()))
     local cur_chap = p and p.getCurrentChapterIndex and p:getCurrentChapterIndex(cur_page)
     local is_spoiler_free = (p and p.ai_helper and p.ai_helper.settings and p.ai_helper.settings.spoiler_setting or "spoiler_free") == "spoiler_free"
 
@@ -1643,7 +1645,8 @@ function EntityListOverlay:toggleEvolutionRevealFuture()
     UIManager:setDirty(self, "ui")
 
     local p = self.plugin
-    local cur_page = p and p.getCurrentDocPage and p:getCurrentDocPage()
+    local cur_page = p and ((p.getReadingProgressPage and p:getReadingProgressPage())
+        or (p.getCurrentDocPage and p:getCurrentDocPage()))
     local cur_chap = p and p.getCurrentChapterIndex and p:getCurrentChapterIndex(cur_page)
     local total_m = #(self.all_milestones or {})
     local has_any_locked = false

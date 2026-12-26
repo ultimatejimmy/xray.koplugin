@@ -446,16 +446,44 @@ function M:deduplicateByName(list, key, caller)
             -- Check 1: exact/canonical name duplicate
             local existing = findCompatible(seen[k], title)
 
-            -- Check 2: canonical name matches a known alias of an accepted entry
+            -- Check 2: canonical name matches a known alias of an accepted entry.
+            -- A shared given name is not identity when another person already
+            -- carries a different full name built on that given name.
             if not existing then
-                existing = findCompatible(alias_map[k], title)
+                local alias_hit = findCompatible(alias_map[k], title)
+                if alias_hit then
+                    local existing_core = self:canonicalNameKey(alias_hit.name or "")
+                    local bare = not raw_k:find(" ", 1, true)
+                    local clash = false
+                    if bare and existing_core ~= raw_k then
+                        for _, other in ipairs(deduped) do
+                            if other ~= alias_hit then
+                                local other_core = self:canonicalNameKey(other.name or "")
+                                if other_core ~= raw_k and other_core:sub(1, #raw_k + 1) == raw_k .. " " then
+                                    clash = true
+                                    break
+                                end
+                            end
+                        end
+                    elseif raw_k:find(" ", 1, true) and existing_core:find(" ", 1, true) and existing_core ~= raw_k then
+                        clash = true
+                    end
+                    if not clash then existing = alias_hit end
+                end
             end
 
-            -- Check 3: first-name component of canonical name matches a known alias
+            -- Check 3: a fuller name may extend an entry that is only the given name.
+            -- It must not collapse two different full names that merely share that given name.
             if not existing then
                 local first = raw_k:match("^(%S+)")
                 if first and first ~= raw_k and #first >= 5 then
-                    existing = findCompatible(alias_map[makeKey(first, item)], title)
+                    local short_hit = findCompatible(alias_map[makeKey(first, item)], title)
+                    if short_hit then
+                        local short_core = self:canonicalNameKey(short_hit.name or "")
+                        if short_core == first then
+                            existing = short_hit
+                        end
+                    end
                 end
             end
 
@@ -584,20 +612,52 @@ function M:normalizeChapterName(name)
     return s
 end
 
+local function foldChapterTitle(title)
+    local folded = tostring(title or "")
+    local accents = {
+        ["À"] = "a", ["Á"] = "a", ["Â"] = "a", ["Ä"] = "a",
+        ["Ç"] = "c",
+        ["È"] = "e", ["É"] = "e", ["Ê"] = "e", ["Ë"] = "e",
+        ["Ì"] = "i", ["Í"] = "i", ["Î"] = "i", ["Ï"] = "i",
+        ["Ò"] = "o", ["Ó"] = "o", ["Ô"] = "o", ["Ö"] = "o",
+        ["Ù"] = "u", ["Ú"] = "u", ["Û"] = "u", ["Ü"] = "u",
+        ["à"] = "a", ["á"] = "a", ["â"] = "a", ["ä"] = "a",
+        ["ç"] = "c",
+        ["è"] = "e", ["é"] = "e", ["ê"] = "e", ["ë"] = "e",
+        ["ì"] = "i", ["í"] = "i", ["î"] = "i", ["ï"] = "i",
+        ["ò"] = "o", ["ó"] = "o", ["ô"] = "o", ["ö"] = "o",
+        ["ù"] = "u", ["ú"] = "u", ["û"] = "u", ["ü"] = "u",
+        ["Œ"] = "oe", ["œ"] = "oe",
+        ["’"] = "'", ["‘"] = "'",
+    }
+    folded = folded:gsub("[\194-\244][\128-\191]+", function(ch)
+        return accents[ch] or ch
+    end)
+    return folded:lower():gsub("^%s+", ""):gsub("%s+$", "")
+end
+
 function M:isNonNarrativeChapter(title)
     if not title then return true end
-    local lower = title:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local lower = foldChapterTitle(title)
     if lower == "" then return true end
     local patterns = {
         "^cover$", "^title", "^half%-title", "^copyright", "^table of contents",
-        "^contents$", "^dedication", "^acknowledgment", "^also by", "^other books",
+        "^contents$", "^table des matieres", "^dedication", "^acknowledgment",
+        "^also by", "^other books",
         "^about the author", "^about the", "^epigraph$", "^foreword$",
         "^preface$", "^appendix", "^glossary", "^index$", "^notes$",
         "^bibliography", "^colophon", "^frontispiece", "^books by",
         "^praise for", "^reviews", "^blurb",
+        "^notes de", "^notes explicatives", "^endnotes", "^footnotes",
     }
     for _, pat in ipairs(patterns) do
         if lower:match(pat) then return true end
+    end
+    -- End matter of French editions, including the biographical repertoire
+    -- that footnote links often open.
+    if lower:find("repertoire", 1, true) or lower:find("biograph", 1, true)
+        or lower:find("academie", 1, true) then
+        return true
     end
     return false
 end

@@ -49,10 +49,14 @@ function M:resolveSeriesGraphIdentity()
     end
     if info and info.slug and info.slug ~= "" and info.slug ~= "series" then
         local doc_file = self.ui and self.ui.document and self.ui.document.file
-        local mapped = self.series_manager and self.series_manager.seriesIndexForPath
-            and self.series_manager:seriesIndexForPath(info.slug, doc_file)
         local cached = tonumber(self.book_data and self.book_data.series_index)
-        local index = mapped or cached
+        -- The series file is several megabytes. A known book index must not
+        -- reparse it on every page turn or chapter change.
+        local mapped = nil
+        if not cached and self.series_manager and self.series_manager.seriesIndexForPath then
+            mapped = self.series_manager:seriesIndexForPath(info.slug, doc_file)
+        end
+        local index = cached or mapped
         if not index and info.has_explicit_index then
             index = tonumber(info.index)
         end
@@ -70,7 +74,8 @@ end
 
 function M:getSeriesGraphContext()
     local slug, name, index = self:resolveSeriesGraphIdentity()
-    local page = self.getCurrentDocPage and self:getCurrentDocPage() or 1
+    local page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage()) or 1
     local chapter = self.getCurrentChapterIndex and self:getCurrentChapterIndex(page) or 1
     local full_book = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book"
     local ctx = {
@@ -245,96 +250,120 @@ function M:cacheSliceForSeriesGraph(cache, book_index, ctx, graph, store)
     }
 end
 
-function M:rebuildSeriesGraphFromCaches()
-    local graph, ctx, store = self:loadOrCreateSeriesGraph()
+function M:loadSeriesGraphCacheBook(book)
     if not self.cache_manager then
         self.cache_manager = require(plugin_path .. "xray_cachemanager"):new()
     end
-    local books = self:seriesBookCaches()
-    for _, book in ipairs(books) do
-        local cache = book.path and self.cache_manager:loadCache(book.path) or nil
-        if type(cache) == "table" then
-            if RichFields.restoreNarrativeMoments then
-                RichFields.restoreNarrativeMoments(cache)
-            end
-            local slice = self:cacheSliceForSeriesGraph(cache, book.index, ctx, graph, store)
-            if store.splitStolenPrimaryAliases then
-                store:splitStolenPrimaryAliases(graph, slice.characters or {})
-            end
-            store:feedFromBook(graph, { characters = slice.characters or {} }, {
-                slug = ctx.slug,
-                series_name = ctx.series_name,
+    local cache = book and book.path and self.cache_manager:loadCache(book.path) or nil
+    if type(cache) ~= "table" then
+        if self.log then
+            self:log("XRayPlugin: Series graph rebuild skipped unreadable cache for book " .. tostring(book and book.index))
+        end
+        return nil
+    end
+    return cache
+end
+
+function M:feedSeriesGraphFromCacheBook(graph, ctx, store, book)
+    local cache = self:loadSeriesGraphCacheBook(book)
+    if not cache then return false end
+    return self:feedSeriesGraphLoadedBook(graph, ctx, store, book, cache)
+end
+
+function M:feedSeriesGraphPeople(graph, ctx, store, book, cache)
+    if type(cache) ~= "table" then return nil end
+    if RichFields.restoreNarrativeMoments then
+        RichFields.restoreNarrativeMoments(cache)
+    end
+    local slice = self:cacheSliceForSeriesGraph(cache, book.index, ctx, graph, store)
+    if store.splitStolenPrimaryAliases then
+        store:splitStolenPrimaryAliases(graph, slice.characters or {})
+    end
+    store:feedFromBook(graph, { characters = slice.characters or {} }, {
+        slug = ctx.slug,
+        series_name = ctx.series_name,
+        book_index = book.index,
+    })
+    if store.sanitizePersonAliases then
+        store:sanitizePersonAliases(graph)
+    end
+    if store.feedChapterNarratives then
+        store:feedChapterNarratives(graph, slice, { book_index = book.index })
+    end
+    return slice
+end
+
+function M:feedSeriesGraphRelations(graph, ctx, store, book, slice)
+    slice = slice or {}
+    for _, relations in pairs(slice.chapter_relations or {}) do
+        if type(relations) == "table" then
+            store:mergeAnalyzedRelations(graph, { relations = relations }, {
                 book_index = book.index,
+                full_book = book_is_fully_readable(book.index, ctx),
+                chapter_index = ctx.chapter_index,
+                page = ctx.page,
             })
-            if store.sanitizePersonAliases then
-                store:sanitizePersonAliases(graph)
-            end
-            if store.feedChapterNarratives then
-                store:feedChapterNarratives(graph, slice, { book_index = book.index })
-            end
-            for _, relations in pairs(slice.chapter_relations or {}) do
-                if type(relations) == "table" then
-                    store:mergeAnalyzedRelations(graph, { relations = relations }, {
-                        book_index = book.index,
-                        full_book = book_is_fully_readable(book.index, ctx),
-                        chapter_index = ctx.chapter_index,
-                        page = ctx.page,
-                    })
-                end
-            end
-            if store.harvestCacheKinship then
-                local harvested = store:harvestCacheKinship(graph, slice.characters or {}, {
-                    book_index = book.index,
-                    chapter_index = ctx.chapter_index,
-                    page = ctx.page,
-                    full_book = book_is_fully_readable(book.index, ctx),
-                })
-                if #harvested > 0 then
-                    store:mergeAnalyzedRelations(graph, { relations = harvested }, {
-                        book_index = book.index,
-                        full_book = book_is_fully_readable(book.index, ctx),
-                        chapter_index = ctx.chapter_index,
-                        page = ctx.page,
-                    })
-                end
-                if store.repairContradictedParents then
-                    store:repairContradictedParents(graph, slice.characters or {}, {
-                        book_index = book.index,
-                        chapter_index = ctx.chapter_index,
-                        page = ctx.page,
-                        full_book = book_is_fully_readable(book.index, ctx),
-                    })
-                end
-                if store.splitMergedGenerations then
-                    store:splitMergedGenerations(graph)
-                end
-                if store.harvestCacheKinship then
-                    local again = store:harvestCacheKinship(graph, slice.characters or {}, {
-                        book_index = book.index,
-                        chapter_index = ctx.chapter_index,
-                        page = ctx.page,
-                        full_book = book_is_fully_readable(book.index, ctx),
-                    })
-                    if #again > 0 then
-                        store:mergeAnalyzedRelations(graph, { relations = again }, {
-                            book_index = book.index,
-                            full_book = book_is_fully_readable(book.index, ctx),
-                            chapter_index = ctx.chapter_index,
-                            page = ctx.page,
-                        })
-                    end
-                end
-                if store.splitMergedGenerations then
-                    store:splitMergedGenerations(graph)
-                end
-                if store.cleanupImpossibleKinship then
-                    store:cleanupImpossibleKinship(graph)
-                end
-            end
-        elseif self.log then
-            self:log("XRayPlugin: Series graph rebuild skipped unreadable cache for book " .. tostring(book.index))
         end
     end
+    if store.harvestCacheKinship then
+        local harvested = store:harvestCacheKinship(graph, slice.characters or {}, {
+            book_index = book.index,
+            chapter_index = ctx.chapter_index,
+            page = ctx.page,
+            full_book = book_is_fully_readable(book.index, ctx),
+        })
+        if #harvested > 0 then
+            store:mergeAnalyzedRelations(graph, { relations = harvested }, {
+                book_index = book.index,
+                full_book = book_is_fully_readable(book.index, ctx),
+                chapter_index = ctx.chapter_index,
+                page = ctx.page,
+            })
+        end
+        if store.repairContradictedParents then
+            store:repairContradictedParents(graph, slice.characters or {}, {
+                book_index = book.index,
+                chapter_index = ctx.chapter_index,
+                page = ctx.page,
+                full_book = book_is_fully_readable(book.index, ctx),
+            })
+        end
+        if store.splitMergedGenerations then
+            store:splitMergedGenerations(graph)
+        end
+        if store.harvestCacheKinship then
+            local again = store:harvestCacheKinship(graph, slice.characters or {}, {
+                book_index = book.index,
+                chapter_index = ctx.chapter_index,
+                page = ctx.page,
+                full_book = book_is_fully_readable(book.index, ctx),
+            })
+            if #again > 0 then
+                store:mergeAnalyzedRelations(graph, { relations = again }, {
+                    book_index = book.index,
+                    full_book = book_is_fully_readable(book.index, ctx),
+                    chapter_index = ctx.chapter_index,
+                    page = ctx.page,
+                })
+            end
+        end
+        if store.splitMergedGenerations then
+            store:splitMergedGenerations(graph)
+        end
+        if store.cleanupImpossibleKinship then
+            store:cleanupImpossibleKinship(graph)
+        end
+    end
+    return true
+end
+
+function M:feedSeriesGraphLoadedBook(graph, ctx, store, book, cache)
+    local slice = self:feedSeriesGraphPeople(graph, ctx, store, book, cache)
+    if not slice then return false end
+    return self:feedSeriesGraphRelations(graph, ctx, store, book, slice)
+end
+
+function M:finishSeriesGraphRebuild(graph, ctx, store)
     if store.sanitizePersonAliases then
         store:sanitizePersonAliases(graph)
     end
@@ -353,6 +382,92 @@ function M:rebuildSeriesGraphFromCaches()
     return graph, ctx, store
 end
 
+function M:rebuildSeriesGraphFromCaches()
+    local graph, ctx, store = self:loadOrCreateSeriesGraph()
+    local books = self:seriesBookCaches()
+    for _, book in ipairs(books) do
+        M.feedSeriesGraphFromCacheBook(self, graph, ctx, store, book)
+    end
+    return M.finishSeriesGraphRebuild(self, graph, ctx, store)
+end
+
+-- Page turns must not wait for every series cache. Feed one book, then yield.
+function M:scheduleRebuildSeriesGraphFromCaches(on_done)
+    if on_done then
+        self._series_graph_rebuild_waiters = self._series_graph_rebuild_waiters or {}
+        table.insert(self._series_graph_rebuild_waiters, on_done)
+    end
+    if self._series_graph_rebuild_running then
+        return
+    end
+    self._series_graph_rebuild_running = true
+    local graph, ctx, store = self:loadOrCreateSeriesGraph()
+    local books = self:seriesBookCaches()
+    local index = 1
+    local gen = (self._series_graph_rebuild_gen or 0) + 1
+    self._series_graph_rebuild_gen = gen
+
+    local function finish()
+        if self.destroyed or self._series_graph_rebuild_gen ~= gen then return end
+        UIManager:scheduleIn(0, function()
+            if self.destroyed or self._series_graph_rebuild_gen ~= gen then return end
+            local finish_rebuild = self.finishSeriesGraphRebuild or M.finishSeriesGraphRebuild
+            local built_graph, built_ctx, built_store = finish_rebuild(self, graph, ctx, store)
+            self._series_graph_rebuild_running = false
+            local waiters = self._series_graph_rebuild_waiters or {}
+            self._series_graph_rebuild_waiters = nil
+            for _, waiter in ipairs(waiters) do
+                pcall(waiter, built_graph, built_ctx, built_store)
+            end
+        end)
+    end
+
+    local function step()
+        if self.destroyed or self._series_graph_rebuild_gen ~= gen then return end
+        if index > #books then
+            finish()
+            return
+        end
+        local book = books[index]
+        index = index + 1
+        local custom_feed = self.feedSeriesGraphFromCacheBook
+        if custom_feed and custom_feed ~= M.feedSeriesGraphFromCacheBook then
+            pcall(custom_feed, self, graph, ctx, store, book)
+            UIManager:scheduleIn(0.05, step)
+            return
+        end
+        -- Load, people, and relations each get their own tick. One series cache
+        -- can take seconds to parse and feed, and that must not sit on a page turn.
+        local cache
+        pcall(function()
+            local load_book = self.loadSeriesGraphCacheBook or M.loadSeriesGraphCacheBook
+            cache = load_book(self, book)
+        end)
+        UIManager:scheduleIn(0, function()
+            if self.destroyed or self._series_graph_rebuild_gen ~= gen then return end
+            local slice
+            if cache then
+                pcall(function()
+                    local feed_people = self.feedSeriesGraphPeople or M.feedSeriesGraphPeople
+                    slice = feed_people(self, graph, ctx, store, book, cache)
+                end)
+            end
+            UIManager:scheduleIn(0, function()
+                if self.destroyed or self._series_graph_rebuild_gen ~= gen then return end
+                if slice then
+                    pcall(function()
+                        local feed_relations = self.feedSeriesGraphRelations or M.feedSeriesGraphRelations
+                        feed_relations(self, graph, ctx, store, book, slice)
+                    end)
+                end
+                UIManager:scheduleIn(0.05, step)
+            end)
+        end)
+    end
+
+    UIManager:scheduleIn(0, step)
+end
+
 function M:refreshCompanionRelationsOnChapterChange(pageno)
     local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
     local chapter = tonumber(ctx.chapter_index)
@@ -364,7 +479,7 @@ function M:refreshCompanionRelationsOnChapterChange(pageno)
     end
     self._relation_refresh_book = book
     self._relation_refresh_chapter = chapter
-    -- Rebuilding every series cache here blocks the reader before the book is shown.
+    -- Stamp reads are cheap now. Skip the rebuild when the saved graph is current.
     if self.companionGraphIsStale and not self:companionGraphIsStale() then
         return false
     end
@@ -372,7 +487,9 @@ function M:refreshCompanionRelationsOnChapterChange(pageno)
     self._relation_refresh_gen = gen
     UIManager:scheduleIn(1, function()
         if self.destroyed or self._relation_refresh_gen ~= gen then return end
-        if self.rebuildSeriesGraphFromCaches then
+        if self.scheduleRebuildSeriesGraphFromCaches then
+            self:scheduleRebuildSeriesGraphFromCaches()
+        elseif self.rebuildSeriesGraphFromCaches then
             pcall(function() self:rebuildSeriesGraphFromCaches() end)
         elseif self.syncSeriesGraphFromBook then
             pcall(function() self:syncSeriesGraphFromBook() end)
@@ -445,7 +562,11 @@ function M:syncSeriesGraphFromBook()
 
     store:feedFromBook(graph, feed, ctx)
     if store.feedChapterNarratives then
-        store:feedChapterNarratives(graph, book_data, ctx)
+        local narrative_cache = book_data
+        if not ctx.full_book and self.cacheSliceForSeriesGraph then
+            narrative_cache = self:cacheSliceForSeriesGraph(book_data, ctx.book_index, ctx, graph, store)
+        end
+        store:feedChapterNarratives(graph, narrative_cache, ctx)
     end
     if store.harvestCacheKinship then
         local harvested = store:harvestCacheKinship(graph, feed.characters, ctx)
@@ -486,16 +607,39 @@ function M:mergeChapterDeltaRelations(delta, opts)
 
     local book_index = tonumber(opts.book_index) or tonumber(ctx.book_index)
     local chapter_index = tonumber(opts.chapter_index) or tonumber(ctx.chapter_index)
+    -- Feed and visibility use the reader's position, not the chapter being scanned.
+    -- A next-chapter scan can name people and links that must stay hidden until then.
+    local reader_page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage()) or ctx.page
+    local reader_chapter = ctx.chapter_index
+    if self.getCurrentChapterIndex and reader_page then
+        reader_chapter = self:getCurrentChapterIndex(reader_page) or reader_chapter
+    end
     local feed_ctx = {
         slug = ctx.slug,
         series_name = ctx.series_name,
-        book_index = book_index,
-        chapter_index = chapter_index,
-        page = opts.page_hint or ctx.page,
+        book_index = tonumber(ctx.book_index) or book_index,
+        chapter_index = reader_chapter,
+        page = reader_page or ctx.page,
+        full_book = ctx.full_book,
     }
     local characters = opts.characters or self.characters
     if type(characters) == "table" then
-        store:feedFromBook(graph, { characters = characters }, feed_ctx)
+        local visible_chars = {}
+        for _, character in ipairs(characters) do
+            local visible = true
+            if self.isEntityVisibleAtCurrentPosition and not feed_ctx.full_book then
+                visible = self:isEntityVisibleAtCurrentPosition(character, reader_chapter, reader_page)
+            end
+            if visible then
+                local sheet = character
+                if self.resolvedCharacterForGraph then
+                    sheet = self:resolvedCharacterForGraph(character) or character
+                end
+                table.insert(visible_chars, sheet)
+            end
+        end
+        store:feedFromBook(graph, { characters = visible_chars }, feed_ctx)
     end
 
     local gate = {
@@ -507,9 +651,9 @@ function M:mergeChapterDeltaRelations(delta, opts)
     local merge_ctx = {
         slug = ctx.slug,
         series_name = ctx.series_name,
-        book_index = book_index,
-        chapter_index = chapter_index,
-        page = opts.page_hint or ctx.page,
+        book_index = feed_ctx.book_index,
+        chapter_index = feed_ctx.chapter_index,
+        page = feed_ctx.page,
         require_visible = true,
         full_book = false,
     }
@@ -525,14 +669,17 @@ function M:mergeChapterDeltaRelations(delta, opts)
     self._series_graph = graph
     self._series_graph_ctx = ctx
     local cache = opts.cache or self.book_data
-    if type(cache) == "table" and #stamped > 0 then
+    if type(cache) == "table" then
         cache.chapter_relations = cache.chapter_relations or {}
         local key = tostring(book_index or 0) .. ":" .. tostring(chapter_index or 0)
+        -- Keep the key even when the chapter has no new link, so prefetch does not rescan it.
         cache.chapter_relations[key] = stamped
         local path = opts.path or opts.book_path
         if path then
             if self.saveSeriesScanCache then
                 pcall(function() self:saveSeriesScanCache(path, cache) end)
+            elseif self.cache_manager and self.cache_manager.asyncSaveCache then
+                pcall(function() self.cache_manager:asyncSaveCache(path, cache) end)
             elseif self.cache_manager and self.cache_manager.saveCache then
                 pcall(function() self.cache_manager:saveCache(path, cache) end)
             end
@@ -609,6 +756,45 @@ local function gendered_role(self, person, male_key, male_fallback, female_key, 
     return t(self, neutral_key, neutral_fallback)
 end
 
+local function plural_pair_aspect(aspect, lang)
+    aspect = tostring(aspect or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if aspect == "" or aspect:lower():find(" et ", 1, true) or aspect:lower():find(" and ", 1, true) then
+        return aspect
+    end
+    local words = {}
+    for word in aspect:gmatch("%S+") do table.insert(words, word) end
+    if #words == 0 then return aspect end
+    local head = words[1]
+    if head:lower():match("[sxz]$") then return aspect end
+    if lang == "fr" and head:lower():match("al$") then
+        words[1] = head:sub(1, -3) .. "aux"
+    elseif lang == "fr" and head:lower():match("e[au]$") then
+        words[1] = head .. "x"
+    else
+        words[1] = head .. "s"
+    end
+    if lang == "fr" then
+        for index = 2, #words do
+            local word = words[index]
+            local folded = word:lower()
+            if not folded:match("[sxz]$") and folded ~= "de" and folded ~= "du" and folded ~= "des" and folded ~= "d'" then
+                words[index] = word .. "s"
+            end
+        end
+    end
+    return table.concat(words, " ")
+end
+
+local function plural_pair_label(label, plugin)
+    local lang = plugin and plugin.loc and plugin.loc.getLanguage and plugin.loc:getLanguage() or "en"
+    local parts = {}
+    for part in tostring(label or ""):gmatch("[^/]+") do
+        local text = plural_pair_aspect(part, lang)
+        if text ~= "" then table.insert(parts, text) end
+    end
+    return table.concat(parts, " / ")
+end
+
 local function lower_role(role)
     role = tostring(role or "")
     if role == "" then return "?" end
@@ -624,6 +810,11 @@ function M.relationSentence(self, person, other, row)
     local other_name = other and other.name or (row and row.other_id) or "?"
     local sentence = t(self, "graph_rel_sentence", "%s is %s of %s")
     if row and row.kind == "asso" then
+        if row.mutual then
+            local label = plural_pair_label(row.pair_label or row.role, self)
+            local pair = t(self, "graph_rel_pair", "%s and %s are %s")
+            return pair:format(person_name, other_name, label)
+        end
         local role = lower_role(row.role)
         if row.outgoing then
             return sentence:format(person_name, role, other_name)
@@ -942,10 +1133,11 @@ function M:exportSeriesGedcom()
         pcall(function() self:rebuildSeriesGraphFromCaches() end)
     end
     local graph, ctx, store = self:syncSeriesGraphFromBook()
+    local lang = self.loc and self.loc.getLanguage and self.loc:getLanguage() or "en"
+    ctx.language = lang
     local snap = store:snapshotAt(graph, ctx)
     local path = store:getExportPath(ctx.slug)
     store:ensureDirectory(path)
-    local lang = self.loc and self.loc.getLanguage and self.loc:getLanguage() or "en"
     local mention = (lang == "fr") and "Première mention" or "First mention"
     local note = string.format("X-Ray snapshot at book %s, chapter %s. Spoiler-gated facts after this point are omitted.",
         tostring(ctx.book_index or 1), tostring(ctx.chapter_index or 1))

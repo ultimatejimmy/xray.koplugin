@@ -166,9 +166,48 @@ function CacheManager:getCachePath(book_path)
     local cache_dir = DocSettings:getSidecarDir(book_path)
     local cache_file = cache_dir .. "/xray_cache.lua"
     
-    logger.info("CacheManager: Cache path:", cache_file)
-    AIHelper:log("CacheManager: Cache path: " .. tostring(cache_file))
     return cache_file
+end
+
+function CacheManager:writeCacheStamp(cache_file, cached_at)
+    if not cache_file or not cached_at then return end
+    local f = io.open(cache_file .. ".stamp", "w")
+    if not f then return end
+    f:write(tostring(cached_at))
+    f:close()
+end
+
+-- Rewriting a cache updates cached_at even when the sheets did not change.
+-- The companion signature uses this content stamp so a rewrite alone does not
+-- republish the graph to every open companion.
+function CacheManager:writeContentStamp(cache_file, data)
+    if not cache_file or type(data) ~= "table" then return end
+    local hash = 5381
+    local function add(text)
+        text = tostring(text or "")
+        for i = 1, #text do
+            hash = (hash * 33 + text:byte(i)) % 2147483647
+        end
+    end
+    local function add_list(list, field)
+        for _, item in ipairs(list or {}) do
+            add(item and item.name)
+            add(item and item[field])
+        end
+    end
+    add_list(data.characters, "description")
+    add_list(data.locations, "description")
+    add_list(data.terms, "definition")
+    add(#(data.characters or {}))
+    add(#(data.locations or {}))
+    add(#(data.terms or {}))
+    local narr = 0
+    for _ in pairs(data.chapter_narratives or {}) do narr = narr + 1 end
+    add(narr)
+    local f = io.open(cache_file .. ".content", "w")
+    if not f then return end
+    f:write(tostring(hash))
+    f:close()
 end
 
 -- Get external JSON cache file path for a book (read-only by X-Ray)
@@ -299,6 +338,8 @@ function CacheManager:saveCache(book_path, data)
     -- Add timestamp
     data.cached_at = os.time()
     data.cache_version = CURRENT_CACHE_VERSION
+    self:writeCacheStamp(cache_file, data.cached_at)
+    self:writeContentStamp(cache_file, data)
     
     local temp_file = cache_file .. ".tmp"
     local success, err = pcall(function()
@@ -359,6 +400,49 @@ function CacheManager:_triggerPendingSave(cache_file)
     end
 end
 
+function CacheManager:isCacheSavePending(book_path)
+    local cache_file = book_path and self.getCachePath and self:getCachePath(book_path)
+    if not cache_file then return false end
+    if CacheManager._active_by_file and CacheManager._active_by_file[cache_file] then
+        return true
+    end
+    if CacheManager._pending_by_file and CacheManager._pending_by_file[cache_file] then
+        return true
+    end
+    return false
+end
+
+-- Companion rebuilds read the cache file. Wait until the cooperative write has
+-- replaced that file, including a save that was queued behind the current one.
+function CacheManager:whenCacheSaved(book_path, callback)
+    if type(callback) ~= "function" then return end
+    if not self:isCacheSavePending(book_path) then
+        callback(true)
+        return
+    end
+    local cache_file = self:getCachePath(book_path)
+    local function done(ok)
+        if self:isCacheSavePending(book_path) then
+            self:whenCacheSaved(book_path, callback)
+            return
+        end
+        callback(ok and true or false)
+    end
+    local pending = cache_file and CacheManager._pending_by_file and CacheManager._pending_by_file[cache_file]
+    if pending then
+        pending.callbacks = pending.callbacks or {}
+        table.insert(pending.callbacks, done)
+        return
+    end
+    local active = cache_file and CacheManager._active_by_file and CacheManager._active_by_file[cache_file]
+    if active then
+        active.callbacks = active.callbacks or {}
+        table.insert(active.callbacks, done)
+        return
+    end
+    callback(true)
+end
+
 -- Save book data to cache asynchronously using a cooperative coroutine-based recursive serializer.
 -- Writing is executed in the background by yielding to KOReader's UIManager loop periodically,
 -- ensuring that all database tables (characters, terms, locations, etc.) are saved incrementally
@@ -392,6 +476,8 @@ function CacheManager:asyncSaveCache(book_path, data, on_done_cb)
 
     data.cached_at = os.time()
     data.cache_version = CURRENT_CACHE_VERSION
+    self:writeCacheStamp(cache_file, data.cached_at)
+    self:writeContentStamp(cache_file, data)
 
     -- Check if an active save is already in progress for this cache file
     if CacheManager._active_by_file and CacheManager._active_by_file[cache_file] then
@@ -841,6 +927,12 @@ function CacheManager:loadCache(book_path)
 
     self._loaded_caches = self._loaded_caches or {}
     self._loaded_caches[book_path] = { key = mem_key, data = data }
+    local content_file = io.open(cache_file .. ".content", "r")
+    if content_file then
+        content_file:close()
+    else
+        self:writeContentStamp(cache_file, data)
+    end
     return data
 end
 

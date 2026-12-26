@@ -652,6 +652,7 @@ function M:buildGraphAnalyzePrompt(people, ctx, book_text, cache_notes, extra)
         "RULES:",
         "- Return relationships ONLY among the known people listed above.",
         "- Propose only links that are still missing from ALREADY KNOWN RELATIONSHIPS.",
+        "- If a known pair has no pair label, or a directed pair is missing the reverse role, return that missing label or reciprocal for the existing pair. Do not invent a new relationship.",
         "- Blood and family links are mandatory whenever the cached sheets state or clearly confirm them.",
         "- Distinguish blood/family (kind=FAM) from other links (kind=ASSO).",
         "- FAM type must be one of: spouse, parent, child, sibling, grandparent, grandchild, uncle, aunt, niece, nephew, cousin.",
@@ -659,13 +660,18 @@ function M:buildGraphAnalyzePrompt(people, ctx, book_text, cache_notes, extra)
         "- For child, `from` is the child and `to` is the parent.",
         "- For grandparent, `from` is the grandparent and `to` is the grandchild.",
         "- For uncle or aunt, `from` is the uncle or aunt and `to` is the niece or nephew.",
-        "- ASSO needs a short rela label such as Ally, Rival, Mentor, Servant, plus a note or quote that makes the link concrete.",
+        "- ASSO needs a short rela: the role of `from` toward `to`, a few words, such as Ally, Rival, Mentor, Servant, plus a note or quote that makes the link concrete.",
+        "- If `to` has a different role toward `from`, put that other role in `reciprocal`. Leave reciprocal empty when both directions use the same name, including gendered pairs such as amant/amante.",
+        "- Write one relation object per pair. Never join the two directions into one rela. Use \" / \" only for several aspects of the same pair, for example \"amis / amants\".",
+        "- Every relation needs a `label`: one short undirected phrase for the pair, in the output language, when the pair is named the same both ways. Examples: frères, époux, père et fils.",
+        "- For a directed pair whose two roles differ, label may stay empty.",
+        "- The label and the roles must match the supplied notes. Do not invent an aspect, and do not write two directional sentences.",
         "- Attach visible_from.book_index and visible_from.chapter_index when you can.",
         "- Attach a short quote or evidence snippet when the notes support it.",
         "- Skip uncertain guesses. Other links are welcome only when they are real and evidenced.",
         "",
         "Return ONLY JSON of this shape:",
-        '{"relations":[{"kind":"FAM","type":"spouse","from":"Name A","to":"Name B","rela":"","note":"","quote":"","visible_from":{"book_index":1,"chapter_index":1}}]}',
+        '{"relations":[{"kind":"ASSO","type":"asso","from":"Name A","to":"Name B","rela":"Mentor","reciprocal":"Disciple","label":"","note":"","quote":"","visible_from":{"book_index":1,"chapter_index":1}},{"kind":"FAM","type":"sibling","from":"Name A","to":"Name B","rela":"","reciprocal":"","label":"frères","note":"","quote":"","visible_from":{"book_index":1,"chapter_index":1}}]}',
     }, "\n")
 
     if helper and helper.getTargetLanguageMandate then
@@ -1183,12 +1189,17 @@ function M:buildPairRelationPrompt(person, other, ctx, notes)
         "- For parent, `from` is the parent and `to` is the child.",
         "- For grandparent, `from` is the grandparent and `to` is the grandchild.",
         "- For uncle or aunt, `from` is the uncle or aunt and `to` is the niece or nephew.",
-        "- Other links use kind=ASSO and a short rela label, plus a note or quote that makes the link concrete.",
+        "- Other links use kind=ASSO and a short rela: the role of `from` toward `to`, plus a note or quote that makes the link concrete.",
+        "- If the other person has a different role in return, put that role in `reciprocal`. Leave reciprocal empty when both directions use the same name.",
+        "- Write one relation object per pair. Never join the two directions into one rela. Use \" / \" only for several aspects of the same pair.",
+        "- Every relation needs a `label`: one short undirected phrase for the pair, in the output language, when the pair is named the same both ways. Examples: frères, époux, amis / amants.",
+        "- For a directed pair whose two roles differ, label may stay empty.",
+        "- If the pair has more than one real aspect, join them with \" / \".",
         "- If the notes do not establish a real link, return {\"relations\":[]}.",
         "- Do NOT invent a link.",
         "",
         "Return ONLY JSON of this shape:",
-        '{"relations":[{"kind":"FAM","type":"grandparent","from":"Name A","to":"Name B","rela":"","note":"","quote":""}]}',
+        '{"relations":[{"kind":"FAM","type":"grandparent","from":"Name A","to":"Name B","rela":"","reciprocal":"","label":"grand-père et petit-fils","note":"","quote":""},{"kind":"ASSO","type":"asso","from":"Name A","to":"Name B","rela":"Mentor","reciprocal":"Disciple","label":"","note":"","quote":""}]}',
     }, "\n")
     if helper and helper.getTargetLanguageMandate then
         prompt = prompt .. "\n\n" .. helper:getTargetLanguageMandate()

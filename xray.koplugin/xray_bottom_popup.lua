@@ -397,13 +397,17 @@ function XRayBottomPopup:_buildContent()
     end
     local sheet_fields = Sheet.fieldsFor(self.plugin, e, sheet_kind)
     if #sheet_fields > 0 then
-        Sheet.appendFields(vg_components, sheet_fields, {
+        local sheet_opts = {
             width = inner_w,
             align = align,
             label_face = face_small_normal,
             value_face = face_normal,
             gap = math.max(gap, math.floor(fs * 0.28)),
-        })
+        }
+        if self.plugin and self.plugin.attachSheetLinks then
+            self.plugin:attachSheetLinks(sheet_opts, e, self.list_opts)
+        end
+        Sheet.appendFields(vg_components, sheet_fields, sheet_opts)
         has_metadata = true
     end
 
@@ -500,6 +504,35 @@ function XRayBottomPopup:_buildContent()
                 end,
             })
         end
+    end
+
+    if plugin and plugin.correctCharacterSheet and not e.is_timeline and not e.is_conversion then
+        table.insert(raw_button_defs, {
+            label = get_loc_t("correct_this_person", "Fix this sheet"),
+            cb = function()
+                UIManager:close(self)
+                local stored = e
+                for _, character in ipairs(plugin.characters or {}) do
+                    if character.name == e.name then stored = character; break end
+                end
+                plugin:correctCharacterSheet(stored, self.list_opts or {})
+            end,
+        })
+    end
+
+    if self.list_opts and self.list_opts.source == "in_text" and plugin and plugin.correctMentionIdentity
+        and not e.is_timeline and not e.is_conversion then
+        table.insert(raw_button_defs, {
+            label = get_loc_t("not_this_person", "This is not that person"),
+            cb = function()
+                UIManager:close(self)
+                local stored = e
+                for _, character in ipairs(plugin.characters or {}) do
+                    if character.name == e.name then stored = character; break end
+                end
+                plugin:correctMentionIdentity(stored, self.list_opts)
+            end,
+        })
     end
 
     -- C. Find Mentions button
@@ -750,6 +783,9 @@ function XRayBottomPopup:_buildContent()
         dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh },
         self.popup_frame,
     }
+    if self.plugin and self.plugin.bindSheetLinkDialog then
+        self.plugin:bindSheetLinkDialog(self, self)
+    end
 end
 
 function XRayBottomPopup:onPrevButton()
@@ -817,6 +853,9 @@ end
 function XRayBottomPopup:onCloseWidget()
     if self.plugin then
         self.plugin.active_details_dialog = nil
+        if self.plugin.refreshEntityUnderlinesAfterSheet then
+            pcall(function() self.plugin:refreshEntityUnderlinesAfterSheet() end)
+        end
     end
     UIManager:setDirty(nil, "ui")
 end
@@ -826,6 +865,9 @@ local function showBottomPopup(plugin, entity, opts)
     if plugin.active_details_dialog then
         UIManager:close(plugin.active_details_dialog)
         plugin.active_details_dialog = nil
+    end
+    if plugin.stashEntityUnderlineBoxes then
+        pcall(function() plugin:stashEntityUnderlineBoxes() end)
     end
 
     local normalized = {}

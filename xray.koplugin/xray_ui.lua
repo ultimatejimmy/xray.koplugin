@@ -1212,19 +1212,35 @@ local function nameBoundaryOk(text, start_at, finish_at)
     return not before:match("[%w]") and not after:match("[%w]")
 end
 
-function M:characterMentionIndex()
-    local page = self.getCurrentDocPage and self:getCurrentDocPage() or 0
-    local chapter = self.getCurrentChapterIndex and self:getCurrentChapterIndex(page) or 0
-    local key = tostring(chapter) .. ":" .. tostring(page) .. ":" .. tostring(#(self.characters or {}))
-    if self._character_mention_index and self._character_mention_key == key then
-        return self._character_mention_index
+local function entityMentionKeys(plugin, item, alias_count, allow_given)
+    local name = (plugin.getDisplayName and plugin:getDisplayName(item)) or item.name
+    local keys = { name }
+    local aliases = (plugin.getUnlockedAliases and plugin:getUnlockedAliases(item)) or item.aliases or {}
+    for _, alias in ipairs(aliases) do
+        if type(alias) == "string" and alias_count[alias:lower()] == 1 then
+            if allow_given then
+                if alias:find(" ", 1, true) and #alias >= 8 then
+                    table.insert(keys, alias)
+                end
+            elseif #alias >= 4 then
+                table.insert(keys, alias)
+            end
+        end
     end
-    local mentions = {}
-    local characters = self.characters or {}
-    local alias_count = {}
-    for _, item in ipairs(characters) do
+    if allow_given then
+        local given = tostring(name):match("^(%S+)")
+        if given and #given >= 6 and alias_count[given:lower()] == 1 then
+            table.insert(keys, given)
+        end
+    end
+    table.sort(keys, function(a, b) return #a > #b end)
+    return name, keys
+end
+
+local function countMentionAliases(plugin, items, alias_count, count_given)
+    for _, item in ipairs(items or {}) do
         local seen_alias = {}
-        for _, alias in ipairs((self.getUnlockedAliases and self:getUnlockedAliases(item)) or item.aliases or {}) do
+        for _, alias in ipairs((plugin.getUnlockedAliases and plugin:getUnlockedAliases(item)) or item.aliases or {}) do
             if type(alias) == "string" and alias ~= "" then
                 local key = alias:lower()
                 if not seen_alias[key] then
@@ -1233,34 +1249,60 @@ function M:characterMentionIndex()
                 end
             end
         end
-        local given = tostring(item.name or ""):match("^(%S+)")
-        if given then
-            local key = given:lower()
-            alias_count[key] = (alias_count[key] or 0) + 1
+        if count_given then
+            local given = tostring(item.name or ""):match("^(%S+)")
+            if given then
+                local key = given:lower()
+                alias_count[key] = (alias_count[key] or 0) + 1
+            end
+        end
+        local full = tostring(item.name or ""):lower()
+        if full ~= "" then
+            alias_count[full] = (alias_count[full] or 0) + 1
         end
     end
-    for _, item in ipairs(characters) do
-        local name = (self.getDisplayName and self:getDisplayName(item)) or item.name
-        local visible = not self.isEntityVisibleAtCurrentPosition or self:isEntityVisibleAtCurrentPosition(item)
-        if name and visible then
-            local keys = { name }
-            local aliases = (self.getUnlockedAliases and self:getUnlockedAliases(item)) or item.aliases or {}
-            for _, alias in ipairs(aliases) do
-                if type(alias) == "string" and alias:find(" ", 1, true) and #alias >= 8
-                    and alias_count[alias:lower()] == 1 then
-                    table.insert(keys, alias)
-                end
+end
+
+function M:characterMentionIndex()
+    return self:sheetMentionIndex("character")
+end
+
+function M:sheetMentionIndex(kind)
+    local page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage()) or 0
+    local chapter = self.getCurrentChapterIndex and self:getCurrentChapterIndex(page) or 0
+    local key = table.concat({
+        tostring(chapter),
+        tostring(page),
+        tostring(#(self.characters or {})),
+        tostring(#(self.locations or {})),
+        tostring(#(self.historical_figures or {})),
+        tostring(kind or "all"),
+    }, ":")
+    self._sheet_mention_indexes = self._sheet_mention_indexes or {}
+    if self._sheet_mention_indexes[key] then
+        return self._sheet_mention_indexes[key]
+    end
+    local mentions = {}
+    local alias_count = {}
+    countMentionAliases(self, self.characters, alias_count, true)
+    countMentionAliases(self, self.historical_figures, alias_count, true)
+    countMentionAliases(self, self.locations, alias_count, false)
+
+    local function add_items(items, item_kind, allow_given)
+        if kind and kind ~= "all" and kind ~= item_kind then return end
+        for _, item in ipairs(items or {}) do
+            local visible = not self.isEntityVisibleAtCurrentPosition or self:isEntityVisibleAtCurrentPosition(item)
+            if item.name and visible then
+                local name, keys = entityMentionKeys(self, item, alias_count, allow_given)
+                table.insert(mentions, { name = name, item = item, kind = item_kind, keys = keys })
             end
-            local given = tostring(name):match("^(%S+)")
-            if given and #given >= 6 and alias_count[given:lower()] == 1 then
-                table.insert(keys, given)
-            end
-            table.sort(keys, function(a, b) return #a > #b end)
-            table.insert(mentions, { name = name, item = item, keys = keys })
         end
     end
-    self._character_mention_index = mentions
-    self._character_mention_key = key
+    add_items(self.characters, "character", true)
+    add_items(self.historical_figures, "historical", true)
+    add_items(self.locations, "location", false)
+    self._sheet_mention_indexes[key] = mentions
     return mentions
 end
 
@@ -1268,7 +1310,19 @@ function M:findMentionedCharactersInText(text, exclude_name)
     local mentions = {}
     if type(text) ~= "string" or text == "" then return mentions end
     local exclude = exclude_name and tostring(exclude_name):lower() or nil
-    for _, mention in ipairs(self:characterMentionIndex()) do
+    for _, mention in ipairs(self:sheetMentionIndex("character")) do
+        if not exclude or tostring(mention.name):lower() ~= exclude then
+            table.insert(mentions, mention)
+        end
+    end
+    return mentions
+end
+
+function M:findMentionedSheetEntities(text, exclude_name)
+    local mentions = {}
+    if type(text) ~= "string" or text == "" then return mentions end
+    local exclude = exclude_name and tostring(exclude_name):lower() or nil
+    for _, mention in ipairs(self:sheetMentionIndex("all")) do
         if not exclude or tostring(mention.name):lower() ~= exclude then
             table.insert(mentions, mention)
         end
@@ -1279,7 +1333,7 @@ end
 function M:buildLinkedDescriptionHtml(text, mentions)
     text = tostring(text or "")
     mentions = mentions or {}
-    local spans = {}
+    local candidates = {}
     local lower = text:lower()
     for index, mention in ipairs(mentions) do
         for _, key in ipairs(mention.keys or {}) do
@@ -1290,25 +1344,33 @@ function M:buildLinkedDescriptionHtml(text, mentions)
                 if not found then break end
                 local finish_at = found + #needle - 1
                 if nameBoundaryOk(text, found, finish_at) then
-                    local overlap = false
-                    for _, span in ipairs(spans) do
-                        if not (finish_at < span.start_at or found > span.finish_at) then
-                            overlap = true
-                            break
-                        end
-                    end
-                    if not overlap then
-                        table.insert(spans, {
-                            start_at = found,
-                            finish_at = finish_at,
-                            index = index,
-                            name = mention.name,
-                        })
-                    end
+                    table.insert(candidates, {
+                        start_at = found,
+                        finish_at = finish_at,
+                        index = index,
+                        name = mention.name,
+                        kind = mention.kind or "character",
+                        length = finish_at - found + 1,
+                    })
                 end
                 start_at = found + 1
             end
         end
+    end
+    table.sort(candidates, function(a, b)
+        if a.length ~= b.length then return a.length > b.length end
+        return a.start_at < b.start_at
+    end)
+    local spans = {}
+    for _, candidate in ipairs(candidates) do
+        local overlap = false
+        for _, span in ipairs(spans) do
+            if not (candidate.finish_at < span.start_at or candidate.start_at > span.finish_at) then
+                overlap = true
+                break
+            end
+        end
+        if not overlap then table.insert(spans, candidate) end
     end
     table.sort(spans, function(a, b) return a.start_at < b.start_at end)
     if #spans == 0 then return nil, {} end
@@ -1317,9 +1379,10 @@ function M:buildLinkedDescriptionHtml(text, mentions)
         if span.start_at > cursor then
             table.insert(parts, htmlEscape(text:sub(cursor, span.start_at - 1)))
         end
-        table.insert(targets, span.name)
+        table.insert(targets, { name = span.name, kind = span.kind })
         local label = htmlEscape(text:sub(span.start_at, span.finish_at))
-        table.insert(parts, string.format('<a href="xray://character/%d">%s</a>', #targets, label))
+        local href_kind = span.kind == "location" and "location" or (span.kind == "historical" and "historical" or "character")
+        table.insert(parts, string.format('<a href="xray://%s/%d">%s</a>', href_kind, #targets, label))
         cursor = span.finish_at + 1
     end
     if cursor <= #text then
@@ -1330,22 +1393,117 @@ function M:buildLinkedDescriptionHtml(text, mentions)
 end
 
 function M:openLinkedCharacterSheet(name, opts)
-    if not name then return end
-    local target = nil
-    for _, item in ipairs(self.characters or {}) do
+    self:openLinkedSheetTarget({ name = name, kind = "character" }, opts)
+end
+
+function M:openLinkedSheetTarget(target, opts)
+    if type(target) == "string" then target = { name = target, kind = "character" } end
+    if type(target) ~= "table" or not target.name then return end
+    local list = self.characters
+    if target.kind == "location" then
+        list = self.locations
+    elseif target.kind == "historical" then
+        list = self.historical_figures
+    end
+    local found = nil
+    for _, item in ipairs(list or {}) do
         local item_name = (self.getDisplayName and self:getDisplayName(item)) or item.name
-        if item_name == name or item.name == name then
-            target = item
+        if item_name == target.name or item.name == target.name then
+            found = item
             break
         end
     end
-    if not target then return end
+    if not found then return end
     if self.active_details_dialog then
         local dialog = self.active_details_dialog
         self.active_details_dialog = nil
         pcall(function() UIManager:close(dialog) end)
     end
-    self:showCharacterDetails(target, opts)
+    if target.kind == "location" and self.showLocationDetails then
+        self:showLocationDetails(found, opts)
+    elseif target.kind == "historical" and self.showHistoricalFigureDetails then
+        self:showHistoricalFigureDetails(found, opts)
+    else
+        self:showCharacterDetails(found, opts)
+    end
+end
+
+function M:attachSheetLinks(opts, entity, sheet_opts)
+    opts = opts or {}
+    local settings = self.ai_helper and self.ai_helper.settings or {}
+    if settings.linked_entries_enabled == false then return opts end
+    local exclude = entity and ((self.getDisplayName and self:getDisplayName(entity)) or entity.name) or nil
+    local plugin = self
+    opts.link_value = function(text, width, face, align)
+        return plugin:makeLinkedDescriptionWidget(text, {
+            exclude_name = exclude,
+            width = width,
+            face = face,
+            alignment = align,
+            sheet_opts = sheet_opts,
+            height = math.floor(Screen:getHeight() * 0.42),
+        })
+    end
+    return opts
+end
+
+-- ScrollHtmlWidget indexes self.dialog while the reader scrolls or taps.
+-- Sheet widgets are built before their dialog exists, so the host is attached afterwards.
+function M:bindSheetLinkDialog(node, dialog)
+    if type(node) ~= "table" or type(dialog) ~= "table" then return end
+    local seen = {}
+    local function walk(item)
+        if type(item) ~= "table" or seen[item] then return end
+        seen[item] = true
+        if item.type == "ScrollHtmlWidget" or (item.htmlbox_widget and item.html_link_tapped_callback) then
+            item.dialog = dialog
+        end
+        for key, value in pairs(item) do
+            if key ~= "parent" and key ~= "dialog" and type(value) == "table" then
+                walk(value)
+            end
+        end
+        for _, child in ipairs(item) do
+            walk(child)
+        end
+    end
+    walk(node)
+end
+
+function M:paintSheetLinkWaves(box, bb, x, y, crop_top)
+    if not box or not box.document or not bb then return end
+    local ok, links = pcall(function()
+        local page = box.document:openPage(box.page_number or 1)
+        local found = page.getPageLinks and page:getPageLinks() or nil
+        page:close()
+        return found
+    end)
+    if not ok or type(links) ~= "table" then return end
+    local settings = self.ai_helper and self.ai_helper.settings or {}
+    local style = settings.entity_underline_style or "wavy"
+    if style == "invisible" then style = "wavy" end
+    local raw_thickness = tonumber(settings.entity_underline_thickness) or 2
+    local thickness = Screen.scaleBySize and Screen:scaleBySize(raw_thickness) or raw_thickness
+    local grey = 200
+    local intensity = settings.entity_underline_intensity or "light"
+    if intensity == "medium" then grey = 150 end
+    if intensity == "dark" then grey = 30 end
+    local scanner = require(plugin_path .. "xray_unitscanner")
+    local draw_fn = scanner and scanner._draw_underline
+    if not draw_fn then return end
+    local plugin_dir = self.path or plugin_path
+    crop_top = tonumber(crop_top) or 0
+    for _, link in ipairs(links) do
+        local uri = tostring(link.uri or link.url or "")
+        if uri:find("xray://", 1, true) and link.x0 and link.y0 and link.x1 and link.y1 then
+            draw_fn(bb, {
+                x = math.floor(x + link.x0),
+                y = math.floor(y + link.y0 - crop_top),
+                w = math.max(1, math.floor(link.x1 - link.x0)),
+                h = math.max(1, math.floor(link.y1 - link.y0)),
+            }, style, grey, thickness, raw_thickness, plugin_dir)
+        end
+    end
 end
 
 -- Popup metrics use the unscaled face size. MuPDF HTML layout expects pixels.
@@ -1372,7 +1530,7 @@ function M:makeLinkedDescriptionWidget(text, opts)
             alignment = opts.alignment or "left",
         }
     end
-    local mentions = self:findMentionedCharactersInText(text, opts.exclude_name)
+    local mentions = self:findMentionedSheetEntities(text, opts.exclude_name)
     local html, targets = self:buildLinkedDescriptionHtml(text, mentions)
     if not html then
         return plain_widget()
@@ -1383,17 +1541,22 @@ function M:makeLinkedDescriptionWidget(text, opts)
     -- not into a CSS font-size that the HTML engine can scale a second time.
     local css = "html, body { margin: 0; padding: 0; line-height: 1.3; text-align: " .. align .. "; }"
         .. " p, div { margin: 0; padding: 0; }"
-        .. " a { text-decoration: underline; color: #000000; }"
+        .. " a { text-decoration: none; color: #000000; }"
     self._sheet_link_targets = targets
     local plugin = self
     local function on_link(link)
         local uri = type(link) == "table"
             and tostring(link.uri or link.url or link.href or "")
             or tostring(link or "")
-        local index = tonumber(uri:match("xray://character/(%d+)"))
-        local target = index and plugin._sheet_link_targets and plugin._sheet_link_targets[index]
+        local kind, index = uri:match("xray://(%a+)/(%d+)")
+        local target = index and plugin._sheet_link_targets and plugin._sheet_link_targets[tonumber(index)]
         if target then
-            plugin:openLinkedCharacterSheet(target, opts.sheet_opts)
+            if type(target) == "table" then
+                target.kind = kind or target.kind
+                plugin:openLinkedSheetTarget(target, opts.sheet_opts)
+            else
+                plugin:openLinkedCharacterSheet(target, opts.sheet_opts)
+            end
         end
     end
     local max_h = opts.height or math.floor(Screen:getHeight() * 0.36)
@@ -1408,15 +1571,18 @@ function M:makeLinkedDescriptionWidget(text, opts)
                 dimen = Geom:new{ w = opts.width, h = box_h },
                 html_link_tapped_callback = on_link,
             }
-            local laid_out = pcall(function()
+            local function layout_box()
+                -- setContent replaces the MuPDF document and leaves the previous one open.
+                if box.document and box.free then
+                    box:free()
+                end
                 box:setContent(html, css, font_px)
-            end)
+            end
+            local laid_out = pcall(layout_box)
             local grow = 0
             while laid_out and box.page_count and box.page_count > 1 and box.dimen.h < cap_h and grow < 12 do
                 box.dimen.h = math.min(cap_h, box.dimen.h + line_h * 4)
-                laid_out = pcall(function()
-                    box:setContent(html, css, font_px)
-                end)
+                laid_out = pcall(layout_box)
                 grow = grow + 1
             end
             if laid_out and (not box.page_count or box.page_count <= 1) then
@@ -1453,17 +1619,32 @@ function M:makeLinkedDescriptionWidget(text, opts)
                             self.bb = nil
                         end
                         self:_render()
-                        bb:blitFrom(self.bb, x, y, 0, top, self.dimen.w, view_h)
+                        if self.bb then
+                            bb:blitFrom(self.bb, x, y, 0, top, self.dimen.w, view_h)
+                            plugin:paintSheetLinkWaves(self, bb, x, y, top)
+                        end
                         self.dimen.h = view_h
                     end
+                    box._xray_sheet_waves = true
                     local orig_pos = box.getPosFromAbsPos
-                    box.getPosFromAbsPos = function(self, abs_pos)
-                        local pos = orig_pos(self, abs_pos)
-                        if pos then pos.y = pos.y + top end
-                        return pos
+                    if orig_pos then
+                        box.getPosFromAbsPos = function(self, abs_pos)
+                            local pos = orig_pos(self, abs_pos)
+                            if pos then pos.y = pos.y + top end
+                            return pos
+                        end
                     end
                 elseif used and used > 0 and box.dimen and used < box.dimen.h then
                     box.dimen.h = used
+                end
+                if not box._xray_sheet_waves then
+                    local orig_paint = box.paintTo
+                    if orig_paint then
+                        box.paintTo = function(self, bb, x, y)
+                            orig_paint(self, bb, x, y)
+                            plugin:paintSheetLinkWaves(self, bb, x, y, 0)
+                        end
+                    end
                 end
                 box.html_body = html
                 box.css = css
@@ -1476,20 +1657,27 @@ function M:makeLinkedDescriptionWidget(text, opts)
     if not ok or not ScrollHtmlWidget then
         return plain_widget()
     end
-    return ScrollHtmlWidget:new{
+    -- A missing dialog crashes KOReader as soon as the reader scrolls the sheet.
+    local host = opts.dialog
+    if type(host) ~= "table" then
+        host = { movable = false }
+    end
+    local scroll = ScrollHtmlWidget:new{
         html_body = html,
         css = css,
         width = opts.width,
         height = max_h,
         default_font_size = font_px,
-        dialog = opts.dialog,
+        dialog = host,
         html_link_tapped_callback = on_link,
     }
+    if scroll then scroll.dialog = host end
+    return scroll
 end
 
 function M:showLinkedDescriptionViewer(title, text, opts)
     opts = opts or {}
-    local mentions = self:findMentionedCharactersInText(text, opts.exclude_name)
+    local mentions = self:findMentionedSheetEntities(text, opts.exclude_name)
     local html = self:buildLinkedDescriptionHtml(text, mentions)
     if not html then
         local TextViewer = require("ui/widget/textviewer")
@@ -1517,10 +1705,14 @@ function M:showLinkedDescriptionViewer(title, text, opts)
         }},
     }
     if widget then widget.dialog = dialog end
+    self:bindSheetLinkDialog(dialog, dialog)
     UIManager:show(dialog)
 end
 
 function M:showCharacterDetails(character, opts)
+    if self.stashEntityUnderlineBoxes then
+        pcall(function() self:stashEntityUnderlineBoxes() end)
+    end
     if shouldUseBottomPopup(self, opts) then
         showBottomPopup(self, character, opts)
         return
@@ -1562,7 +1754,7 @@ function M:showCharacterDetails(character, opts)
         sheet_entity.description = resolved_desc
     end
     local sheet_fields = Sheet.fieldsFor(self, sheet_entity, "character")
-    Sheet.appendFields(vg_components, sheet_fields, {
+    local character_sheet_opts = {
         width = title_group_width,
         align = align,
         fs = fs,
@@ -1570,7 +1762,9 @@ function M:showCharacterDetails(character, opts)
         label_face = Font:getFace("cfont", fs_small),
         value_face = Font:getFace("cfont", fs),
         gap = math.max(6, math.floor(fs * 0.3)),
-    })
+    }
+    self:attachSheetLinks(character_sheet_opts, character, opts)
+    Sheet.appendFields(vg_components, sheet_fields, character_sheet_opts)
 
     -- 4. AI Reasoning (if present)
     if character.ai_reasoning then
@@ -1652,6 +1846,30 @@ function M:showCharacterDetails(character, opts)
     if self.addCharacterGraphButtons then
         self:addCharacterGraphButtons(action_btns, character, opts)
     end
+    if opts and opts.source == "in_text" and self.correctMentionIdentity then
+        table.insert(action_btns, {
+            text = self.loc:t("not_this_person") or "This is not that person",
+            callback = function()
+                if self.active_details_dialog then
+                    UIManager:close(self.active_details_dialog)
+                    self.active_details_dialog = nil
+                end
+                self:correctMentionIdentity(character, opts)
+            end,
+        })
+    end
+    if self.correctCharacterSheet then
+        table.insert(action_btns, {
+            text = self.loc:t("correct_this_person") or "Fix this sheet",
+            callback = function()
+                if self.active_details_dialog then
+                    UIManager:close(self.active_details_dialog)
+                    self.active_details_dialog = nil
+                end
+                self:correctCharacterSheet(character, opts or {})
+            end,
+        })
+    end
     if opts and opts.restore_menu_cb then
         table.insert(action_btns, {
             text = self.loc:t("highlight_menu_btn") or "Highlight Menu",
@@ -1675,11 +1893,19 @@ function M:showCharacterDetails(character, opts)
     local buttons = formatDialogButtons(action_btns, close_btn)
     if self.addEntryButtons then self:addEntryButtons(buttons, character, opts) end
 
+    local plugin = self
     self.active_details_dialog = ButtonDialog:new{
         modal = true,
         _added_widgets = { vg },
         buttons = buttons,
     }
+    self.active_details_dialog.onCloseWidget = function()
+        plugin.active_details_dialog = nil
+        if plugin.refreshEntityUnderlinesAfterSheet then
+            pcall(function() plugin:refreshEntityUnderlinesAfterSheet() end)
+        end
+    end
+    self:bindSheetLinkDialog(self.active_details_dialog, self.active_details_dialog)
     if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
@@ -1723,13 +1949,15 @@ function M:showLocationDetails(loc_item, opts)
     local sheet_location = {}
     for k, v in pairs(loc_item) do sheet_location[k] = v end
     if desc and desc ~= "" and desc ~= "---" then sheet_location.description = desc end
-    Sheet.appendFields(vg_components, Sheet.fieldsFor(self, sheet_location, "location"), {
+    local location_sheet_opts = {
         width = title_group_width,
         align = align,
         label_face = Font:getFace("cfont", fs_small),
         value_face = Font:getFace("cfont", fs),
         gap = math.max(6, math.floor(fs * 0.3)),
-    })
+    }
+    self:attachSheetLinks(location_sheet_opts, loc_item, opts)
+    Sheet.appendFields(vg_components, Sheet.fieldsFor(self, sheet_location, "location"), location_sheet_opts)
     local wiki_action = self.placeWikipediaAction and self.placeWikipediaAction(self, loc_item)
     if wiki_action == "message" then
         table.insert(vg_components, TextBoxWidget:new{
@@ -1828,6 +2056,7 @@ function M:showLocationDetails(loc_item, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    self:bindSheetLinkDialog(self.active_details_dialog, self.active_details_dialog)
     if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
@@ -1872,13 +2101,15 @@ function M:showTermDetails(term, opts)
         sheet_term.definition = resolved_definition
         sheet_term.description = resolved_definition
     end
-    Sheet.appendFields(vg_components, Sheet.fieldsFor(self, sheet_term, "term"), {
+    local term_sheet_opts = {
         width = title_group_width,
         align = align,
         label_face = Font:getFace("cfont", fs_small),
         value_face = Font:getFace("cfont", fs),
         gap = math.max(6, math.floor(fs * 0.3)),
-    })
+    }
+    self:attachSheetLinks(term_sheet_opts, term, opts)
+    Sheet.appendFields(vg_components, Sheet.fieldsFor(self, sheet_term, "term"), term_sheet_opts)
 
     -- 5. Low confidence warning
     if opts and opts.low_confidence then
@@ -1983,6 +2214,7 @@ function M:showTermDetails(term, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    self:bindSheetLinkDialog(self.active_details_dialog, self.active_details_dialog)
     if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
@@ -2371,7 +2603,9 @@ function M:showPrefetchHorizonSettings()
         description = self.loc and self.loc:t("prefetch_horizon_desc") or "Pre-generate upcoming chapters in the background while online, keeping descriptions spoiler-free until you reach them:",
         options = options,
         get_current_func = function()
-            return (self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.prefetch_horizon_chapters) or 0
+            local horizon = self.ai_helper and self.ai_helper.settings and tonumber(self.ai_helper.settings.prefetch_horizon_chapters)
+            if horizon == nil then return 1 end
+            return horizon
         end,
         save_func = function(val)
             if self.ai_helper then
@@ -3176,13 +3410,13 @@ function M:showTimelineEventDetails(ev, opts)
         timeline_event = ev,
         is_timeline = true,
         description = event_text,
-    }, "timeline"), {
+    }, "timeline"), self:attachSheetLinks({
         width = content_width,
         align = align,
         label_face = Font:getFace("cfont", fs_small),
         value_face = Font:getFace("cfont", fs),
         gap = math.max(6, math.floor(fs * 0.3)),
-    })
+    }, ev, opts))
 
 
     local linked_enabled = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.linked_entries_enabled ~= false
@@ -3242,6 +3476,7 @@ function M:showTimelineEventDetails(ev, opts)
         _added_widgets = { vg },
         buttons        = buttons,
     }
+    self:bindSheetLinkDialog(self.active_details_dialog, self.active_details_dialog)
     if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end
@@ -3286,13 +3521,15 @@ function M:showHistoricalFigureDetails(fig, opts)
     local sheet_fig = {}
     for k, v in pairs(fig) do sheet_fig[k] = v end
     if bio and bio ~= "" and bio ~= "---" then sheet_fig.description = bio end
-    Sheet.appendFields(vg_components, Sheet.fieldsFor(self, sheet_fig, "character"), {
+    local historical_sheet_opts = {
         width = title_group_width,
         align = align,
         label_face = Font:getFace("cfont", fs_small),
         value_face = Font:getFace("cfont", fs),
         gap = math.max(6, math.floor(fs * 0.3)),
-    })
+    }
+    self:attachSheetLinks(historical_sheet_opts, fig, opts)
+    Sheet.appendFields(vg_components, Sheet.fieldsFor(self, sheet_fig, "character"), historical_sheet_opts)
 
     local vg = VerticalGroup:new(vg_components)
     vg.not_focusable = true
@@ -3367,6 +3604,7 @@ function M:showHistoricalFigureDetails(fig, opts)
         _added_widgets = { vg },
         buttons = buttons,
     }
+    self:bindSheetLinkDialog(self.active_details_dialog, self.active_details_dialog)
     if self.applyButtonIcons then self:applyButtonIcons(self.active_details_dialog) end
     UIManager:show(self.active_details_dialog)
 end

@@ -415,6 +415,17 @@ function M:collectCompanionPlaces(ctx)
         if not record then return end
         local book = tonumber(location.source_book) or current_book
         if book > current_book then return end
+        -- A prefetched later chapter must not put its places on the companion map yet.
+        if book == current_book and type(location.visible_from) == "table" then
+            local gate = location.visible_from
+            local gate_chap = tonumber(gate.chapter_index)
+            local cur_chap = tonumber(ctx.chapter_index)
+            if gate_chap and cur_chap and cur_chap < gate_chap then return end
+            local hint = tonumber(gate.page_hint or gate.page)
+            if hint and current_page > 0 and (not gate_chap or not cur_chap or cur_chap == gate_chap) and current_page < hint then
+                return
+            end
+        end
         if book == current_book and current_page > 0 and type(location.history) == "table" then
             local earliest
             for _, item in ipairs(location.history) do
@@ -448,6 +459,103 @@ function M:collectCompanionPlaces(ctx)
     return places
 end
 
+-- Background coordinate lookup. The silent path must not call the blocking
+-- request, because that froze page turns.
+function M:scheduleSilentPlaceLookup(delay)
+    local UIManager = require("ui/uimanager")
+    if self.destroyed then return end
+    if self._place_lookup_cb and UIManager.unschedule then
+        UIManager:unschedule(self._place_lookup_cb)
+    end
+    local cb
+    cb = function()
+        if self._place_lookup_cb ~= cb then return end
+        self._place_lookup_cb = nil
+        if self.destroyed or not self.ui or not self.ui.document then return end
+        if self.is_sequential_scan_active or self.bg_fetch_active or self.bg_fetch_pending or self._place_lookup_running then
+            self:scheduleSilentPlaceLookup(4)
+            return
+        end
+        local pending = {}
+        for _, location in ipairs(self.locations or {}) do
+            if M.needsLookup(location, false) then
+                pending[#pending + 1] = location
+                if #pending >= 15 then break end
+            end
+        end
+        if #pending == 0 then return end
+        if not self.ai_helper or not self.ai_helper.makeRequestAsync or not self.ai_helper.buildComprehensiveRequest then
+            return
+        end
+        if self.ai_helper.hasApiKey and not self.ai_helper:hasApiKey() then return end
+
+        local props = self.ui.document.getProps and self.ui.document:getProps() or {}
+        local prompt = M.buildLocatePrompt(pending, {
+            lang = plugin_lang(self),
+            series_name = (self.book_data and self.book_data.series_name) or "",
+            book_title = props.title or (self.book_data and self.book_data.title) or "",
+        })
+        local requests = self.ai_helper:buildComprehensiveRequest(nil, nil, nil, prompt)
+        if not requests then return end
+
+        local DataStorage = require("datastorage")
+        local result_file = DataStorage:getSettingsDir() .. "/xray/bg_places_" .. tostring(os.time()) .. ".json"
+        local pid = self.ai_helper:makeRequestAsync(requests, result_file)
+        if not pid then
+            self:scheduleSilentPlaceLookup(4)
+            return
+        end
+        self._place_lookup_running = true
+        local started = os.time()
+        local function poll()
+            if self.destroyed then
+                self._place_lookup_running = false
+                return
+            end
+            local data = self.ai_helper.checkAsyncResult and self.ai_helper:checkAsyncResult(result_file, pid)
+            if data == nil and os.time() - started < 90 then
+                UIManager:scheduleIn(2, poll)
+                return
+            end
+            self._place_lookup_running = false
+            pcall(function() os.remove(result_file) end)
+            if type(data) ~= "table" then
+                self._place_lookup_failures = (self._place_lookup_failures or 0) + 1
+            else
+                self._place_lookup_failures = 0
+                local parsed = M.parseAiPlaces(data, plugin_lang(self))
+                for _, location in ipairs(pending) do
+                    local hit = parsed[M.fold(location.name)]
+                    if hit and hit.lat and hit.lon then
+                        M.applyResult(location, hit)
+                    else
+                        M.applyResult(location, nil)
+                    end
+                end
+                if self.book_data then self.book_data.locations = self.locations end
+                if self.checkpointHorizonScan then
+                    pcall(function() self:checkpointHorizonScan() end)
+                elseif self.saveCurrentBookCache and self.book_data then
+                    pcall(function() self:saveCurrentBookCache(self.book_data) end)
+                end
+                if self.scheduleCompanionSync then
+                    pcall(function() self:scheduleCompanionSync() end)
+                end
+            end
+            local still = false
+            for _, location in ipairs(self.locations or {}) do
+                if M.needsLookup(location, false) then still = true; break end
+            end
+            if still and (self._place_lookup_failures or 0) < 3 then
+                self:scheduleSilentPlaceLookup(2)
+            end
+        end
+        UIManager:scheduleIn(2, poll)
+    end
+    self._place_lookup_cb = cb
+    UIManager:scheduleIn(delay or 1, cb)
+end
+
 function M:locateRealPlaces(opts)
     opts = opts or {}
     local UIManager = require("ui/uimanager")
@@ -466,6 +574,11 @@ function M:locateRealPlaces(opts)
             })
         end
         return 0, 0
+    end
+    -- Silent enrichment runs after reading starts. A blocking AI call here
+    -- froze page turns, so background lookup stays on the manual action.
+    if opts.silent then
+        return 0, #pending
     end
     if not self.ai_helper or not self.ai_helper.executeUnifiedRequest then
         if not opts.silent then

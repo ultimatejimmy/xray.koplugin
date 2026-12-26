@@ -206,7 +206,7 @@ function M:getTimelineEventPages(event)
         end
     end
     local full_book = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book"
-    local reading = tonumber(self:getCurrentDocPage())
+    local reading = tonumber(self.getReadingProgressPage and self:getReadingProgressPage() or self:getCurrentDocPage())
     if not full_book and reading and reading >= start and reading < stop then stop = reading end
     return start, math.max(start, stop)
 end

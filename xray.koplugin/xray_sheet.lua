@@ -37,9 +37,9 @@ local function loc_t(plugin, key, fallback)
     return fallback
 end
 
-local function add(fields, label, value)
+local function add(fields, label, value, linkable)
     if present(value) then
-        table.insert(fields, { label = label, value = trim(value) })
+        table.insert(fields, { label = label, value = trim(value), linkable = linkable and true or false })
     end
 end
 
@@ -70,9 +70,12 @@ local function aliases_of(plugin, entity)
     return table.concat(kept, " · ")
 end
 
-local function birth_of(entity)
+local function birth_of(plugin, entity)
     local date = entity.birth_date or (type(entity.birth) == "table" and entity.birth.date) or nil
     local place = entity.birth_place or (type(entity.birth) == "table" and entity.birth.place) or nil
+    if present(date) then
+        date = RichFields.formatBirthDateForDisplay(date, entity.birth_estimated, plugin and plugin.loc)
+    end
     if not present(date) and not present(place) then return nil end
     if present(date) and present(place) then return trim(date) .. ", " .. trim(place) end
     return present(date) and trim(date) or trim(place)
@@ -112,7 +115,7 @@ function M.fieldsFor(plugin, entity, kind)
     if kind == "timeline" then
         local ev = entity.timeline_event or entity
         add(fields, loc_t(plugin, "label_when", "WHEN"), ev.date_label or ev.date or ev.start)
-        add(fields, loc_t(plugin, "label_place", "PLACE"), ev.place or ev.location)
+        add(fields, loc_t(plugin, "label_place", "PLACE"), ev.place or ev.location, true)
         local description = description_of(entity) or description_of(ev) or (present(ev.event) and trim(ev.event) or nil)
         local moments = {}
         for i, moment in ipairs(ev.moments or {}) do
@@ -127,12 +130,12 @@ function M.fieldsFor(plugin, entity, kind)
             local moment_text = table.concat(moments, "\n")
             description = description and (description .. "\n" .. moment_text) or moment_text
         end
-        add(fields, loc_t(plugin, "label_description", "DESCRIPTION"), description)
+        add(fields, loc_t(plugin, "label_description", "DESCRIPTION"), description, true)
         return fields
     end
 
     if kind == "location" then
-        add(fields, loc_t(plugin, "label_description", "DESCRIPTION"), description_of(entity))
+        add(fields, loc_t(plugin, "label_description", "DESCRIPTION"), description_of(entity), true)
         add(fields, loc_t(plugin, "label_aliases", "ALIAS"), aliases_of(plugin, entity))
         return fields
     end
@@ -142,29 +145,30 @@ function M.fieldsFor(plugin, entity, kind)
             add(fields, loc_t(plugin, "label_expanded", "MEANS"), entity.expanded)
         end
         add(fields, loc_t(plugin, "label_category", "CATEGORY"), entity.category)
-        add(fields, loc_t(plugin, "label_definition", "DEFINITION"), description_of(entity))
+        add(fields, loc_t(plugin, "label_definition", "DEFINITION"), description_of(entity), true)
         return fields
     end
 
     -- Character sheet: identity, then the portrait, then the spoken lines,
     -- then the supporting details a reader looks up afterwards.
     add(fields, loc_t(plugin, "label_role", "ROLE"), entity.role)
+    add(fields, loc_t(plugin, "label_age", "AGE"), RichFields.ageDisplayForCharacter(plugin, entity))
     if present(entity.status) and trim(entity.status):lower() ~= "alive" then
         add(fields, loc_t(plugin, "label_status", "STATUS"), entity.status)
     end
-    add(fields, loc_t(plugin, "label_description", "DESCRIPTION"), description_of(entity))
-    add(fields, loc_t(plugin, "label_quotes", "QUOTES"), quotes_of(entity))
+    add(fields, loc_t(plugin, "label_description", "DESCRIPTION"), description_of(entity), true)
+    add(fields, loc_t(plugin, "label_quotes", "QUOTES"), quotes_of(entity), true)
     add(fields, loc_t(plugin, "label_aliases", "ALIAS"), aliases_of(plugin, entity))
     add(fields, loc_t(plugin, "label_occupation", "OCCUPATION"), detail(plugin, entity, "occupation"))
     add(fields, loc_t(plugin, "label_gender", "GENDER"), detail(plugin, entity, "gender"))
-    add(fields, loc_t(plugin, "label_birth", "BIRTH"), birth_of(entity))
-    add(fields, loc_t(plugin, "label_death", "DEATH"), death_of(entity))
-    add(fields, loc_t(plugin, "label_physical_traits", "PHYSICAL TRAITS"), entity.physical_traits)
-    add(fields, loc_t(plugin, "label_mental_traits", "MENTAL TRAITS"), entity.mental_traits)
-    add(fields, loc_t(plugin, "label_opinions", "OPINIONS"), RichFields.opinionsOf(entity))
-    add(fields, loc_t(plugin, "label_decisive_actions", "DECISIVE ACTIONS"), entity.decisive_actions)
+    add(fields, loc_t(plugin, "label_birth", "BIRTH"), birth_of(plugin, entity), true)
+    add(fields, loc_t(plugin, "label_death", "DEATH"), death_of(entity), true)
+    add(fields, loc_t(plugin, "label_physical_traits", "PHYSICAL TRAITS"), entity.physical_traits, true)
+    add(fields, loc_t(plugin, "label_mental_traits", "MENTAL TRAITS"), entity.mental_traits, true)
+    add(fields, loc_t(plugin, "label_opinions", "OPINIONS"), RichFields.opinionsOf(entity), true)
+    add(fields, loc_t(plugin, "label_decisive_actions", "DECISIVE ACTIONS"), entity.decisive_actions, true)
     if present(entity.first_mention) then
-        add(fields, loc_t(plugin, "label_first_mention", "FIRST MENTION"), "« " .. trim(entity.first_mention) .. " »")
+        add(fields, loc_t(plugin, "label_first_mention", "FIRST MENTION"), "« " .. trim(entity.first_mention) .. " »", true)
     end
     return fields
 end
@@ -218,7 +222,11 @@ function M.appendFields(components, fields, opts)
             fgcolor = Blitbuffer.COLOR_DARK_GRAY,
         })
         table.insert(rows, VerticalSpan:new{ width = math.max(2, math.floor(gap * 0.35)) })
-        table.insert(rows, TextBoxWidget:new{
+        local value_widget = nil
+        if field.linkable and opts.link_value then
+            value_widget = opts.link_value(field.value, width, value_face, align)
+        end
+        table.insert(rows, value_widget or TextBoxWidget:new{
             text = field.value,
             face = value_face,
             width = width,

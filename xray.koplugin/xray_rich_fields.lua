@@ -122,11 +122,29 @@ function M.findCharacter(list, name, aliases)
     if want == "" then return nil end
     for _, entity in ipairs(list or {}) do
         if norm(entity.name) == want then return entity end
-        for _, alias in ipairs(entity.aliases or {}) do
-            if norm(alias) == want then return entity end
+    end
+    local function taken_by_another(given, except)
+        if given:find(" ", 1, true) then return false end
+        for _, other in ipairs(list or {}) do
+            if other ~= except then
+                local other_name = norm(other.name)
+                if other_name ~= given and other_name:sub(1, #given + 1) == given .. " " then
+                    return true
+                end
+            end
         end
-        for _, alias in ipairs(aliases or {}) do
-            if norm(entity.name) == norm(alias) then return entity end
+        return false
+    end
+    for _, entity in ipairs(list or {}) do
+        for _, alias in ipairs(entity.aliases or {}) do
+            if norm(alias) == want and not taken_by_another(want, entity) then return entity end
+        end
+        local entity_name = norm(entity.name)
+        local both_full = entity_name:find(" ", 1, true) and want:find(" ", 1, true) and entity_name ~= want
+        if not both_full then
+            for _, alias in ipairs(aliases or {}) do
+                if entity_name == norm(alias) then return entity end
+            end
         end
     end
     return nil
@@ -243,16 +261,71 @@ function M.mergeCharacterRichFields(character, src, gate)
     return changed
 end
 
+local NARRATIVE_KEYS = {
+    "chapter", "event", "summary", "description", "date", "date_label",
+    "place", "location", "start", "end", "finish", "span_label", "spanLabel",
+    "note", "source_quote", "sourceQuote", "moments", "travels", "movements",
+}
+
 local function timeline_from_delta(delta)
-    local ev = delta and delta.timeline_event
+    if type(delta) ~= "table" then return nil end
+    local out = {}
+    local ev = delta.timeline_event
     if type(ev) == "string" then
-        return { event = ev }
+        out.event = ev
+    elseif type(ev) == "table" then
+        for key, value in pairs(ev) do out[key] = value end
     end
-    if type(ev) == "table" then return ev end
-    if type(delta) == "table" and (delta.event or delta.moments or delta.date) then
-        return delta
+    -- Batch schemas used to show timeline_event as a plain string. Keep any
+    -- dated frieze fields the model placed beside that string.
+    for _, key in ipairs(NARRATIVE_KEYS) do
+        if out[key] == nil and delta[key] ~= nil then
+            out[key] = delta[key]
+        end
     end
+    if next(out) then return out end
+    if delta.event or delta.moments or delta.date then return delta end
     return nil
+end
+
+function M.narrativeIsCompanionReady(narrative)
+    if type(narrative) ~= "table" then return false end
+    local stamp = trim(narrative.start or narrative.date or narrative.date_label or "")
+    local place = trim(narrative.location or narrative.place or "")
+    if stamp == "" or place == "" then return false end
+    local moments = narrative.moments
+    if type(moments) ~= "table" or #moments == 0 then return false end
+    for _, moment in ipairs(moments) do
+        if type(moment) == "table"
+            and trim(moment.at or moment.date or "") ~= ""
+            and trim(moment.place or moment.location or "") ~= "" then
+            return true
+        end
+    end
+    return false
+end
+
+local function keep_text(incoming, previous)
+    if present(incoming) then return trim(incoming) end
+    if present(previous) then return trim(previous) end
+    return trim(incoming or previous or "")
+end
+
+function M.mergeNarrative(previous, incoming)
+    if type(incoming) ~= "table" then return previous end
+    if type(previous) ~= "table" then return incoming end
+    local out = {}
+    for key, value in pairs(previous) do out[key] = value end
+    for key, value in pairs(incoming) do
+        if key == "moments" or key == "travels" then
+            if type(value) == "table" and #value > 0 then out[key] = value end
+        elseif type(value) == "string" or type(previous[key]) == "string" then
+            out[key] = keep_text(value, previous[key])
+        elseif value ~= nil then
+            out[key] = value
+        end
+    end
+    return out
 end
 
 function M.normalizeNarrative(src, chapter, chapter_idx, book_index)
@@ -325,8 +398,8 @@ function M.normalizeNarrative(src, chapter, chapter_idx, book_index)
         date = trim(src.date or src.date_label or ""),
         date_label = trim(src.date_label or src.date or ""),
         place = trim(src.place or src.location or ""),
-        start = trim(src.start or ""),
-        ["end"] = trim(src["end"] or src.finish or ""),
+        start = trim(src.start or src.date or src.date_label or ""),
+        ["end"] = trim(src["end"] or src.finish or src.date or src.date_label or ""),
         span_label = trim(src.span_label or src.spanLabel or ""),
         location = trim(src.location or src.place or ""),
         note = trim(src.note or ""),
@@ -414,11 +487,51 @@ function M.mergeChapterRichFields(plugin, delta, chapter, chapter_idx, ctx)
         chapter_title = chapter.title,
     }
 
+    local function stash_rich(character, src)
+        character.pending_rich = character.pending_rich or {}
+        local copy = {}
+        for k, v in pairs(src) do copy[k] = v end
+        table.insert(character.pending_rich, {
+            gate = {
+                book_index = gate.book_index,
+                chapter_index = gate.chapter_index,
+                page_hint = gate.page_hint,
+                chapter_title = gate.chapter_title,
+                chapter_end_page = ctx.chapter_end_page,
+            },
+            src = copy,
+            defer_death = true,
+        })
+    end
+
     local function apply_to_named(src)
         if type(src) ~= "table" or not present(src.name) then return end
         local existing = M.findCharacter(plugin.characters, src.name, src.aliases)
         if existing then
-            M.mergeCharacterRichFields(existing, src, gate)
+            if ctx.ahead then
+                stash_rich(existing, src)
+            else
+                local death_date, death_place = src.death_date or (type(src.death) == "table" and src.death.date), src.death_place
+                local hold_death = ctx.reader_page and ctx.chapter_end_page
+                    and tonumber(ctx.reader_page) < tonumber(ctx.chapter_end_page)
+                    and (death_date or death_place or src.death)
+                if hold_death then
+                    local safe = {}
+                    for k, v in pairs(src) do safe[k] = v end
+                    safe.death = nil
+                    safe.death_date = nil
+                    safe.death_place = nil
+                    M.mergeCharacterRichFields(existing, safe, gate)
+                    stash_rich(existing, {
+                        name = src.name,
+                        death = src.death,
+                        death_date = src.death_date,
+                        death_place = src.death_place,
+                    })
+                else
+                    M.mergeCharacterRichFields(existing, src, gate)
+                end
+            end
         end
     end
 
@@ -436,6 +549,7 @@ function M.mergeChapterRichFields(plugin, delta, chapter, chapter_idx, ctx)
     plugin.book_data = plugin.book_data or {}
     plugin.book_data.chapter_narratives = plugin.book_data.chapter_narratives or {}
     local key = M.chapterKey(chapter, chapter_idx)
+    narrative = M.mergeNarrative(plugin.book_data.chapter_narratives[key], narrative)
     plugin.book_data.chapter_narratives[key] = narrative
     plugin.timeline = plugin.timeline or {}
     M.applyNarrativeToTimeline(plugin.timeline, narrative)
@@ -783,6 +897,7 @@ function M.buildSidecar(graph, ctx)
         books = books,
         people = people,
         places = ctx.places or graph.places or {},
+        pair_labels = graph.pair_labels or {},
     }
 end
 
@@ -980,6 +1095,7 @@ function M:estimateMissingBirths(opts)
     end
     local can_ask_ai = self.ai_helper and self.ai_helper.executeUnifiedRequest
         and not (self.ai_helper.hasApiKey and not self.ai_helper:hasApiKey())
+        and not opts.silent
     local limit = tonumber(opts.limit)
     local props = self.ui and self.ui.document and self.ui.document.getProps and self.ui.document:getProps() or {}
     if can_ask_ai and #pending > 0 then
@@ -1048,17 +1164,21 @@ function M:scheduleReadingEnrichment()
             pcall(function() self:locateRealPlaces({ silent = true }) end)
         end
         local remaining = 0
+        local filled = 0
         if self.estimateMissingBirths then
-            local ok, _, left = pcall(function()
+            local ok, count, left = pcall(function()
                 return self:estimateMissingBirths({ silent = true, limit = 20 })
             end)
-            if ok then remaining = tonumber(left) or 0 end
+            if ok then
+                filled = tonumber(count) or 0
+                remaining = tonumber(left) or 0
+            end
         end
-        if self.syncCompanionNow then
-            pcall(function() self:syncCompanionNow({ force = true }) end)
+        if filled > 0 and self.scheduleCompanionSync then
+            pcall(function() self:scheduleCompanionSync() end)
         end
         self._reading_enrichment_running = false
-        if remaining > 0 and not self.destroyed then
+        if filled > 0 and remaining > 0 and not self.destroyed then
             UIManager:scheduleIn(8, function()
                 if not self.destroyed and self.scheduleReadingEnrichment then
                     self:scheduleReadingEnrichment()
@@ -1073,12 +1193,173 @@ function M:mergeChapterRichFieldsFromDelta(delta, chapter, chapter_idx, ctx)
     M.mergeChapterRichFields(self, delta, chapter, chapter_idx, ctx)
 end
 
+-- Apply rich fields that were held back while the reader had not reached them.
+function M:applyPendingChapterRichFields()
+    local page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage())
+        or (self.ui and self.ui.getCurrentPage and self.ui:getCurrentPage())
+    local chapter = self.getCurrentChapterIndex and page and self:getCurrentChapterIndex(page)
+    local changed = false
+    for _, character in ipairs(self.characters or {}) do
+        local pending = character.pending_rich
+        if type(pending) == "table" and #pending > 0 then
+            local kept = {}
+            for _, item in ipairs(pending) do
+                local gate = item.gate or {}
+                local gate_chap = tonumber(gate.chapter_index)
+                local reached_chapter = not gate_chap or not chapter or tonumber(chapter) >= gate_chap
+                if reached_chapter and item.defer_death then
+                    local end_page = tonumber(gate.chapter_end_page or gate.page_hint)
+                    local reached_end = not end_page or not page or tonumber(page) >= end_page
+                    if reached_end then
+                        M.mergeCharacterRichFields(character, item.src, gate)
+                        changed = true
+                    else
+                        local safe = {}
+                        for k, v in pairs(item.src or {}) do safe[k] = v end
+                        safe.death = nil
+                        safe.death_date = nil
+                        safe.death_place = nil
+                        M.mergeCharacterRichFields(character, safe, gate)
+                        item.src.death = item.src.death
+                        table.insert(kept, {
+                            gate = gate,
+                            defer_death = true,
+                            src = {
+                                name = item.src and item.src.name,
+                                death = item.src and item.src.death,
+                                death_date = item.src and item.src.death_date,
+                                death_place = item.src and item.src.death_place,
+                            },
+                        })
+                        changed = true
+                    end
+                else
+                    table.insert(kept, item)
+                end
+            end
+            character.pending_rich = #kept > 0 and kept or nil
+        end
+    end
+    if changed and self.book_data then
+        self.book_data.characters = self.characters
+    end
+    return changed
+end
+
 function M:formatRichCharacterSheet(character)
     return M.formatCharacterSheet(character, self.loc)
 end
 
 function M:formatRichTimelineSheet(ev)
     return M.formatTimelineSheet(ev, self.loc)
+end
+
+function M.parseYearFromDate(value)
+    if not present(value) then return nil end
+    return tonumber(tostring(value):match("(%d%d%d%d)"))
+end
+
+function M.formatBirthDateForDisplay(value, estimated, loc)
+    value = trim(value or "")
+    if value == "" then return nil end
+    local abt = value:match("^[Aa][Bb][Tt]%s+(%d+)$")
+    if abt then
+        local about = (loc and loc.t and loc:t("birth_about")) or "c. "
+        return about .. abt
+    end
+    if estimated then
+        local about = (loc and loc.t and loc:t("birth_about")) or "c. "
+        local year = value:match("(%d%d%d%d)")
+        if year then return about .. year end
+    end
+    return value
+end
+
+function M.narrativeContextForPlugin(plugin)
+    if not plugin then return nil end
+    local page = plugin.getReadingProgressPage and plugin:getReadingProgressPage()
+        or (plugin.getCurrentDocPage and plugin:getCurrentDocPage())
+        or (plugin.ui and plugin.ui.getCurrentPage and plugin.ui:getCurrentPage())
+    local chapter_idx = plugin.getCurrentChapterIndex and page and plugin:getCurrentChapterIndex(page)
+    local narratives = plugin.book_data and plugin.book_data.chapter_narratives
+    if not narratives or not chapter_idx then return nil end
+    local book_idx = tonumber(plugin.book_data.series_index) or tonumber(plugin.book_data.book_index) or 0
+    local narrative = narratives[tostring(book_idx) .. ":" .. tostring(chapter_idx)]
+    if not narrative then
+        for key, candidate in pairs(narratives) do
+            if tonumber(candidate.chapter_index) == tonumber(chapter_idx)
+                or tostring(key):match(":" .. tostring(chapter_idx) .. "$") then
+                narrative = candidate
+                break
+            end
+        end
+    end
+    local stamp = trim((narrative and (narrative.start or narrative.date or narrative.date_label)) or "")
+    local year = M.parseYearFromDate(stamp)
+    if not year then return nil end
+    return { year = year, label = stamp, narrative = narrative }
+end
+
+function M.ageDisplayForCharacter(plugin, character)
+    if type(character) ~= "table" then return nil end
+    local ctx = M.narrativeContextForPlugin(plugin)
+    local stated = tonumber(tostring(character.age or ""):match("(%d+)"))
+    local under = tostring(character.age or ""):lower():find("moins", 1, true)
+    local birth_year = M.parseYearFromDate(character.birth_date)
+    local loc = plugin and plugin.loc
+    local years_word = (loc and loc.t and loc:t("years_old")) or "years"
+    if ctx and ctx.year and birth_year then
+        local computed = ctx.year - birth_year
+        if under and stated then
+            return string.format("< %d %s (%s)", stated, years_word, ctx.label or ctx.year)
+        end
+        if stated and stated > 0 then
+            return string.format("%d %s (%s)", stated, years_word, ctx.label or ctx.year)
+        end
+        return string.format("~%d %s (%s)", computed, years_word, ctx.label or ctx.year)
+    end
+    if stated and stated > 0 then
+        if under then return "< " .. stated .. " " .. years_word end
+        return stated .. " " .. years_word
+    end
+    return nil
+end
+
+function M.reconcileBirthAtStoryTime(character, plugin, hint_text)
+    if type(character) ~= "table" then return end
+    local ctx = M.narrativeContextForPlugin(plugin)
+    if not ctx or not ctx.year then return end
+    local blob = norm((hint_text or "") .. " " .. tostring(character.age or ""))
+    local under = blob:match("moins de (%d+)")
+    if under then
+        local n = tonumber(under)
+        if n and n > 0 then
+            local birth_year = ctx.year - math.max(1, n - 1)
+            character.birth_date = "ABT " .. tostring(birth_year)
+            character.birth_estimated = true
+            character.age = "moins de " .. under
+        end
+        return
+    end
+    local stated = tonumber(tostring(character.age or ""):match("(%d+)"))
+    local current = M.parseYearFromDate(character.birth_date)
+    if current and stated and stated > 0 then
+        local implied = ctx.year - current
+        if implied >= stated + 2 then
+            character.birth_date = "ABT " .. tostring(ctx.year - stated)
+            character.birth_estimated = true
+        end
+    end
+    local age = tonumber(blob:match("(%d+)%s*ans")) or stated
+    if age and age > 0 then
+        local birth_year = ctx.year - age
+        local current = M.parseYearFromDate(character.birth_date)
+        if not current or math.abs(current - birth_year) > 2 then
+            character.birth_date = "ABT " .. tostring(birth_year)
+            character.birth_estimated = true
+        end
+    end
 end
 
 return M

@@ -107,14 +107,72 @@ function M:getExpectedPriorIndices(series_info, books, doc_file)
     return SeriesManager.wholeIndicesBefore(series_info.index)
 end
 
--- Re-read prior book caches and merge their current descriptions into this book's sheets.
-function M:refreshSeriesContextFromLocalPriors()
-    if self.destroyed or not self.ui or not self.ui.document then return false end
-    if not self.ai_helper or not self.ai_helper.settings or self.ai_helper.settings.series_context_enabled == false then
-        return false
+function M:seriesPriorCacheStamps()
+    local stamps = {}
+    if not self.ui or not self.ui.document or not self.series_manager then return stamps end
+    local props = self.ui.document.getProps and self.ui.document:getProps() or {}
+    local title = props.title or (self.book_data and (self.book_data.book_title or self.book_data.title))
+    local author = props.authors or (self.book_data and (self.book_data.author or self.book_data.book_author))
+    local series_info = self.series_manager.getSeriesInfo
+        and self.series_manager:getSeriesInfo(self.book_data, props, title, author, nil)
+    if not series_info or not series_info.index then return stamps end
+    local slug = series_info.slug or (self.series_manager.makeSlug and self.series_manager:makeSlug(series_info.name))
+    local cache_data = slug and self.series_manager.loadSeriesCache and self.series_manager:loadSeriesCache(slug) or nil
+    local doc_file = self.ui.document.file
+    local prior_indices = self:getExpectedPriorIndices(series_info, cache_data and cache_data.books, doc_file)
+    local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+    if not ok_lfs or type(lfs) ~= "table" then ok_lfs, lfs = pcall(require, "lfs") end
+    for _, p_idx in ipairs(prior_indices or {}) do
+        local path = cache_data and cache_data.book_paths and cache_data.book_paths[p_idx]
+        local cache_path = path and (path .. "") or nil
+        if path and self.cache_manager and self.cache_manager.getCachePath then
+            cache_path = self.cache_manager:getCachePath(path)
+        elseif path then
+            cache_path = path .. ".sdr/xray_cache.lua"
+        end
+        local stamp = 0
+        if cache_path and ok_lfs and lfs and lfs.attributes then
+            local attr = lfs.attributes(cache_path)
+            stamp = tonumber(attr and attr.modification) or 0
+            local size = tonumber(attr and attr.size) or 0
+            stamps[tostring(p_idx)] = tostring(stamp) .. ":" .. tostring(size)
+        else
+            stamps[tostring(p_idx)] = "0:0"
+        end
     end
-    if self.book_data and self.book_data.series_context_dismissed then return false end
-    if not self.series_manager then return false end
+    return stamps
+end
+
+function M:seriesPriorCachesUnchanged()
+    local saved = self.book_data and self.book_data.series_prior_stamps
+    if type(saved) ~= "table" then return false end
+    local current = self:seriesPriorCacheStamps()
+    local seen = 0
+    for key, stamp in pairs(current) do
+        seen = seen + 1
+        if tostring(saved[key] or "") ~= tostring(stamp) then return false end
+    end
+    if seen == 0 then return false end
+    for key, _ in pairs(saved) do
+        if current[key] == nil then return false end
+    end
+    return true
+end
+
+-- Re-read prior book caches and merge their current descriptions into this book's sheets.
+-- One prior book per UI tick: each sidecar is about a megabyte, and loading them
+-- together froze the reader for many seconds after the book opened.
+function M:refreshSeriesContextFromLocalPriors(on_done)
+    local function done(result)
+        if type(on_done) == "function" then on_done(result) end
+        return result
+    end
+    if self.destroyed or not self.ui or not self.ui.document then return done(false) end
+    if not self.ai_helper or not self.ai_helper.settings or self.ai_helper.settings.series_context_enabled == false then
+        return done(false)
+    end
+    if self.book_data and self.book_data.series_context_dismissed then return done(false) end
+    if not self.series_manager then return done(false) end
 
     local props = self.ui.document.getProps and self.ui.document:getProps() or {}
     local title = props.title or (self.book_data and (self.book_data.book_title or self.book_data.title))
@@ -122,10 +180,10 @@ function M:refreshSeriesContextFromLocalPriors()
     local series_info = self.series_manager.getSeriesInfo
         and self.series_manager:getSeriesInfo(self.book_data, props, title, author, nil)
         or nil
-    if not series_info or not series_info.index or series_info.index <= 1 then return false end
+    if not series_info or not series_info.index or series_info.index <= 1 then return done(false) end
 
     local slug = series_info.slug or (self.series_manager.makeSlug and self.series_manager:makeSlug(series_info.name))
-    if not slug then return false end
+    if not slug then return done(false) end
     local cache_data = self.series_manager.loadSeriesCache and self.series_manager:loadSeriesCache(slug) or { series_slug = slug, books = {} }
     cache_data.books = cache_data.books or {}
     cache_data.book_paths = cache_data.book_paths or {}
@@ -136,23 +194,52 @@ function M:refreshSeriesContextFromLocalPriors()
     local doc_file = self.ui.document.file
     local prior_indices = self:getExpectedPriorIndices(series_info, cache_data.books, doc_file)
     local found = false
-    for _, p_idx in ipairs(prior_indices) do
-        local check_path = cache_data.book_paths[p_idx] or doc_file
-        local local_book = self.series_manager.findLocalBookXRay
-            and self.series_manager:findLocalBookXRay(series_info, p_idx, check_path, nil, self.cache_manager, true)
-        if local_book and (
+    local index = 1
+    local gen = (self._series_sheet_refresh_gen or 0) + 1
+    self._series_sheet_refresh_gen = gen
+
+    local function bookHasSheets(local_book)
+        return local_book and (
             (local_book.characters and #local_book.characters > 0)
             or (local_book.locations and #local_book.locations > 0)
             or (local_book.terms and #local_book.terms > 0)
             or (local_book.timeline and #local_book.timeline > 0)
-        ) then
+        )
+    end
+
+    local function step()
+        if self.destroyed or self._series_sheet_refresh_gen ~= gen then return end
+        if index > #prior_indices then
+            if not found or not self.mergeSeriesContext then
+                done(false)
+                return
+            end
+            UIManager:scheduleIn(0, function()
+                if self.destroyed or self._series_sheet_refresh_gen ~= gen then return end
+                self:log("XRayPlugin: Series: Refreshing character sheets from prior book caches")
+                self:mergeSeriesContext(cache_data, series_info)
+                done(true)
+            end)
+            return
+        end
+        local p_idx = prior_indices[index]
+        index = index + 1
+        local check_path = cache_data.book_paths[p_idx] or doc_file
+        local local_book = nil
+        if check_path and self.cache_manager and self.cache_manager.loadCache then
+            local_book = self.cache_manager:loadCache(check_path)
+        end
+        if not bookHasSheets(local_book) and self.series_manager.findLocalBookXRay then
+            local_book = self.series_manager:findLocalBookXRay(series_info, p_idx, check_path, nil, self.cache_manager, false)
+        end
+        if bookHasSheets(local_book) then
             cache_data.books[p_idx] = local_book
             found = true
         end
+        UIManager:scheduleIn(0, step)
     end
-    if not found or not self.mergeSeriesContext then return false end
-    self:log("XRayPlugin: Series: Refreshing character sheets from prior book caches")
-    self:mergeSeriesContext(cache_data, series_info)
+
+    UIManager:scheduleIn(0, step)
     return true
 end
 
@@ -293,6 +380,10 @@ function M:checkSeriesContext()
         return
     end
     if self.book_data and self.book_data.series_context_loaded then
+        if self.seriesPriorCachesUnchanged and self:seriesPriorCachesUnchanged() then
+            self:log("XRayPlugin: Series: prior-book caches unchanged, skipping sheet refresh")
+            return
+        end
         self:log("XRayPlugin: Series: checkSeriesContext: refreshing prior-book sheets from local caches")
         if self.refreshSeriesContextFromLocalPriors then
             self:refreshSeriesContextFromLocalPriors()

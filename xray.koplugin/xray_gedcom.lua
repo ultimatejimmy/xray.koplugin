@@ -187,6 +187,9 @@ function Gedcom.write(snapshot, opts)
         for _, asso in ipairs(asso_of[id] or {}) do
             table.insert(lines, "1 ASSO " .. Gedcom.pointer(asso.to))
             table.insert(lines, "2 RELA " .. ged_escape(asso.rela or "Associated"))
+            if present(asso.label) then
+                table.insert(lines, "2 _LABL " .. ged_escape(asso.label))
+            end
             if present(asso.note) then
                 write_headed_text(lines, 2, "NOTE", asso.note)
             end
@@ -233,6 +236,18 @@ function Gedcom.write(snapshot, opts)
             end
         end
         table.insert(lines, "")
+    end
+
+    local pair_index = 0
+    for _, pair in ipairs(snapshot.pair_labels or {}) do
+        if pair.a and pair.b and present(pair.label) and snapshot.people[pair.a] and snapshot.people[pair.b] then
+            pair_index = pair_index + 1
+            table.insert(lines, string.format("0 @P%04d@ _PAIR", pair_index))
+            table.insert(lines, "1 FROM " .. Gedcom.pointer(pair.a))
+            table.insert(lines, "1 TO " .. Gedcom.pointer(pair.b))
+            table.insert(lines, "1 LABL " .. ged_escape(pair.label))
+            table.insert(lines, "")
+        end
     end
 
     table.insert(lines, "0 TRLR")
@@ -304,6 +319,7 @@ function Gedcom.parse(text)
         people = {},
         families = {},
         associations = {},
+        pair_labels = {},
     }
 
     local record, sub, last_field
@@ -338,6 +354,9 @@ function Gedcom.parse(text)
                     last_field = nil
                     if (kind == "HEAD" or tag == "HEAD") then
                         record.kind = "HEAD"
+                    elseif kind == "_PAIR" or tag == "_PAIR" then
+                        record = { kind = "_PAIR", id = id }
+                        table.insert(parsed.pair_labels, record)
                     end
                 end
             elseif record then
@@ -412,6 +431,8 @@ function Gedcom.parse(text)
                     elseif sub and sub.to then
                         if level == 2 and tag == "RELA" then
                             sub.rela = trim(value)
+                        elseif level == 2 and tag == "_LABL" then
+                            sub.label = trim(value)
                         elseif level == 2 and tag == "NOTE" then
                             table.insert(sub.notes, value)
                             last_field = { obj = sub.notes, key = #sub.notes }
@@ -419,6 +440,14 @@ function Gedcom.parse(text)
                             sub.quote = value:gsub('^"(.*)"$', "%1")
                             last_field = { obj = sub, key = "quote" }
                         end
+                    end
+                elseif record.kind == "_PAIR" then
+                    if level == 1 and tag == "FROM" then
+                        record.a = Gedcom.pointerId(value)
+                    elseif level == 1 and tag == "TO" then
+                        record.b = Gedcom.pointerId(value)
+                    elseif level == 1 and tag == "LABL" then
+                        record.label = trim(value)
                     end
                 elseif record.kind == "FAM" then
                     if level == 1 then
@@ -507,6 +536,7 @@ function Gedcom.parse(text)
                     from = id,
                     to = asso.to,
                     rela = asso.rela or "Associated",
+                    label = asso.label,
                     note = (#(asso.notes or {}) > 0) and table.concat(asso.notes, "\n") or nil,
                     quote = asso.quote,
                 })

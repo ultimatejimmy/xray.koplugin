@@ -138,26 +138,53 @@ function SeriesGraph:emptyGraph(slug, series_name)
         people = {},
         families = {},
         associations = {},
+        pair_labels = {},
         chapter_narratives = {},
         updated_at = os.time(),
     }
 end
 
-function SeriesGraph:load(slug)
-    local path = self:getGraphPath(slug)
-    if not path then return nil end
+local function graphFileKey(path)
+    local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+    if not ok_lfs or type(lfs) ~= "table" then
+        ok_lfs, lfs = pcall(require, "lfs")
+    end
+    if ok_lfs and lfs and lfs.attributes then
+        local attr = lfs.attributes(path)
+        if not attr then return nil end
+        return tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)
+    end
     local f = io.open(path, "r")
     if not f then return nil end
     f:close()
+    return "0:0"
+end
+
+function SeriesGraph:load(slug)
+    local path = self:getGraphPath(slug)
+    if not path then return nil end
+    local key = graphFileKey(path)
+    if not key then
+        if SeriesGraph._load_mem then SeriesGraph._load_mem[path] = nil end
+        return nil
+    end
+    SeriesGraph._load_mem = SeriesGraph._load_mem or {}
+    local mem = SeriesGraph._load_mem[path]
+    if mem and mem.key == key and type(mem.data) == "table" then
+        return mem.data
+    end
     local data = utils.loadLuaTableFile and utils.loadLuaTableFile(path) or nil
     if type(data) == "table" and type(data.people) == "table" then
         data.families = data.families or {}
         data.associations = data.associations or {}
+        data.pair_labels = data.pair_labels or {}
         data.next_indi = tonumber(data.next_indi) or 1
         data.next_fam = tonumber(data.next_fam) or 1
         data.graph_version = tonumber(data.graph_version) or 1
+        SeriesGraph._load_mem[path] = { key = key, data = data }
         return data
     end
+    SeriesGraph._load_mem[path] = nil
     logger.warn("SeriesGraph: failed to load graph:", path)
     return nil
 end
@@ -231,7 +258,10 @@ function SeriesGraph:save(slug, graph)
 
     if utils and utils.atomicWriteFile then
         local ok = utils:atomicWriteFile(path, content)
-        if ok then touch_saved(path) end
+        if ok then
+            touch_saved(path)
+            if SeriesGraph._load_mem then SeriesGraph._load_mem[path] = nil end
+        end
         return ok and true or false
     end
 
@@ -251,6 +281,7 @@ function SeriesGraph:save(slug, graph)
         if ok_lfs and lfs and lfs.touch then
             pcall(lfs.touch, path)
         end
+        if SeriesGraph._load_mem then SeriesGraph._load_mem[path] = nil end
     end
     return ok and true or false
 end
@@ -1292,6 +1323,72 @@ function SeriesGraph:missingTimelineFriezes(graph, cache, book_index, ctx)
     return false
 end
 
+local function narrativeMomentCount(narrative)
+    if type(narrative) ~= "table" or type(narrative.moments) ~= "table" then
+        return 0
+    end
+    return #narrative.moments
+end
+
+local function narrativeReadyCount(narrative)
+    local count = 0
+    if type(narrative) ~= "table" or type(narrative.moments) ~= "table" then
+        return 0
+    end
+    for _, moment in ipairs(narrative.moments) do
+        if type(moment) == "table" then
+            local at = tostring(moment.at or moment.date or ""):gsub("^%s+", ""):gsub("%s+$", "")
+            local place = tostring(moment.place or moment.location or ""):gsub("^%s+", ""):gsub("%s+$", "")
+            if at ~= "" and place ~= "" then
+                count = count + 1
+            end
+        end
+    end
+    return count
+end
+
+local function graphNarrativeFor(graph, book_index, chapter)
+    local narratives = graph and graph.chapter_narratives or {}
+    local direct = narratives[tostring(book_index) .. ":" .. tostring(chapter)]
+    if type(direct) == "table" then
+        return direct
+    end
+    for _, candidate in pairs(narratives) do
+        if type(candidate) == "table"
+            and tonumber(candidate.book_index) == book_index
+            and tonumber(candidate.chapter_index) == chapter then
+            return candidate
+        end
+    end
+    return nil
+end
+
+-- A saved graph can keep an older frieze even after the cache file has grown.
+-- Timestamps miss that case when the cache stamp was written before the file replace.
+function SeriesGraph:cacheFriezeOutrunsGraph(graph, cache, book_index, ctx)
+    graph = graph or {}
+    cache = cache or {}
+    ctx = ctx or {}
+    book_index = tonumber(book_index) or 0
+    local current_book = tonumber(ctx.book_index)
+    local current_chapter = tonumber(ctx.chapter_index) or 1
+    local previous = not current_book or book_index < current_book
+    for key, narrative in pairs(cache.chapter_narratives or {}) do
+        if type(narrative) == "table" then
+            local narrative_book = tonumber(narrative.book_index) or book_index
+            local chapter = tonumber(narrative.chapter_index) or tonumber(key)
+            if narrative_book == book_index and chapter and (previous or chapter <= current_chapter) then
+                local saved = graphNarrativeFor(graph, book_index, chapter)
+                if narrativeMomentCount(narrative) > narrativeMomentCount(saved)
+                    or narrativeReadyCount(narrative) > narrativeReadyCount(saved) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
 function SeriesGraph:relationsFromChapterDelta(delta)
     if type(delta) ~= "table" then return {} end
     if type(delta.relations) == "table" then return delta.relations end
@@ -1543,6 +1640,7 @@ function SeriesGraph:addAssociation(graph, from_id, to_id, rela, note, ctx)
     for _, asso in ipairs(graph.associations) do
         if asso.from == from_id and asso.to == to_id and norm(asso.rela) == norm(rela) then
             if present(note) then asso.note = trim(note) end
+            if ctx and present(ctx.label) then asso.label = trim(ctx.label) end
             return asso
         end
     end
@@ -1550,6 +1648,7 @@ function SeriesGraph:addAssociation(graph, from_id, to_id, rela, note, ctx)
         from = from_id,
         to = to_id,
         rela = rela,
+        label = ctx and present(ctx.label) and trim(ctx.label) or nil,
         note = present(note) and trim(note) or nil,
         visible_from = ctx and (copy_gate(ctx.visible_from) or (ctx.book_index and { book_index = ctx.book_index, chapter_index = ctx.chapter_index })) or nil,
         quote = ctx and present(ctx.quote) and trim(ctx.quote) or nil,
@@ -1578,8 +1677,79 @@ local function relation_ctx(base_ctx, item)
         end
         if present(item.quote) then ctx.quote = trim(item.quote) end
         if present(item.note) then ctx.note = trim(item.note) end
+        if present(item.label) then ctx.label = trim(item.label) end
     end
     return ctx
+end
+
+local function pair_key(a, b)
+    a, b = tostring(a or ""), tostring(b or "")
+    if a > b then return b .. "|" .. a end
+    return a .. "|" .. b
+end
+
+local function split_pair_label(label)
+    local parts = {}
+    for part in tostring(label or ""):gmatch("[^/]+") do
+        local text = trim(part)
+        if text ~= "" then table.insert(parts, text) end
+    end
+    return parts
+end
+
+function SeriesGraph:mergePairLabel(graph, a_id, b_id, label, ctx)
+    if not graph or not a_id or not b_id or a_id == b_id then return nil end
+    local parts = split_pair_label(label)
+    if #parts == 0 then return nil end
+    graph.pair_labels = graph.pair_labels or {}
+    local key = pair_key(a_id, b_id)
+    local left, right = a_id, b_id
+    if tostring(left) > tostring(right) then left, right = right, left end
+    local entry = graph.pair_labels[key]
+    if not entry then
+        entry = { a = left, b = right, aspects = {} }
+        graph.pair_labels[key] = entry
+    end
+    entry.aspects = entry.aspects or {}
+    local gate = nil
+    if type(ctx) == "table" then
+        gate = copy_gate(ctx.visible_from)
+        if not gate and ctx.book_index then
+            gate = { book_index = ctx.book_index, chapter_index = ctx.chapter_index }
+        end
+    end
+    for _, text in ipairs(parts) do
+        local found = nil
+        for _, aspect in ipairs(entry.aspects) do
+            if norm(aspect.text) == norm(text) then
+                found = aspect
+                break
+            end
+        end
+        if found then
+            if gate then
+                found.visible_from = earlier_gate(found.visible_from, gate) or found.visible_from or copy_gate(gate)
+            end
+        else
+            table.insert(entry.aspects, {
+                text = text,
+                visible_from = gate and copy_gate(gate) or nil,
+            })
+        end
+    end
+    return entry
+end
+
+function SeriesGraph:pairLabelAt(entry, ctx)
+    if type(entry) ~= "table" then return nil end
+    local parts = {}
+    for _, aspect in ipairs(entry.aspects or {}) do
+        if present(aspect.text) and self:isGateVisible(aspect.visible_from, ctx or {}) then
+            table.insert(parts, trim(aspect.text))
+        end
+    end
+    if #parts == 0 then return nil end
+    return table.concat(parts, " / ")
 end
 
 local function fam_type(raw)
@@ -1992,6 +2162,336 @@ function SeriesGraph:repairContradictedParents(graph, characters, ctx)
     return removed
 end
 
+local function roles_same(a, b)
+    local left, right = norm(a), norm(b)
+    if left == right then return true end
+    if left == "" or right == "" then return false end
+    if left .. "e" == right or right .. "e" == left then return true end
+    if left .. "s" == right or right .. "s" == left then return true end
+    return false
+end
+
+local function split_role_pair(text)
+    text = trim(text or "")
+    local left, right = text:match("^(.-)%s+et%s+(.+)$")
+    if not left then left, right = text:match("^(.-)%s+and%s+(.+)$") end
+    if not left or not right then return nil end
+    left, right = trim(left), trim(right)
+    if left == "" or right == "" or roles_same(left, right) then return nil end
+    local function short(part)
+        local words = 0
+        for _ in part:gmatch("%S+") do words = words + 1 end
+        return #part <= 28 and words <= 3
+    end
+    if not short(left) or not short(right) then return nil end
+    return left, right
+end
+
+local function person_role_text(person)
+    if not person then return "" end
+    return norm(table.concat({
+        person.occupation or "",
+        person.role or "",
+        person.name or "",
+    }, " "))
+end
+
+local function role_mentioned(person, role)
+    local needle = norm(role)
+    if needle == "" then return false end
+    return person_role_text(person):find(needle, 1, true) ~= nil
+end
+
+local function copy_association(asso)
+    local copy = {}
+    for key, value in pairs(asso or {}) do copy[key] = value end
+    return copy
+end
+
+local function split_role_aspects(rela)
+    local parts = {}
+    for part in tostring(rela or ""):gmatch("[^/]+") do
+        local text = trim(part)
+        if text ~= "" then table.insert(parts, text) end
+    end
+    return parts
+end
+
+local function join_role_aspects(parts)
+    local seen, out = {}, {}
+    for _, part in ipairs(parts or {}) do
+        local key = norm(part)
+        if key ~= "" and not seen[key] then
+            seen[key] = true
+            table.insert(out, part)
+        end
+    end
+    return table.concat(out, " / ")
+end
+
+local function collapse_gendered_aspects(parts)
+    local used, out = {}, {}
+    for index, part in ipairs(parts or {}) do
+        if not used[index] then
+            local mate = nil
+            for other = index + 1, #parts do
+                if not used[other] and roles_same(part, parts[other]) and norm(part) ~= norm(parts[other]) then
+                    mate = other
+                    break
+                end
+            end
+            used[index] = true
+            if mate then
+                used[mate] = true
+                local shorter = #norm(parts[mate]) < #norm(part) and parts[mate] or part
+                if not norm(shorter):match("s$") then shorter = shorter .. "s" end
+                table.insert(out, shorter)
+            else
+                table.insert(out, part)
+            end
+        end
+    end
+    return join_role_aspects(out)
+end
+
+local function family_pair_phrase(kind, left, right, lang)
+    local fr = lang == "fr"
+    local a = left and (left.sex or mapSex(left.gender)) or nil
+    local b = right and (right.sex or mapSex(right.gender)) or nil
+    if kind == "sibling" then
+        if a == "M" and b == "M" then return fr and "frères" or "brothers" end
+        if a == "F" and b == "F" then return fr and "sœurs" or "sisters" end
+        return fr and "frère et sœur" or "siblings"
+    end
+    if kind == "spouse" then
+        if a and b and a ~= b then return fr and "mari et femme" or "husband and wife" end
+        if a == "F" and b == "F" then return fr and "épouses" or "wives" end
+        return fr and "époux" or "spouses"
+    end
+    if kind == "parent" then
+        if a == "M" and b == "M" then return fr and "père et fils" or "father and son" end
+        if a == "M" and b == "F" then return fr and "père et fille" or "father and daughter" end
+        if a == "F" and b == "M" then return fr and "mère et fils" or "mother and son" end
+        if a == "F" and b == "F" then return fr and "mère et fille" or "mother and daughter" end
+        return fr and "parent et enfant" or "parent and child"
+    end
+    return nil
+end
+
+function SeriesGraph:ensurePairLabels(graph, ctx)
+    if not graph then return 0 end
+    ctx = ctx or {}
+    local lang = ctx.language or graph.pair_language or "fr"
+    graph.pair_language = lang
+    local added = 0
+    local function remember(a_id, b_id, label, gate)
+        if not a_id or not b_id or not present(label) then return end
+        local key = pair_key(a_id, b_id)
+        local before = graph.pair_labels and graph.pair_labels[key]
+        self:mergePairLabel(graph, a_id, b_id, label, { visible_from = gate })
+        if not before then added = added + 1 end
+    end
+    local family_phrases = {}
+    for _, phrase in ipairs({
+        "frères", "sœurs", "frère et sœur", "brothers", "sisters", "siblings",
+        "mari et femme", "husband and wife", "épouses", "wives", "époux", "spouses",
+        "père et fils", "père et fille", "mère et fils", "mère et fille", "parent et enfant",
+        "father and son", "father and daughter", "mother and son", "mother and daughter", "parent and child",
+    }) do
+        family_phrases[norm(phrase)] = true
+    end
+    for _, entry in pairs(graph.pair_labels or {}) do
+        local kept_aspects = {}
+        for _, aspect in ipairs(entry.aspects or {}) do
+            if not family_phrases[norm(aspect.text)] then
+                table.insert(kept_aspects, aspect)
+            end
+        end
+        entry.aspects = kept_aspects
+    end
+    local family_choice = {}
+    local function note_family(a_id, b_id, kind, phrase, gate)
+        if not a_id or not b_id or not present(phrase) then return end
+        local key = pair_key(a_id, b_id)
+        local current = family_choice[key]
+        local rank = ({ sibling = 3, spouse = 2, parent = 1 })[kind] or 0
+        if not current or rank > current.rank then
+            family_choice[key] = { a = a_id, b = b_id, phrase = phrase, gate = gate, rank = rank }
+        elseif current and rank == current.rank then
+            current.gate = earlier_gate(current.gate, gate) or current.gate or gate
+        end
+    end
+    for _, fam in pairs(graph.families or {}) do
+        if fam.husb and fam.wife then
+            note_family(fam.husb, fam.wife, "spouse", family_pair_phrase("spouse", graph.people[fam.husb], graph.people[fam.wife], lang), fam.visible_from)
+        end
+        local children = {}
+        for _, child in ipairs(fam.children or {}) do
+            local cid = self:childId(child)
+            if cid then
+                table.insert(children, { id = cid, gate = type(child) == "table" and child.visible_from or fam.visible_from })
+                if fam.husb then
+                    note_family(fam.husb, cid, "parent", family_pair_phrase("parent", graph.people[fam.husb], graph.people[cid], lang), children[#children].gate)
+                end
+                if fam.wife then
+                    note_family(fam.wife, cid, "parent", family_pair_phrase("parent", graph.people[fam.wife], graph.people[cid], lang), children[#children].gate)
+                end
+            end
+        end
+        for i = 1, #children do
+            for j = i + 1, #children do
+                note_family(children[i].id, children[j].id, "sibling", family_pair_phrase("sibling", graph.people[children[i].id], graph.people[children[j].id], lang), earlier_gate(children[i].gate, children[j].gate) or children[i].gate or children[j].gate)
+            end
+        end
+    end
+    for _, choice in pairs(family_choice) do
+        remember(choice.a, choice.b, choice.phrase, choice.gate)
+    end
+    local by_pair = {}
+    for _, asso in ipairs(graph.associations or {}) do
+        local key = pair_key(asso.from, asso.to)
+        by_pair[key] = by_pair[key] or {}
+        table.insert(by_pair[key], asso)
+    end
+    for _, group in pairs(by_pair) do
+        local directed = false
+        for i = 1, #group do
+            for j = i + 1, #group do
+                local same_way = group[i].from == group[j].from and group[i].to == group[j].to
+                if not same_way and not roles_same(group[i].rela, group[j].rela) then directed = true end
+            end
+        end
+        if not directed and group[1] then
+            local key = pair_key(group[1].from, group[1].to)
+            local existing = graph.pair_labels and graph.pair_labels[key]
+            local existing_label = existing and self:pairLabelAt(existing, { full_book = true }) or nil
+            local family_only = existing_label and family_phrases[norm(existing_label)]
+            if not existing_label or family_only then
+                local aspects = {}
+                local gate = nil
+                for _, asso in ipairs(group) do
+                    for _, part in ipairs(split_role_aspects(asso.rela)) do table.insert(aspects, part) end
+                    gate = earlier_gate(gate, asso.visible_from) or gate or asso.visible_from
+                end
+                local label = collapse_gendered_aspects(aspects)
+                if present(label) then
+                    remember(group[1].from, group[1].to, label, gate)
+                end
+            end
+        end
+    end
+    return added
+end
+
+-- One stored link when both directions name the same relation.
+-- Two directed links only when each person has a different role.
+function SeriesGraph:normalizeAssociations(graph)
+    if not graph or type(graph.associations) ~= "table" then return 0 end
+    local rewritten = {}
+    for _, asso in ipairs(graph.associations) do
+        local reciprocal = present(asso.reciprocal) and trim(asso.reciprocal) or nil
+        local left, right = split_role_pair(asso.rela)
+        if left and right and not reciprocal then
+            local from_person = graph.people[asso.from]
+            local to_person = graph.people[asso.to]
+            local from_role, to_role = left, right
+            if role_mentioned(from_person, right) or role_mentioned(to_person, left) then
+                from_role, to_role = right, left
+            end
+            if role_mentioned(from_person, from_role) or role_mentioned(to_person, to_role) then
+                local forward = copy_association(asso)
+                forward.rela = from_role
+                forward.reciprocal = nil
+                local reverse = copy_association(asso)
+                reverse.from, reverse.to = asso.to, asso.from
+                reverse.rela = to_role
+                reverse.reciprocal = nil
+                table.insert(rewritten, forward)
+                table.insert(rewritten, reverse)
+            else
+                local joined = copy_association(asso)
+                joined.rela = left .. " / " .. right
+                joined.reciprocal = nil
+                table.insert(rewritten, joined)
+                self:mergePairLabel(graph, asso.from, asso.to, joined.rela, {
+                    visible_from = asso.visible_from,
+                    quote = asso.quote,
+                })
+            end
+        else
+            local forward = copy_association(asso)
+            forward.reciprocal = nil
+            table.insert(rewritten, forward)
+            if reciprocal and not roles_same(asso.rela, reciprocal) then
+                local reverse = copy_association(asso)
+                reverse.from, reverse.to = asso.to, asso.from
+                reverse.rela = reciprocal
+                reverse.reciprocal = nil
+                table.insert(rewritten, reverse)
+            end
+        end
+    end
+
+    local by_pair = {}
+    for _, asso in ipairs(rewritten) do
+        if asso.from and asso.to and asso.from ~= asso.to and graph.people[asso.from] and graph.people[asso.to] then
+            local key = pair_key(asso.from, asso.to)
+            by_pair[key] = by_pair[key] or {}
+            table.insert(by_pair[key], asso)
+        end
+    end
+    local kept = {}
+    local changed = 0
+    for _, group in pairs(by_pair) do
+        local by_way = {}
+        for _, asso in ipairs(group) do
+            local way = tostring(asso.from) .. ">" .. tostring(asso.to)
+            local bucket = by_way[way]
+            if not bucket then
+                bucket = copy_association(asso)
+                bucket.rela = join_role_aspects(split_role_aspects(asso.rela))
+                by_way[way] = bucket
+            else
+                bucket.rela = join_role_aspects(split_role_aspects(bucket.rela .. " / " .. tostring(asso.rela or "")))
+                if present(asso.label) and not present(bucket.label) then bucket.label = asso.label end
+                if asso.visible_from then
+                    bucket.visible_from = earlier_gate(bucket.visible_from, asso.visible_from) or bucket.visible_from
+                end
+                changed = changed + 1
+            end
+        end
+        local ways = {}
+        for _, asso in pairs(by_way) do table.insert(ways, asso) end
+        local directed = false
+        if #ways >= 2 and not roles_same(ways[1].rela, ways[2].rela) then
+            directed = true
+        end
+        if directed then
+            for _, asso in ipairs(ways) do table.insert(kept, asso) end
+        else
+            local best = ways[1]
+            for i = 2, #ways do
+                if present(ways[i].label) and not present(best.label) then best = ways[i] end
+            end
+            if best then
+                local aspects = {}
+                for _, asso in ipairs(ways) do
+                    for _, part in ipairs(split_role_aspects(asso.rela)) do
+                        table.insert(aspects, part)
+                    end
+                end
+                best.rela = collapse_gendered_aspects(aspects)
+                table.insert(kept, best)
+                changed = changed + (#ways - 1)
+            end
+        end
+    end
+    if #kept ~= #(graph.associations or {}) then changed = math.max(changed, 1) end
+    graph.associations = kept
+    self:ensurePairLabels(graph)
+    return changed
+end
+
 -- Merge AI- or user-supplied relations among people already in the graph.
 -- Unknown names are skipped; existing FAM/ASSO links are left unchanged.
 function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
@@ -2132,12 +2632,21 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                             break
                         end
                     end
-                    self:addAssociation(graph, from_p.id, to_p.id, rela, item.note, relation_ctx(ctx, item))
+                    local rel_ctx = relation_ctx(ctx, item)
+                    self:addAssociation(graph, from_p.id, to_p.id, rela, item.note, rel_ctx)
+                    local reciprocal = present(item.reciprocal) and trim(item.reciprocal)
+                        or (present(item.to_rela) and trim(item.to_rela) or nil)
+                    if reciprocal and not roles_same(rela, reciprocal) then
+                        self:addAssociation(graph, to_p.id, from_p.id, reciprocal, item.note, rel_ctx)
+                    end
                     if already then
                         stats.duplicates = stats.duplicates + 1
                     else
                         stats.added = stats.added + 1
                     end
+                end
+                if present(item.label) then
+                    self:mergePairLabel(graph, from_p.id, to_p.id, item.label, relation_ctx(ctx, item))
                 end
             end
         end
@@ -2148,6 +2657,7 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
     stats.families = after_fam - before_fam
     stats.associations = #(graph.associations or {}) - before_asso
     if self.repairRelationBookGates then self:repairRelationBookGates(graph) end
+    self:normalizeAssociations(graph)
     return stats
 end
 
@@ -2274,12 +2784,27 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                         table.insert(rows, { kind = "blood", role = "cousin", other_id = asso.to, note = asso.note })
                     end
                 else
+                    local reverse = nil
+                    for _, other in ipairs(graph.associations or {}) do
+                        if other.from == asso.to and other.to == asso.from and self:isGateVisible(other.visible_from, ctx) then
+                            reverse = other.rela
+                            break
+                        end
+                    end
+                    local mutual = not reverse or roles_same(asso.rela, reverse)
+                    local pair_label = nil
+                    if mutual then
+                        local entry = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
+                        pair_label = entry and self:pairLabelAt(entry, ctx) or asso.rela
+                    end
                     table.insert(rows, {
                         kind = "asso",
                         role = asso.rela or "Associated",
                         other_id = asso.to,
                         note = asso.note,
                         outgoing = true,
+                        mutual = mutual,
+                        pair_label = pair_label,
                     })
                 end
             elseif asso.to == person_id and visible_person(asso.from) then
@@ -2296,13 +2821,39 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                         table.insert(rows, { kind = "blood", role = "cousin", other_id = asso.from, note = asso.note })
                     end
                 else
-                    table.insert(rows, {
-                        kind = "asso",
-                        role = asso.rela or "Associated",
-                        other_id = asso.from,
-                        note = asso.note,
-                        outgoing = false,
-                    })
+                    local reverse = nil
+                    for _, other in ipairs(graph.associations or {}) do
+                        if other.from == asso.to and other.to == asso.from and self:isGateVisible(other.visible_from, ctx) then
+                            reverse = other.rela
+                            break
+                        end
+                    end
+                    local mutual = not reverse or roles_same(asso.rela, reverse)
+                    local already_mutual = false
+                    if mutual then
+                        for _, row in ipairs(rows) do
+                            if row.kind == "asso" and row.other_id == asso.from and row.mutual then
+                                already_mutual = true
+                                break
+                            end
+                        end
+                    end
+                    if not already_mutual then
+                        local pair_label = nil
+                        if mutual then
+                            local entry = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
+                            pair_label = entry and self:pairLabelAt(entry, ctx) or asso.rela
+                        end
+                        table.insert(rows, {
+                            kind = "asso",
+                            role = asso.rela or "Associated",
+                            other_id = asso.from,
+                            note = asso.note,
+                            outgoing = false,
+                            mutual = mutual,
+                            pair_label = pair_label,
+                        })
+                    end
                 end
             end
         end
@@ -2342,6 +2893,9 @@ end
 
 function SeriesGraph:snapshotAt(graph, ctx)
     ctx = ctx or {}
+    if ctx.language then graph.pair_language = ctx.language end
+    self:normalizeAssociations(graph)
+    self:ensurePairLabels(graph, ctx)
     local snap = self:emptyGraph(graph.series_slug, graph.series_name)
     snap.next_indi = graph.next_indi
     snap.next_fam = graph.next_fam
@@ -2386,10 +2940,24 @@ function SeriesGraph:snapshotAt(graph, ctx)
                 from = asso.from,
                 to = asso.to,
                 rela = asso.rela,
+                label = asso.label,
                 note = asso.note,
                 quote = asso.quote,
                 visible_from = asso.visible_from,
             })
+        end
+    end
+    snap.pair_labels = {}
+    for _, entry in pairs(graph.pair_labels or {}) do
+        if type(entry) == "table" and snap.people[entry.a] and snap.people[entry.b] then
+            local label = self:pairLabelAt(entry, ctx)
+            if label then
+                table.insert(snap.pair_labels, {
+                    a = entry.a,
+                    b = entry.b,
+                    label = label,
+                })
+            end
         end
     end
     snap.chapter_narratives = {}
@@ -2711,6 +3279,16 @@ function SeriesGraph:importParsedGedcom(graph, parsed, ctx)
         end
     end
 
+    for _, pair in ipairs(parsed.pair_labels or {}) do
+        local from_id = pair.a and id_map[pair.a]
+        local to_id = pair.b and id_map[pair.b]
+        if from_id and to_id and present(pair.label) then
+            self:mergePairLabel(graph, from_id, to_id, pair.label, {
+                visible_from = gate_from_ctx(ctx, default_chapter),
+            })
+        end
+    end
+
     for _, asso in ipairs(parsed.associations or {}) do
         local from_id = asso.from and id_map[asso.from]
         local to_id = asso.to and id_map[asso.to]
@@ -2724,7 +3302,13 @@ function SeriesGraph:importParsedGedcom(graph, parsed, ctx)
                 visible_from = gate_from_ctx(ctx, chapter),
                 quote = asso.quote,
                 note = asso.note,
+                label = asso.label,
             })
+            if present(asso.label) then
+                self:mergePairLabel(graph, from_id, to_id, asso.label, {
+                    visible_from = gate_from_ctx(ctx, chapter),
+                })
+            end
             if #(graph.associations or {}) > before then
                 stats.associations = stats.associations + 1
             end
@@ -2733,6 +3317,7 @@ function SeriesGraph:importParsedGedcom(graph, parsed, ctx)
         end
     end
 
+    self:normalizeAssociations(graph)
     graph.imported_gedcom = parsed.path or graph.imported_gedcom
     return graph, stats
 end

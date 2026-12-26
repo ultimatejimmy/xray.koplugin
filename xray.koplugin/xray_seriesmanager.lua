@@ -704,6 +704,9 @@ function SeriesManager:saveSeriesCache(slug, data)
         return false
     end
 
+    if self._series_cache_mem then
+        self._series_cache_mem[slug] = nil
+    end
     return true
 end
 
@@ -712,19 +715,35 @@ function SeriesManager:loadSeriesCache(slug)
     if not slug or slug == "" then return nil end
     local cache_file = self:getSeriesCachePath(slug)
     if not cache_file then return nil end
-    
+
+    local key = "0:0"
     if lfs then
         local attr = lfs.attributes(cache_file)
-        if not attr then return nil end
+        if not attr then
+            if self._series_cache_mem then self._series_cache_mem[slug] = nil end
+            return nil
+        end
+        key = tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)
     else
         local f = io.open(cache_file, "r")
-        if f then f:close() else return nil end
+        if f then f:close() else
+            if self._series_cache_mem then self._series_cache_mem[slug] = nil end
+            return nil
+        end
     end
-    
+
+    self._series_cache_mem = self._series_cache_mem or {}
+    local mem = self._series_cache_mem[slug]
+    if mem and mem.key == key and type(mem.data) == "table" then
+        return mem.data
+    end
+
     local data = utils.loadLuaTableFile and utils.loadLuaTableFile(cache_file) or nil
     if type(data) == "table" and data.cache_version == "6.0" then
+        self._series_cache_mem[slug] = { key = key, data = data }
         return data
     end
+    self._series_cache_mem[slug] = nil
     return nil
 end
 

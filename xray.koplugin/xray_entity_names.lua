@@ -52,7 +52,7 @@ function M:getDisplayNameIndex(entity, current_page)
     local history = entity.name_history
     if not history then return nil end
     if isFullBook(self) then return #history end
-    local page = tonumber(current_page) or tonumber(self:getCurrentDocPage())
+    local page = tonumber(current_page) or tonumber(self.getSpoilerPage and self:getSpoilerPage() or self:getCurrentDocPage())
     local chapter = self:getCurrentChapterIndex(page)
     local best = 1
     for i, entry in ipairs(history) do
@@ -74,7 +74,7 @@ function M:getMentionNames(entity, current_page)
     local names = {}
     addName(names, shown)
     local full_book = isFullBook(self)
-    local page = tonumber(current_page) or tonumber(self:getCurrentDocPage())
+    local page = tonumber(current_page) or tonumber(self.getSpoilerPage and self:getSpoilerPage() or self:getCurrentDocPage())
     local chapter = self:getCurrentChapterIndex(page)
     for _, alias in ipairs(entity.aliases or {}) do
         local gate = entity.alias_visible_from and entity.alias_visible_from[norm(alias)]

@@ -1170,6 +1170,80 @@ function ChapterAnalyzer:getSingleChapterText(ui, chapter, next_chapter, current
     return ""
 end
 
+local function page_text_chunk(ui, page)
+    if not ui or not ui.document then return nil end
+    if ui.rolling and ui.document.getPageXPointer and ui.document.getTextFromXPointers then
+        local start_xp = ui.document:getPageXPointer(page)
+        local end_xp = ui.document:getPageXPointer(page + 1)
+        if not end_xp and ui.document.getEndXPointer then
+            end_xp = ui.document:getEndXPointer()
+        end
+        if start_xp and end_xp then
+            return ui.document:getTextFromXPointers(start_xp, end_xp) or ""
+        end
+        return nil
+    end
+    if not ui.document.getPageText then return nil end
+    local page_text = ui.document:getPageText(page) or ""
+    if type(page_text) == "table" then
+        local texts = {}
+        for _, block in ipairs(page_text) do
+            if type(block) == "table" then
+                for j = 1, #block do
+                    local span = block[j]
+                    if type(span) == "table" and span.word then
+                        table.insert(texts, span.word)
+                    end
+                end
+            end
+        end
+        page_text = table.concat(texts, " ")
+    end
+    return page_text
+end
+
+-- Extract one page at a time so a background chapter scan can yield to page turns.
+-- Does not move the reader: page pointers only, with a sync fallback if they are missing.
+function ChapterAnalyzer:extractChapterTextYielding(ui, chapter, next_chapter, max_len, callback)
+    local UIManager = require("ui/uimanager")
+    max_len = max_len or 50000
+    local start_page = tonumber(chapter and chapter.page)
+    local end_page = tonumber(chapter and chapter.end_page)
+    if not end_page and next_chapter and next_chapter.page then
+        end_page = tonumber(next_chapter.page) - 1
+    end
+    local function finish(text)
+        if callback then callback(text or "") end
+    end
+    if not ui or not ui.document or not start_page or not end_page or end_page < start_page then
+        UIManager:scheduleIn(0, function()
+            finish(self:getSingleChapterText(ui, chapter, next_chapter, nil, max_len))
+        end)
+        return
+    end
+    local parts, total, page = {}, 0, start_page
+    local function step()
+        if total >= max_len or page > end_page then
+            local text = table.concat(parts, "\n")
+            if #text > max_len then text = text:sub(1, max_len) end
+            finish(text)
+            return
+        end
+        local ok, chunk = pcall(page_text_chunk, ui, page)
+        if not ok or chunk == nil then
+            finish(self:getSingleChapterText(ui, chapter, next_chapter, nil, max_len))
+            return
+        end
+        if chunk ~= "" then
+            table.insert(parts, chunk)
+            total = total + #chunk
+        end
+        page = page + 1
+        UIManager:scheduleIn(0, step)
+    end
+    UIManager:scheduleIn(0, step)
+end
+
 -- Inject lightweight [PAGE N] markers proportionally across single-chapter text (#150 intra-chapter gating)
 function ChapterAnalyzer:injectPageMarkers(raw_text, start_page, end_page)
     if type(raw_text) ~= "string" or #raw_text == 0 then

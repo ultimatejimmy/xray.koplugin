@@ -671,6 +671,25 @@ function M:getThisBookMenuItems()
             self:startFullBookPreGeneration()
         end,
     })
+
+    table.insert(items, {
+        text = _t(self, "menu_force_scan_current", "Force scan and relations of the current chapter"),
+        keep_menu_open = true,
+        callback = function()
+            if self.forceScanChapterAndRelations then
+                self:forceScanChapterAndRelations("current")
+            end
+        end,
+    })
+    table.insert(items, {
+        text = _t(self, "menu_force_scan_next", "Force scan and relations of the next chapter"),
+        keep_menu_open = true,
+        callback = function()
+            if self.forceScanChapterAndRelations then
+                self:forceScanChapterAndRelations("next")
+            end
+        end,
+    })
     return items
 end
 
