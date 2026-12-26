@@ -3470,82 +3470,126 @@ function M:checkpointHorizonScan()
         #(self.characters or {}), #(self.locations or {}), #(self.terms or {}), #(self.timeline or {})))
 end
 
+local function story_entities(plugin, list, story_id)
+    if not story_id then return list or {} end
+    local filt = {}
+    for _, entity in ipairs(list or {}) do
+        local is_rec = entity.is_recurring or (plugin.isEntityRecurring and plugin:isEntityRecurring(entity))
+        local st = entity.story_id or (plugin.resolveEntityStory and plugin:resolveEntityStory(entity))
+        if is_rec or st == story_id then table.insert(filt, entity) end
+    end
+    return filt
+end
+
+local function alias_suffix(entity)
+    if entity.aliases and #entity.aliases > 0 then
+        return " (Aliases: " .. table.concat(entity.aliases, ", ") .. ")"
+    end
+    return ""
+end
+
+local function clip_text(text, limit)
+    text = tostring(text or "")
+    if #text > limit then return text:sub(1, limit) .. "..." end
+    return text
+end
+
+-- Stable identity list: every known name and alias, without chapter descriptions.
+-- Descriptions of people, places, and terms named in the current chapter are
+-- sent separately so the shared prefix can be cached.
 function M:buildCompactEntityManifest(story_id)
     local lines = {}
-    local chars = self.characters or {}
-    if story_id then
-        local filt = {}
-        for _, c in ipairs(chars) do
-            local is_rec = c.is_recurring or (self.isEntityRecurring and self:isEntityRecurring(c))
-            local st = c.story_id or (self.resolveEntityStory and self:resolveEntityStory(c))
-            if is_rec or st == story_id then table.insert(filt, c) end
-        end
-        chars = filt
-    end
+    local chars = story_entities(self, self.characters, story_id)
     if #chars > 0 then
         table.insert(lines, "CHARACTERS:")
         for _, c in ipairs(chars) do
-            local role, status, desc
-            if self.resolveEntityState then
-                role, status, desc = self:resolveEntityState(c)
-            else
-                role, status, desc = c.role, c.status or "alive", c.description
-            end
-            local aliases = (c.aliases and #c.aliases > 0) and (" (Aliases: " .. table.concat(c.aliases, ", ") .. ")") or ""
-            local desc_snippet = desc and (desc:sub(1, 280) .. (#desc > 280 and "..." or "")) or ""
-            table.insert(lines, string.format("- %s%s | Role: %s | Status: %s | %s", c.name or "?", aliases, role or "Unknown", status or "alive", desc_snippet))
+            table.insert(lines, "- " .. (c.name or "?") .. alias_suffix(c))
         end
     end
-    local locs = self.locations or {}
-    if story_id then
-        local filt = {}
-        for _, l in ipairs(locs) do
-            local is_rec = l.is_recurring or (self.isEntityRecurring and self:isEntityRecurring(l))
-            local st = l.story_id or (self.resolveEntityStory and self:resolveEntityStory(l))
-            if is_rec or st == story_id then table.insert(filt, l) end
-        end
-        locs = filt
-    end
+    local locs = story_entities(self, self.locations, story_id)
     if #locs > 0 then
         table.insert(lines, "\nLOCATIONS:")
         for _, l in ipairs(locs) do
-            local desc
-            if self.resolveEntityState then
-                local _, _, r_desc = self:resolveEntityState(l)
-                desc = r_desc
-            end
-            desc = desc or l.description
-            local desc_snippet = desc and (desc:sub(1, 150) .. (#desc > 150 and "..." or "")) or ""
-            table.insert(lines, string.format("- %s | %s", l.name or "?", desc_snippet))
+            table.insert(lines, "- " .. (l.name or "?") .. alias_suffix(l))
         end
     end
-    local terms = self.terms or {}
-    if story_id then
-        local filt = {}
-        for _, t in ipairs(terms) do
-            local is_rec = t.is_recurring or (self.isEntityRecurring and self:isEntityRecurring(t))
-            local st = t.story_id or (self.resolveEntityStory and self:resolveEntityStory(t))
-            if is_rec or st == story_id then table.insert(filt, t) end
-        end
-        terms = filt
-    end
+    local terms = story_entities(self, self.terms, story_id)
     if #terms > 0 then
         table.insert(lines, "\nTERMS:")
         for _, t in ipairs(terms) do
-            local desc
-            if self.resolveEntityState then
-                local _, _, r_desc = self:resolveEntityState(t)
-                desc = r_desc
-            end
-            desc = desc or t.description or t.definition
-            local desc_snippet = desc and (desc:sub(1, 150) .. (#desc > 150 and "..." or "")) or ""
-            table.insert(lines, string.format("- %s | %s", t.name or "?", desc_snippet))
+            table.insert(lines, "- " .. (t.name or "?") .. alias_suffix(t))
         end
     end
     local corrections = self.getReaderCorrections and self:getReaderCorrections(story_id) or ""
     if corrections ~= "" then table.insert(lines, "\n" .. corrections) end
     if #lines == 0 then return "None" end
     return table.concat(lines, "\n")
+end
+
+function M:buildChapterPresenceNotes(story_id, chapter_text)
+    local RichFields = require(plugin_path .. "xray_rich_fields")
+    local lines = { "PRESENT IN THIS CHAPTER:" }
+    local chars = story_entities(self, self.characters, story_id)
+    for _, c in ipairs(chars) do
+        if RichFields.entityMentionedInText(c, chapter_text, chars) then
+            local role, status, desc
+            if self.resolveEntityState then
+                role, status, desc = self:resolveEntityState(c)
+            else
+                role, status, desc = c.role, c.status or "alive", c.description
+            end
+            table.insert(lines, string.format("- %s | Role: %s | Status: %s | %s",
+                c.name or "?", role or "Unknown", status or "alive", clip_text(desc, 280)))
+        end
+    end
+    local locs = story_entities(self, self.locations, story_id)
+    for _, l in ipairs(locs) do
+        if RichFields.entityMentionedInText(l, chapter_text, locs) then
+            local desc = l.description
+            if self.resolveEntityState then
+                local _, _, resolved = self:resolveEntityState(l)
+                desc = resolved or desc
+            end
+            table.insert(lines, "- " .. (l.name or "?") .. " | " .. clip_text(desc, 150))
+        end
+    end
+    local terms = story_entities(self, self.terms, story_id)
+    for _, t in ipairs(terms) do
+        if RichFields.entityMentionedInText(t, chapter_text, terms) then
+            local desc = t.description or t.definition
+            if self.resolveEntityState then
+                local _, _, resolved = self:resolveEntityState(t)
+                desc = resolved or desc
+            end
+            table.insert(lines, "- " .. (t.name or "?") .. " | " .. clip_text(desc, 150))
+        end
+    end
+    if #lines == 1 then table.insert(lines, "- None of the known entities are named in this text.") end
+    table.insert(lines, "")
+    table.insert(lines, RichFields.missingSheetFieldsNote(self, chapter_text))
+    return table.concat(lines, "\n")
+end
+
+function M:mergeCompanionRepairDelta(delta_data, chapter, chapter_idx)
+    if type(delta_data) ~= "table" then return end
+    chapter = chapter or {}
+    chapter_idx = chapter_idx or chapter.narrative_chapter or chapter.toc_index or 1
+    if self.mergeChapterRichFieldsFromDelta then
+        self:mergeChapterRichFieldsFromDelta(delta_data, chapter, chapter_idx, {
+            book_index = self.book_data and (self.book_data.series_index or self.book_data.book_index),
+            reader_page = self.getReadingProgressPage and self:getReadingProgressPage() or nil,
+            chapter_end_page = chapter.end_page,
+        })
+    end
+    if self.applyChapterPlacesFromDelta then
+        pcall(function() self:applyChapterPlacesFromDelta(delta_data) end)
+    end
+    self._companion_repair_attempted = self._companion_repair_attempted or {}
+    self._companion_repair_attempted[tonumber(chapter_idx) or chapter_idx] = true
+    self.book_data = self.book_data or {}
+    self.book_data.companion_repair_attempted = self._companion_repair_attempted
+    self:log(string.format("XRayPlugin: Companion repair merged for '%s' (Ch. %s).",
+        tostring(chapter.title or "?"), tostring(chapter_idx)))
 end
 
 function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_checkpoint)
@@ -4840,8 +4884,15 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                     if #ch_text > 0 and self.chapter_analyzer and self.chapter_analyzer.injectPageMarkers then
                         ch_text = self.chapter_analyzer:injectPageMarkers(ch_text, candidate.page, cand_end_page)
                     end
+                    local repair_only = candidate.force_rescan
+                        and not self.active_sequential_is_manual
+                        and not self.active_sequential_user_requested
+                    if #batch_items > 0 and (repair_only or batch_items[1].companion_repair) then
+                        break
+                    end
                     table.remove(q, 1)
                     local item_entry = {
+                        companion_repair = repair_only or nil,
                         title = candidate.title,
                         parent_title = candidate.parent_title,
                         parent_toc_index = candidate.parent_toc_index,
@@ -4897,14 +4948,27 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         local author = props.authors or props.author or "Author"
         local manifest_story_id = (self.isAnthologyMode and self:isAnthologyMode() and batch_items[1]) and batch_items[1].story_id or nil
         local manifest = self:buildCompactEntityManifest(manifest_story_id)
+        local batch_text = {}
+        for _, bi in ipairs(batch_items) do table.insert(batch_text, bi.text or "") end
+        local chapter_context = self.buildChapterPresenceNotes and self:buildChapterPresenceNotes(manifest_story_id, table.concat(batch_text, "\n")) or ""
 
-        local prompt, err
-        if #batch_items == 1 and not (self.ai_helper.prompts and self.ai_helper.prompts.batch_chapter_delta) then
-            prompt, err = self.ai_helper:buildChapterDeltaPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text)
+        local prompt, err, parts
+        if batch_items[1].companion_repair then
+            local chapter_idx = batch_items[1].narrative_chapter or batch_items[1].toc_index
+            local needs = {
+                relations = not (self.chapterHasStoredRelations and self:chapterHasStoredRelations(chapter_idx)),
+                frieze = not (self.chapterHasCompanionNarrative and self:chapterHasCompanionNarrative(chapter_idx)),
+            }
+            if not needs.relations and not needs.frieze then
+                needs.relations, needs.frieze = true, true
+            end
+            prompt, err = self.ai_helper:buildCompanionRepairPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text, needs)
+        elseif #batch_items == 1 and not (self.ai_helper.prompts and self.ai_helper.prompts.batch_chapter_delta) then
+            prompt, err, parts = self.ai_helper:buildChapterDeltaPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text, chapter_context)
         else
-            prompt, err = self.ai_helper:buildBatchChapterDeltaPrompt(title, author, batch_items, manifest)
+            prompt, err, parts = self.ai_helper:buildBatchChapterDeltaPrompt(title, author, batch_items, manifest, chapter_context)
             if not prompt then
-                prompt, err = self.ai_helper:buildChapterDeltaPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text)
+                prompt, err, parts = self.ai_helper:buildChapterDeltaPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text, chapter_context)
             end
         end
 
@@ -4922,7 +4986,11 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         local prompt_chars = #prompt
         local manifest_count = (self.characters and #self.characters or 0) + (self.locations and #self.locations or 0) + (self.terms and #self.terms or 0)
 
-        local req_params, req_err = self.ai_helper:buildComprehensiveRequest(nil, nil, nil, prompt)
+        local req_params, req_err = self.ai_helper:buildComprehensiveRequest(nil, nil, nil, prompt, {
+            extraction = true,
+            cache_prefix = parts and parts.cache_prefix,
+            cache_variable = parts and parts.cache_variable,
+        })
         if not req_params then
             self:log("XRayPlugin: Failed to build comprehensive request: " .. tostring(req_err))
             finishScan(false)
@@ -5096,7 +5164,11 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                         end
                                         target_item = target_item or batch_items[1]
                                         local resolved_idx = target_item.narrative_chapter or target_item.toc_index or target_idx or 1
-                                        self:mergeSequentialChapterDelta(ch_delta, target_item, resolved_idx, true)
+                                        if target_item.companion_repair then
+                                            self:mergeCompanionRepairDelta(ch_delta, target_item, resolved_idx)
+                                        else
+                                            self:mergeSequentialChapterDelta(ch_delta, target_item, resolved_idx, true)
+                                        end
                                         table.insert(pending_relations, {
                                             delta = ch_delta,
                                             chapter_index = resolved_idx,
@@ -5104,10 +5176,15 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                         })
                                     end
                                 else
-                                    self:mergeSequentialChapterDelta(data, batch_items[1], batch_items[1].narrative_chapter or batch_items[1].toc_index or 1, true)
+                                    local resolved_idx = batch_items[1].narrative_chapter or batch_items[1].toc_index or 1
+                                    if batch_items[1].companion_repair then
+                                        self:mergeCompanionRepairDelta(data, batch_items[1], resolved_idx)
+                                    else
+                                        self:mergeSequentialChapterDelta(data, batch_items[1], resolved_idx, true)
+                                    end
                                     table.insert(pending_relations, {
                                         delta = data,
-                                        chapter_index = batch_items[1].narrative_chapter or batch_items[1].toc_index or 1,
+                                        chapter_index = resolved_idx,
                                         page_hint = batch_items[1].page,
                                     })
                                 end

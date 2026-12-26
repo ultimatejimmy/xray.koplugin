@@ -378,8 +378,6 @@ FORMAT JSON YANG DIPERLUKAN:
     -- Pengekstrakan Delta Bab Tunggal (Horizon Berjujukan & Imbasan Penuh Buku)
     chapter_delta = [[Buku: %s
 Pengarang: %s
-Menganalisis Bab: %s
-
 TUGASAN: Analisis HANYA bab tunggal ini. Kenal pasti entiti BAHARU yang diperkenalkan dalam bab ini, dan KEMASKINI DELTA (peralihan keadaan) bagi entiti sedia ada.
 Hasilkan HANYA objek JSON yang sah.
 
@@ -471,7 +469,7 @@ FORMAT JSON YANG DIPERLUKAN:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Ringkasan peristiwa dalam bab ini"
   }
 }
@@ -482,8 +480,6 @@ TEKS BAB:
     -- Pengekstrakan Delta Berbilang Bab Berkumpulan
     batch_chapter_delta = [[Buku: %s
 Pengarang: %s
-Bab dalam Kumpulan Ini: %s
-
 TUGASAN: Analisis kumpulan bab berjujukan yang diberikan mengikut turutan.
 Bagi SETIAP bab dalam kumpulan, kenal pasti:
 1. Entiti BAHARU yang diperkenalkan dalam bab itu (watak, lokasi, istilah).

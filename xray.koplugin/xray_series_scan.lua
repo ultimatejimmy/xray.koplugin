@@ -1021,9 +1021,12 @@ function M:_seriesScanProcess(job)
     local ChapterAnalyzer = require(plugin_path .. "xray_chapteranalyzer")
     local next_chapter = book.chapters[chapter.scan_index + 1]
     local text = ""
+    local held = job._series_batch and job._series_batch[1]
+    if held and held.chapter == chapter and held.text and held.text ~= "" then
+        text = held.text
     -- The open book can yield between pages. A single getTextFromXPointers call
     -- on a long chapter froze the reader for the whole scan step.
-    if job.handle and not job.handle.owned and not chapter._scan_text_ready
+    elseif job.handle and not job.handle.owned and not chapter._scan_text_ready
         and ChapterAnalyzer.extractChapterTextYielding then
         local hold = chapter
         ChapterAnalyzer:extractChapterTextYielding(job.handle.ui, chapter, next_chapter, MAX_CHAPTER_CHARS, function(extracted)
@@ -1033,12 +1036,11 @@ function M:_seriesScanProcess(job)
             self:_seriesScanProcess(job)
         end)
         return
-    end
-    if chapter._scan_text_ready then
+    elseif chapter._scan_text_ready then
         text = chapter._scan_text or ""
         chapter._scan_text = nil
         chapter._scan_text_ready = nil
-    else
+    elseif not (held and held.chapter == chapter and held.text and held.text ~= "") then
         self:withSeriesScanBookState(book, book.cache, job.handle, function()
             text = self:extractSeriesScanChapterText(job.handle, chapter, next_chapter) or ""
         end)
@@ -1058,15 +1060,92 @@ function M:_seriesScanProcess(job)
         text = ChapterAnalyzer:injectPageMarkers(text, chapter.page, chapter.end_page or chapter.page)
     end
 
-    local prompt, req_params
+    -- Pay the manifest once for two or three chapters when the scan is moving ahead.
+    local batch = job._series_batch
+    if not batch or batch[1].chapter ~= chapter then
+        batch = {{
+            chapter = chapter,
+            title = chapter.title,
+            text = text,
+            toc_index = chapter.toc_index,
+            narrative_chapter = chapter.narrative_chapter,
+            page = chapter.page,
+        }}
+        job._series_batch = batch
+    end
+    local batch_chars = 0
+    for _, item in ipairs(batch) do batch_chars = batch_chars + #(item.text or "") end
+    local complete_opts = { gedcom_coverage = book.gedcom_coverage, enrich = job.enrich ~= false }
+    local cursor = (chapter.scan_index or job.chapter_i) 
+    while #batch < 3 and batch_chars < 45000 do
+        cursor = cursor + 1
+        local nxt = book.chapters[cursor]
+        if not nxt then break end
+        if book.end_index and cursor > book.end_index then break end
+        if self:isSeriesScanChapterComplete(nxt, book.cache, complete_opts) then
+            -- Already done chapters stay out of the batch; keep looking ahead.
+        else
+            local nxt_next = book.chapters[cursor + 1]
+            local nxt_text
+            if job.handle and not job.handle.owned and not nxt._scan_text_ready
+                and ChapterAnalyzer.extractChapterTextYielding then
+                local hold = nxt
+                ChapterAnalyzer:extractChapterTextYielding(job.handle.ui, nxt, nxt_next, MAX_CHAPTER_CHARS, function(extracted)
+                    hold._scan_text = extracted or ""
+                    hold._scan_text_ready = true
+                    if self.destroyed or not self:isSeriesScanActive() then return end
+                    self:_seriesScanProcess(job)
+                end)
+                return
+            end
+            if nxt._scan_text_ready then
+                nxt_text = nxt._scan_text or ""
+                nxt._scan_text = nil
+                nxt._scan_text_ready = nil
+            else
+                self:withSeriesScanBookState(book, book.cache, job.handle, function()
+                    nxt_text = self:extractSeriesScanChapterText(job.handle, nxt, nxt_next) or ""
+                end)
+            end
+            if nxt_text and #nxt_text >= MIN_CHAPTER_CHARS and (batch_chars + #nxt_text) <= 45000 then
+                if ChapterAnalyzer.injectPageMarkers and nxt.page then
+                    nxt_text = ChapterAnalyzer:injectPageMarkers(nxt_text, nxt.page, nxt.end_page or nxt.page)
+                end
+                table.insert(batch, {
+                    chapter = nxt,
+                    title = nxt.title,
+                    text = nxt_text,
+                    toc_index = nxt.toc_index,
+                    narrative_chapter = nxt.narrative_chapter,
+                    page = nxt.page,
+                })
+                batch_chars = batch_chars + #nxt_text
+            else
+                break
+            end
+        end
+    end
+
+    local prompt, req_params, parts
     self:withSeriesScanBookState(book, book.cache, job.handle, function()
         local props = (job.handle.document.getProps and job.handle.document:getProps()) or {}
         local title = props.title or book.title or "Book"
         local author = props.authors or props.author or book.author or "Author"
         local manifest = self.buildCompactEntityManifest and self:buildCompactEntityManifest() or ""
-        prompt = self.ai_helper:buildChapterDeltaPrompt(title, author, chapter.title, manifest, text)
+        local texts = {}
+        for _, item in ipairs(batch) do table.insert(texts, item.text or "") end
+        local context = self.buildChapterPresenceNotes and self:buildChapterPresenceNotes(nil, table.concat(texts, "\n")) or ""
+        if #batch == 1 then
+            prompt, _, parts = self.ai_helper:buildChapterDeltaPrompt(title, author, batch[1].title, manifest, batch[1].text, context)
+        else
+            prompt, _, parts = self.ai_helper:buildBatchChapterDeltaPrompt(title, author, batch, manifest, context)
+        end
         if prompt then
-            req_params = self.ai_helper:buildComprehensiveRequest(nil, nil, nil, prompt)
+            req_params = self.ai_helper:buildComprehensiveRequest(nil, nil, nil, prompt, {
+                extraction = true,
+                cache_prefix = parts and parts.cache_prefix,
+                cache_variable = parts and parts.cache_variable,
+            })
         end
     end)
     text = nil
@@ -1112,14 +1191,19 @@ function M:_seriesScanProcess(job)
         pcall(os.remove, result_file)
         job.pid = nil
         job.result_file = nil
+        local batch = job._series_batch or {{ chapter = chapter }}
         if type(data) ~= "table" then
             job.retries = (job.retries or 0) + 1
             if job.retries <= 2 then
                 job.timer = UIManager:scheduleIn(5, function() self:_seriesScanProcess(job) end)
             else
                 job.retries = 0
-                book.cache.chapters_fetched[chapter_id(chapter)] = true
-                job.chapter_i = job.chapter_i + 1
+                for _, item in ipairs(batch) do
+                    local failed = item.chapter or chapter
+                    book.cache.chapters_fetched[chapter_id(failed)] = true
+                    job.chapter_i = math.max(job.chapter_i, (failed.scan_index or job.chapter_i) + 1)
+                end
+                job._series_batch = nil
                 self:saveSeriesScanJob(job)
                 job.timer = UIManager:scheduleIn(PACING_SECONDS, function() self:_seriesScanProcess(job) end)
             end
@@ -1130,27 +1214,66 @@ function M:_seriesScanProcess(job)
         end
 
         job.retries = 0
-        local delta = data
+        local deltas = {}
         if data.chapters and type(data.chapters) == "table" then
-            delta = data.chapters[1] or data
+            deltas = data.chapters
+        else
+            deltas = { data }
+        end
+        for index, item in ipairs(batch) do
+            local scanned = item.chapter or chapter
+            local delta = deltas[index] or (index == 1 and data) or nil
+            if type(delta) == "table" and delta.chapter_index then
+                for _, candidate in ipairs(deltas) do
+                    if tonumber(candidate.chapter_index) == tonumber(scanned.narrative_chapter or scanned.toc_index or scanned.scan_index) then
+                        delta = candidate
+                        break
+                    end
+                end
+            end
+            if type(delta) == "table" then
+                self:withSeriesScanBookState(book, book.cache, job.handle, function()
+                    if self.mergeSequentialChapterDelta then
+                        self:mergeSequentialChapterDelta(delta, scanned, scanned.narrative_chapter or scanned.toc_index or scanned.scan_index, true)
+                    end
+                    local stored_chapter = scanned.narrative_chapter or scanned.toc_index or scanned.scan_index
+                    if self.mergeChapterRichFieldsFromDelta then
+                        self:mergeChapterRichFieldsFromDelta(delta, scanned, stored_chapter, {
+                            book_index = book.index,
+                        })
+                    else
+                        RichFields.mergeChapterRichFields(self, delta, scanned, stored_chapter, {
+                            book_index = book.index,
+                        })
+                    end
+                    if self.applyChapterPlacesFromDelta then
+                        pcall(function() self:applyChapterPlacesFromDelta(delta) end)
+                    end
+                    if self.mergeChapterDeltaRelations then
+                        local current_file = self.ui and self.ui.document and self.ui.document.file
+                        local feed_chars = book.cache.characters
+                        if book.path and current_file and same_book_path(book.path, current_file) then
+                            feed_chars = self.characters or feed_chars
+                        end
+                        pcall(function()
+                            self:mergeChapterDeltaRelations(delta, {
+                                book_index = book.index,
+                                chapter_index = stored_chapter or scanned.numbered_index,
+                                page_hint = scanned.page,
+                                characters = feed_chars,
+                                cache = book.cache,
+                                path = book.path,
+                            })
+                        end)
+                    end
+                end)
+            end
+            book.cache.chapters_fetched[chapter_id(scanned)] = true
+            RichFields.markChapterEnriched(book.cache, scanned, scanned.narrative_chapter or scanned.toc_index or scanned.scan_index)
+            job.chapter_i = math.max(job.chapter_i, (scanned.scan_index or job.chapter_i) + 1)
+            job.processed = (job.processed or 0) + 1
         end
         self:withSeriesScanBookState(book, book.cache, job.handle, function()
-            if self.mergeSequentialChapterDelta then
-                self:mergeSequentialChapterDelta(delta, chapter, chapter.narrative_chapter or chapter.toc_index or chapter.scan_index, true)
-            end
-            local stored_chapter = chapter.narrative_chapter or chapter.toc_index or chapter.scan_index
-            if self.mergeChapterRichFieldsFromDelta then
-                self:mergeChapterRichFieldsFromDelta(delta, chapter, stored_chapter, {
-                    book_index = book.index,
-                })
-            else
-                RichFields.mergeChapterRichFields(self, delta, chapter, stored_chapter, {
-                    book_index = book.index,
-                })
-            end
-            if self.applyChapterPlacesFromDelta then
-                pcall(function() self:applyChapterPlacesFromDelta(delta) end)
-            end
             if self.locateRealPlaces then
                 pcall(function() self:locateRealPlaces({ silent = true }) end)
             end
@@ -1158,31 +1281,10 @@ function M:_seriesScanProcess(job)
                 pcall(function() self:estimateMissingBirths({ silent = true }) end)
             end
         end)
-        book.cache.chapters_fetched[chapter_id(chapter)] = true
-        RichFields.markChapterEnriched(book.cache, chapter, chapter.narrative_chapter or chapter.toc_index or chapter.scan_index)
         self:rememberSeriesScanEnrichment(book, book.cache)
         self:saveSeriesScanCache(book.path, book.cache)
         self:feedSeriesGraphFromScan(book, book.cache)
-        if self.mergeChapterDeltaRelations then
-            local current_file = self.ui and self.ui.document and self.ui.document.file
-            local feed_chars = book.cache.characters
-            if book.path and current_file and same_book_path(book.path, current_file) then
-                feed_chars = self.characters or feed_chars
-            end
-            pcall(function()
-                self:mergeChapterDeltaRelations(delta, {
-                    book_index = book.index,
-                    chapter_index = chapter.narrative_chapter or chapter.toc_index or chapter.scan_index or chapter.numbered_index,
-                    page_hint = chapter.page,
-                    characters = feed_chars,
-                    cache = book.cache,
-                    path = book.path,
-                })
-            end)
-            self:saveSeriesScanCache(book.path, book.cache)
-        end
-        job.chapter_i = job.chapter_i + 1
-        job.processed = (job.processed or 0) + 1
+        job._series_batch = nil
         self:saveSeriesScanJob(job)
         job.timer = UIManager:scheduleIn(PACING_SECONDS, function() self:_seriesScanProcess(job) end)
     end

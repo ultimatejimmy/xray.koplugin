@@ -392,8 +392,6 @@ FORMATO JSON REQUERIDO:
     chapter_delta = [[
 Libro: %s
 Autor: %s
-Analizando capítulo: %s
-
 TAREA: Analiza ÚNICAMENTE este capítulo. Identifica NUEVAS entidades presentadas en este capítulo y ACTUALIZACIONES DE DELTA (transiciones de estado) para entidades existentes.
 Genera ÚNICAMENTE un objeto JSON válido.
 
@@ -485,7 +483,7 @@ FORMATO JSON REQUERIDO:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Resumen de los eventos de este capítulo"
   }
 }
@@ -497,8 +495,6 @@ TEXTO DEL CAPÍTULO:
     batch_chapter_delta = [[
 Libro: %s
 Autor: %s
-Capítulos en este lote: %s
-
 TAREA: Analice el lote secuencial de capítulos proporcionado en orden.
 Para CADA capítulo del lote, identifique:
 1. NUEVAS entidades introducidas en ese capítulo (personajes, ubicaciones, términos).

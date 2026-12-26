@@ -390,8 +390,6 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     chapter_delta = [[
 书名：%s
 作者：%s
-正在分析章节：%s
-
 任务：仅分析这单个章节。识别本章中引入的新实体，以及现有实体的增量更新（状态转变）。
 仅输出一个有效的 JSON 对象。
 
@@ -483,7 +481,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "本章事件总结"
   }
 }
@@ -495,8 +493,6 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     batch_chapter_delta = [[
 书名：%s
 作者：%s
-本批次章节：%s
-
 任务：按顺序分析所提供的连续批次章节。
 针对批次中的每一章，识别：
 1. 该章中引入的新实体（角色、地点、术语）。

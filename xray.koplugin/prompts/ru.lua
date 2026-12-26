@@ -391,8 +391,6 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     chapter_delta = [[
 Книга: %s
 Автор: %s
-Анализируемая глава: %s
-
 ЗАДАЧА: Проанализируйте ТОЛЬКО эту главу. Определите НОВЫЕ сущности, представленные в этой главе, и ДЕЛЬТА-ОБНОВЛЕНИЯ (изменения состояния) для существующих сущностей.
 Выведите ТОЛЬКО валидный JSON-объект.
 
@@ -484,7 +482,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Краткое содержание событий этой главы"
   }
 }
@@ -496,8 +494,6 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     batch_chapter_delta = [[
 Книга: %s
 Автор: %s
-Главы в этом пакете: %s
-
 ЗАДАЧА: Проанализируйте предоставленный последовательный пакет глав по порядку.
 Для КАЖДОЙ главы в пакете определите:
 1. НОВЫЕ сущности, представленные в этой главе (персонажи, локации, термины).

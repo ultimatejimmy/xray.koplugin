@@ -471,7 +471,19 @@ function AIHelper:getSystemInstructionText()
     return base
 end
 
-function AIHelper:buildComprehensiveRequest(title, author, context, prompt_override)
+function AIHelper:extractionThinkingConfig(model)
+    model = tostring(model or "")
+    if model:find("gemini%-3") or model:find("gemini%-4") then
+        return { includeThoughts = false, thinkingLevel = "low" }
+    end
+    if model:find("2%.5") or model:find("flash") then
+        return { includeThoughts = false, thinkingBudget = 1024 }
+    end
+    return nil
+end
+
+function AIHelper:buildComprehensiveRequest(title, author, context, prompt_override, opts)
+    opts = opts or {}
     local prompt = prompt_override or self:createPrompt(title, author, context, "comprehensive_xray")
     local primary = self.settings.primary_ai or DEFAULT_AI.primary
     local secondary = self.settings.secondary_ai or DEFAULT_AI.secondary
@@ -521,6 +533,10 @@ function AIHelper:buildComprehensiveRequest(title, author, context, prompt_overr
                             thinkingBudget = budget 
                         }
                     end
+                elseif opts.extraction then
+                    -- Structured extraction does not need the model's default medium thinking.
+                    -- An explicit reasoning_effort setting still wins above.
+                    gen_config.thinkingConfig = self:extractionThinkingConfig(model)
                 end
                 
                 body = json.encode({
@@ -649,14 +665,25 @@ function AIHelper:buildComprehensiveRequest(title, author, context, prompt_overr
                 body = json.encode(req_body)
             end
             self:applyExtraHeaders(headers, config)
-            table.insert(requests, {
+            local request = {
                 url = url,
                 headers = headers,
                 body = body,
                 provider = ai.provider,
                 model = resolved_model or ai.model,
                 stream_format = stream_format,
-            })
+            }
+            if ai.provider == "gemini" and opts.extraction and opts.cache_prefix and opts.cache_variable then
+                local ok_ds, DataStorage = pcall(require, "datastorage")
+                if ok_ds and DataStorage and DataStorage.getSettingsDir then
+                    request.cache_file = DataStorage:getSettingsDir() .. "/xray/gemini_prompt_cache.json"
+                end
+                request.cache_prefix = opts.cache_prefix
+                request.cache_variable = opts.cache_variable
+                request.cache_system = self:getSystemInstructionText()
+                request.full_body = body
+            end
+            table.insert(requests, request)
         end
     end
     
@@ -893,6 +920,25 @@ function AIHelper:makeRequestAsync(request_params, result_file)
             local success_found = false
             for i, req in ipairs(requests) do
                 self:log(string.format("AIHelper Child: Sending request %d/%d to %s (%s)", i, #requests, req.provider, req.model or "default"))
+
+                if req.cache_prefix and req.cache_variable then
+                    local ok_cache, GeminiCache = pcall(require, plugin_path .. "xray_gemini_cache")
+                    if ok_cache and GeminiCache then
+                        local function cache_post(url, headers, body)
+                            local response_body = {}
+                            local request = {
+                                url = url,
+                                method = "POST",
+                                headers = headers or {},
+                                source = ltn12_req.source.string(body or ""),
+                                sink = socketutil_req.table_sink(response_body),
+                            }
+                            local _, code = http_req.request(request)
+                            return code, table.concat(response_body)
+                        end
+                        pcall(GeminiCache.prepare, req, cache_post, function(msg) self:log(msg) end)
+                    end
+                end
                 
                 local ok, code, response_headers, status, response_text, code_num
                 local attempts = 0
@@ -919,6 +965,24 @@ function AIHelper:makeRequestAsync(request_params, result_file)
                     else
                         break
                     end
+                end
+
+                if req.full_body and req.body ~= req.full_body and code_num ~= 200 then
+                    self:log("AIHelper Child: Cached Gemini request failed (" .. tostring(code) .. "); retrying with the full prompt.")
+                    local ok_cache, GeminiCache = pcall(require, plugin_path .. "xray_gemini_cache")
+                    if ok_cache and GeminiCache then GeminiCache.forget(req.cache_file) end
+                    req.body = req.full_body
+                    local response_body = {}
+                    local retry = {
+                        url = req.url,
+                        method = "POST",
+                        headers = req.headers or {},
+                        source = ltn12_req.source.string(req.body or ""),
+                        sink = socketutil_req.table_sink(response_body),
+                    }
+                    ok, code, response_headers, status = http_req.request(retry)
+                    response_text = table.concat(response_body)
+                    code_num = tonumber(code)
                 end
 
                 -- Mirror the content-length completeness check from makeRequest (lines 167-170)
@@ -3377,7 +3441,8 @@ function AIHelper:chapterDeltaIdentityInstruction(batch)
         "NAMED PEOPLE IN THIS CHAPTER:",
         "- Keep every person who is named in " .. scope .. ", including a person mentioned only once, by a title, or by a given name.",
         "- A named person who is not already in the known-entities manifest MUST appear in new_characters, with a sheet: full distinguishing name, role, and what this chapter says about them.",
-        "- An already-known person who is named in this chapter MUST appear in character_profiles, so the sheet is enriched even when the plot role does not change.",
+        "- An already-known person who is named in this chapter does not need a character_profiles entry unless MISSING SHEET FIELDS lists that person. Then fill only the listed fields that this chapter supports.",
+        "- Write a character_state_updates entry only when this chapter changes role, status, identity, or another lasting fact. Appearance alone is not a state update.",
         "- Do not drop a named person because they seem minor, absent from the scene, or mentioned only as a relative.",
         "- A shared given name is not identity. If the sentence gives an age, a parent, a title, a spouse, or a place that does not fit the known person, create a distinct character.",
         "- Give that distinct character a distinguishing full name taken from this chapter, such as a parent, title, or place. Do not reuse the known person's sheet.",
@@ -3394,7 +3459,7 @@ function AIHelper:chapterDeltaRichFieldsInstruction(batch)
         "- If THIS chapter states a birth date or a precise age, record it. Search the chapter text for that fact even when it is only mentioned in passing.",
         "- If a person who appears in this chapter still has no birth date, estimate a year from stated age, generation, role, and the historical setting of THIS book. Mark birth.estimated true and write the date as ABT YYYY. Do not invent an exact day.",
         "- Do not invent traits, quotes, or ages that the chapter does not support. Estimated birth years are required so sheets are not left empty.",
-        "- Add character_profiles for every already-known person who appears in this chapter, so sheets keep filling in as the book advances.",
+        "- Add character_profiles only for people listed under MISSING SHEET FIELDS, and only for the missing fields this chapter supports. Do not repeat fields already stored.",
         "- For every new or updated location, add lat, lon, accuracy_km, approximate, wikipedia_title, and wikipedia_url when the place is real or can be placed approximately. Use decimal coordinates. If the exact spot is unknown but the area is clear, set approximate true and accuracy_km to the likely radius in kilometres. If it cannot be placed, omit coordinates.",
         "- Always return timeline_event with date or date_label, place, start, end, span_label, location, note, source_quote, 3 to 7 moments [{at, label, summary, place, characters}], and travels [{from, to, characters, label, summary}] for movements between places in this chapter.",
         "- Each moment must name the place where that scene happens. Each travel must use place names that match known or newly extracted locations.",
@@ -3409,7 +3474,26 @@ function AIHelper:chapterDeltaRichFieldsInstruction(batch)
     }, "\n")
 end
 
-function AIHelper:buildChapterDeltaPrompt(title, author, chapter_title, manifest_text, chapter_text)
+local function chapter_stable_instructions(helper, batch)
+    return table.concat({
+        helper:getTargetLanguageMandate(),
+        helper:chapterDeltaIdentityInstruction(batch),
+        helper:chapterDeltaRelationsInstruction(batch),
+        helper:relationLanguageInstruction(),
+        helper:chapterDeltaRichFieldsInstruction(batch),
+    }, "\n\n")
+end
+
+local function split_cached_prompt(stable, variable)
+    stable = stable or ""
+    variable = variable or ""
+    return stable .. "\n\n" .. variable, {
+        cache_prefix = stable,
+        cache_variable = variable,
+    }
+end
+
+function AIHelper:buildChapterDeltaPrompt(title, author, chapter_title, manifest_text, chapter_text, chapter_context)
     if not self.prompts then self:loadLanguage() end
     local template = self.prompts and self.prompts.chapter_delta
     if not template then
@@ -3420,23 +3504,29 @@ function AIHelper:buildChapterDeltaPrompt(title, author, chapter_title, manifest
         return nil, "no_prompt", "chapter_delta prompt missing"
     end
 
-    local prompt = string.format(template,
+    local formatted = string.format(template,
         title or "Unknown",
         author or "Unknown",
-        chapter_title or "Current Chapter",
         manifest_text or "None",
-        chapter_title or "Current Chapter",
         chapter_text or ""
     )
-    prompt = prompt .. "\n\n" .. self:chapterDeltaIdentityInstruction(false)
-    prompt = prompt .. "\n\n" .. self:chapterDeltaRelationsInstruction(false)
-    prompt = prompt .. "\n\n" .. self:relationLanguageInstruction()
-    prompt = prompt .. "\n\n" .. self:chapterDeltaRichFieldsInstruction(false)
-    prompt = prompt .. "\n\n" .. self:getTargetLanguageMandate()
-    return self:sanitize_utf8(prompt)
+    local chapter_text_value = chapter_text or ""
+    local stable_body = formatted
+    if chapter_text_value ~= "" and formatted:sub(-#chapter_text_value) == chapter_text_value then
+        stable_body = formatted:sub(1, #formatted - #chapter_text_value)
+    end
+    local stable = chapter_stable_instructions(self, false) .. "\n\n" .. stable_body
+    local variable = table.concat({
+        "CHAPTER TO ANALYZE: " .. tostring(chapter_title or "Current Chapter"),
+        "Use this chapter title in timeline_event.chapter.",
+        chapter_context or "",
+        chapter_text_value,
+    }, "\n")
+    local prompt, parts = split_cached_prompt(self:sanitize_utf8(stable), self:sanitize_utf8(variable))
+    return prompt, nil, parts
 end
 
-function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, manifest_text)
+function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, manifest_text, chapter_context)
     if not self.prompts then self:loadLanguage() end
     local template = self.prompts and self.prompts.batch_chapter_delta
     if not template then
@@ -3461,18 +3551,60 @@ function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, ma
     local chapters_summary = table.concat(summary_parts, ", ")
     local combined_texts = table.concat(text_blocks, "\n\n")
 
-    local prompt = string.format(template,
+    local formatted = string.format(template,
         title or "Unknown",
         author or "Unknown",
-        chapters_summary ~= "" and chapters_summary or "None",
         manifest_text or "None",
         combined_texts
     )
-    prompt = prompt .. "\n\n" .. self:chapterDeltaIdentityInstruction(true)
-    prompt = prompt .. "\n\n" .. self:chapterDeltaRelationsInstruction(true)
-    prompt = prompt .. "\n\n" .. self:relationLanguageInstruction()
-    prompt = prompt .. "\n\n" .. self:chapterDeltaRichFieldsInstruction(true)
-    prompt = prompt .. "\n\n" .. self:getTargetLanguageMandate()
+    local stable_body = formatted
+    if combined_texts ~= "" and formatted:sub(-#combined_texts) == combined_texts then
+        stable_body = formatted:sub(1, #formatted - #combined_texts)
+    end
+    local stable = chapter_stable_instructions(self, true) .. "\n\n" .. stable_body
+    local variable = table.concat({
+        "CHAPTERS IN THIS BATCH: " .. (chapters_summary ~= "" and chapters_summary or "None"),
+        "Use each chapter title in that chapter's timeline_event.chapter.",
+        chapter_context or "",
+        combined_texts,
+    }, "\n")
+    local prompt, parts = split_cached_prompt(self:sanitize_utf8(stable), self:sanitize_utf8(variable))
+    return prompt, nil, parts
+end
+
+function AIHelper:buildCompanionRepairPrompt(title, author, chapter_title, manifest_text, chapter_text, needs)
+    needs = needs or {}
+    local want_relations = needs.relations ~= false
+    local want_frieze = needs.frieze ~= false
+    local tasks = {}
+    if want_relations then
+        table.insert(tasks, "relations")
+    end
+    if want_frieze then
+        table.insert(tasks, "timeline_event with date, place, moments, and travels")
+    end
+    local prompt = table.concat({
+        self:getTargetLanguageMandate(),
+        self:relationLanguageInstruction(),
+        "COMPANION REPAIR:",
+        "This chapter was already extracted. Do not rewrite character, location, or term sheets.",
+        "Book: " .. tostring(title or "Unknown"),
+        "Author: " .. tostring(author or "Unknown"),
+        "Chapter: " .. tostring(chapter_title or "Current Chapter"),
+        "Return ONLY a JSON object with: " .. table.concat(tasks, "; ") .. ".",
+        "Analyze ONLY the chapter text below. Do not use later chapters or outside knowledge.",
+        "KNOWN NAMES:",
+        manifest_text or "None",
+        want_relations and self:chapterDeltaRelationsInstruction(false) or "",
+        want_frieze and table.concat({
+            "FRIEZE:",
+            "- Return timeline_event as an object with chapter, event, date or date_label, place, start, end, moments, and travels.",
+            "- Each moment names the place of that scene. Travels use known place names.",
+            "- Keep the frieze limited to this chapter.",
+        }, "\n") or "",
+        "CHAPTER TEXT:",
+        chapter_text or "",
+    }, "\n\n")
     return self:sanitize_utf8(prompt)
 end
 

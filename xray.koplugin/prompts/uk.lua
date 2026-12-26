@@ -391,8 +391,6 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     chapter_delta = [[
 Книга: %s
 Автор: %s
-Аналізований розділ: %s
-
 ЗАВДАННЯ: Проаналізуйте ЛИШЕ цей окремий розділ. Визначте НОВІ сутності, представлені в цьому розділі, та ДЕЛЬТА-ОНОВЛЕННЯ (зміни стану) для наявних сутностей.
 Виведіть ЛИШЕ валідний об'єкт JSON.
 
@@ -484,7 +482,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Підсумок подій у цьому розділі"
   }
 }
@@ -496,8 +494,6 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     batch_chapter_delta = [[
 Книга: %s
 Автор: %s
-Розділи в цьому пакеті: %s
-
 ЗАВДАННЯ: Проаналізуйте наданий послідовний пакет розділів по порядку.
 Для КОЖНОГО розділу в пакеті визначте:
 1. НОВІ сутності, представлені в цьому розділі (персонажі, локації, терміни).

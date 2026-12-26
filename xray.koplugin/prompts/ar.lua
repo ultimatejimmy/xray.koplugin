@@ -392,8 +392,6 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     chapter_delta = [[
 الكتاب: %s
 المؤلف: %s
-تحليل الفصل: %s
-
 المهمة: تحليل هذا الفصل المفرد فقط. تحديد الكيانات الجديدة الواردة في هذا الفصل، والتحديثات الفروقية (تغيرات الحالة) للكيانات الحالية.
 إخراج كائن JSON صالحة فقط.
 
@@ -485,7 +483,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "ملخص الأحداث في هذا الفصل"
   }
 }
@@ -497,8 +495,6 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
     batch_chapter_delta = [[
 الكتاب: %s
 المؤلف: %s
-الفصول في هذه الدفعة: %s
-
 المهمة: تحليل الدفعة المتسلسلة المقدمة من الفصول بالترتيب.
 لكل فصل في الدفعة، حدد ما يلي:
 1. الكيانات الجديدة التي تم تقديمها في ذلك الفصل (الشخصيات، الأماكن، المصطلحات).

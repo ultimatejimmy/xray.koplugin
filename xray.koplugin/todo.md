@@ -1,6 +1,9 @@
 À FAIRE
 
-- J'ai eu à nouveau un crash sur koreader, il faudrait le corriger.
+- Sur le graphe, dans la partie com
+
+EN COURS
+
 - Les chapitres ne semblent pas bien numérotés, je lis le chapitre 3 du tome 4 alors que sur le compagnon je vois que je suis au chapitre 5. L'IA ne doit pas compter les parties comme chapitres, puisque les parties sont un ensemble de chapitres, au moins dans ce livre. Et le prologue n'est pas numéroté souvent, ce qui fait qu'il faut lui attribuer le numéro 0 plutôt que le 1.
 
 

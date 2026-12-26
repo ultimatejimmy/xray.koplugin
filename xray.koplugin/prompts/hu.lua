@@ -391,8 +391,6 @@ ELŐÍRT JSON FORMÁTUM:
     chapter_delta = [[
 Könyv: %s
 Szerző: %s
-Elemzett fejezet: %s
-
 FELADAT: KIZÁRÓLAG ezt az egyetlen fejezetet elemezze. Azonosítsa az ebben a fejezetben bevezetett ÚJ entitásokat, és a meglévő entitásokra vonatkozó FRISSÍTÉSEKET (állapotváltozásokat).
 KIZÁRÓLAG érvényes JSON-objektumot adjon meg kimenetként.
 
@@ -484,7 +482,7 @@ ELVÁRT JSON FORMÁTUM:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "A fejezet eseményeinek összefoglalása"
   }
 }
@@ -496,8 +494,6 @@ FEJEZETSZÖVEG:
     batch_chapter_delta = [[
 Könyv: %s
 Szerző: %s
-Fejezetek ebben a kötegben: %s
-
 FELADAT: Elemzed a megadott fejezetköteget egymás utáni sorrendben.
 A köteg MINDEN EGYES fejezetére vonatkozóan határozd meg a következőket:
 1. Az abban a fejezetben bevezetett ÚJ entitások (karakterek, helyszínek, kifejezések).

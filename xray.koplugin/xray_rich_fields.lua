@@ -1194,6 +1194,79 @@ function M:scheduleReadingEnrichment()
     end)
 end
 
+local function fold_text(value)
+    return norm(value)
+end
+
+local function text_mentions(haystack, needle)
+    needle = fold_text(needle)
+    if needle == "" or #needle < 3 then return false end
+    return haystack:find(needle, 1, true) ~= nil
+end
+
+local function alias_hidden_by_longer_name(haystack, alias, entities)
+    alias = fold_text(alias)
+    for _, other in ipairs(entities or {}) do
+        local full = fold_text(other.name)
+        if full ~= "" and full ~= alias and full:find(alias, 1, true) and haystack:find(full, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function entity_mentioned(haystack, entity, entities)
+    if type(entity) ~= "table" then return false end
+    if text_mentions(haystack, entity.name) then return true end
+    for _, alias in ipairs(entity.aliases or {}) do
+        if text_mentions(haystack, alias) and not alias_hidden_by_longer_name(haystack, alias, entities) then
+            return true
+        end
+    end
+    return false
+end
+
+local function missing_fields(character)
+    local fields = {}
+    if not present(character.gender) then table.insert(fields, "gender") end
+    if not present(character.occupation) then table.insert(fields, "occupation") end
+    if not present(character.physical_traits) then table.insert(fields, "physical_traits") end
+    if not present(character.mental_traits) then table.insert(fields, "mental_traits") end
+    if not present(character.opinions) then table.insert(fields, "opinions") end
+    if not present(character.birth_date) then table.insert(fields, "birth") end
+    if type(character.quotes) ~= "table" or #character.quotes == 0 then table.insert(fields, "quotes") end
+    return fields
+end
+
+-- Ask only for sheet fields that are still empty, and only for people named here.
+function M.missingSheetFieldsNote(plugin, chapter_text)
+    local haystack = fold_text(chapter_text)
+    local lines = {
+        "MISSING SHEET FIELDS:",
+        "- Return a character_profiles entry only for a person listed below, and only for the listed fields that THIS chapter supports.",
+        "- Do not repeat a field that is already stored.",
+        "- If a listed person still has no birth date, estimate a year only when this chapter or the historical setting supports it. Mark it ABT YYYY.",
+    }
+    local listed = 0
+    for _, character in ipairs((plugin and plugin.characters) or {}) do
+        if entity_mentioned(haystack, character, plugin.characters) then
+            local fields = missing_fields(character)
+            if #fields > 0 then
+                listed = listed + 1
+                table.insert(lines, "- " .. tostring(character.name) .. ": " .. table.concat(fields, ", "))
+            end
+        end
+    end
+    if listed == 0 then
+        table.insert(lines, "- None. Do not add character_profiles for people whose sheets are already filled.")
+    end
+    return table.concat(lines, "\n")
+end
+
+function M.entityMentionedInText(entity, chapter_text, entities)
+    return entity_mentioned(fold_text(chapter_text), entity, entities)
+end
+
 -- Mixin wrappers used by fetch / scan / UI.
 function M:mergeChapterRichFieldsFromDelta(delta, chapter, chapter_idx, ctx)
     M.mergeChapterRichFields(self, delta, chapter, chapter_idx, ctx)

@@ -378,8 +378,6 @@ REQUIRED JSON FORMAT:
     -- Single Chapter Delta Extraction (Sequential Horizon & Full Book Scan)
     chapter_delta = [[Book: %s
 Author: %s
-Analyzing Chapter: %s
-
 TASK: Analyze ONLY this single chapter. Identify NEW entities introduced in this chapter, and DELTA UPDATES (state transitions) for existing entities.
 Output ONLY a valid JSON object.
 
@@ -474,7 +472,7 @@ REQUIRED JSON FORMAT:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Summary of events in this chapter"
   },
   "relations": [
@@ -496,8 +494,6 @@ CHAPTER TEXT:
     -- Batch Multi-Chapter Delta Extraction (Batched Horizon & Full Book Scan)
     batch_chapter_delta = [[Book: %s
 Author: %s
-Chapters in this Batch: %s
-
 TASK: Analyze the provided sequential batch of chapters in order.
 For EACH chapter in the batch, identify:
 1. NEW entities introduced in that chapter (characters, locations, terms).

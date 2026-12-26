@@ -392,8 +392,6 @@ FORMAT JSON REQUIS :
     chapter_delta = [[
 Livre : %s
 Auteur : %s
-Analyse du chapitre : %s
-
 TÂCHE : Analysez UNIQUEMENT ce chapitre. Identifiez les NOUVELLES entités introduites dans ce chapitre et les MISES À JOUR DIFFÉRENTIELLES (changements d'état) pour les entités existantes.
 Retournez UNIQUEMENT un objet JSON valide.
 
@@ -488,7 +486,7 @@ FORMAT JSON REQUIS :
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Résumé des événements de ce chapitre"
   },
   "relations": [
@@ -511,8 +509,6 @@ TEXTE DU CHAPITRE :
     batch_chapter_delta = [[
 Livre : %s
 Auteur : %s
-Chapitres de ce lot : %s
-
 TÂCHE : Analysez dans l'ordre le lot séquentiel de chapitres fourni.
 Pour CHAQUE chapitre du lot, identifiez :
 1. Les NOUVELLES entités introduites dans ce chapitre (personnages, lieux, termes).
