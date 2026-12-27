@@ -1299,6 +1299,22 @@ custom1_model = google/gemini-2.5-flash
             assert.is_nil(headers["Bad Header Name"])
         end)
 
+        it("gives OpenCode one session id per book", function()
+            local saved_reader = package.loaded["apps/reader/readerui"]
+            local function session(file, endpoint)
+                package.loaded["apps/reader/readerui"] = { instance = { document = { file = file } } }
+                return AIHelper:applyExtraHeaders({}, { endpoint = endpoint or AIHelper.providers.opencode.endpoint })["x-opencode-session"]
+            end
+            local one, again, two = session("/one.epub"), session("/one.epub"), session("/two.epub")
+            local other_host = session("/one.epub", "https://api.openai.com/v1/chat/completions")
+            package.loaded["apps/reader/readerui"] = saved_reader
+
+            assert.is_not_nil(one:match("^ses_%x+$"))
+            assert.are.equal(one, again)
+            assert.are_not.equal(one, two)
+            assert.is_nil(other_host)
+        end)
+
         it("replaces existing headers case-insensitively and is a no-op on nil or empty inputs", function()
             local headers = { ["Authorization"] = "Bearer orig" }
             AIHelper:applyExtraHeaders(headers, { extra_headers = "authorization: Custom override" })

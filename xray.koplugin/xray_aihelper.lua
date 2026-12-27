@@ -33,6 +33,7 @@ local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local XRayLogger = require(plugin_path .. "xray_logger")
 local Trapper = require("ui/trapper")
 local utils = require(plugin_path .. "xray_utils")
+local Crypto = require(plugin_path .. "xray_crypto")
 
 -- Series index for prompts: 3 -> "3", 2.5 -> "2.5"
 local function formatSeriesIndex(index)
@@ -79,6 +80,12 @@ local AIHelper = {
             enabled = true,
             api_key = nil,
             endpoint = "https://api.anthropic.com/v1/messages",
+        },
+        opencode = {
+            name = "OpenCode Go",
+            enabled = true,
+            api_key = nil,
+            endpoint = "https://opencode.ai/inference/go/openai/v1/chat/completions",
         },
         custom1 = {
             name = "Custom API 1",
@@ -127,6 +134,14 @@ end
 function AIHelper:applyExtraHeaders(headers, provider_config)
     if type(headers) ~= "table" or type(provider_config) ~= "table" then
         return headers
+    end
+    if (provider_config.endpoint or ""):find("://opencode.ai/", 1, true) then
+        -- OpenCode wants a stable session id for related requests: one per book.
+        local ok, ReaderUI = pcall(require, "apps/reader/readerui")
+        local doc = ok and ReaderUI.instance and ReaderUI.instance.document
+        local id = Crypto:bytesToHex(Crypto:sha256(doc and doc.file or tostring(os.time())))
+        headers["User-Agent"] = "KOReader-XRay"
+        headers["x-opencode-session"] = "ses_" .. id:sub(1, 32)
     end
     local raw = provider_config.extra_headers
     if type(raw) ~= "string" or raw == "" then
@@ -659,6 +674,7 @@ function AIHelper:hasApiKey()
     if self.providers.chatgpt and self.providers.chatgpt.api_key and self.providers.chatgpt.api_key ~= "" then return true end
     if self.providers.deepseek and self.providers.deepseek.api_key and self.providers.deepseek.api_key ~= "" then return true end
     if self.providers.claude and self.providers.claude.api_key and self.providers.claude.api_key ~= "" then return true end
+    if self.providers.opencode and self.providers.opencode.api_key and self.providers.opencode.api_key ~= "" then return true end
     if self.providers.custom1 and self.providers.custom1.api_key and self.providers.custom1.api_key ~= "" then return true end
     if self.providers.custom2 and self.providers.custom2.api_key and self.providers.custom2.api_key ~= "" then return true end
     return false
@@ -1618,7 +1634,7 @@ function AIHelper:loadConfig()
     local backup_update_needed = false
 
     local tracked_keys = {
-        "gemini_api_key", "chatgpt_api_key", "deepseek_api_key", "claude_api_key",
+        "gemini_api_key", "chatgpt_api_key", "deepseek_api_key", "claude_api_key", "opencode_api_key",
         "custom1_api_key", "custom1_endpoint", "custom1_model", "custom1_format", "custom1_headers",
         "custom2_api_key", "custom2_endpoint", "custom2_model", "custom2_format", "custom2_headers",
         "gemini_primary_model", "gemini_secondary_model", "chatgpt_model", "default_provider"
@@ -1653,7 +1669,7 @@ function AIHelper:loadConfig()
         self:saveStoredConfig(stored_config)
     end
 
-    self.config_keys = { gemini = nil, chatgpt = nil, deepseek = nil, claude = nil, custom1 = nil, custom2 = nil }
+    self.config_keys = { gemini = nil, chatgpt = nil, deepseek = nil, claude = nil, opencode = nil, custom1 = nil, custom2 = nil }
     if config then
         if config.gemini_api_key then self.providers.gemini.api_key = config.gemini_api_key; self.config_keys.gemini = config.gemini_api_key end
         if config.gemini_primary_model then self.providers.gemini.primary_model = config.gemini_primary_model end
@@ -1662,6 +1678,7 @@ function AIHelper:loadConfig()
         if config.chatgpt_model then self.providers.chatgpt.model = config.chatgpt_model end
         if config.deepseek_api_key then self.providers.deepseek.api_key = config.deepseek_api_key; self.config_keys.deepseek = config.deepseek_api_key end
         if config.claude_api_key then self.providers.claude.api_key = config.claude_api_key; self.config_keys.claude = config.claude_api_key end
+        if config.opencode_api_key then self.providers.opencode.api_key = config.opencode_api_key; self.config_keys.opencode = config.opencode_api_key end
         if config.default_provider then self.default_provider = config.default_provider end
         
         for _, slot in ipairs({"custom1", "custom2"}) do
@@ -1982,6 +1999,15 @@ function AIHelper:loadSettings()
             self.providers.claude.ui_key_active = true
         else
             self.providers.claude.ui_key_active = false
+        end
+    end
+    
+    if settings.opencode_api_key then 
+        if settings.opencode_use_ui_key ~= false then
+            self.providers.opencode.api_key = settings.opencode_api_key
+            self.providers.opencode.ui_key_active = true
+        else
+            self.providers.opencode.ui_key_active = false
         end
     end
     
@@ -3336,7 +3362,7 @@ function AIHelper:validateProviderKey(provider_id)
             headers["HTTP-Referer"] = "https://github.com/koreader/koreader-xray-plugin"
             headers["X-Title"] = "KOReader X-Ray"
         end
-        local model = prov.model or (provider_id == "deepseek" and "deepseek-flash" or "gpt-6-luna")
+        local model = prov.model or (provider_id == "deepseek" and "deepseek-flash" or provider_id == "opencode" and "deepseek-v4.1-flash" or "gpt-6-luna")
         request_body = json.encode({
             model = model,
             max_tokens = 5,
@@ -3371,7 +3397,7 @@ end
 -- Validate all configured provider keys and return summary
 function AIHelper:validateAllConfiguredKeys()
     local results = {}
-    local provider_ids = { "gemini", "chatgpt", "deepseek", "claude", "custom1", "custom2" }
+    local provider_ids = { "gemini", "chatgpt", "deepseek", "claude", "opencode", "custom1", "custom2" }
     for _, id in ipairs(provider_ids) do
         local prov = self.providers and self.providers[id]
         if prov and prov.api_key and #prov.api_key > 0 then
@@ -3393,6 +3419,8 @@ function AIHelper:clearAllAPIKeys()
         deepseek_use_ui_key = false,
         claude_api_key = "",
         claude_use_ui_key = false,
+        opencode_api_key = "",
+        opencode_use_ui_key = false,
         custom1_api_key = "",
         custom1_use_ui_key = false,
         custom1_endpoint = "",
@@ -3417,6 +3445,7 @@ function AIHelper:clearAllAPIKeys()
         chatgpt_api_key = "",
         deepseek_api_key = "",
         claude_api_key = "",
+        opencode_api_key = "",
         custom1_api_key = "",
         custom1_endpoint = "",
         custom1_model = "",
