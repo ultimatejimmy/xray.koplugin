@@ -459,6 +459,7 @@ local function _applyUpdate(download_url, new_version)
             saved_keys.chatgpt = cfg.chatgpt_api_key
             saved_keys.deepseek = cfg.deepseek_api_key
             saved_keys.claude = cfg.claude_api_key
+            saved_keys.opencode = cfg.opencode_api_key
             saved_keys.custom1_key = cfg.custom1_api_key
             saved_keys.custom1_endpoint = cfg.custom1_endpoint
             saved_keys.custom1_model = cfg.custom1_model
@@ -485,6 +486,7 @@ local function _applyUpdate(download_url, new_version)
            (saved_keys.chatgpt and saved_keys.chatgpt ~= "") or
            (saved_keys.deepseek and saved_keys.deepseek ~= "") or
            (saved_keys.claude and saved_keys.claude ~= "") or
+           (saved_keys.opencode and saved_keys.opencode ~= "") or
            (saved_keys.custom1_key and saved_keys.custom1_key ~= "") or
            (saved_keys.custom2_key and saved_keys.custom2_key ~= "") then
             local nfh = io.open(config_path, "r")
@@ -504,6 +506,9 @@ local function _applyUpdate(download_url, new_version)
                 end
                 if saved_keys.claude and saved_keys.claude ~= "" then
                     content = content:gsub('claude_api_key%s*=%s*""', 'claude_api_key = "' .. saved_keys.claude .. '"')
+                end
+                if saved_keys.opencode and saved_keys.opencode ~= "" then
+                    content = content:gsub('opencode_api_key%s*=%s*""', 'opencode_api_key = "' .. saved_keys.opencode .. '"')
                 end
                 
                 if saved_keys.custom1_key and saved_keys.custom1_key ~= "" then

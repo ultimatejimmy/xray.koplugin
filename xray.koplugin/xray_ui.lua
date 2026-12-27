@@ -3350,6 +3350,7 @@ function M:showConfigSummary()
     add("chatgpt", "ChatGPT")
     add("deepseek", "DeepSeek")
     add("claude", "Anthropic Claude")
+    add("opencode", "OpenCode Go")
     add("custom1", "Custom API 1")
     add("custom2", "Custom API 2")
 

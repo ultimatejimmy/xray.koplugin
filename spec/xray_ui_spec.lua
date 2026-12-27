@@ -1961,6 +1961,36 @@ describe("xray_ui", function()
             assert.is_not_nil(claude_menu[4].text:find("claude%-haiku%-5%-5"))
             assert.is_not_nil(claude_menu[5].text:find("claude%-haiku%-4%-5"))
         end)
+
+        it("offers OpenCode Go models, listed or typed as opencode-go/<model>", function()
+            local original_set = plugin.ai_helper.setUnifiedModel
+            local original_dialog = package.loaded["ui/widget/inputdialog"]
+            local selection, dialog
+            plugin.ai_helper.setUnifiedModel = function(_, setting, provider, model)
+                selection = { setting, provider, model }
+            end
+            package.loaded["ui/widget/inputdialog"] = {
+                new = function(_, options)
+                    dialog = options
+                    dialog.getInputText = function() return "opencode-go/deepseek-v4-pro" end
+                    dialog.onShowKeyboard = function() end
+                    return dialog
+                end,
+            }
+
+            local menu_items = plugin:getAIModelSelectionMenu("secondary")
+            for _, item in ipairs(menu_items) do
+                if item.text == "OpenCode Go" then item.sub_item_table_func()[1].callback() end
+            end
+            local listed = selection
+            menu_items[#menu_items].callback()
+            dialog.buttons[1][2].callback()
+
+            plugin.ai_helper.setUnifiedModel = original_set
+            package.loaded["ui/widget/inputdialog"] = original_dialog
+            assert.are.same({ "secondary", "opencode", "deepseek-v4.1-flash" }, listed)
+            assert.are.same({ "secondary", "opencode", "deepseek-v4-pro" }, selection)
+        end)
     end)
 
     describe("Welcome Screen & Onboarding Flow", function()

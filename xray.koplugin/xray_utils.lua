@@ -359,6 +359,8 @@ function M:detectProviderFromKey(raw_key)
         return "claude", key
     elseif key:match("^sk%-or") then
         return "custom1", key
+    elseif key:match("^oc_sk_") then
+        return "opencode", key
     elseif key:match("^sk%-proj") or key:match("^sk%-[%w%-_]+") then
         return "chatgpt", key
     end

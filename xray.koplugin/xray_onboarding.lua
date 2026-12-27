@@ -468,6 +468,7 @@ function M:showEnterKeyProviderDialog()
         { id = "chatgpt", name = "OpenAI ChatGPT" },
         { id = "deepseek", name = "DeepSeek" },
         { id = "claude", name = "Anthropic Claude" },
+        { id = "opencode", name = "OpenCode Go" },
         { id = "custom1", name = "Custom / OpenRouter" },
     }
     local buttons = {}
@@ -600,6 +601,8 @@ function M:promptProviderKeyEntry(provider, provider_name)
         description = "Enter your DeepSeek API key (starts with sk-...):"
     elseif provider == "claude" then
         description = "Enter your Anthropic Claude API key (starts with sk-ant-...):"
+    elseif provider == "opencode" then
+        description = "Enter your OpenCode Go API key (starts with oc_sk_...):"
     end
 
     local input_dialog
@@ -987,6 +990,7 @@ function M:getAPIKeysMenu()
         elseif clip_prov == "chatgpt" then prov_label = "OpenAI ChatGPT"
         elseif clip_prov == "deepseek" then prov_label = "DeepSeek"
         elseif clip_prov == "claude" then prov_label = "Anthropic Claude"
+        elseif clip_prov == "opencode" then prov_label = "OpenCode Go"
         end
         local preview = #clip_key > 8 and (clip_key:sub(1, 4) .. "••••" .. clip_key:sub(-4)) or "••••••••"
         table.insert(menu_items, {
@@ -1033,6 +1037,7 @@ function M:getAPIKeysMenu()
         { id = "chatgpt", name = "OpenAI ChatGPT" },
         { id = "deepseek", name = "DeepSeek" },
         { id = "claude", name = "Anthropic Claude" },
+        { id = "opencode", name = "OpenCode Go" },
         { id = "custom1", name = "Custom API 1" },
         { id = "custom2", name = "Custom API 2" },
     }
@@ -1408,6 +1413,7 @@ function M:showValidateAllKeysDialog()
             chatgpt = "OpenAI ChatGPT",
             deepseek = "DeepSeek",
             claude = "Anthropic Claude",
+            opencode = "OpenCode Go",
             custom1 = "Custom API 1",
             custom2 = "Custom API 2",
         }
@@ -1446,7 +1452,7 @@ function M:showValidateAllKeysDialog()
         })
         table.insert(vg_components, VerticalSpan:new{ width = 10 })
 
-        for _, id in ipairs({"gemini", "chatgpt", "deepseek", "claude", "custom1", "custom2"}) do
+        for _, id in ipairs({"gemini", "chatgpt", "deepseek", "claude", "opencode", "custom1", "custom2"}) do
             local name = provider_names[id] or id
             local r = results[id]
             if r then
@@ -1549,6 +1555,17 @@ function M:getAIModelSelectionMenu(setting_type)
                 { id = "claude-sonnet-5", cost = "paid" },
                 { id = "claude-haiku-5-5", cost = "paid" },
                 { id = "claude-haiku-4-5", cost = "paid" },
+            }
+        },
+        {
+            id = "opencode",
+            display_name = "OpenCode Go",
+            models = {
+                { id = "deepseek-v4.1-flash", cost = "paid" },
+                { id = "glm-5.3-flash", cost = "paid" },
+                { id = "glm-5.4", cost = "paid" },
+                { id = "qwen3.8-flash", cost = "paid" },
+                { id = "kimi-k3.2-flash", cost = "paid" },
             }
         }
     }
@@ -1660,6 +1677,9 @@ function M:getAIModelSelectionMenu(setting_type)
                                     if string.find(custom_model, "deepseek") then provider = "deepseek" end
                                     if string.find(custom_model, "claude") then provider = "claude" end
                                     if string.find(custom_model, "gemini") then provider = "gemini" end
+                                    -- OpenCode's own notation, for Go models missing from the list
+                                    local opencode_model = custom_model:match("^opencode%-go/(.+)$")
+                                    if opencode_model then provider, custom_model = "opencode", opencode_model end
                                     self.ai_helper:setUnifiedModel(setting_type, provider, custom_model)
                                     UIManager:show(InfoMessage:new{ text = setting_type:gsub("^%l", string.upper) .. " AI set to " .. custom_model, timeout = 3 })
                                     UIManager:setDirty(nil, "ui")

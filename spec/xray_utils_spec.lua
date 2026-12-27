@@ -221,6 +221,12 @@ describe("xray_utils", function()
             assert.are.equal("sk-or-v1-abcdef1234567890abcdef1234567890", key)
         end)
 
+        it("detects OpenCode oc_sk_* keys", function()
+            local prov, key = utils:detectProviderFromKey("oc_sk_abcdef1234567890")
+            assert.are.equal("opencode", prov)
+            assert.are.equal("oc_sk_abcdef1234567890", key)
+        end)
+
         it("detects OpenAI sk-proj-* and sk-* keys", function()
             local prov, key = utils:detectProviderFromKey("sk-proj-abcdef1234567890abcdef1234567890")
             assert.are.equal("chatgpt", prov)

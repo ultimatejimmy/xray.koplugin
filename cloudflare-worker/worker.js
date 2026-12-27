@@ -592,6 +592,9 @@ const HTML_PAGE = `<!DOCTYPE html>
       <button type="button" class="provider-btn" data-provider="claude" onclick="selectProvider('claude')">
         <span>Anthropic Claude</span>
       </button>
+      <button type="button" class="provider-btn full-width" data-provider="opencode" onclick="selectProvider('opencode')">
+        <span>OpenCode Go</span>
+      </button>
       <button type="button" class="provider-btn full-width" data-provider="custom1" onclick="selectProvider('custom1')">
         <span>Custom API / OpenRouter / Local LLM</span>
       </button>
@@ -673,6 +676,20 @@ const providerDetails = {
     linkText: '🔑 Open Anthropic Console →',
     fields: [
       { id: 'keyInput', label: 'Anthropic Claude API Key', placeholder: 'sk-ant-...', hasPaste: true }
+    ]
+  },
+  opencode: {
+    name: 'OpenCode Go',
+    guideTitle: 'How to get an OpenCode Go API Key:',
+    steps: [
+      'Click the button below to open the OpenCode Console.',
+      'Sign in to a workspace with a Go subscription, then choose <strong>API keys → Create API key</strong> from the account menu.',
+      'Copy the key (starts with <code>oc_sk_...</code>) and paste it below.'
+    ],
+    linkUrl: 'https://opencode.ai/console',
+    linkText: '🔑 Open OpenCode Console →',
+    fields: [
+      { id: 'keyInput', label: 'OpenCode API Key', placeholder: 'oc_sk_...', hasPaste: true }
     ]
   },
   custom1: {

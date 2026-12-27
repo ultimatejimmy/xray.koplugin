@@ -33,6 +33,7 @@ describe("xray_websetup", function()
         assert.are.equal("OpenAI ChatGPT", WebSetup:getProviderDisplayName("chatgpt"))
         assert.are.equal("DeepSeek", WebSetup:getProviderDisplayName("deepseek"))
         assert.are.equal("Anthropic Claude", WebSetup:getProviderDisplayName("claude"))
+        assert.are.equal("OpenCode Go", WebSetup:getProviderDisplayName("opencode"))
         assert.are.equal("Custom API", WebSetup:getProviderDisplayName("custom1"))
     end)
 

@@ -1242,6 +1242,91 @@ custom1_model = google/gemini-2.5-flash
         end)
     end)
 
+    describe("OpenCode Go provider", function()
+        local GO_ENDPOINT = "https://opencode.ai/inference/go/openai/v1/chat/completions"
+        local json = require("json")
+        local saved_primary, saved_secondary, saved_key, saved_reader
+
+        local function openBook(file)
+            package.loaded["apps/reader/readerui"] = { instance = { document = { file = file } } }
+        end
+
+        before_each(function()
+            saved_primary = AIHelper.settings.primary_ai
+            saved_secondary = AIHelper.settings.secondary_ai
+            saved_key = AIHelper.providers.opencode.api_key
+            saved_reader = package.loaded["apps/reader/readerui"]
+            openBook("/books/one.epub")
+        end)
+
+        after_each(function()
+            AIHelper.settings.primary_ai = saved_primary
+            AIHelper.settings.secondary_ai = saved_secondary
+            AIHelper.providers.opencode.api_key = saved_key
+            package.loaded["apps/reader/readerui"] = saved_reader
+        end)
+
+        it("builds requests for the Go endpoint with the session and client headers", function()
+            AIHelper.providers.opencode.api_key = "oc_sk_test"
+            AIHelper.settings.primary_ai = { provider = "opencode", model = "glm-5.3-flash" }
+            AIHelper.settings.secondary_ai = { provider = "opencode", model = "glm-5.3-flash" }
+
+            local request = AIHelper:buildComprehensiveRequest("Title", "Author", {})[1]
+
+            assert.are.equal(GO_ENDPOINT, request.url)
+            assert.are.equal("glm-5.3-flash", json.decode(request.body).model)
+            assert.are.equal("Bearer oc_sk_test", request.headers["Authorization"])
+            assert.are.equal("KOReader-XRay", request.headers["User-Agent"])
+            assert.is_not_nil(request.headers["x-opencode-session"]:match("^ses_%x+$"))
+        end)
+
+        it("keeps one session per book", function()
+            local function session()
+                return AIHelper:applyExtraHeaders({}, { endpoint = GO_ENDPOINT })["x-opencode-session"]
+            end
+            local first = session()
+            assert.are.equal(first, session())
+            openBook("/books/two.epub")
+            assert.are_not.equal(first, session())
+        end)
+
+        it("keeps one session when no book is open", function()
+            package.loaded["apps/reader/readerui"] = {}
+            local first = AIHelper:applyExtraHeaders({}, { endpoint = GO_ENDPOINT })["x-opencode-session"]
+            assert.is_not_nil(first)
+            assert.are.equal(first, AIHelper:applyExtraHeaders({}, { endpoint = GO_ENDPOINT })["x-opencode-session"])
+        end)
+
+        it("covers custom slots on the same host, lets their own headers win, and skips other hosts", function()
+            local headers = AIHelper:applyExtraHeaders({}, {
+                endpoint = "https://opencode.ai/inference/openai/v1/chat/completions",
+                extra_headers = "X-OpenCode-Session: ses_mine",
+            })
+            assert.are.equal("ses_mine", headers["X-OpenCode-Session"])
+            assert.is_nil(headers["x-opencode-session"])
+
+            for _, endpoint in ipairs({ "https://api.openai.com/v1/chat/completions", "https://opencode.ai.example.com/v1" }) do
+                assert.is_nil(next(AIHelper:applyExtraHeaders({}, { endpoint = endpoint })))
+            end
+        end)
+
+        it("tests the key with a model that Go serves", function()
+            local original_makeRequest = AIHelper.makeRequest
+            local sent
+            AIHelper.makeRequest = function(_, url, _, body)
+                sent = { url = url, model = json.decode(body).model }
+                return true, 200, '{"choices":[{"message":{"content":"pong"}}]}'
+            end
+            AIHelper.providers.opencode.api_key = "oc_sk_test"
+            local result = AIHelper:validateProviderKey("opencode")
+            AIHelper.makeRequest = original_makeRequest
+
+            assert.is_true(result.ok)
+            assert.are.equal(GO_ENDPOINT, sent.url)
+            assert.are.equal("deepseek-v4.1-flash", sent.model)
+        end)
+    end)
+
     describe("custom extra HTTP headers (customN_headers)", function()
         local saved_custom1, saved_custom2, saved_primary, saved_secondary
 

@@ -148,6 +148,7 @@ function WebSetup:getProviderDisplayName(provider)
     elseif provider == "chatgpt" then prov_name = "OpenAI ChatGPT"
     elseif provider == "deepseek" then prov_name = "DeepSeek"
     elseif provider == "claude" then prov_name = "Anthropic Claude"
+    elseif provider == "opencode" then prov_name = "OpenCode Go"
     elseif provider and provider:find("custom") then prov_name = "Custom API"
     end
     return prov_name
@@ -534,6 +535,9 @@ local HTML_LOCAL_TEMPLATE = [[<!DOCTYPE html>
     <button type="button" class="provider-btn" onclick="switchProvider('claude')">
       <span>Claude</span>
     </button>
+    <button type="button" class="provider-btn full-width" onclick="switchProvider('opencode')">
+      <span>OpenCode Go</span>
+    </button>
     <button type="button" class="provider-btn full-width" onclick="switchProvider('custom1')">
       <span>Custom / OpenRouter</span>
     </button>
@@ -598,6 +602,17 @@ const providerDetails = {
     linkText: 'Open Anthropic Console ↗',
     linkUrl: 'https://console.anthropic.com/settings/keys',
     fields: [{ id: 'key', label: 'Claude API Key', placeholder: 'sk-ant-...', type: 'password' }]
+  },
+  opencode: {
+    guideTitle: 'Get an OpenCode Go API Key',
+    steps: [
+      'Open the OpenCode Console.',
+      'Sign in to a workspace with a Go subscription.',
+      'Choose API keys from the account menu and create a key.'
+    ],
+    linkText: 'Open OpenCode Console ↗',
+    linkUrl: 'https://opencode.ai/console',
+    fields: [{ id: 'key', label: 'OpenCode API Key', placeholder: 'oc_sk_...', type: 'password' }]
   },
   custom1: {
     guideTitle: 'Custom API / OpenRouter',
