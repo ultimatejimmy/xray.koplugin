@@ -468,6 +468,7 @@ function M:showEnterKeyProviderDialog()
         { id = "chatgpt", name = "OpenAI ChatGPT" },
         { id = "deepseek", name = "DeepSeek" },
         { id = "claude", name = "Anthropic Claude" },
+        { id = "opencode", name = "OpenCode Go" },
         { id = "custom1", name = "Custom / OpenRouter" },
     }
     local buttons = {}
@@ -1033,6 +1034,7 @@ function M:getAPIKeysMenu()
         { id = "chatgpt", name = "OpenAI ChatGPT" },
         { id = "deepseek", name = "DeepSeek" },
         { id = "claude", name = "Anthropic Claude" },
+        { id = "opencode", name = "OpenCode Go" },
         { id = "custom1", name = "Custom API 1" },
         { id = "custom2", name = "Custom API 2" },
     }
@@ -1408,6 +1410,7 @@ function M:showValidateAllKeysDialog()
             chatgpt = "OpenAI ChatGPT",
             deepseek = "DeepSeek",
             claude = "Anthropic Claude",
+            opencode = "OpenCode Go",
             custom1 = "Custom API 1",
             custom2 = "Custom API 2",
         }
@@ -1446,7 +1449,7 @@ function M:showValidateAllKeysDialog()
         })
         table.insert(vg_components, VerticalSpan:new{ width = 10 })
 
-        for _, id in ipairs({"gemini", "chatgpt", "deepseek", "claude", "custom1", "custom2"}) do
+        for _, id in ipairs({"gemini", "chatgpt", "deepseek", "claude", "opencode", "custom1", "custom2"}) do
             local name = provider_names[id] or id
             local r = results[id]
             if r then
@@ -1549,6 +1552,16 @@ function M:getAIModelSelectionMenu(setting_type)
                 { id = "claude-sonnet-5", cost = "paid" },
                 { id = "claude-haiku-5-5", cost = "paid" },
                 { id = "claude-haiku-4-5", cost = "paid" },
+            }
+        },
+        {
+            id = "opencode",
+            display_name = "OpenCode Go",
+            models = {
+                { id = "deepseek-v4.1-flash", cost = "paid" },
+                { id = "glm-5.3-flash", cost = "paid" },
+                { id = "qwen3.8-flash", cost = "paid" },
+                { id = "kimi-k3.2-flash", cost = "paid" },
             }
         }
     }
