@@ -3256,3 +3256,18 @@ msgstr "jaar"
 msgid "yes"
 msgstr "Ja"
 
+msgid "graph_fix_relation"
+msgstr "Corrigeer met AI"
+
+msgid "graph_fix_relation_desc"
+msgstr "De AI corrigeert de relatie op basis van de passage en uw notitie."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Corrigeer"
+
+msgid "graph_fix_relation_done"
+msgstr "Relatie bijgewerkt."
+
+msgid "graph_remove_relation"
+msgstr "Verwijderen"
+

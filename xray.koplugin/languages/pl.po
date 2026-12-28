@@ -3243,3 +3243,18 @@ msgstr "lat"
 msgid "yes"
 msgstr "Tak"
 
+msgid "graph_fix_relation"
+msgstr "Napraw z AI"
+
+msgid "graph_fix_relation_desc"
+msgstr "AI naprawi relację na podstawie fragmentu i notatki."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Napraw"
+
+msgid "graph_fix_relation_done"
+msgstr "Relacja zaktualizowana."
+
+msgid "graph_remove_relation"
+msgstr "Usuń"
+

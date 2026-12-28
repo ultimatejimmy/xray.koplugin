@@ -3255,3 +3255,18 @@ msgstr "anni"
 msgid "yes"
 msgstr "SÌ"
 
+msgid "graph_fix_relation"
+msgstr "Correggi con IA"
+
+msgid "graph_fix_relation_desc"
+msgstr "L'IA correggerà la relazione dal passaggio e dalla tua nota."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Correggi"
+
+msgid "graph_fix_relation_done"
+msgstr "Relazione aggiornata."
+
+msgid "graph_remove_relation"
+msgstr "Rimuovi"
+

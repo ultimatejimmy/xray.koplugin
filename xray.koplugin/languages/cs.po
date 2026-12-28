@@ -3243,3 +3243,18 @@ msgstr "let"
 msgid "yes"
 msgstr "Ano"
 
+msgid "graph_fix_relation"
+msgstr "Opravit AI"
+
+msgid "graph_fix_relation_desc"
+msgstr "AI opraví vztah z pasáže a vaší poznámky."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Opravit"
+
+msgid "graph_fix_relation_done"
+msgstr "Vztah aktualizován."
+
+msgid "graph_remove_relation"
+msgstr "Odebrat"
+

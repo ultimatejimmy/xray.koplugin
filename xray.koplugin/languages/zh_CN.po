@@ -3243,3 +3243,18 @@ msgstr "岁"
 msgid "yes"
 msgstr "是"
 
+msgid "graph_fix_relation"
+msgstr "用AI修复"
+
+msgid "graph_fix_relation_desc"
+msgstr "AI将根据段落和您的备注修正关系。"
+
+msgid "graph_fix_relation_analyze"
+msgstr "修复"
+
+msgid "graph_fix_relation_done"
+msgstr "关系已更新。"
+
+msgid "graph_remove_relation"
+msgstr "移除"
+

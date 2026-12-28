@@ -3341,3 +3341,18 @@ msgstr "ans"
 msgid "yes"
 msgstr "Oui"
 
+msgid "graph_fix_relation"
+msgstr "Corriger avec l'IA"
+
+msgid "graph_fix_relation_desc"
+msgstr "L'IA corrigera la relation à partir du passage et de votre note."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Corriger"
+
+msgid "graph_fix_relation_done"
+msgstr "Relation mise à jour."
+
+msgid "graph_remove_relation"
+msgstr "Supprimer"
+

@@ -3243,3 +3243,18 @@ msgstr "éves"
 msgid "yes"
 msgstr "Igen"
 
+msgid "graph_fix_relation"
+msgstr "Javítás AI-val"
+
+msgid "graph_fix_relation_desc"
+msgstr "Az AI a részlet és a megjegyzés alapján javítja a kapcsolatot."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Javítás"
+
+msgid "graph_fix_relation_done"
+msgstr "Kapcsolat frissítve."
+
+msgid "graph_remove_relation"
+msgstr "Eltávolítás"
+

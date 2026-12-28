@@ -1709,7 +1709,7 @@ local function split_pair_label(label)
     return parts
 end
 
-function SeriesGraph:mergePairLabel(graph, a_id, b_id, label, ctx)
+function SeriesGraph:mergePairLabel(graph, a_id, b_id, label, ctx, is_between)
     if not graph or not a_id or not b_id or a_id == b_id then return nil end
     local parts = split_pair_label(label)
     if #parts == 0 then return nil end
@@ -1723,6 +1723,9 @@ function SeriesGraph:mergePairLabel(graph, a_id, b_id, label, ctx)
         graph.pair_labels[key] = entry
     end
     entry.aspects = entry.aspects or {}
+    if is_between and present(label) then
+        entry.between = trim(label)
+    end
     local gate = nil
     if type(ctx) == "table" then
         gate = copy_gate(ctx.visible_from)
@@ -2719,7 +2722,16 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                     end
                 else
                     local lang = self:relationLanguage(graph, ctx)
-                    local rela = present(item.rela) and trim(item.rela) or (present(item.type) and trim(item.type) or (lang and RelationLabels.associatedLabel(lang) or "Associated"))
+                    local between = present(item.between) and trim(item.between) or nil
+                    local from_role = present(item.from_role) and trim(item.from_role) or nil
+                    local to_role = present(item.to_role) and trim(item.to_role) or nil
+                    -- Backward compat: fall back to rela/reciprocal/label if new fields absent
+                    if not between and not from_role and not to_role then
+                        between = present(item.label) and trim(item.label) or nil
+                        from_role = present(item.rela) and trim(item.rela) or (present(item.type) and trim(item.type) or nil)
+                        to_role = present(item.reciprocal) and trim(item.reciprocal) or (present(item.to_rela) and trim(item.to_rela) or nil)
+                    end
+                    local rela = from_role or (present(item.rela) and trim(item.rela) or (present(item.type) and trim(item.type) or (lang and RelationLabels.associatedLabel(lang) or "Associated")))
                     if lang then
                         rela = RelationLabels.localize(rela, lang, from_p.sex) or rela
                     end
@@ -2731,19 +2743,32 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                             if lang and RelationLabels.needsLanguage(asso.rela, lang) then
                                 asso.rela = rela
                             end
+                            if between then asso.between_label = between end
+                            if from_role then asso.from_role = from_role end
+                            if to_role then asso.to_role = to_role end
                             break
                         end
                     end
                     local rel_ctx = relation_ctx(ctx, item)
                     rel_ctx.language = lang
-                    self:addAssociation(graph, from_p.id, to_p.id, rela, item.note, rel_ctx)
-                    local reciprocal = present(item.reciprocal) and trim(item.reciprocal)
-                        or (present(item.to_rela) and trim(item.to_rela) or nil)
-                    if reciprocal and lang then
-                        reciprocal = RelationLabels.localize(reciprocal, lang, to_p.sex) or reciprocal
-                    end
-                    if reciprocal and not roles_same(rela, reciprocal) then
-                        self:addAssociation(graph, to_p.id, from_p.id, reciprocal, item.note, rel_ctx)
+                    local asso = self:addAssociation(graph, from_p.id, to_p.id, rela, item.note, rel_ctx)
+                    if between then asso.between_label = between end
+                    if from_role then asso.from_role = from_role end
+                    if to_role then asso.to_role = to_role end
+                    -- Reverse direction for asymmetric relationships
+                    local reverse_role = to_role or present(item.reciprocal) and trim(item.reciprocal) or (present(item.to_rela) and trim(item.to_rela) or nil)
+                    if reverse_role and not between and not roles_same(rela, reverse_role) then
+                        if lang then
+                            reverse_role = RelationLabels.localize(reverse_role, lang, to_p.sex) or reverse_role
+                        end
+                        local rev_ctx = relation_ctx(ctx, item)
+                        rev_ctx.language = lang
+                        local rev_asso = self:addAssociation(graph, to_p.id, from_p.id, reverse_role, item.note, rev_ctx)
+                        if rev_asso then
+                            rev_asso.from_role = to_role
+                            rev_asso.to_role = from_role
+                            rev_asso.between_label = between
+                        end
                     end
                     if already then
                         stats.duplicates = stats.duplicates + 1
@@ -2751,7 +2776,16 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                         stats.added = stats.added + 1
                     end
                 end
-                if present(item.label) then
+                -- Merge pair label from `between` field (mutual/symmetric)
+                if present(item.between) then
+                    local label_ctx = relation_ctx(ctx, item)
+                    label_ctx.language = self:relationLanguage(graph, ctx)
+                    local label = item.between
+                    if label_ctx.language then
+                        label = RelationLabels.localize(item.between, label_ctx.language, from_p.sex) or item.between
+                    end
+                    self:mergePairLabel(graph, from_p.id, to_p.id, label, label_ctx, true)
+                elseif present(item.label) then
                     local label_ctx = relation_ctx(ctx, item)
                     label_ctx.language = self:relationLanguage(graph, ctx)
                     local label = item.label
@@ -2899,24 +2933,27 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                     local reverse = nil
                     for _, other in ipairs(graph.associations or {}) do
                         if other.from == asso.to and other.to == asso.from and self:isGateVisible(other.visible_from, ctx) then
-                            reverse = other.rela
+                            reverse = other
                             break
                         end
                     end
-                    local mutual = not reverse or roles_same(asso.rela, reverse)
+                    local mutual = (asso.between_label and present(asso.between_label)) or (reverse and reverse.between_label and present(reverse.between_label))
                     local pair_label = nil
                     if mutual then
                         local entry = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
-                        pair_label = entry and self:pairLabelAt(entry, ctx) or asso.rela
+                        pair_label = entry and self:pairLabelAt(entry, ctx) or asso.between_label or asso.rela
                     end
                     table.insert(rows, {
                         kind = "asso",
-                        role = asso.rela or "Associated",
+                        role = asso.from_role or asso.rela or "Associated",
                         other_id = asso.to,
                         note = asso.note,
                         outgoing = true,
                         mutual = mutual,
                         pair_label = pair_label,
+                        from_role = asso.from_role,
+                        to_role = asso.to_role,
+                        between_label = asso.between_label,
                     })
                 end
             elseif asso.to == person_id and visible_person(asso.from) then
@@ -2936,11 +2973,11 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                     local reverse = nil
                     for _, other in ipairs(graph.associations or {}) do
                         if other.from == asso.to and other.to == asso.from and self:isGateVisible(other.visible_from, ctx) then
-                            reverse = other.rela
+                            reverse = other
                             break
                         end
                     end
-                    local mutual = not reverse or roles_same(asso.rela, reverse)
+                    local mutual = (asso.between_label and present(asso.between_label)) or (reverse and reverse.between_label and present(reverse.between_label))
                     local already_mutual = false
                     if mutual then
                         for _, row in ipairs(rows) do
@@ -2954,16 +2991,19 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                         local pair_label = nil
                         if mutual then
                             local entry = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
-                            pair_label = entry and self:pairLabelAt(entry, ctx) or asso.rela
+                            pair_label = entry and self:pairLabelAt(entry, ctx) or asso.between_label or asso.rela
                         end
                         table.insert(rows, {
                             kind = "asso",
-                            role = asso.rela or "Associated",
+                            role = asso.to_role or asso.rela or "Associated",
                             other_id = asso.from,
                             note = asso.note,
                             outgoing = false,
                             mutual = mutual,
                             pair_label = pair_label,
+                            from_role = asso.from_role,
+                            to_role = asso.to_role,
+                            between_label = asso.between_label,
                         })
                     end
                 end
@@ -3053,6 +3093,9 @@ function SeriesGraph:snapshotAt(graph, ctx)
                 from = asso.from,
                 to = asso.to,
                 rela = asso.rela,
+                from_role = asso.from_role,
+                to_role = asso.to_role,
+                between_label = asso.between_label,
                 label = asso.label,
                 note = asso.note,
                 quote = asso.quote,
@@ -3395,10 +3438,14 @@ function SeriesGraph:importParsedGedcom(graph, parsed, ctx)
     for _, pair in ipairs(parsed.pair_labels or {}) do
         local from_id = pair.a and id_map[pair.a]
         local to_id = pair.b and id_map[pair.b]
-        if from_id and to_id and present(pair.label) then
-            self:mergePairLabel(graph, from_id, to_id, pair.label, {
-                visible_from = gate_from_ctx(ctx, default_chapter),
-            })
+        if from_id and to_id then
+            local gate_ctx = { visible_from = gate_from_ctx(ctx, default_chapter) }
+            if present(pair.between) then
+                self:mergePairLabel(graph, from_id, to_id, pair.between, gate_ctx, true)
+            end
+            if present(pair.label) then
+                self:mergePairLabel(graph, from_id, to_id, pair.label, gate_ctx)
+            end
         end
     end
 
@@ -3409,7 +3456,7 @@ function SeriesGraph:importParsedGedcom(graph, parsed, ctx)
             local key = asso.from .. ">" .. asso.to .. ">" .. tostring(asso.rela or "")
             local chapter = (first_seen.associations and first_seen.associations[key]) or default_chapter
             local before = #(graph.associations or {})
-            self:addAssociation(graph, from_id, to_id, asso.rela, asso.note, {
+            local new_asso = self:addAssociation(graph, from_id, to_id, asso.rela, asso.note, {
                 book_index = ctx.book_index,
                 chapter_index = chapter,
                 visible_from = gate_from_ctx(ctx, chapter),
@@ -3417,6 +3464,9 @@ function SeriesGraph:importParsedGedcom(graph, parsed, ctx)
                 note = asso.note,
                 label = asso.label,
             })
+            if present(asso.from_role) then new_asso.from_role = asso.from_role end
+            if present(asso.to_role) then new_asso.to_role = asso.to_role end
+            if present(asso.between_label) then new_asso.between_label = asso.between_label end
             if present(asso.label) then
                 self:mergePairLabel(graph, from_id, to_id, asso.label, {
                     visible_from = gate_from_ctx(ctx, chapter),

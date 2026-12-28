@@ -25,6 +25,10 @@ local function t(self, key, fallback)
     return fallback
 end
 
+local function present(val)
+    return type(val) ~= "nil" and val ~= "" and val ~= false
+end
+
 local function graph_store()
     return SeriesGraph:new()
 end
@@ -828,16 +832,17 @@ function M.relationSentence(self, person, other, row)
     local other_name = other and other.name or (row and row.other_id) or "?"
     local sentence = t(self, "graph_rel_sentence", "%s is %s of %s")
     if row and row.kind == "asso" then
-        if row.mutual then
-            local label = plural_pair_label(row.pair_label or row.role, self)
+        -- Prefer explicit from_role/to_role/between_label over legacy role/pair_label
+        if present(row.between_label) then
             local pair = t(self, "graph_rel_pair", "%s and %s are %s")
-            return pair:format(person_name, other_name, label)
+            return pair:format(person_name, other_name, row.between_label)
         end
-        local role = lower_role(row.role)
         if row.outgoing then
-            return sentence:format(person_name, role, other_name)
+            local role = row.from_role or row.role
+            return sentence:format(person_name, lower_role(role), other_name)
         end
-        return sentence:format(other_name, role, person_name)
+        local role = row.to_role or row.role
+        return sentence:format(other_name, lower_role(role), person_name)
     end
     local role
     if row and row.role == "spouse" then
@@ -904,13 +909,40 @@ function M:showCharacterRelationships(character, opts)
                     end
                 end,
                 hold_callback = function()
-                    if row.kind == "asso" and row.outgoing then
-                        store:removeAssociation(graph, person.id, row.other_id, row.role)
-                        store:save(ctx.slug, graph)
-                        if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
-                        self.active_graph_menu = nil
-                        self:showCharacterRelationships(character, opts)
-                    end
+                    local ButtonDialog = require("ui/widget/buttondialog")
+                    local dlg
+                    dlg = ButtonDialog:new{
+                        title = M.relationSentence(self, person, other, row),
+                        buttons = {
+                            {{
+                                text = t(self, "graph_fix_relation", "Fix with AI"),
+                                callback = function()
+                                    UIManager:close(dlg)
+                                    if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+                                    self.active_graph_menu = nil
+                                    self:_fixRelationshipWithAI(character, other_name, row, person, other, graph, ctx, store, opts)
+                                end,
+                            }},
+                            {{
+                                text = t(self, "graph_remove_relation", "Remove"),
+                                callback = function()
+                                    UIManager:close(dlg)
+                                    if row.kind == "asso" and row.outgoing then
+                                        store:removeAssociation(graph, person.id, row.other_id, row.role)
+                                        store:save(ctx.slug, graph)
+                                        if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+                                        self.active_graph_menu = nil
+                                        self:showCharacterRelationships(character, opts)
+                                    end
+                                end,
+                            }},
+                            {{
+                                text = t(self, "close", "Close"),
+                                callback = function() UIManager:close(dlg) end,
+                            }},
+                        },
+                    }
+                    UIManager:show(dlg)
                 end,
             })
         end
@@ -978,6 +1010,102 @@ function M:findBookCharacterForPerson(person)
         end
     end
     return nil
+end
+
+function M:_fixRelationshipWithAI(character, other_name, row, person, other, graph, ctx, store, opts)
+    opts = opts or {}
+    local dialog
+    dialog = InputDialog:new{
+        title = t(self, "graph_fix_relation", "Fix this relationship"),
+        input = "",
+        input_hint = "What is wrong? e.g. should be 'sibling' not 'spouse'",
+        description = t(self, "graph_fix_relation_desc", "The AI will correct the relationship from the passage and your note."),
+        buttons = {{
+            {
+                text = t(self, "cancel", "Cancel"),
+                callback = function() UIManager:close(dialog) end,
+            },
+            {
+                text = t(self, "graph_fix_relation_analyze", "Fix"),
+                is_enter_default = true,
+                callback = function()
+                    local note = dialog:getInputText() or ""
+                    UIManager:close(dialog)
+                    self:_runRelationshipFixAI(character, other_name, row, person, other, graph, ctx, store, opts, note)
+                end,
+            },
+        }},
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+end
+
+function M:_runRelationshipFixAI(character, other_name, row, person, other, graph, ctx, store, opts, note)
+    require("ui/network/manager"):runWhenOnline(function()
+        if self.destroyed or not self.ui or not self.ui.document then return end
+        local RichFields = require(plugin_path .. "xray_rich_fields")
+        local nctx = RichFields.narrativeContextForPlugin(self)
+        local current_page = _getCurrentPage(self)
+        if not self.chapter_analyzer then
+            self.chapter_analyzer = require(plugin_path .. "xray_chapteranalyzer"):new()
+        end
+        local passage = self.chapter_analyzer:getTextFromPageRange(
+            self.ui, math.max(1, current_page - 1), current_page, 12000) or ""
+        local DataStorage = require("datastorage")
+        local result_file = DataStorage:getSettingsDir() .. "/xray/rel_fix_" .. tostring(os.time()) .. ".json"
+        local progress = ButtonDialog:new{
+            modal = true,
+            title = t(self, "mention_correction_wait", "Reading this passage again..."),
+            buttons = {{{ text = t(self, "cancel", "Cancel"), callback = function() UIManager:close(progress) end }}},
+        }
+        UIManager:show(progress)
+        local sheet_a = ""
+        if self._characterSheetSummary then sheet_a = self:_characterSheetSummary(character) or "" end
+        local other_char = self:findBookCharacterForPerson(other)
+        local sheet_b = ""
+        if other_char and self._characterSheetSummary then sheet_b = self:_characterSheetSummary(other_char) or "" end
+        local pid = self.ai_helper:relationCorrectionAsync(
+            character.name, other_name, row.role or row.type or "",
+            note, passage, sheet_a, sheet_b, result_file)
+        if not pid then
+            UIManager:close(progress)
+            return
+        end
+        local started = os.time()
+        local function poll()
+            local data = self.ai_helper:checkAsyncResult(result_file, pid)
+            if data == nil then
+                if not self:isRequestTimedOut(started, 300) then
+                    UIManager:scheduleIn(2, poll)
+                else
+                    UIManager:close(progress)
+                end
+                return
+            end
+            UIManager:close(progress)
+            if data == false or type(data) ~= "table" or type(data.item) ~= "table" then
+                if type(data) == "table" and type(data.relations) == "table" and #data.relations > 0 then
+                    -- AI returned relations at top level
+                    self:mergeChapterDeltaRelations(data, {})
+                    UIManager:show(InfoMessage:new{ text = t(self, "graph_fix_relation_done", "Relationship updated."), timeout = 3 })
+                    if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+                    self.active_graph_menu = nil
+                    self:showCharacterRelationships(character, opts)
+                    return
+                end
+                UIManager:show(InfoMessage:new{ text = t(self, "character_correction_failed", "Could not correct the relationship."), timeout = 5 })
+                return
+            end
+            if type(data.item.relations) == "table" and #data.item.relations > 0 then
+                self:mergeChapterDeltaRelations({ relations = data.item.relations }, {})
+            end
+            UIManager:show(InfoMessage:new{ text = t(self, "graph_fix_relation_done", "Relationship updated."), timeout = 3 })
+            if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+            self.active_graph_menu = nil
+            self:showCharacterRelationships(character, opts)
+        end
+        UIManager:scheduleIn(2, poll)
+    end)
 end
 
 function M:showAddRelationshipDialog(character, person, graph, ctx, store, opts)

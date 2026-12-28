@@ -3243,3 +3243,18 @@ msgstr "rokov"
 msgid "yes"
 msgstr "Áno"
 
+msgid "graph_fix_relation"
+msgstr "Opraviť s AI"
+
+msgid "graph_fix_relation_desc"
+msgstr "AI opraví vzťah z pasáže a vašej poznámky."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Opraviť"
+
+msgid "graph_fix_relation_done"
+msgstr "Vzťah aktualizovaný."
+
+msgid "graph_remove_relation"
+msgstr "Odstrániť"
+

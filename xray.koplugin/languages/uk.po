@@ -3243,3 +3243,18 @@ msgstr "років"
 msgid "yes"
 msgstr "Так"
 
+msgid "graph_fix_relation"
+msgstr "Виправити з AI"
+
+msgid "graph_fix_relation_desc"
+msgstr "AI виправить стосунки за уривком і вашою нотаткою."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Виправити"
+
+msgid "graph_fix_relation_done"
+msgstr "Стосунки оновлено."
+
+msgid "graph_remove_relation"
+msgstr "Видалити"
+

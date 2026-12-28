@@ -3243,3 +3243,18 @@ msgstr "歳"
 msgid "yes"
 msgstr "はい"
 
+msgid "graph_fix_relation"
+msgstr "AIで修正"
+
+msgid "graph_fix_relation_desc"
+msgstr "AIが本文とメモから関係を修正します。"
+
+msgid "graph_fix_relation_analyze"
+msgstr "修正"
+
+msgid "graph_fix_relation_done"
+msgstr "関係を更新しました。"
+
+msgid "graph_remove_relation"
+msgstr "削除"
+

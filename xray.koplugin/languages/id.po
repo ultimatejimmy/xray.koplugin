@@ -3243,3 +3243,18 @@ msgstr "tahun"
 msgid "yes"
 msgstr "Ya"
 
+msgid "graph_fix_relation"
+msgstr "Perbaiki dengan AI"
+
+msgid "graph_fix_relation_desc"
+msgstr "AI akan memperbaiki hubungan dari kutipan dan catatan Anda."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Perbaiki"
+
+msgid "graph_fix_relation_done"
+msgstr "Hubungan diperbarui."
+
+msgid "graph_remove_relation"
+msgstr "Hapus"
+

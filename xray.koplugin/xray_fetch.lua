@@ -3932,6 +3932,29 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         return findEntity(list, name, aliases)
     end
 
+    -- Cross-list dedup: check if a term name matches an existing character name or alias.
+    -- Prevents character nicknames/aliases from being misclassified as standalone terms.
+    local function findCharacterByNameOrAlias(name)
+        local n_target = norm(name)
+        if n_target == "" then return nil end
+        if type(self.characters) ~= "table" then return nil end
+        for _, c in ipairs(self.characters) do
+            if story_match_ok(c) and norm(c.name) == n_target then return c end
+            if c.aliases and type(c.aliases) == "table" then
+                for _, a in ipairs(c.aliases) do
+                    if story_match_ok(c) and norm(a) == n_target then return c end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function story_match_ok(e)
+        if not is_anthology or not ch_story_id then return true end
+        local ex_st = e.story_id or (self.resolveEntityStory and self:resolveEntityStory(e))
+        return ex_st == ch_story_id
+    end
+
 -- Module-level name normalization shared by the entity index and merge logic.
 local function norm(s)
     if not s then return "" end
@@ -4435,28 +4458,43 @@ end
                     end
                     end
                 else
-                    new_terms = new_terms + 1
-                    local states, full_desc = buildDeltaEntityStates(t, first_page, first_pct, full_page, full_pct)
+                    -- Cross-list dedup: if this term name matches a character name or alias,
+                    -- it's a character nickname/alias, not a standalone term. Add it as an alias.
+                    local char_match = findCharacterByNameOrAlias(t.name)
+                    if char_match then
+                        if not char_match.aliases then char_match.aliases = {} end
+                        local already_alias = false
+                        for _, a in ipairs(char_match.aliases) do
+                            if norm(a) == norm(t.name) then already_alias = true; break end
+                        end
+                        if not already_alias then
+                            table.insert(char_match.aliases, t.name)
+                            updated_terms = updated_terms + 1
+                        end
+                    else
+                        new_terms = new_terms + 1
+                        local states, full_desc = buildDeltaEntityStates(t, first_page, first_pct, full_page, full_pct)
 
-                    table.insert(self.terms, {
-                        id = t.id or makeId("term", t.name),
-                        name = t.name,
-                        definition = full_desc,
-                        description = full_desc,
-                        story_id = ch_story_id,
-                        story_title = ch_story_title,
-                        visible_from = {
-                            chapter_index = chapter_idx,
-                            chapter_title = ch_title,
-                            page_hint = first_page,
-                            chapter_pct = first_pct,
-                            ch_start_page = ch_page,
-                            ch_end_page = ch_end_page,
-                            xpointer = ch_xp
-                        },
-                        states = states
-                    })
-                    self:indexNewEntity("terms", self.terms[#self.terms])
+                        table.insert(self.terms, {
+                            id = t.id or makeId("term", t.name),
+                            name = t.name,
+                            definition = full_desc,
+                            description = full_desc,
+                            story_id = ch_story_id,
+                            story_title = ch_story_title,
+                            visible_from = {
+                                chapter_index = chapter_idx,
+                                chapter_title = ch_title,
+                                page_hint = first_page,
+                                chapter_pct = first_pct,
+                                ch_start_page = ch_page,
+                                ch_end_page = ch_end_page,
+                                xpointer = ch_xp
+                            },
+                            states = states
+                        })
+                        self:indexNewEntity("terms", self.terms[#self.terms])
+                    end
                 end
             end
         end

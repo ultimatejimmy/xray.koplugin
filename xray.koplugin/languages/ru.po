@@ -3243,3 +3243,18 @@ msgstr "лет"
 msgid "yes"
 msgstr "Да"
 
+msgid "graph_fix_relation"
+msgstr "Исправить с ИИ"
+
+msgid "graph_fix_relation_desc"
+msgstr "ИИ исправит отношения по отрывку и вашей заметке."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Исправить"
+
+msgid "graph_fix_relation_done"
+msgstr "Отношения обновлены."
+
+msgid "graph_remove_relation"
+msgstr "Удалить"
+

@@ -3243,3 +3243,18 @@ msgstr "godina"
 msgid "yes"
 msgstr "Да"
 
+msgid "graph_fix_relation"
+msgstr "Исправи са ИИ"
+
+msgid "graph_fix_relation_desc"
+msgstr "ИИ ће исправити однос из одломка и ваше белешке."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Исправи"
+
+msgid "graph_fix_relation_done"
+msgstr "Однос ажуриран."
+
+msgid "graph_remove_relation"
+msgstr "Уклони"
+

@@ -187,6 +187,15 @@ function Gedcom.write(snapshot, opts)
         for _, asso in ipairs(asso_of[id] or {}) do
             table.insert(lines, "1 ASSO " .. Gedcom.pointer(asso.to))
             table.insert(lines, "2 RELA " .. ged_escape(asso.rela or "Associated"))
+            if present(asso.from_role) then
+                table.insert(lines, "2 FROM " .. ged_escape(asso.from_role))
+            end
+            if present(asso.to_role) then
+                table.insert(lines, "2 TO " .. ged_escape(asso.to_role))
+            end
+            if present(asso.between_label) then
+                table.insert(lines, "2 BETW " .. ged_escape(asso.between_label))
+            end
             if present(asso.label) then
                 table.insert(lines, "2 _LABL " .. ged_escape(asso.label))
             end
@@ -245,6 +254,9 @@ function Gedcom.write(snapshot, opts)
             table.insert(lines, string.format("0 @P%04d@ _PAIR", pair_index))
             table.insert(lines, "1 FROM " .. Gedcom.pointer(pair.a))
             table.insert(lines, "1 TO " .. Gedcom.pointer(pair.b))
+            if present(pair.between) then
+                table.insert(lines, "1 BETW " .. ged_escape(pair.between))
+            end
             table.insert(lines, "1 LABL " .. ged_escape(pair.label))
             table.insert(lines, "")
         end
@@ -431,6 +443,12 @@ function Gedcom.parse(text)
                     elseif sub and sub.to then
                         if level == 2 and tag == "RELA" then
                             sub.rela = trim(value)
+                        elseif level == 2 and tag == "FROM" then
+                            sub.from_role = trim(value)
+                        elseif level == 2 and tag == "TO" then
+                            sub.to_role = trim(value)
+                        elseif level == 2 and tag == "BETW" then
+                            sub.between_label = trim(value)
                         elseif level == 2 and tag == "_LABL" then
                             sub.label = trim(value)
                         elseif level == 2 and tag == "NOTE" then
@@ -446,6 +464,8 @@ function Gedcom.parse(text)
                         record.a = Gedcom.pointerId(value)
                     elseif level == 1 and tag == "TO" then
                         record.b = Gedcom.pointerId(value)
+                    elseif level == 1 and tag == "BETW" then
+                        record.between = trim(value)
                     elseif level == 1 and tag == "LABL" then
                         record.label = trim(value)
                     end
@@ -536,6 +556,9 @@ function Gedcom.parse(text)
                     from = id,
                     to = asso.to,
                     rela = asso.rela or "Associated",
+                    from_role = asso.from_role,
+                    to_role = asso.to_role,
+                    between_label = asso.between_label,
                     label = asso.label,
                     note = (#(asso.notes or {}) > 0) and table.concat(asso.notes, "\n") or nil,
                     quote = asso.quote,

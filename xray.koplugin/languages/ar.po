@@ -3243,3 +3243,18 @@ msgstr "سنة"
 msgid "yes"
 msgstr "نعم"
 
+msgid "graph_fix_relation"
+msgstr "إصلاح بالذكاء الاصطناعي"
+
+msgid "graph_fix_relation_desc"
+msgstr "سيقوم الذكاء الاصطناعي بتصحيح العلاقة من المقطع وملاحظتك."
+
+msgid "graph_fix_relation_analyze"
+msgstr "إصلاح"
+
+msgid "graph_fix_relation_done"
+msgstr "تم تحديث العلاقة."
+
+msgid "graph_remove_relation"
+msgstr "إزالة"
+

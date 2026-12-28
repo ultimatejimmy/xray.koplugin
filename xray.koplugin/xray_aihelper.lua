@@ -2775,6 +2775,31 @@ function AIHelper:characterSheetCorrectionPrompt(name, issue, passage, story_dat
     }, "\n"))
 end
 
+function AIHelper:relationCorrectionPrompt(name_a, name_b, rel_type, user_note, passage, sheet_a, sheet_b)
+    return self:sanitize_utf8(table.concat({
+        "The reader reports an error in a relationship between two characters. Fix the relationship using ONLY the passage and the reader note.",
+        "Character A: " .. tostring(name_a or ""),
+        "Character B: " .. tostring(name_b or ""),
+        "Current relation type: " .. tostring(rel_type or ""),
+        "Reader note: " .. tostring(user_note or ""),
+        "Sheet A summary: " .. tostring(sheet_a or ""),
+        "Sheet B summary: " .. tostring(sheet_b or ""),
+        "PASSAGE:",
+        tostring(passage or ""),
+        "Return ONLY JSON with the corrected relation:",
+        '{"relations":[{"kind":"FAM","type":"","from":"","to":"","rela":"","note":"","quote":""}]}',
+        self:getTargetLanguageMandate(),
+        self:relationLanguageInstruction(),
+    }, "\n"))
+end
+
+function AIHelper:relationCorrectionAsync(name_a, name_b, rel_type, user_note, passage, sheet_a, sheet_b, result_file)
+    local prompt = self:relationCorrectionPrompt(name_a, name_b, rel_type, user_note, passage, sheet_a, sheet_b)
+    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt)
+    if not requests then return nil, error_code, error_msg end
+    return self:makeRequestAsync(requests, result_file)
+end
+
 function AIHelper:characterSheetCorrectionAsync(name, issue, passage, story_date, sheet_summary, result_file)
     local prompt = self:characterSheetCorrectionPrompt(name, issue, passage, story_date, sheet_summary)
     local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt)
@@ -3425,18 +3450,16 @@ function AIHelper:chapterDeltaRelationsInstruction(batch)
         "- For child, `from` is the child and `to` is the parent.",
         "- For grandparent, `from` is the grandparent and `to` is the grandchild.",
         "- For uncle or aunt, `from` is the uncle or aunt and `to` is the niece or nephew.",
-        "- ASSO needs a short rela: the role of `from` toward `to`, a few words, written in the output language, plus a note or quote that makes the link concrete. Name roles such as ally, rival, mentor, or servant in that language, never as English words unless the output language is English.",
-        "- If `to` has a different role toward `from`, put that other role in `reciprocal`. Example: from Adam, to Philippe, rela \"Chambellan\", reciprocal \"Maître\".",
-        "- Leave reciprocal empty when both directions use the same name. Gendered pairs such as amant/amante are the same relation, not two different roles.",
+        "- ASSO needs `from_role`: the role of `from` toward `to`, and `to_role`: the role of `to` toward `from`, both written in the output language. Name roles such as ally, rival, mentor, or servant in that language, never as English words unless the output language is English.",
+        "- For mutual/symmetric relationships (e.g. married, friends, siblings), use `between`: one short shared label for the pair, written in the output language.",
+        "- For directed relationships where each person has a different role toward the other, set `from_role` and `to_role` separately and leave `between` empty.",
+        "- Example ASSO: {\"kind\":\"ASSO\",\"type\":\"asso\",\"from\":\"Adam\",\"to\":\"Philippe\",\"from_role\":\"Chambellan\",\"to_role\":\"Maître\",\"between\":\"\",\"note\":\"\",\"quote\":\"\"}",
+        "- Example FAM mutual: {\"kind\":\"FAM\",\"type\":\"spouse\",\"from\":\"Name A\",\"to\":\"Name B\",\"from_role\":\"\",\"to_role\":\"\",\"between\":\"married\",\"note\":\"\",\"quote\":\"\"}",
         "- Write one relation object per pair. Do not emit the reverse link as a second object.",
-        "- Never join the two directions into one rela such as \"Chambellan et maître\". Use \" / \" only for several aspects of the same pair, for example \"amis / amants\".",
-        "- Every relation needs a `label`: one short undirected phrase for the pair, in the output language, when the pair is named the same both ways. The examples below show the form only; write the actual words in the output language.",
-        "- For a directed pair whose two roles differ, label may stay empty. The two roles are shown near each person.",
-        "- The label and the roles must match what THIS chapter establishes. Do not invent an aspect, and do not write two directional sentences.",
         "- Include a short quote from this chapter when the text supports the link.",
         "- Skip uncertain guesses. Other links are welcome only when they are real and evidenced. If this chapter establishes no relationship, return an empty relations array.",
         "- Add a `relations` array to " .. scope .. ":",
-        '"relations":[{"kind":"ASSO","type":"asso","from":"Name A","to":"Name B","rela":"Chambellan","reciprocal":"Maître","label":"","note":"","quote":""},{"kind":"FAM","type":"sibling","from":"Name A","to":"Name B","rela":"","reciprocal":"","label":"frères","note":"","quote":""}]',
+        '"relations":[{"kind":"ASSO","type":"asso","from":"Adam","to":"Philippe","from_role":"Chambellan","to_role":"Maître","between":"","note":"","quote":""},{"kind":"FAM","type":"spouse","from":"Name A","to":"Name B","from_role":"","to_role":"","between":"married","note":"","quote":""}]',
     }, "\n")
 end
 

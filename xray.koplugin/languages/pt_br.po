@@ -3255,3 +3255,18 @@ msgstr "anos"
 msgid "yes"
 msgstr "Sim"
 
+msgid "graph_fix_relation"
+msgstr "Corrigir com IA"
+
+msgid "graph_fix_relation_desc"
+msgstr "A IA corrigirá a relação a partir do trecho e da sua nota."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Corrigir"
+
+msgid "graph_fix_relation_done"
+msgstr "Relação atualizada."
+
+msgid "graph_remove_relation"
+msgstr "Remover"
+

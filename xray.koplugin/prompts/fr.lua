@@ -94,6 +94,7 @@ ALGORITHME POUR LES TERMES :
 Étape 2. Si fiction ou anthologie : extrayez {NUM_TERMS} éléments significatifs de construction d'univers qu'un nouveau lecteur aurait besoin de se voir expliquer — tels que des factions inventées, des organisations, des systèmes de magie, des technologies, des créatures, des langues ou des légendes propres à l'univers.
    - N'incluez PAS de noms de personnages ou de noms de lieux (ceux-ci sont suivis séparément).
    - N'extrayez PAS de mots ou de concepts courants du monde réel.
+   - N'extrayez PAS de surnoms, alias ou noms informels de personnages comme des termes. Si un nom désigne une personne (même informellement), mettez-le dans new_characters avec le nom dans `aliases`, pas comme un nouvel élément de new_terms.
    - Utilisez des catégories appropriées : Faction, Système de magie, Technologie, Créature, Organisation, Légende, Langue.
 Étape 3. Incluez ce que l'acronyme/l'expression signifie dans « expanded ». S'il ne s'agit pas d'un acronyme/d'une expression, répétez le nom.
 Étape 4. N'incluez PAS de mots courants de la vie quotidienne.
@@ -495,7 +496,9 @@ FORMAT JSON REQUIS :
       "type": "spouse",
       "from": "Nom A",
       "to": "Nom B",
-      "rela": "",
+      "from_role": "mari",
+      "to_role": "femme",
+      "between": "mariés",
       "note": "",
       "quote": "Court extrait de ce chapitre"
     }
@@ -618,7 +621,9 @@ FORMAT JSON REQUIS :
           "type": "spouse",
           "from": "Nom A",
           "to": "Nom B",
-          "rela": "",
+          "from_role": "mari",
+          "to_role": "femme",
+          "between": "mariés",
           "note": "",
           "quote": "Court extrait de ce chapitre"
         }

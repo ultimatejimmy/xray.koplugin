@@ -93,6 +93,7 @@ Step 0. Declare "book_type" as "fiction", "non_fiction", or "anthology" at the J
 Step 1. If non_fiction: extract {NUM_TERMS} significant technical terms, acronyms, jargon, or concepts readers would not know without specialized knowledge. Use appropriate categories like Acronym, Technical Term, Concept, or Jargon.
 Step 2. If fiction or anthology: extract {NUM_TERMS} significant world-building elements that a new reader would need explained—such as invented factions, organizations, magic systems, technologies, creatures, languages, or in-universe lore.
    - Do NOT include character names or location names (those are tracked separately).
+   - Do NOT extract character nicknames, aliases, or informal names as terms. If a name refers to a person (even informally), put it in new_characters with the name in `aliases`, not as a new_terms entry.
    - DO NOT extract real-world common words or concepts.
    - Use appropriate categories: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
 Step 3. Include what the acronym/phrase stands for in "expanded". If not an acronym/phrase, repeat the name.

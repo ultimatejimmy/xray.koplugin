@@ -3243,3 +3243,18 @@ msgstr "yaş"
 msgid "yes"
 msgstr "Evet"
 
+msgid "graph_fix_relation"
+msgstr "AI ile düzelt"
+
+msgid "graph_fix_relation_desc"
+msgstr "AI, alıntı ve notunuza göre ilişkiyi düzeltecek."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Düzelt"
+
+msgid "graph_fix_relation_done"
+msgstr "İlişki güncellendi."
+
+msgid "graph_remove_relation"
+msgstr "Kaldır"
+

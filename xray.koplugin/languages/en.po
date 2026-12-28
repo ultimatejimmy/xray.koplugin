@@ -2513,3 +2513,18 @@ msgstr "years"
 msgid "yes"
 msgstr "Yes"
 
+msgid "graph_fix_relation"
+msgstr "Fix with AI"
+
+msgid "graph_fix_relation_desc"
+msgstr "The AI will correct the relationship from the passage and your note."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Fix"
+
+msgid "graph_fix_relation_done"
+msgstr "Relationship updated."
+
+msgid "graph_remove_relation"
+msgstr "Remove"
+
