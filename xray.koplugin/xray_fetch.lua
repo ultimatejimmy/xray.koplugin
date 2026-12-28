@@ -6128,12 +6128,20 @@ function M:_characterSheetSummary(character)
     character = character or {}
     local desc = tostring(character.description or ""):sub(1, 420)
     return string.format(
-        "name=%s | age=%s | birth=%s | role=%s | occupation=%s | %s",
+        "name=%s | age=%s | birth=%s | birth_place=%s | death=%s | death_place=%s | role=%s | occupation=%s | first_mention=%s | aliases=%s | physical=%s | mental=%s | opinions=%s | %s",
         tostring(character.name or ""),
         tostring(character.age or ""),
         tostring(character.birth_date or ""),
+        tostring(character.birth_place or ""),
+        tostring(character.death_date or ""),
+        tostring(character.death_place or ""),
         tostring(character.role or ""),
         tostring(character.occupation or ""),
+        tostring(character.first_mention or ""),
+        tostring(table.concat(character.aliases or {}, ", ")),
+        tostring(character.physical_traits or ""),
+        tostring(character.mental_traits or ""),
+        tostring(character.opinions or ""),
         desc
     )
 end
@@ -6224,7 +6232,15 @@ function M:_runCharacterSheetCorrectionAI(character, opts)
                 return
             end
             RichFields.mergeCharacterRichFields(character, data.item, {})
+            -- Merge aliases if AI provided them (even empty array means clear)
+            if type(data.item.aliases) == "table" then
+                character.aliases = data.item.aliases
+            end
             RichFields.reconcileBirthAtStoryTime(character, self, (opts.user_hint or "") .. " " .. tostring(data.item.description or ""))
+            -- Merge corrected relations into the series graph if provided
+            if type(data.item.relations) == "table" and #data.item.relations > 0 and self.mergeChapterDeltaRelations then
+                pcall(function() self:mergeChapterDeltaRelations({ relations = data.item.relations }, {}) end)
+            end
             self.book_data = self.book_data or {}
             self.book_data.characters = self.characters
             local doc_file = self.ui.document.file

@@ -2761,11 +2761,16 @@ function AIHelper:characterSheetCorrectionPrompt(name, issue, passage, story_dat
         "Story date for this chapter if known: " .. tostring(story_date or "unknown"),
         "Current sheet summary:",
         tostring(sheet_summary or ""),
-        "Keep the same person. Return a corrected sheet. birth_date must match stated age at the story date.",
+        "Keep the same person. Return a corrected sheet. If the reader's note specifies a birth date, use that exact date even if it conflicts with the stated age.",
+        "You may also correct any field (aliases, physical_traits, mental_traits, opinions, decisive_actions, first_mention, birth_place, death_date, death_place, quotes, events, relations) if the reader's note or passage supports it.",
+        self:relationLanguageInstruction(),
+        "For relations, return an array of {kind, type, from, to, rela, note, quote} objects.",
+        "  kind: 'FAM' or 'ASSO'. type: specific relation (spouse, parent, child, sibling, friend, enemy, etc.).",
+        "  from/to: names of the two people (must match known characters). rela/note/quote: text in the output language.",
         "PASSAGE:",
         tostring(passage or ""),
         "Return ONLY JSON:",
-        '{"item":{"name":"","role":"","description":"","gender":"","occupation":"","age":"","birth_date":"","birth_estimated":true}}',
+        '{"item":{"name":"","role":"","description":"","gender":"","occupation":"","age":"","birth_date":"","birth_estimated":true,"birth_place":"","death_date":"","death_place":"","first_mention":"","aliases":[],"physical_traits":"","mental_traits":"","opinions":"","decisive_actions":"","quotes":[],"events":[],"relations":[{"kind":"FAM","type":"spouse","from":"","to":"","rela":"","note":"","quote":""}]}}',
         self:getTargetLanguageMandate(),
     }, "\n"))
 end
@@ -3451,6 +3456,17 @@ function AIHelper:chapterDeltaIdentityInstruction(batch)
     }, "\n")
 end
 
+function AIHelper:chapterDeltaSpoilerFreeInstruction(batch)
+    return table.concat({
+        "SPOILER-FREE BASE FIELDS:",
+        "- For NEW characters, the base `description` and `role` must contain ONLY information available at the character's first introduction in this chapter.",
+        "- Do NOT include future revelations, secrets, plot twists, or later developments in the base `description` or `role`.",
+        "- Any new information revealed later in the chapter or book must go into `character_state_updates` with a proper `page` marker, not into the base fields.",
+        "- The base `role` must reflect only the character's role at first introduction (e.g. 'Stranger', 'Merchant'), not later status changes (e.g. 'father of a male child').",
+        "- State updates carry the evolving role/description gated by `page`. The base fields stay as intro-only information.",
+    }, "\n")
+end
+
 function AIHelper:chapterDeltaRichFieldsInstruction(batch)
     local scope = batch and "each chapter object in this batch" or "this chapter JSON object"
     return table.concat({
@@ -3481,6 +3497,7 @@ local function chapter_stable_instructions(helper, batch)
         helper:chapterDeltaRelationsInstruction(batch),
         helper:relationLanguageInstruction(),
         helper:chapterDeltaRichFieldsInstruction(batch),
+        helper:chapterDeltaSpoilerFreeInstruction(batch),
     }, "\n\n")
 end
 

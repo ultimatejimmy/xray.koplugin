@@ -1294,7 +1294,9 @@ function XRayPlugin:checkPrefetchHorizon()
     local cur_story = is_anthology and self.getCurrentStory and self:getCurrentStory(cur_page)
 
     local target_chapters = {}
-    local function queue_chapter(ch, index, already_only)
+    -- queue_chapter(ch, index, repair_only): repair_only=true means only queue
+    -- if already fetched (companion repair); false = auto-scan new chapters too.
+    local function queue_chapter(ch, index, repair_only)
         if not ch then return false end
         if self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or "") then
             return false
@@ -1329,8 +1331,8 @@ function XRayPlugin:checkPrefetchHorizon()
                 end
             end
         end
-        self:log(string.format("[XRayTRACE] horizon queue_chapter idx=%s title='%s' page=%s already_only=%s already=%s", tostring(index), tostring(ch.title), tostring(ch.page), tostring(already_only), tostring(already)))
-        if already_only and not already then return false end
+        self:log(string.format("[XRayTRACE] horizon queue_chapter idx=%s title='%s' page=%s repair_only=%s already=%s", tostring(index), tostring(ch.title), tostring(ch.page), tostring(repair_only), tostring(already)))
+        if repair_only and not already then return false end
         local needs_pass
         if not already then
             needs_pass = true
@@ -1361,9 +1363,8 @@ function XRayPlugin:checkPrefetchHorizon()
         return true
     end
 
-    -- The chapter being read is already visible on the companion. Repair it in
-    -- the background when its frieze, places, or relations are still incomplete.
-    queue_chapter(expanded_toc[cur_chap_idx], cur_chap_idx, true)
+    -- Current chapter: only queue if already fetched (companion repair), never auto-scan.
+    queue_chapter(expanded_toc[cur_chap_idx], cur_chap_idx, true)  -- repair_only=true
 
     local end_idx = math.min(#expanded_toc, cur_chap_idx + horizon)
     for i = cur_chap_idx + 1, end_idx do
@@ -1375,8 +1376,8 @@ function XRayPlugin:checkPrefetchHorizon()
         queue_chapter(ch, i, false)
     end
 
-    -- One already-read chapter per pass, so earlier friezes can catch up without
-    -- starting a long scan. Later unread chapters stay out of this repair.
+    -- One previously-scanned chapter per pass for companion repair (catch up on
+    -- incomplete frieze/places/relations). Later unread chapters are not repaired here.
     if #target_chapters < 3 then
         for i = 1, cur_chap_idx - 1 do
             if queue_chapter(expanded_toc[i], i, true) then

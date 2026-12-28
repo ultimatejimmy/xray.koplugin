@@ -244,8 +244,9 @@ function M.mergeCharacterRichFields(character, src, gate)
     if M.mergeQuotes(character, src.quotes or src.spoken_quotes or src.important_quotes) > 0 then
         changed = true
     end
-    if present(src.first_mention) then
-        if merge_text(character, "first_mention", src.first_mention) then changed = true end
+    if present(src.first_mention) and not present(character.first_mention) then
+        character.first_mention = trim(src.first_mention)
+        changed = true
     elseif present(src.evidence) and not present(character.first_mention) then
         character.first_mention = trim(src.evidence)
         changed = true
