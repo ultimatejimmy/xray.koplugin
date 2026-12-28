@@ -681,7 +681,9 @@ function M:mergeChapterDeltaRelations(delta, opts)
             stats.added = (stats.added or 0) + (extra.added or 0)
         end
     end
-    store:save(ctx.slug, graph)
+    UIManager:scheduleIn(0, function()
+        pcall(function() store:save(ctx.slug, graph) end)
+    end)
     self._series_graph = graph
     self._series_graph_ctx = ctx
     local cache = opts.cache or self.book_data

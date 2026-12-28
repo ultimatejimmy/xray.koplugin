@@ -9,6 +9,23 @@ local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local conductor = require(plugin_path .. "xray_conductor")
+local XRayLogger = require(plugin_path .. "xray_logger")
+
+local function log(msg)
+    pcall(function()
+        if type(XRayLogger) == "table" and XRayLogger.log then XRayLogger:log(msg)
+        elseif type(logger) == "table" and logger.log then logger:log(msg)
+        elseif type(logger) == "function" then logger(msg) end
+    end)
+end
+
+local function warn(msg)
+    pcall(function()
+        if type(XRayLogger) == "table" and XRayLogger.warn then XRayLogger:warn(msg)
+        elseif type(logger) == "table" and logger.warn then logger.warn(msg)
+        elseif type(logger) == "function" then logger(msg) end
+    end)
+end
 
 local function bookHasEntities(b, sm)
     if not b or type(b) ~= "table" then return false end
@@ -48,6 +65,39 @@ local function _chapterScanToast(text, timeout)
 end
 
 local M = {}
+
+log("XRayFetch BUILD force-assign-1705")
+
+-- Some call paths pass a plugin/self that predates the hash-index helpers; attach
+-- the module implementations so fast lookups and index rebuilds always work.
+local FETCH_FUNCTION_NAMES = {
+    "mergeSequentialChapterDelta",
+    "queueSequentialChapterScan",
+    "findEntityFast",
+    "rebuildEntityIndex",
+    "indexNewEntity",
+}
+
+-- Some call paths pass a plugin/self that predates the hash-index helpers or holds
+-- stale copies of these functions; pin the current module implementations so the
+-- merge always uses the index builders and never hits a nil method.
+local function ensure_entity_helpers(self)
+    if type(self) ~= "table" then return end
+    log(string.format("XRayFetch ENSURE self=%s M.index=%s self.index=%s M.rebuild=%s self.rebuild=%s",
+        tostring(self), tostring(M.indexNewEntity ~= nil), tostring(self.indexNewEntity ~= nil),
+        tostring(M.rebuildEntityIndex ~= nil), tostring(self.rebuildEntityIndex ~= nil)))
+    local changed = 0
+    for _, k in ipairs(FETCH_FUNCTION_NAMES) do
+        local v = M[k]
+        if type(v) == "function" and self[k] ~= v then
+            self[k] = v
+            changed = changed + 1
+        end
+    end
+    if changed > 0 and self.log then
+        self:log(string.format("XRayPlugin: Refreshed %d fetch functions on self", changed))
+    end
+end
 
 function M:isRequestTimedOut(started_at, timeout_seconds)
     return os.difftime(os.time(), started_at or os.time()) >= timeout_seconds
@@ -696,7 +746,7 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
             self.bg_fetch_pending = false
             local msg = string.format("XRayPlugin: Available memory is critically low (%d KB < 30 MB), skipping background fetch to prevent OOM", avail_kb or 0)
             self:log(msg)
-            logger.warn(msg)
+warn(msg)
             notifyComplete(false, "low_memory", msg)
             return
         end
@@ -1202,7 +1252,13 @@ function M:flushSeriesSync()
             pending.has_explicit_index
         )
         self:log("XRayPlugin: Flushed deferred series sync for " .. tostring(pending.slug))
-        if self.scheduleRebuildSeriesGraphFromCaches then
+        local reusable = self.seriesGraphIsReusable and self:seriesGraphIsReusable()
+        if reusable then
+            self:log("XRayPlugin: Series graph current; skipping rebuild")
+        elseif self._details_sheet_open then
+            self:log("XRayPlugin: Series graph rebuild deferred while details sheet is open")
+            self._pending_series_graph_rebuild = true
+        elseif self.scheduleRebuildSeriesGraphFromCaches then
             pcall(function() self:scheduleRebuildSeriesGraphFromCaches() end)
         elseif self.syncSeriesGraphFromBook then
             pcall(function() self:syncSeriesGraphFromBook() end)
@@ -3574,6 +3630,7 @@ function M:mergeCompanionRepairDelta(delta_data, chapter, chapter_idx)
     if type(delta_data) ~= "table" then return end
     chapter = chapter or {}
     chapter_idx = chapter_idx or chapter.narrative_chapter or chapter.toc_index or 1
+    self:log(string.format("[XRayTRACE] mergeCompanionRepairDelta ch='%s' idx=%s (COMPANION REPAIR RUN)", tostring(chapter.title), tostring(chapter_idx)))
     if self.mergeChapterRichFieldsFromDelta then
         self:mergeChapterRichFieldsFromDelta(delta_data, chapter, chapter_idx, {
             book_index = self.book_data and (self.book_data.series_index or self.book_data.book_index),
@@ -3592,7 +3649,31 @@ function M:mergeCompanionRepairDelta(delta_data, chapter, chapter_idx)
         tostring(chapter.title or "?"), tostring(chapter_idx)))
 end
 
-function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_checkpoint)
+local function sortStates(states)
+    if not states or #states <= 1 then return end
+    table.sort(states, function(s1, s2)
+        local ch1, ch2 = s1.chapter_index or 0, s2.chapter_index or 0
+        if ch1 ~= ch2 then return ch1 < ch2 end
+        local p1, p2 = s1.page_hint or 0, s2.page_hint or 0
+        if p1 ~= p2 then return p1 < p2 end
+        return (s1.chapter_pct or 0) < (s2.chapter_pct or 0)
+    end)
+end
+
+local function sortAllEntityStates()
+    for _, list in ipairs({ self.characters, self.locations, self.terms, self.historical_figures }) do
+        if type(list) == "table" then
+            for _, e in ipairs(list) do
+                if e and e.states then sortStates(e.states) end
+            end
+        end
+    end
+end
+
+function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_checkpoint, defer_sort)
+    ensure_entity_helpers(self)
+    log(string.format("XRayFetch MERGE START self=%s M.index=%s self.index=%s",
+        tostring(self), tostring(M.indexNewEntity ~= nil), tostring(self.indexNewEntity ~= nil)))
     if not delta_data or type(delta_data) ~= "table" then return end
     if type(chapter) == "number" then
         chapter = { toc_index = chapter, page = chapter_idx }
@@ -3607,6 +3688,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
     end
     if narrative ~= nil then chapter_idx = narrative end
     local ch_title = chapter.title or ("Chapter " .. tostring(chapter_idx))
+    self:log(string.format("[XRayTRACE] mergeSequentialChapterDelta ch='%s' idx=%s (delta merge RUN)", tostring(chapter.title), tostring(chapter_idx)))
     local ch_page = tonumber(chapter.page)
     local ch_end_page = tonumber(chapter.end_page) or ch_page
     if ch_page and ch_end_page and ch_end_page < ch_page then
@@ -3661,6 +3743,17 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                 delta_data[key] = self:filterDeletedItems(delta_data[key], category, ch_story_id)
             end
         end
+    end
+
+    -- Rebuild the entity name index once per batch merge so lookups are O(1) instead of O(n).
+    local rebuild_fn = self.rebuildEntityIndex or M.rebuildEntityIndex
+    if rebuild_fn then
+        local ok_rebuild, err_rebuild = pcall(function() rebuild_fn(self) end)
+        if not ok_rebuild then
+            self:log("XRayPlugin: ENTITY INDEX REBUILD ERROR: " .. tostring(err_rebuild))
+        end
+    else
+        self:log("XRayPlugin: ENTITY INDEX REBUILD MISSING (no method on self or M)")
     end
 
     local new_chars, updated_chars = 0, 0
@@ -3734,17 +3827,6 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                 }
             }
         end
-    end
-
-    local function sortStates(states)
-        if not states or #states <= 1 then return end
-        table.sort(states, function(s1, s2)
-            local ch1, ch2 = s1.chapter_index or 0, s2.chapter_index or 0
-            if ch1 ~= ch2 then return ch1 < ch2 end
-            local p1, p2 = s1.page_hint or 0, s2.page_hint or 0
-            if p1 ~= p2 then return p1 < p2 end
-            return (s1.chapter_pct or 0) < (s2.chapter_pct or 0)
-        end)
     end
 
     local function givenNameTakenByAnother(list, given, except)
@@ -3841,6 +3923,83 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         return nil
     end
 
+    local function findEntitySafe(list_type, name, aliases)
+        if self.findEntityFast then
+            return self:findEntityFast(list_type, name, aliases)
+        end
+        local list = self[list_type]
+        if type(list) ~= "table" then return nil end
+        return findEntity(list, name, aliases)
+    end
+
+-- Module-level name normalization shared by the entity index and merge logic.
+local function norm(s)
+    if not s then return "" end
+    return tostring(s):lower():gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+end
+
+-- Build a name->entity hash index for O(1) lookups during batch merges.
+-- Rebuilt once at the start of each batch and kept in sync as new entities are added.
+function M:rebuildEntityIndex()
+    self._entity_index = {
+        characters = {},
+        locations  = {},
+        terms      = {},
+    }
+    local function indexList(list, key)
+        if type(list) ~= "table" then return end
+        for _, e in ipairs(list) do
+            local nk = norm(e.name)
+            if nk ~= "" then self._entity_index[key][nk] = e end
+            if type(e.aliases) == "table" then
+                for _, a in ipairs(e.aliases) do
+                    local ak = norm(a)
+                    if ak ~= "" then self._entity_index[key][ak] = e end
+                end
+            end
+        end
+    end
+    indexList(self.characters, "characters")
+    indexList(self.locations,  "locations")
+    indexList(self.terms,      "terms")
+end
+
+-- O(1) same-story entity lookup using the hash index.
+-- Falls back to nil; callers handle anthology cross-story via the original findEntity.
+function M:findEntityFast(list_type, name, aliases)
+    if not self._entity_index or not self._entity_index[list_type] then return nil end
+    if not name or name == "" then return nil end
+    local nk = norm(name)
+    if nk ~= "" then
+        local e = self._entity_index[list_type][nk]
+        if e then return e end
+    end
+    if type(aliases) == "table" then
+        for _, a in ipairs(aliases) do
+            local ak = norm(a)
+            if ak ~= "" then
+                local e = self._entity_index[list_type][ak]
+                if e then return e end
+            end
+        end
+    end
+    return nil
+end
+
+-- Add a newly created entity to the live index so later lookups in the same batch find it.
+function M:indexNewEntity(list_type, entity)
+    if not self._entity_index or not self._entity_index[list_type] then return end
+    if not entity or not entity.name then return end
+    local nk = norm(entity.name)
+    if nk ~= "" then self._entity_index[list_type][nk] = entity end
+    if type(entity.aliases) == "table" then
+        for _, a in ipairs(entity.aliases) do
+            local ak = norm(a)
+            if ak ~= "" then self._entity_index[list_type][ak] = entity end
+        end
+    end
+end
+
     local function promotePriorEntity(existing, first_page, first_pct)
         if self.adoptPriorEntity then self:adoptPriorEntity(existing) end
         if existing.source == "series_prior" then
@@ -3929,7 +4088,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     full_page, full_pct = first_page, first_pct
                 end
 
-                local existing = findEntity(self.characters, c.name, c.aliases)
+                local existing = findEntitySafe("characters", c.name, c.aliases)
+                if not existing and is_anthology then
+                    existing = findEntity(self.characters, c.name, c.aliases)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_chars = updated_chars + 1
@@ -3959,7 +4121,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         description = c.description or existing.description,
                         evidence = c.evidence or ""
                     })
-                    sortStates(existing.states)
+                    
                     if not merge_ahead then
                         if c.role and c.role ~= "" then existing.role = c.role end
                         if c.status and c.status ~= "" then existing.status = c.status end
@@ -3991,6 +4153,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         states = states
                     }
                     table.insert(self.characters, new_char)
+                    self:indexNewEntity("characters", new_char)
                 end
             end
         end
@@ -4001,7 +4164,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         for _, u in ipairs(delta_data.character_state_updates) do
             if u.name and u.name ~= "" then
                 local upd_page, upd_pct = resolveChapterGate(u.page, true)
-                local existing = findEntity(self.characters, u.name, u.aliases)
+                local existing = findEntitySafe("characters", u.name, u.aliases)
+                if not existing and is_anthology then
+                    existing = findEntity(self.characters, u.name, u.aliases)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_chars = updated_chars + 1
@@ -4049,7 +4215,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                             description = u.description or existing.description,
                             evidence = u.evidence or ""
                         })
-                        sortStates(existing.states)
+                        
                     end
                     if not merge_ahead then
                         if u.role and u.role ~= "" then existing.role = u.role end
@@ -4094,6 +4260,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                             }
                         }
                     })
+                    self:indexNewEntity("characters", self.characters[#self.characters])
                 end
             end
         end
@@ -4109,7 +4276,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     full_page, full_pct = first_page, first_pct
                 end
 
-                local existing = findEntity(self.locations, l.name)
+                local existing = findEntitySafe("locations", l.name)
+                if not existing and is_anthology then
+                    existing = findEntity(self.locations, l.name)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_locs = updated_locs + 1
@@ -4127,7 +4297,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         description = l.description or existing.description,
                         evidence = l.evidence or ""
                     })
-                    sortStates(existing.states)
+                    
                     if not merge_ahead then
                         updateEntityDescPreservingPrior(existing, l.description)
                     end
@@ -4153,6 +4323,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         },
                         states = states
                     })
+                    self:indexNewEntity("locations", self.locations[#self.locations])
                 end
             end
         end
@@ -4161,7 +4332,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         for _, u in ipairs(delta_data.location_state_updates) do
             if u.name and u.name ~= "" then
                 local upd_page, upd_pct = resolveChapterGate(u.page, true)
-                local existing = findEntity(self.locations, u.name)
+                local existing = findEntitySafe("locations", u.name)
+                if not existing and is_anthology then
+                    existing = findEntity(self.locations, u.name)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_locs = updated_locs + 1
@@ -4180,7 +4354,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         description = u.description or existing.description,
                         evidence = u.evidence or ""
                     })
-                    sortStates(existing.states)
+                    
                     if not merge_ahead then
                         updateEntityDescPreservingPrior(existing, u.description)
                     end
@@ -4217,6 +4391,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                             }
                         }
                     })
+                    self:indexNewEntity("locations", self.locations[#self.locations])
                 end
             end
         end
@@ -4232,7 +4407,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     full_page, full_pct = first_page, first_pct
                 end
 
-                local existing = findEntity(self.terms, t.name)
+                local existing = findEntitySafe("terms", t.name)
+                if not existing and is_anthology then
+                    existing = findEntity(self.terms, t.name)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_terms = updated_terms + 1
@@ -4251,7 +4429,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         description = desc,
                         evidence = t.evidence or ""
                     })
-                    sortStates(existing.states)
+                    
                     if not merge_ahead then
                         updateEntityDescPreservingPrior(existing, desc, "definition")
                     end
@@ -4278,6 +4456,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         },
                         states = states
                     })
+                    self:indexNewEntity("terms", self.terms[#self.terms])
                 end
             end
         end
@@ -4286,7 +4465,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         for _, u in ipairs(delta_data.term_state_updates) do
             if u.name and u.name ~= "" then
                 local upd_page, upd_pct = resolveChapterGate(u.page, true)
-                local existing = findEntity(self.terms, u.name)
+                local existing = findEntitySafe("terms", u.name)
+                if not existing and is_anthology then
+                    existing = findEntity(self.terms, u.name)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_terms = updated_terms + 1
@@ -4306,7 +4488,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         description = desc,
                         evidence = u.evidence or ""
                     })
-                    sortStates(existing.states)
+                    
                     if not merge_ahead then
                         updateEntityDescPreservingPrior(existing, desc, "definition")
                     end
@@ -4345,6 +4527,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                             }
                         }
                     })
+                    self:indexNewEntity("terms", self.terms[#self.terms])
                 end
             end
         end
@@ -4469,6 +4652,8 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         pcall(function() self:estimateMissingBirths({ silent = true }) end)
     end
 
+if not defer_sort then sortAllEntityStates() end
+
     self:log(string.format("XRayPlugin: Merged delta for '%s' (Ch. %s) -> New: [%d chars, %d locs, %d terms], Updated states: [%d chars, %d locs, %d terms], Events: %d",
         ch_title, tostring(chapter_idx), new_chars, new_locs, new_terms, updated_chars, updated_locs, updated_terms, new_events))
 
@@ -4517,6 +4702,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
 end
 
 function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_progress, on_done, force_rescan)
+    ensure_entity_helpers(self)
     if not target_chapter_indices or #target_chapter_indices == 0 then
         self._sequential_user_requested = nil
         if on_done then on_done(true, nil, 0) end
@@ -4819,8 +5005,10 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 end
             end
 
-            if cand_already_fetched then
-                self:log(string.format("XRayPlugin: Skipping already-fetched chapter '%s' (p. %s).", tostring(candidate.title), tostring(candidate.page)))
+        self:log(string.format("[XRayTRACE] processNext cand='%s' p=%s idx=%s cand_force_rescan=%s queue_force_rescan=%s cand_already_fetched=%s",
+            tostring(candidate.title), tostring(candidate.page), tostring(cand_idx), tostring(candidate.force_rescan), tostring(force_rescan), tostring(cand_already_fetched)))
+        if cand_already_fetched then
+            self:log(string.format("XRayPlugin: Skipping already-fetched chapter '%s' (p. %s).", tostring(candidate.title), tostring(candidate.page)))
                 table.remove(q, 1)
                 self.active_sequential_completed = self.active_sequential_completed + 1
                 markChapterItemComplete(candidate)
@@ -5094,8 +5282,17 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     releaseSequentialSlot()
                                     return
                                 end
-                                self:checkpointHorizonScan()
+                                self:log("XRayPlugin: Batch finish start")
+                                local ok_ckpt, err_ckpt = pcall(function() self:checkpointHorizonScan() end)
+                                if not ok_ckpt then
+                                    local tb_ckpt = "n/a"
+                                    if debug and debug.traceback then tb_ckpt = debug.traceback(err_ckpt, 2) end
+                                    self:log("XRayPlugin: CHECKPOINT ERROR: " .. tostring(err_ckpt))
+                                    self:log("XRayPlugin: CHECKPOINT TRACEBACK:\n" .. tostring(tb_ckpt))
+                                end
+                                self:log("XRayPlugin: Batch finish after checkpoint")
                                 collectgarbage("step", 200)
+                                self:log("XRayPlugin: Batch finish after gc")
 
                                 for _, bi in ipairs(batch_items) do
                                     self.chapters_fetched[bi.unique_id] = true
@@ -5104,6 +5301,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                 end
                                 self.active_sequential_status = "Batch completed. Pacing..."
                                 notifyProgress()
+                                self:log("XRayPlugin: Batch finish after notifyProgress")
 
                                 self:log(string.format("XRayPlugin: Batch completed (%d/%d chapters, %d/%d segments). Pacing cooldown: waiting 3s before next batch...",
                                     self.active_sequential_completed_chapters or self.active_sequential_completed,
@@ -5121,17 +5319,25 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     releaseSequentialSlot()
                                     return
                                 end
+                                self:log("XRayPlugin: Relations merge starting for " .. tostring(#pending_relations) .. " pending deltas")
                                 for _, item in ipairs(pending_relations) do
                                     if self.mergeChapterDeltaRelations then
-                                        pcall(function()
+                                        local ok_rel, err_rel = pcall(function()
                                             self:mergeChapterDeltaRelations(item.delta, {
                                                 chapter_index = item.chapter_index,
                                                 page_hint = item.page_hint,
                                                 characters = self.characters,
                                             })
                                         end)
+                                        if not ok_rel then
+                                            local tb_rel = "n/a"
+                                            if debug and debug.traceback then tb_rel = debug.traceback(err_rel, 2) end
+                                            self:log("XRayPlugin: RELATIONS MERGE ERROR ch='" .. tostring(item.delta and item.delta.chapter_title) .. "': " .. tostring(err_rel))
+                                            self:log("XRayPlugin: RELATIONS MERGE TRACEBACK:\n" .. tostring(tb_rel))
+                                        end
                                     end
                                 end
+                                self:log("XRayPlugin: Relations merge done, scheduling batch finish")
                                 UIManager:scheduleIn(0, finish_merged_batch)
                             end
                             -- Entity merge and relation merge each get their own tick
@@ -5140,6 +5346,32 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                 if self.destroyed or self.active_sequential_cancelled then
                                     releaseSequentialSlot()
                                     return
+                                end
+                                local function merge_or_abort(ch_delta, target_item, resolved_idx, defer_sort)
+                                    local ok, err = pcall(function()
+                                        if target_item.companion_repair then
+                                            self:mergeCompanionRepairDelta(ch_delta, target_item, resolved_idx)
+                                        else
+                                            self:mergeSequentialChapterDelta(ch_delta, target_item, resolved_idx, true, defer_sort)
+                                        end
+                                    end)
+                                    if ok then return true end
+                                    self:log(string.format("XRayPlugin: MERGE ERROR ch='%s' idx=%s: %s",
+                                        tostring(target_item.title), tostring(resolved_idx), tostring(err)))
+                                    local tb = "n/a"
+                                    if debug and debug.traceback then tb = debug.traceback(err, 2) end
+                                    self:log("XRayPlugin: MERGE TRACEBACK:\n" .. tostring(tb))
+                                    -- Roll back to the last saved cache so a partial merge
+                                    -- cannot leak into the on-disk book data.
+                                    if self.autoLoadCache then pcall(function() self:autoLoadCache() end) end
+                                    if self.rebuildEntityIndex then self:rebuildEntityIndex() end
+                                    self.chapters_fetched = self.chapters_fetched or {}
+                                    self.chapters_fetched[tostring(target_item.title) .. "_" .. tostring(target_item.page)] = true
+                                    self.active_sequential_status = "Merge failed for '" .. tostring(target_item.title) .. "'. Manual rescan required."
+                                    self:log("XRayPlugin: Merge failed; rolled back to last saved cache. Manual rescan required for this chapter.")
+                                    releaseSequentialSlot()
+                                    resetBatch()
+                                    return false
                                 end
                                 if data.chapters and type(data.chapters) == "table" then
                                     for _, ch_delta in ipairs(data.chapters) do
@@ -5164,11 +5396,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                         end
                                         target_item = target_item or batch_items[1]
                                         local resolved_idx = target_item.narrative_chapter or target_item.toc_index or target_idx or 1
-                                        if target_item.companion_repair then
-                                            self:mergeCompanionRepairDelta(ch_delta, target_item, resolved_idx)
-                                        else
-                                            self:mergeSequentialChapterDelta(ch_delta, target_item, resolved_idx, true)
-                                        end
+                                        if not merge_or_abort(ch_delta, target_item, resolved_idx, true) then return end
                                         table.insert(pending_relations, {
                                             delta = ch_delta,
                                             chapter_index = resolved_idx,
@@ -5177,17 +5405,35 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     end
                                 else
                                     local resolved_idx = batch_items[1].narrative_chapter or batch_items[1].toc_index or 1
-                                    if batch_items[1].companion_repair then
-                                        self:mergeCompanionRepairDelta(data, batch_items[1], resolved_idx)
-                                    else
-                                        self:mergeSequentialChapterDelta(data, batch_items[1], resolved_idx, true)
-                                    end
+                                    if not merge_or_abort(data, batch_items[1], resolved_idx, true) then return end
                                     table.insert(pending_relations, {
                                         delta = data,
                                         chapter_index = resolved_idx,
                                         page_hint = batch_items[1].page,
                                     })
                                 end
+                                sortAllEntityStates()
+                                -- Rebuild index once more after the full batch so the next
+                                -- batch (and later lookups) see every entity from this batch.
+                                local rebuild_fn = self.rebuildEntityIndex or M.rebuildEntityIndex
+                                if rebuild_fn then
+                                    local ok_idx, err_idx = pcall(function() rebuild_fn(self) end)
+                                    if ok_idx then
+                                        self:log(string.format("XRayPlugin: BATCH REBUILD INDEX OK (chars=%d locations=%d terms=%d)",
+                                            #(self.characters or {}), #(self.locations or {}), #(self.terms or {})))
+                                        if self._rebuildEntityNameIndex then
+                                            pcall(function() self:_rebuildEntityNameIndex() end)
+                                        end
+                                    else
+                                        local tb_idx = "n/a"
+                                        if debug and debug.traceback then tb_idx = debug.traceback(err_idx, 2) end
+                                        self:log("XRayPlugin: BATCH REBUILD INDEX ERROR: " .. tostring(err_idx))
+                                        self:log("XRayPlugin: BATCH REBUILD INDEX TRACEBACK:\n" .. tostring(tb_idx))
+                                    end
+                                else
+                                    self:log("XRayPlugin: BATCH REBUILD INDEX MISSING (no method on self or M)")
+                                end
+                                self:log("XRayPlugin: Batch merge complete, scheduling relations finish")
                                 UIManager:scheduleIn(0, merge_relations_then_finish)
                             end)
                         else

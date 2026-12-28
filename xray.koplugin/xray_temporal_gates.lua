@@ -444,7 +444,15 @@ function M:_startGateRefinementChild()
         self:log(string.format("XRayPlugin: Gate refinement finished, %d updated in %ds", changed, os.time() - started_at))
         _releaseRefineSlot(self)
         -- Pick up entities fetched while this child was running (never retries a failed search)
-        if changed > 0 then self:scheduleGateRefinement() end
+        if changed > 0 then
+            self:scheduleGateRefinement()
+            -- Entity lists changed: refresh the entity cache in the background so
+            -- the next startup does not invalidate it and run a full re-scan.
+            if self.scanBookForEntities then
+                self:log(string.format("XRayPlugin: Scheduling background entity cache refresh after %d gate update(s)", changed))
+                self:scanBookForEntities(false)
+            end
+        end
     end
 
     self._gate_refine_poll_fn = poll

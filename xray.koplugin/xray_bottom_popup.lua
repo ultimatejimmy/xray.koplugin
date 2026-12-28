@@ -441,7 +441,9 @@ function XRayBottomPopup:_buildContent()
     local linked_enabled = plugin and plugin.ai_helper and plugin.ai_helper.settings and plugin.ai_helper.settings.linked_entries_enabled ~= false
     local related = {}
     if linked_enabled and plugin and plugin.findRelatedEntities then
+        plugin:log("XRayPlugin: Sheet related scan start for '" .. tostring(e.name) .. "'")
         related = plugin:findRelatedEntities(desc_str or "", e.name, e) or {}
+        plugin:log("XRayPlugin: Sheet related scan done for '" .. tostring(e.name) .. "': " .. tostring(#related))
     end
     local mentions_enabled = plugin and plugin.ai_helper and plugin.ai_helper.settings and plugin.ai_helper.settings.mentions_enabled ~= false
 
@@ -854,14 +856,25 @@ end
 
 function XRayBottomPopup:onShow()
     UIManager:setDirty(self, "ui")
+    if self.plugin then self.plugin._details_sheet_open = true end
     return true
 end
 
 function XRayBottomPopup:onCloseWidget()
     if self.plugin then
         self.plugin.active_details_dialog = nil
+        local pending_rebuild = self.plugin._pending_series_graph_rebuild
+        self.plugin._pending_series_graph_rebuild = nil
+        self.plugin._details_sheet_open = false
         if self.plugin.refreshEntityUnderlinesAfterSheet then
             pcall(function() self.plugin:refreshEntityUnderlinesAfterSheet() end)
+        end
+        if pending_rebuild and self.plugin.scheduleRebuildSeriesGraphFromCaches then
+            UIManager:nextTick(function()
+                if self.plugin and not self.plugin.destroyed and not self.plugin._details_sheet_open then
+                    pcall(function() self.plugin:scheduleRebuildSeriesGraphFromCaches() end)
+                end
+            end)
         end
     end
     UIManager:setDirty(nil, "ui")
@@ -950,6 +963,7 @@ local function showBottomPopup(plugin, entity, opts)
         timeline_event  = opts and opts.source == "menu" and opts.timeline_event or nil,
     }
     plugin.active_details_dialog = popup
+    plugin._details_sheet_open = true
     UIManager:show(popup)
 end
 

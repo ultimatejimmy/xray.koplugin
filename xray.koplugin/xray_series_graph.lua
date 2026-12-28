@@ -449,8 +449,8 @@ local GENERIC_NAME_TOKENS = {
 
 local function distinctive_tokens(name)
     local tokens = {}
-    for word in norm(name):gmatch("%S+") do
-        word = word:gsub("[^%w]", "")
+    for raw_word in norm(name):gmatch("%S+") do
+        local word = raw_word:gsub("[^%w]", "")
         if #word >= 4 and not GENERIC_NAME_TOKENS[word] then
             tokens[word] = true
         end

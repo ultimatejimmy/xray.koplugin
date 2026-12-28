@@ -751,8 +751,8 @@ function M:loadEntityCache(resolved_dir, expected_sig)
     local by_page = {}
     local doc = self.ui and self.ui.document
 
-    for line in f:lines() do
-        line = line:gsub("\r", "")
+    for raw_line in f:lines() do
+        local line = raw_line:gsub("\r", "")
         local start_xp, end_xp, matched_text, category, entity_name, page_str =
             line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t?([^\t\r\n]*)$")
         if start_xp and start_xp ~= "" then
@@ -831,6 +831,30 @@ function M:_rebuildEntityPageBuckets(skip_recompute)
     self._entity_bucket_render_hash = doc.getDocumentRenderingHash and doc:getDocumentRenderingHash(true)
     self._entity_box_cache_sig = nil
     log(string.format("_rebuildEntityPageBuckets: rebuilt %d matches in %.2fs", #self.entity_xp_matches, os.clock() - t0))
+end
+
+-- Rebuild only the bucket for one page from cached xpointer/page data. The full
+-- rebuild walks every xpointer in the book; a sheet edit does not move existing
+-- text, so the current page can be refreshed without rescanning the whole book.
+function M:_rebuildEntityPageBucketForPage(page)
+    page = tonumber(page)
+    if not page then return false end
+    local doc = self.ui and self.ui.document
+    local by_page = self.entity_matches_by_page or {}
+    local bucket = {}
+    for _, hit in ipairs(self.entity_xp_matches or {}) do
+        local hp = tonumber(hit.page)
+        if not hp and doc and doc.getPageFromXPointer then
+            local ok, pg = pcall(doc.getPageFromXPointer, doc, hit.start_xp)
+            if ok and pg then hit.page = pg; hp = pg end
+        end
+        if hp == page then table.insert(bucket, hit) end
+    end
+    by_page[page] = bucket
+    self.entity_matches_by_page = by_page
+    self._entity_box_cache_sig = nil
+    log(string.format("_rebuildEntityPageBucketForPage: page=%s matches=%d", page, #bucket))
+    return true
 end
 
 -- compareXPointers(a, b) returns 1 when b is after a, -1 when b is before a, 0 when equal.
@@ -1525,10 +1549,10 @@ end
 
 -- ===== Box Resolution & Dynamic Visibility =====
 
-local function _getEntityCacheSig(self)
+local function _getEntityCacheSig(self, forced_page)
     local doc = self.ui and self.ui.document
     if not doc then return "" end
-    local page = _getCurrentPage(self)
+    local page = tonumber(forced_page) or _getCurrentPage(self)
     local pos = ""
     if doc.getCurrentPos then
         pcall(function() pos = doc:getCurrentPos() end)
@@ -1694,19 +1718,44 @@ function M:_isEntityAllowedByVisibility(entity, category, matched_text)
     return true
 end
 
-function M:_resolveEntityHighlightBoxes()
+function M:_resolveEntityHighlightBoxes(forced_page)
+    local t_resolve_start = os.clock()
     if self.destroyed or not self.ui or not self.ui.document then
         self.entity_boxes = {}
         return
     end
 
-    local sig = _getEntityCacheSig(self)
+    if self._details_sheet_open then
+        self._entity_resolve_gen = (self._entity_resolve_gen or 0) + 1
+        self._entity_resolving = false
+        self.entity_boxes = {}
+        self._entity_boxes_page = nil
+        self._entity_boxes_count = 0
+        self._entity_box_cache_sig = nil
+        if not self._underline_pause_logged then
+            self._underline_pause_logged = true
+            log("EntityScanner: underline resolution paused while details sheet is open")
+        end
+        return
+    end
+
+    local current_page = tonumber(forced_page) or _getCurrentPage(self)
+    local sig = _getEntityCacheSig(self, current_page)
     if self._entity_box_cache_sig == sig and self.entity_boxes then
         local cached_count = #self.entity_boxes
         local pending = self.entity_xp_matches and #self.entity_xp_matches > 0 and cached_count == 0
         if not pending and not self._entity_bucket_rebuilding then
             return
         end
+    end
+    if self._entity_resolving and self._entity_resolve_page == current_page
+        and self._entity_resolve_sig == sig then
+        return
+    end
+    if self._entity_empty_sig == sig and self._entity_empty_page == current_page
+        and (os.time() - (self._entity_empty_ts or 0)) < 3 then
+        self.entity_boxes = {}
+        return
     end
 
     local doc = self.ui.document
@@ -1717,7 +1766,6 @@ function M:_resolveEntityHighlightBoxes()
     end
 
     local settings = self.ai_helper and self.ai_helper.settings or {}
-    local current_page = _getCurrentPage(self)
     -- A layout change used to remap every underline in the book. The page only
     -- draws the current chapter, so refresh that chapter and leave the rest.
     if self._refreshVisibleChapterEntityPages then
@@ -1755,110 +1803,157 @@ function M:_resolveEntityHighlightBoxes()
     end
 
     local groups = {}
-    for _, match in ipairs(matches_to_resolve) do
-        local entity = self:_findEntityByNameAndCategory(match.entity_name, match.category)
-        if not entity and match.matched_text and match.matched_text ~= match.entity_name then
-            entity = self:_findEntityByNameAndCategory(match.matched_text, match.category)
-        end
-        local box_category = match.category
-        local box_name = match.entity_name
-        local bare = match.matched_text and not tostring(match.matched_text):find("%s")
-        if bare and (match.category == "character" or match.category == "historical_figure") then
-            local owner, ambiguous, owner_category = self:resolveBarePersonMatch(
-                match.matched_text, match.page or current_page, match.start_xp)
-            if ambiguous then
-                entity = nil
-            elseif owner then
-                entity = owner
-                box_category = owner_category or box_category
-                box_name = owner.name
+    local resolve_stats = { total = #matches_to_resolve, entity = 0, boxes = 0, visible = 0,
+        lookups = 0, lookup_ms = 0, box_ms = 0, max_lookup_ms = 0 }
+    local resolve_idx = 1
+    local resolve_gen = (self._entity_resolve_gen or 0) + 1
+    self._entity_resolve_gen = resolve_gen
+    self._entity_resolving = true
+    self._entity_resolve_page = current_page
+    self._entity_resolve_sig = sig
+
+    local function finalize_resolution()
+        if self._entity_resolve_gen ~= resolve_gen then return end
+        table.sort(groups, function(a, b)
+            if a.sort_y ~= b.sort_y then return a.sort_y < b.sort_y end
+            if a.sort_x ~= b.sort_x then return a.sort_x < b.sort_x end
+            return (a.matched_len or 0) > (b.matched_len or 0)
+        end)
+
+        local mention_mode = settings.entity_mention_mode or "all"
+        local seen = {}
+        local resolved = {}
+        for _, group in ipairs(groups) do
+            local suppressed = false
+            for _, other in ipairs(resolved) do
+                if (other.start_xp ~= group.start_xp or other.end_xp ~= group.end_xp)
+                    and #(other.matched_text or "") > (group.matched_len or 0) then
+                    for _, gbox in ipairs(group.boxes) do
+                        if gbox.x < other.x + other.w and other.x < gbox.x + gbox.w
+                            and gbox.y < other.y + other.h and other.y < gbox.y + gbox.h then
+                            suppressed = true
+                            break
+                        end
+                    end
+                end
+                if suppressed then break end
+            end
+            if not suppressed and (mention_mode ~= "first" or not seen[group.key]) then
+                seen[group.key] = true
+                for _, box in ipairs(group.boxes) do
+                    table.insert(resolved, box)
+                end
             end
         end
-        if entity and self:_isEntityAllowedByVisibility(entity, box_category, match.matched_text) then
-            local ok, boxes = pcall(doc.getScreenBoxesFromPositions, doc, match.start_xp, match.end_xp, true)
-            if ok and boxes and #boxes > 0 then
-                local group_boxes = {}
-                local top_y, top_x = nil, nil
-                for _, box in ipairs(boxes) do
-                    table.insert(group_boxes, {
-                        x = box.x,
-                        y = box.y,
-                        w = box.w,
-                        h = box.h,
-                        matched_text = match.matched_text,
-                        category = box_category,
-                        entity_name = box_name,
+
+        if #resolved == 0 and self.entity_xp_matches and #self.entity_xp_matches > 0 then
+            local stash = self._entity_underline_page_stash and self._entity_underline_page_stash[current_page]
+            if stash and #stash > 0 then
+                resolved = stash
+            end
+        elseif #resolved > 0 then
+            self._entity_underline_page_stash = self._entity_underline_page_stash or {}
+            self._entity_underline_page_stash[current_page] = resolved
+        end
+
+        local had_boxes = self.entity_boxes and #self.entity_boxes > 0
+        self.entity_boxes = resolved
+        self._entity_boxes_page = #resolved > 0 and current_page or nil
+        self._entity_boxes_count = #resolved
+        if #resolved > 0 or (had_boxes and #resolved == 0) then
+            UIManager:setDirty(nil, "ui")
+        end
+        if #resolved > 0 or not self.entity_xp_matches or #self.entity_xp_matches == 0 then
+            self._entity_box_cache_sig = sig
+            self._entity_empty_sig = nil
+        else
+            self._entity_box_cache_sig = nil
+            self._entity_empty_sig = sig
+            self._entity_empty_page = current_page
+            self._entity_empty_ts = os.time()
+        end
+        self._entity_resolving = false
+        log(string.format("_resolveEntityHighlightBoxes: page=%s, candidates=%d, resolved_boxes=%d, entity=%d boxes=%d visible=%d, lookup_ms=%.1f box_ms=%.1f lookups=%d max_lookup_ms=%.2f total_ms=%.1f",
+            tostring(current_page), #matches_to_resolve, #resolved, resolve_stats.entity, resolve_stats.boxes, resolve_stats.visible,
+            resolve_stats.lookup_ms * 1000, resolve_stats.box_ms * 1000, resolve_stats.lookups, resolve_stats.max_lookup_ms * 1000,
+            (os.clock() - t_resolve_start) * 1000))
+    end
+
+    local function resolve_step()
+        if self.destroyed then
+            self._entity_resolving = false
+            return
+        end
+        if self._entity_resolve_gen ~= resolve_gen then return end
+        local t0 = os.clock()
+        while resolve_idx <= #matches_to_resolve do
+            local match = matches_to_resolve[resolve_idx]
+            local t_lookup = os.clock()
+            local entity = self:_findEntityByNameAndCategory(match.entity_name, match.category)
+            if not entity and match.matched_text and match.matched_text ~= match.entity_name then
+                entity = self:_findEntityByNameAndCategory(match.matched_text, match.category)
+            end
+            resolve_stats.lookup_ms = resolve_stats.lookup_ms + (os.clock() - t_lookup)
+            resolve_stats.lookups = resolve_stats.lookups + 1
+            resolve_stats.max_lookup_ms = math.max(resolve_stats.max_lookup_ms, os.clock() - t_lookup)
+            if entity then resolve_stats.entity = resolve_stats.entity + 1 end
+            local box_category = match.category
+            local box_name = match.entity_name
+            local bare = match.matched_text and not tostring(match.matched_text):find("%s")
+            if bare and (match.category == "character" or match.category == "historical_figure") then
+                local owner, ambiguous, owner_category = self:resolveBarePersonMatch(
+                    match.matched_text, match.page or current_page, match.start_xp)
+                if ambiguous then
+                    entity = nil
+                elseif owner then
+                    entity = owner
+                    box_category = owner_category or box_category
+                    box_name = owner.name
+                end
+            end
+            if entity and self:_isEntityAllowedByVisibility(entity, box_category, match.matched_text) then
+                resolve_stats.visible = resolve_stats.visible + 1
+                local t_box = os.clock()
+                local ok, boxes = pcall(doc.getScreenBoxesFromPositions, doc, match.start_xp, match.end_xp, true)
+                resolve_stats.box_ms = resolve_stats.box_ms + (os.clock() - t_box)
+                if ok and boxes and #boxes > 0 then
+                    resolve_stats.boxes = resolve_stats.boxes + 1
+                    local group_boxes = {}
+                    local top_y, top_x = nil, nil
+                    for _, box in ipairs(boxes) do
+                        table.insert(group_boxes, {
+                            x = box.x,
+                            y = box.y,
+                            w = box.w,
+                            h = box.h,
+                            matched_text = match.matched_text,
+                            category = box_category,
+                            entity_name = box_name,
+                            start_xp = match.start_xp,
+                            end_xp = match.end_xp,
+                        })
+                        if not top_y or box.y < top_y or (box.y == top_y and box.x < top_x) then
+                            top_y, top_x = box.y, box.x
+                        end
+                    end
+                    table.insert(groups, {
+                        key = (box_category or "") .. "|" .. (box_name or ""),
+                        sort_y = top_y or 0,
+                        sort_x = top_x or 0,
+                        matched_len = #(match.matched_text or ""),
                         start_xp = match.start_xp,
                         end_xp = match.end_xp,
+                        boxes = group_boxes,
                     })
-                    if not top_y or box.y < top_y or (box.y == top_y and box.x < top_x) then
-                        top_y, top_x = box.y, box.x
-                    end
-                end
-                table.insert(groups, {
-                    key = (box_category or "") .. "|" .. (box_name or ""),
-                    sort_y = top_y or 0,
-                    sort_x = top_x or 0,
-                    matched_len = #(match.matched_text or ""),
-                    start_xp = match.start_xp,
-                    end_xp = match.end_xp,
-                    boxes = group_boxes,
-                })
-            end
-        end
-    end
-
-    -- Sort in reading order (top-to-bottom, then left-to-right; longer matches first on ties)
-    table.sort(groups, function(a, b)
-        if a.sort_y ~= b.sort_y then return a.sort_y < b.sort_y end
-        if a.sort_x ~= b.sort_x then return a.sort_x < b.sort_x end
-        return (a.matched_len or 0) > (b.matched_len or 0)
-    end)
-
-    -- Mention mode deduplication + cross-node Bionic sub-match overlap suppression
-    local mention_mode = settings.entity_mention_mode or "all"
-    local seen = {}
-    local resolved = {}
-    for _, group in ipairs(groups) do
-        local suppressed = false
-        for _, other in ipairs(resolved) do
-            if (other.start_xp ~= group.start_xp or other.end_xp ~= group.end_xp)
-                and #(other.matched_text or "") > (group.matched_len or 0) then
-                for _, gbox in ipairs(group.boxes) do
-                    if gbox.x < other.x + other.w and other.x < gbox.x + gbox.w
-                        and gbox.y < other.y + other.h and other.y < gbox.y + gbox.h then
-                        suppressed = true
-                        break
-                    end
                 end
             end
-            if suppressed then break end
+            resolve_idx = resolve_idx + 1
         end
-        if not suppressed and (mention_mode ~= "first" or not seen[group.key]) then
-            seen[group.key] = true
-            for _, box in ipairs(group.boxes) do
-                table.insert(resolved, box)
-            end
-        end
+        if self._entity_resolve_gen ~= resolve_gen then return end
+        finalize_resolution()
     end
 
-    if #resolved == 0 and self.entity_xp_matches and #self.entity_xp_matches > 0 then
-        local stash = self._entity_underline_page_stash and self._entity_underline_page_stash[current_page]
-        if stash and #stash > 0 then
-            resolved = stash
-        end
-    elseif #resolved > 0 then
-        self._entity_underline_page_stash = self._entity_underline_page_stash or {}
-        self._entity_underline_page_stash[current_page] = resolved
-    end
-
-    self.entity_boxes = resolved
-    if #resolved > 0 or not self.entity_xp_matches or #self.entity_xp_matches == 0 then
-        self._entity_box_cache_sig = sig
-    else
-        self._entity_box_cache_sig = nil
-    end
-    log(string.format("_resolveEntityHighlightBoxes: page=%s, candidates=%d, resolved_boxes=%d", tostring(current_page), #matches_to_resolve, #resolved))
+    resolve_step()
 end
 
 function M:_clearWrongEntityMention(selected, rejected_names, page, opts)
@@ -2102,9 +2197,11 @@ end
 
 function M:refreshEntityUnderlinesAfterSheet()
     if self.destroyed or not self.ui or not self.ui.document then return end
+    self._underline_pause_logged = nil
+    local page = tonumber(_getCurrentPage(self))
     self._entity_box_cache_sig = nil
     if self.entity_xp_matches and #self.entity_xp_matches > 0 then
-        self:_rebuildEntityPageBuckets(false)
+        self:_rebuildEntityPageBucketForPage(page)
     else
         local sidecar = DocSettings:getSidecarDir(self.ui.document.file)
         if sidecar and self.loadEntityCache then
@@ -2119,7 +2216,9 @@ function M:refreshEntityUnderlinesAfterSheet()
             UIManager:setDirty(self.ui.view.dialog, "ui")
         end
         UIManager:setDirty(nil, "ui")
-        if UIManager.forceRePaint then pcall(function() UIManager:forceRePaint() end) end
+        if page then
+            self:_resolveEntityHighlightBoxes(page)
+        end
     end)
 end
 
@@ -2171,6 +2270,20 @@ function M:_drawEntityUnderlines(bb)
     local settings = self.ai_helper and self.ai_helper.settings or {}
     if settings.entity_footnotes_enabled ~= true then return end
 
+    if self._details_sheet_open then
+        self._entity_resolve_gen = (self._entity_resolve_gen or 0) + 1
+        self._entity_resolving = false
+        self.entity_boxes = {}
+        self._entity_boxes_page = nil
+        self._entity_boxes_count = 0
+        self._entity_box_cache_sig = nil
+        if not self._underline_pause_logged then
+            self._underline_pause_logged = true
+            log("EntityScanner: underline painting paused while details sheet is open")
+        end
+        return
+    end
+
     if not self.entity_xp_matches and not self._entity_scan_in_progress and not self._entity_scan_attempted then
         local sidecar = DocSettings:getSidecarDir(self.ui.document.file)
         if sidecar and not self:loadEntityCache(sidecar) then
@@ -2178,7 +2291,48 @@ function M:_drawEntityUnderlines(bb)
         end
     end
 
-    self:_resolveEntityHighlightBoxes()
+    local paint_page = _getCurrentPage(self)
+    local resolving_page = self._entity_resolve_page
+    if self._entity_resolving and resolving_page ~= paint_page then
+        self._entity_resolve_gen = (self._entity_resolve_gen or 0) + 1
+        self._entity_resolve_page = nil
+        self.entity_boxes = {}
+        self._entity_boxes_page = nil
+        self._entity_boxes_count = 0
+        self._entity_resolving = false
+        self._entity_box_cache_sig = nil
+        self._entity_empty_sig = nil
+        self._entity_empty_page = nil
+        UIManager:setDirty(nil, "ui")
+    elseif not self._entity_resolving and self._entity_boxes_page and self._entity_boxes_page ~= paint_page then
+        self._entity_box_cache_sig = nil
+        self._entity_empty_sig = nil
+        self._entity_empty_page = nil
+    elseif self._entity_resolving and resolving_page == paint_page then
+        return
+    end
+    self:_resolveEntityHighlightBoxes(paint_page)
+    if self._entity_last_paint_page ~= paint_page then
+        self._entity_last_paint_page = paint_page
+        log(string.format("underline paint page=%s boxes=%s box_page=%s resolving=%s resolving_page=%s",
+            tostring(paint_page), tostring(self._entity_boxes_count),
+            tostring(self._entity_boxes_page), tostring(self._entity_resolving), tostring(resolving_page)))
+    end
+    if self._entity_boxes_page and self._entity_boxes_page ~= paint_page
+        and not self._entity_resolving then
+        log(string.format("underline page mismatch: painting page %s with boxes from page %s",
+            tostring(paint_page), tostring(self._entity_boxes_page)))
+        local stash = self._entity_underline_page_stash and self._entity_underline_page_stash[paint_page]
+        if stash and #stash > 0 then
+            self.entity_boxes = stash
+            self._entity_boxes_page = paint_page
+            self._entity_boxes_count = #stash
+        end
+    end
+    if self._entity_boxes_page ~= paint_page
+        or (self._entity_resolving and self._entity_resolve_page ~= paint_page) then
+        return
+    end
     if not self.entity_boxes or #self.entity_boxes == 0 then return end
 
     local underline_style = settings.entity_underline_style or "wavy"
@@ -2207,25 +2361,65 @@ end
 
 -- ===== Tap Handling & Tooltips =====
 
-function M:_findEntityByNameAndCategory(name, category)
-    local list
-    if category == "character" then list = self.characters
-    elseif category == "historical_figure" then list = self.historical_figures
-    elseif category == "location" then list = self.locations
-    elseif category == "term" then list = self.terms
-    end
-    if not list then return nil end
+local function _entity_list_counts_key(self)
+    return table.concat({
+        tostring(self.characters and #self.characters or 0),
+        tostring(self.historical_figures and #self.historical_figures or 0),
+        tostring(self.locations and #self.locations or 0),
+        tostring(self.terms and #self.terms or 0),
+    }, "|")
+end
 
-    local lower = (name or ""):lower()
-    for _, e in ipairs(list) do
-        if (e.name or ""):lower() == lower then return e end
-        if e.aliases and type(e.aliases) == "table" then
-            for _, alias in ipairs(e.aliases) do
-                if type(alias) == "string" and alias:lower() == lower then return e end
+-- O(1) name -> entity lookup. Built lazily and rebuilt whenever any entity
+-- list length changes (or explicitly after a merge/dedup pass).
+function M:_rebuildEntityNameIndex()
+    local index = { character = {}, historical_figure = {}, location = {}, term = {} }
+    local function add(list, category)
+        if type(list) ~= "table" then return end
+        for _, entity in ipairs(list) do
+            if entity and entity.name then
+                local keys = { entity.name }
+                if type(entity.aliases) == "table" then
+                    for _, alias in ipairs(entity.aliases) do
+                        if type(alias) == "string" and alias ~= "" then
+                            table.insert(keys, alias)
+                        end
+                    end
+                end
+                for _, key in ipairs(keys) do
+                    local norm = key:lower()
+                    if norm ~= "" and not index[category][norm] then
+                        index[category][norm] = entity
+                    end
+                end
             end
         end
     end
-    return nil
+    add(self.characters, "character")
+    add(self.historical_figures, "historical_figure")
+    add(self.locations, "location")
+    add(self.terms, "term")
+    self._entity_name_index = index
+    self._entity_name_counts_key = _entity_list_counts_key(self)
+    self._entity_lists_rev = (self._entity_lists_rev or 0) + 1
+    return index
+end
+
+function M:_ensureEntityNameIndex()
+    local counts = _entity_list_counts_key(self)
+    if not self._entity_name_index or self._entity_name_counts_key ~= counts then
+        return self:_rebuildEntityNameIndex()
+    end
+    return self._entity_name_index
+end
+
+function M:_findEntityByNameAndCategory(name, category)
+    local index = self:_ensureEntityNameIndex()
+    local bucket = index and index[category]
+    if not bucket then return nil end
+    local key = tostring(name or ""):lower()
+    if key == "" then return nil end
+    return bucket[key]
 end
 
 local EntityTooltip = InputContainer:extend{

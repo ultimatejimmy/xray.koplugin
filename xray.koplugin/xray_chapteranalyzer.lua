@@ -1239,9 +1239,9 @@ function ChapterAnalyzer:extractChapterTextYielding(ui, chapter, next_chapter, m
             total = total + #chunk
         end
         page = page + 1
-        UIManager:scheduleIn(0, step)
+        UIManager:scheduleIn(0.01, step)
     end
-    UIManager:scheduleIn(0, step)
+    UIManager:scheduleIn(0.01, step)
 end
 
 -- Inject lightweight [PAGE N] markers proportionally across single-chapter text (#150 intra-chapter gating)

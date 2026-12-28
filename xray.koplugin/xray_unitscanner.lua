@@ -803,8 +803,8 @@ function M:loadUnitCache(resolved_dir)
     end
     
     local matches = {}
-    for line in f:lines() do
-        line = line:gsub("\r", "")
+    for raw_line in f:lines() do
+        local line = raw_line:gsub("\r", "")
         local start_xp, end_xp, original, converted, category, page_str = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)$")
         if not start_xp then
             start_xp, end_xp, original, converted, category = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)$")

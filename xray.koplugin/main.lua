@@ -19,6 +19,24 @@ local XRayPlugin = (ok_wc and WidgetContainer and WidgetContainer.extend) and Wi
 } or { name = "xray_failed" }
 
 
+local function log_plugin(level, msg)
+    pcall(function()
+        if ok_xl and type(XRayLogger) == "table" then
+            if level == "error" then XRayLogger.err(msg)
+            elseif level == "warn" then XRayLogger.warn(msg)
+            else XRayLogger.info(msg) end
+        end
+        if type(logger) == "table" then
+            local fn = logger[level] or (level == "error" and logger.err)
+                or (level == "warn" and logger.warn) or logger.info
+            if type(fn) == "function" then fn(msg) end
+        elseif type(logger) == "function" then
+            logger(msg)
+        end
+    end)
+end
+
+
 -- Mixin pattern helper: merges module functions into the XRayPlugin object.
 -- This keeps main.lua clean while allowing modules to use self:method() calls.
 local function _t(self, key, default)
@@ -43,7 +61,7 @@ local function safeRequireMixin(name)
     if ok then
         applyMixin(XRayPlugin, mod)
     else
-        logger.error("XRayPlugin: Failed to load mixin " .. name .. ": " .. tostring(mod))
+        log_plugin("error", "XRayPlugin: Failed to load mixin " .. name .. ": " .. tostring(mod))
     end
 end
 
@@ -261,10 +279,10 @@ function XRayPlugin:init()
         end
     end
 
-        logger.info("XRayPlugin: Initialized successfully")
+        log_plugin("info", "XRayPlugin: Initialized successfully")
     end)
     if not ok then
-        logger.error("XRayPlugin: CRITICAL INIT ERROR: " .. tostring(err))
+        log_plugin("error", "XRayPlugin: CRITICAL INIT ERROR: " .. tostring(err))
         if XRayLogger and type(XRayLogger) == "table" and XRayLogger.log then
             XRayLogger:log("CRITICAL INIT ERROR: " .. tostring(err))
         end
@@ -1204,14 +1222,23 @@ end
 function XRayPlugin:chapterNeedsCompanionPass(chapter_idx)
     chapter_idx = tonumber(chapter_idx)
     if not chapter_idx then return false end
-    if self._companion_repair_attempted
-        and (self._companion_repair_attempted[chapter_idx] or self._companion_repair_attempted[tostring(chapter_idx)]) then
+    local repair_attempted = self._companion_repair_attempted
+        and (self._companion_repair_attempted[chapter_idx] or self._companion_repair_attempted[tostring(chapter_idx)])
+    if repair_attempted then
+        self:log(string.format("[XRayTRACE] chapterNeedsCompanionPass(idx=%s) repair_attempted=TRUE -> needs_pass=false", tostring(chapter_idx)))
         return false
     end
-    if not self:chapterHasStoredRelations(chapter_idx) then return true end
-    if self.chapterHasCompanionNarrative and not self:chapterHasCompanionNarrative(chapter_idx) then
+    local has_rels = self:chapterHasStoredRelations(chapter_idx)
+    if not has_rels then
+        self:log(string.format("[XRayTRACE] chapterNeedsCompanionPass(idx=%s) repair_attempted=FALSE hasStoredRelations=FALSE -> needs_pass=TRUE", tostring(chapter_idx)))
         return true
     end
+    local has_narr = self.chapterHasCompanionNarrative and self:chapterHasCompanionNarrative(chapter_idx)
+    if self.chapterHasCompanionNarrative and not has_narr then
+        self:log(string.format("[XRayTRACE] chapterNeedsCompanionPass(idx=%s) repair_attempted=FALSE hasStoredRelations=TRUE hasCompanionNarrative=FALSE -> needs_pass=TRUE", tostring(chapter_idx)))
+        return true
+    end
+    self:log(string.format("[XRayTRACE] chapterNeedsCompanionPass(idx=%s) repair_attempted=FALSE hasStoredRelations=TRUE hasCompanionNarrative=TRUE -> needs_pass=false", tostring(chapter_idx)))
     return false
 end
 
@@ -1302,6 +1329,7 @@ function XRayPlugin:checkPrefetchHorizon()
                 end
             end
         end
+        self:log(string.format("[XRayTRACE] horizon queue_chapter idx=%s title='%s' page=%s already_only=%s already=%s", tostring(index), tostring(ch.title), tostring(ch.page), tostring(already_only), tostring(already)))
         if already_only and not already then return false end
         local needs_pass
         if not already then
@@ -1321,9 +1349,13 @@ function XRayPlugin:checkPrefetchHorizon()
             end
             needs_pass = not self:chapterHasStoredRelations(pass_idx)
         end
-        if not needs_pass then return false end
+        if not needs_pass then
+            self:log(string.format("[XRayTRACE] horizon queue_chapter idx=%s title='%s' -> SKIP (needs_pass=false)", tostring(index), tostring(ch.title)))
+            return false
+        end
         if already then
             ch.force_rescan = true
+            self:log(string.format("[XRayTRACE] horizon queue_chapter idx=%s title='%s' already fetched -> FORCE_RESCAN (companion repair) queued", tostring(index), tostring(ch.title)))
         end
         table.insert(target_chapters, ch)
         return true
@@ -1640,6 +1672,12 @@ function XRayPlugin:onPageUpdate(pageno)
     end
 
     local unique_id = chapter_title .. "_" .. tostring(chapter_page)
+    local function log_auto_once(decision)
+        if self._last_auto_chap_log_key ~= unique_id then
+            self._last_auto_chap_log_key = unique_id
+            self:log(string.format("[XRayTRACE] autoFetch ch='%s' page=%s uid=%s -> %s", tostring(chapter_title), tostring(chapter_page), tostring(unique_id), decision))
+        end
+    end
 
     -- Skip non-narrative chapters (Frontmatter/Backmatter)
     if self:isNonNarrativeChapter(chapter_title) then 
@@ -1665,6 +1703,7 @@ function XRayPlugin:onPageUpdate(pageno)
     end
 
     if is_populated then
+        log_auto_once("is_populated=TRUE (timeline same chapter+page) -> skip+mark, schedule horizon")
         if not self.chapters_fetched[unique_id] then
             self:log("XRayPlugin: Chapter already populated in data: " .. tostring(chapter_title) .. " (page " .. tostring(chapter_page) .. ")")
         end
@@ -1682,9 +1721,34 @@ function XRayPlugin:onPageUpdate(pageno)
         return
     end
 
+    -- Chapters may be cached under a different page key (layout/page shifts).
+    -- Match by normalized title so an already-extracted chapter is not
+    -- re-extracted automatically.
+    local function extracted_title(key)
+        local pos = key:match("_()%-?%d-$")
+        if pos then return key:sub(1, pos - 2) end
+        return key
+    end
+    local already_extracted = false
+    for key in pairs(self.chapters_fetched or {}) do
+        if self:normalizeChapterName(extracted_title(key)) == norm_title then
+            already_extracted = true
+            break
+        end
+    end
+    if already_extracted then
+        log_auto_once("chapter extracted under another page key -> skip (already extracted)")
+        self.chapters_fetched[unique_id] = true
+        if self.schedulePrefetchHorizon then
+            self:schedulePrefetchHorizon(2)
+        end
+        return
+    end
+
     -- It is NOT populated. Limit retries to prevent API spamming.
     self.fetch_attempts = self.fetch_attempts or {}
     if (self.fetch_attempts[unique_id] or 0) >= 3 then
+        log_auto_once("fetch_attempts>=3 -> skip (max attempts)")
         self:log("XRayPlugin: Max fetch attempts reached for: " .. tostring(unique_id))
         self.chapters_fetched[unique_id] = true
         return
@@ -1692,6 +1756,7 @@ function XRayPlugin:onPageUpdate(pageno)
 
     -- Already fetched this chapter this session?
     if self.chapters_fetched[unique_id] then 
+        log_auto_once("chapters_fetched[uid]=TRUE -> skip (already fetched this session), schedule horizon")
         if self.schedulePrefetchHorizon then
             self:schedulePrefetchHorizon(2)
         end
@@ -1699,14 +1764,18 @@ function XRayPlugin:onPageUpdate(pageno)
     end
 
     -- Same chapter as before (no change)?
-    if unique_id == self.last_auto_chapter then return end
+    if unique_id == self.last_auto_chapter then
+        log_auto_once("unique_id==last_auto_chapter -> skip (same chapter, no change)")
+        return end
     self.last_auto_chapter = unique_id
 
     -- Debounce: ignore if a fetch is already scheduled
     if self.bg_fetch_pending or self.bg_fetch_active or self.is_sequential_scan_active then 
+        log_auto_once("fetch pending/active/sequential -> skip (debounce)")
         return 
     end
     self.bg_fetch_pending = true
+    log_auto_once("SCHEDULING background fetch (2s debounce) -> will fetch this chapter")
 
     -- Wait 2s for the reader to settle on the new chapter before fetching
     self:clearChapterFetchTimer()

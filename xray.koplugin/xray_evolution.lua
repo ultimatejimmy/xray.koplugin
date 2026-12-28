@@ -69,8 +69,8 @@ end
 local function extract_sentences(text)
     if not text or type(text) ~= "string" or text == "" then return {} end
     local sentences = {}
-    for s in text:gmatch("[^.!?\n\r]+[.!?]?") do
-        s = s:gsub("^%s+", ""):gsub("%s+$", "")
+    for raw_s in text:gmatch("[^.!?\n\r]+[.!?]?") do
+        local s = raw_s:gsub("^%s+", ""):gsub("%s+$", "")
         if #s > 10 then
             table.insert(sentences, s)
         end
