@@ -2913,6 +2913,16 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
         end
     end
 
+    -- Pre-build reverse-association lookup to avoid O(n²) scans inside the loop.
+    local reverse_map = {}
+    for _, a in ipairs(graph.associations or {}) do
+        if self:isGateVisible(a.visible_from, ctx) then
+            local key = tostring(a.from) .. "|" .. tostring(a.to)
+            if not reverse_map[key] then reverse_map[key] = a end
+        end
+    end
+
+    local mutual_pairs = {}
     for _, asso in ipairs(graph.associations or {}) do
         if self:isGateVisible(asso.visible_from, ctx) then
             local kinship = kinship_asso_role(asso.rela)
@@ -2930,13 +2940,7 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                         table.insert(rows, { kind = "blood", role = "cousin", other_id = asso.to, note = asso.note })
                     end
                 else
-                    local reverse = nil
-                    for _, other in ipairs(graph.associations or {}) do
-                        if other.from == asso.to and other.to == asso.from and self:isGateVisible(other.visible_from, ctx) then
-                            reverse = other
-                            break
-                        end
-                    end
+                    local reverse = reverse_map[tostring(asso.to) .. "|" .. tostring(asso.from)]
                     local mutual = (asso.between_label and present(asso.between_label)) or (reverse and reverse.between_label and present(reverse.between_label))
                     local pair_label = nil
                     if mutual then
@@ -2955,6 +2959,7 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                         to_role = asso.to_role,
                         between_label = asso.between_label,
                     })
+                    if mutual then mutual_pairs[tostring(asso.from) .. "|" .. tostring(asso.to)] = true end
                 end
             elseif asso.to == person_id and visible_person(asso.from) then
                 if kinship == "grandparent" then
@@ -2970,15 +2975,10 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                         table.insert(rows, { kind = "blood", role = "cousin", other_id = asso.from, note = asso.note })
                     end
                 else
-                    local reverse = nil
-                    for _, other in ipairs(graph.associations or {}) do
-                        if other.from == asso.to and other.to == asso.from and self:isGateVisible(other.visible_from, ctx) then
-                            reverse = other
-                            break
-                        end
-                    end
+                    local reverse = reverse_map[tostring(asso.to) .. "|" .. tostring(asso.from)]
                     local mutual = (asso.between_label and present(asso.between_label)) or (reverse and reverse.between_label and present(reverse.between_label))
-                    local already_mutual = false
+                    local pair_key_str = tostring(asso.from) .. "|" .. tostring(asso.to)
+                    local already_mutual = mutual_pairs[pair_key_str] or false
                     if mutual then
                         for _, row in ipairs(rows) do
                             if row.kind == "asso" and row.other_id == asso.from and row.mutual then
@@ -3005,6 +3005,7 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                             to_role = asso.to_role,
                             between_label = asso.between_label,
                         })
+                        if mutual then mutual_pairs[pair_key_str] = true end
                     end
                 end
             end
