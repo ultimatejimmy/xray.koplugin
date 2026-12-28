@@ -2730,7 +2730,11 @@ function M:_handleEntityTap(ges)
     for _, box in ipairs(self.entity_boxes) do
         if tx >= box.x and tx <= box.x + box.w
            and ty >= box.y - 6 and ty <= box.y + box.h + 6 then
-            self:showEntityFootnote(box)
+            local captured_box = box
+            UIManager:scheduleIn(0, function()
+                if self.destroyed then return end
+                self:showEntityFootnote(captured_box)
+            end)
             return true
         end
     end

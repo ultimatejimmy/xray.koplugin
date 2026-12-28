@@ -893,34 +893,39 @@ local function showBottomPopup(plugin, entity, opts)
     local normalized = {}
     for k, v in pairs(entity) do normalized[k] = v end
 
-    if plugin.getUnlockedAliases then
+    if plugin.getUnlockedAliases and entity.aliases and #entity.aliases > 0 and (entity.alias_visible_from or entity.alias_hidden_from or entity.name_history) then
         normalized.aliases = plugin:getUnlockedAliases(entity)
+    elseif entity.aliases then
+        normalized.aliases = entity.aliases
     end
     if plugin.getDisplayName and entity.name_history then
         normalized.name = plugin:getDisplayName(entity)
     end
 
-    if plugin.resolveEntityState and (entity.states and #entity.states > 0) then
-        local r_role, r_status, r_desc = plugin:resolveEntityState(entity)
-        if r_role then normalized.role = r_role end
-        if r_status then normalized.status = r_status end
-        if r_desc and r_desc ~= "---" then normalized.description = r_desc end
-    elseif plugin.resolveDescriptionForPage then
-        local resolved = plugin:resolveDescriptionForPage(entity)
-        if resolved and resolved ~= "---" then
-            normalized.description = resolved
+    -- Resolve entity state ONCE (cached per entity+page to avoid repeated TOC traversal)
+    local resolved_role, resolved_status, resolved_desc = nil, nil, nil
+    local state_cache_key = tostring(plugin:getSpoilerPage())
+    if entity._resolved_state_cache and entity._resolved_state_cache.key == state_cache_key then
+        resolved_role = entity._resolved_state_cache.role
+        resolved_status = entity._resolved_state_cache.status
+        resolved_desc = entity._resolved_state_cache.desc
+    else
+        if plugin.resolveEntityState and ((entity.states and #entity.states > 0) or entity.user_edits) then
+            resolved_role, resolved_status, resolved_desc = plugin:resolveEntityState(entity)
+            entity._resolved_state_cache = { key = state_cache_key, role = resolved_role, status = resolved_status, desc = resolved_desc }
+        elseif plugin.resolveDescriptionForPage then
+            resolved_desc = plugin:resolveDescriptionForPage(entity)
+            entity._resolved_state_cache = { key = state_cache_key, role = nil, status = nil, desc = resolved_desc }
         end
     end
-    if entity.user_edits and plugin.resolveEntityState then
-        local r_role, r_status = plugin:resolveEntityState(entity)
-        normalized.role, normalized.status = r_role, r_status
-        normalized.gender = plugin:resolveEntityDetail(entity, "gender")
-        normalized.occupation = plugin:resolveEntityDetail(entity, "occupation")
-        local resolved = plugin:resolveDescriptionForPage(entity)
-        if resolved and resolved ~= "---" then
-            -- The popup reads `description` first, whatever the entry type
-            normalized.description = resolved
-        end
+    if resolved_role then normalized.role = resolved_role end
+    if resolved_status then normalized.status = resolved_status end
+    if resolved_desc and resolved_desc ~= '---' then normalized.description = resolved_desc end
+
+    -- user_edits: resolve gender/occupation only
+    if entity.user_edits and plugin.resolveEntityDetail then
+        if not normalized.gender then normalized.gender = plugin:resolveEntityDetail(entity, 'gender') end
+        if not normalized.occupation then normalized.occupation = plugin:resolveEntityDetail(entity, 'occupation') end
     end
     if not normalized.description and normalized.biography then
         normalized.description = normalized.biography
