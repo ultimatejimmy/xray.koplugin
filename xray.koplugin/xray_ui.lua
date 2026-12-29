@@ -938,6 +938,32 @@ end
 function M:showCharacters()
     self.characters = self.characters or {}
 
+    local all_chars = {}
+    local seen = {}
+
+    -- Helper: normalized name key for dedup
+    local function nkey(name)
+        if not name then return nil end
+        return tostring(name):lower():gsub("%s+", " ")
+    end
+
+    -- Start with current-book characters from cache (these have the fields
+    -- Koreader's UI expects for rendering).
+    for _, c in ipairs(self.characters or {}) do
+        local k = c.id or nkey(c.name)
+        if not seen[k] then
+            seen[k] = true
+            table.insert(all_chars, c)
+        end
+    end
+
+    -- Sort alphabetically by name
+    table.sort(all_chars, function(a, b)
+        local na = tostring(a.name or ""):lower()
+        local nb = tostring(b.name or ""):lower()
+        return na < nb
+    end)
+
     if self.char_menu then
         UIManager:close(self.char_menu)
         self.char_menu = nil
@@ -947,7 +973,7 @@ function M:showCharacters()
     self.char_menu = EntityListOverlay:new{
         plugin = self,
         mode = "characters",
-        raw_items = self.characters,
+        raw_items = all_chars,
     }
     UIManager:show(self.char_menu, "ui")
 

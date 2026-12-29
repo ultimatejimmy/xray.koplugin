@@ -364,6 +364,37 @@ function M:isSeriesScanChapterEnriched(chapter, cache)
     return not RichFields.chapterNeedsEnrichment(chapter, cache)
 end
 
+-- Return true if the series graph already stores any family or association
+-- relation whose visible_from gate points at book_index:chapter_index. This
+-- lets the scan skip chapters that were already extracted into the graph
+-- (from a previous AI run or a cache rebuild from graph), so they are not
+-- re-prompted to AI unless the user explicitly requests a rescan.
+local function graphHasRelationsForChapter(graph, book_index, chapter_index)
+    if not graph or not book_index or not chapter_index then return false end
+    local bi = tonumber(book_index)
+    local ci = tonumber(chapter_index)
+    if not bi or not ci then return false end
+    for _, fam in pairs(graph.families or {}) do
+        local gate = fam.visible_from
+        if gate and tonumber(gate.book_index) == bi and tonumber(gate.chapter_index) == ci then
+            return true
+        end
+        for _, child in ipairs(fam.children or {}) do
+            local cgate = type(child) == "table" and child.visible_from or fam.visible_from
+            if cgate and tonumber(cgate.book_index) == bi and tonumber(cgate.chapter_index) == ci then
+                return true
+            end
+        end
+    end
+    for _, asso in ipairs(graph.associations or {}) do
+        local gate = asso.visible_from
+        if gate and tonumber(gate.book_index) == bi and tonumber(gate.chapter_index) == ci then
+            return true
+        end
+    end
+    return false
+end
+
 function M:isSeriesScanChapterComplete(chapter, cache, opts)
     if not chapter or type(cache) ~= "table" then return false end
     opts = opts or {}
@@ -371,6 +402,32 @@ function M:isSeriesScanChapterComplete(chapter, cache, opts)
     -- website fields can be merged without wiping the existing cache.
     if opts.enrich then
         return self:isSeriesScanChapterEnriched(chapter, cache)
+    end
+    -- If the graph already has relations for this book:chapter, the chapter
+    -- has already been extracted. Skip AI unless the user forces a rescan.
+    if opts.book_index then
+        local ci = tonumber(chapter and (
+            chapter.chapter_index
+            or chapter.numbered_index
+            or chapter.scan_index
+            or chapter.toc_index
+        ))
+        if ci then
+            local graph = opts.graph
+            if not graph then
+                local ok_graph, g = pcall(function()
+                    local store = self:getSeriesGraphStore and self:getSeriesGraphStore()
+                    local gctx = self:getSeriesGraphContext and self:getSeriesGraphContext() or {}
+                    if store and gctx.slug then
+                        return store:load(gctx.slug)
+                    end
+                end)
+                if ok_graph then graph = g end
+            end
+            if graph and graphHasRelationsForChapter(graph, opts.book_index, ci) then
+                return true
+            end
+        end
     end
     local title = chapter.title or ""
     local cid = chapter_id(chapter)
@@ -416,7 +473,7 @@ function M:defaultSeriesScanStart(book, chapters, cache, graph, opts)
     opts = opts or {}
     if opts.enrich then
         for _, ch in ipairs(chapters) do
-            if not self:isSeriesScanChapterComplete(ch, cache, { enrich = true }) then
+            if not self:isSeriesScanChapterComplete(ch, cache, { enrich = true, book_index = tonumber(book and book.index), graph = graph }) then
                 return ch.scan_index
             end
         end
@@ -426,20 +483,19 @@ function M:defaultSeriesScanStart(book, chapters, cache, graph, opts)
     if coverage and coverage > 0 then
         for _, ch in ipairs(chapters) do
             if ch.numbered_index and ch.numbered_index > coverage then
-                if not self:isSeriesScanChapterComplete(ch, cache, { gedcom_coverage = coverage }) then
+                if not self:isSeriesScanChapterComplete(ch, cache, { gedcom_coverage = coverage, book_index = tonumber(book and book.index), graph = graph }) then
                     return ch.scan_index
                 end
             end
         end
         return (#chapters > 0) and (#chapters + 1) or 1
     end
+    local bi = tonumber(book and book.index)
     for _, ch in ipairs(chapters) do
-        if not self:isSeriesScanChapterComplete(ch, cache) then
+        if not self:isSeriesScanChapterComplete(ch, cache, { book_index = bi, graph = graph }) then
             return ch.scan_index
         end
     end
-    return (#chapters > 0) and 1 or 1
-end
 
 function M:listSeriesScanBooks()
     if self._series_scan_books then
@@ -848,6 +904,7 @@ function M:_seriesScanNextChapter(job)
             local complete_opts = {
                 gedcom_coverage = book.gedcom_coverage,
                 enrich = job.enrich ~= false,
+                book_index = tonumber(book.index),
             }
             if not self:isSeriesScanChapterComplete(ch, book.cache, complete_opts) then
                 return ch
@@ -1075,7 +1132,7 @@ function M:_seriesScanProcess(job)
     end
     local batch_chars = 0
     for _, item in ipairs(batch) do batch_chars = batch_chars + #(item.text or "") end
-    local complete_opts = { gedcom_coverage = book.gedcom_coverage, enrich = job.enrich ~= false }
+    local complete_opts = { gedcom_coverage = book.gedcom_coverage, enrich = job.enrich ~= false, book_index = tonumber(book.index) }
     local cursor = (chapter.scan_index or job.chapter_i) 
     while #batch < 3 and batch_chars < 45000 do
         cursor = cursor + 1

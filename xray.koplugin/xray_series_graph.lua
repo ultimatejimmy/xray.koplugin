@@ -2107,21 +2107,29 @@ log("alias_owner has", #alias_owner, "entries, alias_clash has", #alias_clash, "
                                 else
                                     rel.from_id, rel.to_id = other.person.id, row.person.id
                                 end
-                                rel.quote = trim(sentence)
-                                rel.note = trim(sentence)
-                                rel.visible_from = copy_gate(row.character.visible_from) or {
-                                    book_index = ctx.book_index,
-                                    chapter_index = ctx.chapter_index,
-                                }
-                                if type(rel.visible_from) == "table"
-                                    and not tonumber(rel.visible_from.book_index)
-                                    and tonumber(ctx.book_index) then
-                                    rel.visible_from.book_index = tonumber(ctx.book_index)
+                                -- Respect user-deleted relationships so they are not re-harvested
+                                -- back into the graph on the next rebuild.
+                                local del_key = tostring(rel.from_id) .. "|" .. tostring(rel.to_id)
+                                local del_flip = tostring(rel.to_id) .. "|" .. tostring(rel.from_id)
+                                if not (graph.deleted_relationships
+                                    and (graph.deleted_relationships[del_key]
+                                         or graph.deleted_relationships[del_flip])) then
+                                    rel.quote = trim(sentence)
+                                    rel.note = trim(sentence)
+                                    rel.visible_from = copy_gate(row.character.visible_from) or {
+                                        book_index = ctx.book_index,
+                                        chapter_index = ctx.chapter_index,
+                                    }
+                                    if type(rel.visible_from) == "table"
+                                        and not tonumber(rel.visible_from.book_index)
+                                        and tonumber(ctx.book_index) then
+                                        rel.visible_from.book_index = tonumber(ctx.book_index)
+                                    end
+                                    table.insert(relations, rel)
+                                    log("inserted relation:", rel.type, "(", rel.from_id, "->", rel.to_id, ") from", row.person.name, "to other.person.name:", other.person.name)
                                 end
-                                table.insert(relations, rel)
-                                log("inserted relation:", rel.type, "(", rel.from_id, "->", rel.to_id, ") from", row.person.name, "to other.person.name:", other.person.name)
-                            log("  rel.type:", rel.type, "rel.from_id:", rel.from_id, "rel.to_id:", rel.to_id)
                             end
+                            log("  rel.type:", rel.type, "rel.from_id:", rel.from_id, "rel.to_id:", rel.to_id)
                         end
                     end
                 end
@@ -2858,6 +2866,74 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
     return stats
 end
 
+-- Export stored graph relationships back into cache-format chapter_relations,
+-- keyed by "book_index:chapter_index". This lets a deleted cache be rebuilt
+-- from the graph file without any AI involvement.
+function SeriesGraph:exportRelationsToCache(graph, ctx)
+    ctx = ctx or {}
+    if not graph then return {} end
+    local cache_relations = {}
+
+    local function chapter_key(gate)
+        if not gate then return nil end
+        local bi = tonumber(gate.book_index)
+        local ci = tonumber(gate.chapter_index)
+        if not bi or not ci then return nil end
+        return tostring(bi) .. ":" .. tostring(ci), bi, ci, gate
+    end
+
+    -- Families → FAM relations (spouse / parent-child)
+    for _, fam in pairs(graph.families or {}) do
+        local key, bi, ci, gate = chapter_key(copy_gate(fam.visible_from))
+        if key then
+            if not cache_relations[key] then cache_relations[key] = {} end
+            local rels = cache_relations[key]
+            if fam.husb and fam.wife then
+                table.insert(rels, {
+                    kind = "FAM", type = "spouse",
+                    from = fam.husb, to = fam.wife,
+                    quote = fam.quote, note = fam.note,
+                    visible_from = gate,
+                })
+            end
+            local parents = {}
+            if fam.husb then table.insert(parents, fam.husb) end
+            if fam.wife then table.insert(parents, fam.wife) end
+            for _, child in ipairs(fam.children or {}) do
+                local cid = type(child) == "table" and (child.id or child.name) or child
+                local child_gate = type(child) == "table" and copy_gate(child.visible_from) or gate
+                for _, pid in ipairs(parents) do
+                    table.insert(rels, {
+                        kind = "FAM", type = "parent",
+                        from = pid, to = cid,
+                        quote = (type(child) == "table" and child.quote) or fam.quote,
+                        visible_from = child_gate,
+                    })
+                end
+            end
+        end
+    end
+
+    -- Associations → ASSO relations
+    for _, asso in ipairs(graph.associations or {}) do
+        local key, bi, ci, gate = chapter_key(copy_gate(asso.visible_from))
+        if key then
+            if not cache_relations[key] then cache_relations[key] = {} end
+            local rels = cache_relations[key]
+            table.insert(rels, {
+                kind = "ASSO", type = "asso",
+                from = asso.from, to = asso.to,
+                rela = asso.rela, from_role = asso.from_role, to_role = asso.to_role,
+                between_label = asso.between_label, label = asso.label,
+                note = asso.note, quote = asso.quote,
+                visible_from = gate,
+            })
+        end
+    end
+
+    return cache_relations
+end
+
 function SeriesGraph:removeAssociation(graph, from_id, to_id, rela)
     if not graph or type(graph.associations) ~= "table" then return false end
     for i = #graph.associations, 1, -1 do
@@ -2870,7 +2946,18 @@ function SeriesGraph:removeAssociation(graph, from_id, to_id, rela)
     return false
 end
 
-function SeriesGraph:listRelations(graph, person_id, ctx)
+local function relation_deleted(graph, a, b)
+    if not graph or not graph.deleted_relationships then return false end
+    local key = tostring(a) .. "|" .. tostring(b)
+    local flip = tostring(b) .. "|" .. tostring(a)
+    return graph.deleted_relationships[key] == true or graph.deleted_relationships[flip] == true
+end
+
+-- Build relationship rows purely from stored graph data (families, associations,
+-- pair_labels), keyed by person id. Respects graph.deleted_relationships so a
+-- relationship the user removed never comes back on the next rebuild. This is
+-- the same data model the companion website reads from its .ged snapshot.
+function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
     local rows = {}
     if not graph or not person_id or not graph.people[person_id] then return rows end
     ctx = ctx or {}
@@ -2880,13 +2967,28 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
         return p and self:isPersonVisible(p, ctx)
     end
 
+    local function emit(row)
+        if not row or not row.other_id then return end
+        if not visible_person(row.other_id) then return end
+        if relation_deleted(graph, person_id, row.other_id) then return end
+        table.insert(rows, row)
+    end
+
+    local function already_linked(other_id, role)
+        for _, r in ipairs(rows) do
+            if r.other_id == other_id and (not role or r.role == role) then return true end
+        end
+        return false
+    end
+
+    -- Families (blood relations) — same model as the website .ged FAM blocks.
     for _, fam in pairs(graph.families or {}) do
         if self:isGateVisible(fam.visible_from, ctx) then
             local husb, wife = fam.husb, fam.wife
             if husb == person_id and wife and visible_person(wife) then
-                table.insert(rows, { kind = "blood", role = "spouse", other_id = wife, fam_id = fam.id })
+                emit({ kind = "blood", role = "spouse", other_id = wife, fam_id = fam.id })
             elseif wife == person_id and husb and visible_person(husb) then
-                table.insert(rows, { kind = "blood", role = "spouse", other_id = husb, fam_id = fam.id })
+                emit({ kind = "blood", role = "spouse", other_id = husb, fam_id = fam.id })
             end
 
             local is_parent = familyHasSpouse(fam, person_id)
@@ -2896,34 +2998,25 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                     local cid = self:childId(child)
                     local child_gate = type(child) == "table" and child.visible_from or fam.visible_from
                     if cid and visible_person(cid) and self:isGateVisible(child_gate, ctx) then
-                        table.insert(rows, { kind = "blood", role = "child", other_id = cid, fam_id = fam.id })
+                        emit({ kind = "blood", role = "child", other_id = cid, fam_id = fam.id })
                     end
                 end
             end
             if is_child then
                 if husb and husb ~= person_id and visible_person(husb) then
-                    table.insert(rows, { kind = "blood", role = "parent", other_id = husb, fam_id = fam.id })
+                    emit({ kind = "blood", role = "parent", other_id = husb, fam_id = fam.id })
                 end
                 if wife and wife ~= person_id and visible_person(wife) then
-                    table.insert(rows, { kind = "blood", role = "parent", other_id = wife, fam_id = fam.id })
+                    emit({ kind = "blood", role = "parent", other_id = wife, fam_id = fam.id })
                 end
                 for _, child in ipairs(fam.children or {}) do
                     local cid = self:childId(child)
                     if cid and cid ~= person_id and visible_person(cid) then
-                        table.insert(rows, { kind = "blood", role = "sibling", other_id = cid, fam_id = fam.id })
+                        emit({ kind = "blood", role = "sibling", other_id = cid, fam_id = fam.id })
                     end
                 end
             end
         end
-    end
-
-    local function already_linked(other_id, role)
-        for _, row in ipairs(rows) do
-            if row.other_id == other_id and (not role or row.role == role) then
-                return true
-            end
-        end
-        return false
     end
 
     local function parents_of(id)
@@ -2937,10 +3030,11 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
         return parents
     end
 
+    -- Derived blood degrees (grandparent / grandchild) from stored parent chains.
     for parent_id in pairs(parents_of(person_id)) do
         for grand_id in pairs(parents_of(parent_id)) do
             if grand_id ~= person_id and not already_linked(grand_id, "grandparent") then
-                table.insert(rows, { kind = "blood", role = "grandparent", other_id = grand_id })
+                emit({ kind = "blood", role = "grandparent", other_id = grand_id })
             end
         end
     end
@@ -2954,7 +3048,7 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                             for _, grand in ipairs(grandchild_fam.children or {}) do
                                 local gid = self:childId(grand)
                                 if gid and gid ~= person_id and visible_person(gid) and not already_linked(gid, "grandchild") then
-                                    table.insert(rows, { kind = "blood", role = "grandchild", other_id = gid })
+                                    emit({ kind = "blood", role = "grandchild", other_id = gid })
                                 end
                             end
                         end
@@ -2964,7 +3058,7 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
         end
     end
 
-    -- Pre-build reverse-association lookup to avoid O(n²) scans inside the loop.
+    -- Associations — same model as the website .ged ASSO blocks.
     local reverse_map = {}
     for _, a in ipairs(graph.associations or {}) do
         if self:isGateVisible(a.visible_from, ctx) then
@@ -2979,17 +3073,11 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
             local kinship = kinship_asso_role(asso.rela)
             if asso.from == person_id and visible_person(asso.to) then
                 if kinship == "grandparent" then
-                    if not already_linked(asso.to, "grandchild") then
-                        table.insert(rows, { kind = "blood", role = "grandchild", other_id = asso.to, note = asso.note })
-                    end
+                    emit({ kind = "blood", role = "grandchild", other_id = asso.to, note = asso.note })
                 elseif kinship == "uncle" or kinship == "aunt" then
-                    if not already_linked(asso.to, "niece") then
-                        table.insert(rows, { kind = "blood", role = "niece", other_id = asso.to, note = asso.note })
-                    end
+                    emit({ kind = "blood", role = "niece", other_id = asso.to, note = asso.note })
                 elseif kinship == "cousin" then
-                    if not already_linked(asso.to, "cousin") then
-                        table.insert(rows, { kind = "blood", role = "cousin", other_id = asso.to, note = asso.note })
-                    end
+                    emit({ kind = "blood", role = "cousin", other_id = asso.to, note = asso.note })
                 else
                     local reverse = reverse_map[tostring(asso.to) .. "|" .. tostring(asso.from)]
                     local mutual = (asso.between_label and present(asso.between_label)) or (reverse and reverse.between_label and present(reverse.between_label))
@@ -2998,7 +3086,7 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                         local entry = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
                         pair_label = entry and self:pairLabelAt(entry, ctx) or asso.between_label or asso.rela
                     end
-                    table.insert(rows, {
+                    emit({
                         kind = "asso",
                         role = asso.from_role or asso.rela or "Associated",
                         other_id = asso.to,
@@ -3014,17 +3102,11 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                 end
             elseif asso.to == person_id and visible_person(asso.from) then
                 if kinship == "grandparent" then
-                    if not already_linked(asso.from, "grandparent") then
-                        table.insert(rows, { kind = "blood", role = "grandparent", other_id = asso.from, note = asso.note })
-                    end
+                    emit({ kind = "blood", role = "grandparent", other_id = asso.from, note = asso.note })
                 elseif kinship == "uncle" or kinship == "aunt" then
-                    if not already_linked(asso.from, "uncle") then
-                        table.insert(rows, { kind = "blood", role = "uncle", other_id = asso.from, note = asso.note })
-                    end
+                    emit({ kind = "blood", role = "uncle", other_id = asso.from, note = asso.note })
                 elseif kinship == "cousin" then
-                    if not already_linked(asso.from, "cousin") then
-                        table.insert(rows, { kind = "blood", role = "cousin", other_id = asso.from, note = asso.note })
-                    end
+                    emit({ kind = "blood", role = "cousin", other_id = asso.from, note = asso.note })
                 else
                     local reverse = reverse_map[tostring(asso.to) .. "|" .. tostring(asso.from)]
                     local mutual = (asso.between_label and present(asso.between_label)) or (reverse and reverse.between_label and present(reverse.between_label))
@@ -3044,7 +3126,7 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
                             local entry = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
                             pair_label = entry and self:pairLabelAt(entry, ctx) or asso.between_label or asso.rela
                         end
-                        table.insert(rows, {
+                        emit({
                             kind = "asso",
                             role = asso.to_role or asso.rela or "Associated",
                             other_id = asso.from,
@@ -3063,11 +3145,11 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
         end
     end
 
-    -- Sheet order: spouses, children, parents, then closer blood degrees, then other links.
+    -- Sheet order: spouses, parents, children, siblings, then closer blood degrees, then other links.
     local blood_rank = {
         spouse = 10,
-        child = 20,
-        parent = 30,
+        parent = 20,
+        child = 30,
         sibling = 40,
         grandparent = 50,
         grandchild = 60,
@@ -3093,6 +3175,10 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
         return tostring(a.role) < tostring(b.role)
     end)
     return rows
+end
+
+function SeriesGraph:listRelations(graph, person_id, ctx)
+    return self:buildStoredRelationRows(graph, person_id, ctx)
 end
 
 function SeriesGraph:snapshotAt(graph, ctx)

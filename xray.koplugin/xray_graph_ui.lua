@@ -325,57 +325,14 @@ function M:feedSeriesGraphRelations(graph, ctx, store, book, slice)
             })
         end
     end
-    if store.harvestCacheKinship then
-        local harvested = store:harvestCacheKinship(graph, slice.characters or {}, {
-            book_index = book.index,
-            chapter_index = ctx.chapter_index,
-            page = ctx.page,
-            full_book = book_is_fully_readable(book.index, ctx),
-            language = ctx.language,
-        })
-        if #harvested > 0 then
-            store:mergeAnalyzedRelations(graph, { relations = harvested }, {
-                book_index = book.index,
-                full_book = book_is_fully_readable(book.index, ctx),
-                chapter_index = ctx.chapter_index,
-                page = ctx.page,
-                language = ctx.language,
-            })
-        end
-        if store.repairContradictedParents then
-            store:repairContradictedParents(graph, slice.characters or {}, {
-                book_index = book.index,
-                chapter_index = ctx.chapter_index,
-                page = ctx.page,
-                full_book = book_is_fully_readable(book.index, ctx),
-            })
-        end
-        if store.splitMergedGenerations then
-            store:splitMergedGenerations(graph)
-        end
-        if store.harvestCacheKinship then
-            local harvested = store:harvestCacheKinship(graph, slice.characters or {}, {
-                book_index = book.index,
-                chapter_index = ctx.chapter_index,
-                page = ctx.page,
-                full_book = book_is_fully_readable(book.index, ctx),
-                language = ctx.language,
-            })
-            if #harvested > 0 then
-                store:mergeAnalyzedRelations(graph, { relations = harvested }, {
-                    book_index = book.index,
-                    full_book = book_is_fully_readable(book.index, ctx),
-                    chapter_index = ctx.chapter_index,
-                    page = ctx.page,
-                    language = ctx.language,
-                })
-            end
-        end
-        if store.cleanupImpossibleKinship then
-            store:cleanupImpossibleKinship(graph)
-        end
+
+    if store.splitMergedGenerations then
+        store:splitMergedGenerations(graph)
     end
-    return true
+    -- harvestCacheKinship removed: relationships now read from stored graph data via buildStoredRelationRows
+    if store.cleanupImpossibleKinship then
+        store:cleanupImpossibleKinship(graph)
+    end
 end
 
 function M:feedSeriesGraphLoadedBook(graph, ctx, store, book, cache)
@@ -664,15 +621,6 @@ function M:syncSeriesGraphFromBook()
         end
         store:feedChapterNarratives(graph, narrative_cache, ctx)
     end
-    if store.harvestCacheKinship then
-        local harvested = store:harvestCacheKinship(graph, feed.characters, ctx)
-        if #harvested > 0 then
-            store:mergeAnalyzedRelations(graph, { relations = harvested }, ctx)
-        end
-        if store.repairContradictedParents then
-            store:repairContradictedParents(graph, feed.characters, ctx)
-        end
-    end
     graph.built_book = ctx.book_index
     graph.built_chapter = ctx.chapter_index
     store:save(ctx.slug, graph)
@@ -755,13 +703,6 @@ function M:mergeChapterDeltaRelations(delta, opts)
         language = self.loc and self.loc.getLanguage and self.loc:getLanguage() or ctx.language,
     }
     local stats = store:mergeAnalyzedRelations(graph, { relations = stamped }, merge_ctx)
-    if store.harvestCacheKinship then
-        local harvested = store:harvestCacheKinship(graph, characters or {}, merge_ctx)
-        if #harvested > 0 then
-            local extra = store:mergeAnalyzedRelations(graph, { relations = harvested }, merge_ctx)
-            stats.added = (stats.added or 0) + (extra.added or 0)
-        end
-    end
     UIManager:scheduleIn(0, function()
         pcall(function() store:save(ctx.slug, graph) end)
     end)
@@ -790,6 +731,232 @@ function M:mergeChapterDeltaRelations(delta, opts)
             stats.added, tostring(book_index), tostring(chapter_index)))
     end
     return stats
+end
+
+-- Rebuild per-book cache chapter_relations from the series graph file,
+-- without any AI. Chapters already present in graph.families / graph.associations
+-- are written back into cache.chapter_relations[book:chapter] and marked fetched,
+-- so a deleted cache can be restored from the graph source of truth.
+function M:rebuildCacheFromGraph()
+    local ctx = self:getSeriesGraphContext and self:getSeriesGraphContext() or {}
+    local slug = ctx.slug
+    local store = self:getSeriesGraphStore()
+    if not slug or not store then return 0 end
+
+    local graph = store:load(slug)
+    if not graph then return 0 end
+
+    local cache_relations = store:exportRelationsToCache(graph, ctx)
+    local total = 0
+
+    local books = self:seriesBookCaches and self:seriesBookCaches() or {}
+    for _, book in ipairs(books) do
+        local bi = tonumber(book.index)
+        if bi then
+            -- Load existing cache or create a minimal one
+            local cache = self:loadSeriesGraphCacheBook(book)
+            if type(cache) ~= "table" then
+                cache = {
+                    cache_version = "6.1",
+                    series_slug = slug,
+                    series_name = ctx.series_name or slug,
+                    books = {},
+                    characters = {},
+                    locations = {},
+                    terms = {},
+                    timeline = {},
+                    chapters_fetched = {},
+                    chapter_relations = {},
+                    chapter_narratives = {},
+                }
+            end
+
+            cache.chapter_relations = cache.chapter_relations or {}
+            cache.chapters_fetched = cache.chapters_fetched or {}
+
+            local book_relations = {}
+            for key, rels in pairs(cache_relations) do
+                local kbi, kci = key:match("^(%d+):(%d+)$")
+                if tonumber(kbi) == bi then
+                    book_relations[key] = rels
+                    cache.chapters_fetched[key] = true
+                    total = total + #rels
+                end
+            end
+
+            if next(book_relations) then
+                for key, rels in pairs(book_relations) do
+                    cache.chapter_relations[key] = rels
+                end
+            end
+
+            -- Save cache back to disk
+            local path = book.path
+            if path then
+                if self.saveSeriesScanCache then
+                    pcall(function() self:saveSeriesScanCache(path, cache) end)
+                elseif self.cache_manager and self.cache_manager.asyncSaveCache then
+                    pcall(function() self.cache_manager:asyncSaveCache(path, cache) end)
+                elseif self.cache_manager and self.cache_manager.saveCache then
+                    pcall(function() self.cache_manager:saveCache(path, cache) end)
+                end
+            end
+        end
+    end
+
+    -- Also populate top-level cache.characters from graph.people so underlining
+    -- works for every series person (with aliases), not just current-book cache.
+    if graph and store then
+        local char_cache = cache or {}
+        char_cache.characters = char_cache.characters or {}
+        local added = 0
+        for _, person in pairs(graph.people or {}) do
+            if store:isPersonVisible(person, ctx) then
+                local char = {
+                    id = person.id,
+                    name = person.name,
+                    aliases = person.aliases or {},
+                    role = person.role,
+                    gender = person.gender,
+                    sex = person.sex,
+                    occupation = person.occupation,
+                    description = person.description,
+                    books = person.books or {},
+                    visible_from = person.visible_from,
+                }
+                table.insert(char_cache.characters, char)
+                added = added + 1
+            end
+        end
+        table.sort(char_cache.characters, function(a, b)
+            return tostring(a.name or ""):lower() < tostring(b.name or ""):lower()
+        end)
+
+        -- Also migrate per-book locations and terms to top-level cache if they
+        -- only exist nested under books[bi] (the cache file structure stores them
+        -- per-book, but loading reads top-level cache.locations / cache.terms).
+        if cache and cache.books then
+            for bi_str, book_data in pairs(cache.books) do
+                local bi = tonumber(bi_str)
+                if bi and bi == tonumber(ctx.book_index) then
+                    if not cache.locations and book_data.locations then
+                        cache.locations = book_data.locations
+                    end
+                    if not cache.terms and book_data.terms then
+                        cache.terms = book_data.terms
+                    end
+                end
+            end
+        end
+
+        if self.log then
+            self:log(string.format("XRayPlugin: Synced %d people from graph into cache.characters.", added))
+        end
+    end
+
+    -- Persist the updated cache (with characters/locations/terms) for every book path.
+    for _, book in ipairs(books) do
+        local path = book.path
+        if path then
+            if self.saveSeriesScanCache then
+                pcall(function() self:saveSeriesScanCache(path, cache) end)
+            elseif self.cache_manager and self.cache_manager.asyncSaveCache then
+                pcall(function() self.cache_manager:asyncSaveCache(path, cache) end)
+            elseif self.cache_manager and self.cache_manager.saveCache then
+                pcall(function() self.cache_manager:saveCache(path, cache) end)
+            end
+        end
+    end
+
+    if self.log then
+        self:log(string.format("XRayPlugin: Rebuilt cache relations from graph for %d relation entries across %d book(s).", total, #books))
+    end
+    return total
+end
+
+-- Series-wide character browser: reads from graph.people (cumulative, source of truth),
+-- applies visible_from gates for spoiler protection, and lists everyone up to the
+-- reader's current position. This is not limited to the current book's cache.
+function M:showSeriesCharacterBrowser()
+    local graph, ctx, store = self:loadSeriesGraphForView()
+    if not graph then
+        UIManager:show(InfoMessage:new{ text = t(self, "graph_no_person", "No series graph available yet."), timeout = 3 })
+        return
+    end
+
+    local people = store:visiblePeople(graph, ctx)
+    local Menu = require("ui/widget/menu")
+    local items = {}
+    local header = t(self, "graph_series_characters", "Series Characters — %s"):format(ctx.series_name or "")
+
+    if #people == 0 then
+        table.insert(items, {
+            text = t(self, "graph_no_characters", "No characters visible at this point."),
+            enabled = false,
+            separator = true,
+        })
+    else
+        for _, person in ipairs(people) do
+            local rels = store:listRelations(graph, person.id, ctx)
+            local bits = {}
+            if person.occupation and person.occupation ~= "" then table.insert(bits, person.occupation) end
+            if person.role and person.role ~= "" then table.insert(bits, person.role) end
+            if person.sex and person.sex ~= "" then table.insert(bits, person.sex) end
+            local rel_label = t(self, "graph_relations_count", "%d relationship(s)")
+            table.insert(bits, rel_label:format(#rels))
+            local subtitle = table.concat(bits, " | ")
+            if subtitle ~= "" then subtitle = "  (" .. subtitle .. ")" end
+            table.insert(items, {
+                text = person.name .. subtitle,
+                callback = function()
+                    if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+                    self.active_graph_menu = nil
+                    -- Build a minimal character wrapper so showCharacterRelationships works
+                    local char = {
+                        name = person.name,
+                        id = person.id,
+                        graph_id = person.id,
+                        aliases = person.aliases,
+                        role = person.role,
+                        sex = person.sex,
+                        gender = person.gender,
+                        occupation = person.occupation,
+                        description = person.description,
+                        visible_from = person.visible_from,
+                    }
+                    self:showCharacterRelationships(char, {})
+                end,
+            })
+            items[#items].separator = true
+        end
+    end
+
+    table.insert(items, {
+        text = t(self, "graph_rebuild_cache", "Rebuild cache from graph"),
+        callback = function()
+            if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+            self.active_graph_menu = nil
+            local rebuilt = self:rebuildCacheFromGraph()
+            UIManager:show(InfoMessage:new{
+                text = t(self, "graph_cache_rebuilt", "Cache rebuilt from graph (%d relations)."):format(rebuilt or 0),
+                timeout = 3,
+            })
+        end,
+    })
+
+    if self.active_graph_menu then
+        pcall(UIManager.close, self.active_graph_menu)
+        self.active_graph_menu = nil
+    end
+    self.active_graph_menu = Menu:new{
+        title = header,
+        item_table = items,
+        is_borderless = true,
+        is_popout = false,
+        title_bar_fm_style = true,
+        close_callback = function() self.active_graph_menu = nil end,
+    }
+    UIManager:show(self.active_graph_menu)
 end
 
 function M:ensureSeriesGraphPerson(character)
@@ -833,6 +1000,19 @@ function M:addCharacterGraphButtons(action_btns, character, opts)
             UIManager:nextTick(function()
                 trace("showCharacterRelationships from=graph_button person_id=" .. tostring(character and character.id or "?"))
                 self:showCharacterRelationships(character, opts)
+            end)
+        end,
+    })
+    table.insert(action_btns, {
+        text = t(self, "graph_series", "Series Characters"),
+        callback = function()
+            if self.active_details_dialog then
+                UIManager:close(self.active_details_dialog)
+                self.active_details_dialog = nil
+            end
+            UIManager:nextTick(function()
+                trace("showSeriesCharacterBrowser from=graph_button")
+                self:showSeriesCharacterBrowser()
             end)
         end,
     })
@@ -1534,6 +1714,7 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
         UIManager:show(InfoMessage:new{ text = t(self, "graph_edit_no_relation", "No relation found to edit."), timeout = 3 })
         return
     end
+    asso._original_kind = asso.kind or (asso._is_family and "fam" or "asso")
 
     local function openField(field, label, hint)
         local dlg
@@ -1575,6 +1756,65 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
     table.insert(items, { text = t(self, "graph_edit_note", "Note: %s"):format(asso.note or ""), callback = function() openField("note", t(self, "graph_edit_note", "Note"), "optional note") end })
     table.insert(items, { text = t(self, "graph_edit_quote", "Quote: %s"):format(asso.quote or ""), callback = function() openField("quote", t(self, "graph_edit_quote", "Quote"), "source quote") end })
     table.insert(items, { text = t(self, "save", "Save"), callback = function()
+        -- Handle kind conversion between asso and fam per .ged spec
+        local original_kind = asso._original_kind or asso.kind or "asso"
+        local new_kind = asso.kind or "asso"
+        if original_kind ~= new_kind then
+            local from_id, to_id
+            if asso._is_family then
+                -- Family record: convert to association
+                from_id = asso.husb or asso.wife or person.id
+                to_id = asso.wife or asso.husb or row.other_id
+                -- Determine who is parent/child if it's a parent-child fam
+                local is_parent_child = false
+                if asso.husb == person.id or asso.wife == person.id then
+                    -- person is a parent, other is child (or vice versa)
+                    local parent_id = (asso.husb == person.id) and asso.husb or asso.wife
+                    local child_id = row.other_id
+                    if parent_id == person.id then
+                        from_id, to_id = person.id, row.other_id
+                    else
+                        from_id, to_id = row.other_id, person.id
+                    end
+                    is_parent_child = true
+                end
+                -- Remove family from graph
+                graph.families[asso.id or row.fam_id] = nil
+                if store.dedupeFamilyChildren then store:dedupeFamilyChildren(graph) end
+                if is_parent_child then
+                    local rela = (from_id == person.id) and "parent" or "child"
+                    store:addAssociation(graph, from_id, to_id, rela, asso.note, ctx)
+                else
+                    store:addAssociation(graph, from_id, to_id, asso.rela or "spouse", asso.note, ctx)
+                end
+            else
+                -- Association record: convert to family
+                from_id = asso.from
+                to_id = asso.to
+                -- Remove association
+                for i = #graph.associations, 1, -1 do
+                    local a = graph.associations[i]
+                    if (a.from == from_id and a.to == to_id) or (a.from == to_id and a.to == from_id) then
+                        table.remove(graph.associations, i)
+                        break
+                    end
+                end
+                local rela = asso.rela or "spouse"
+                if rela == "spouse" then
+                    store:addSpouse(graph, from_id, to_id, ctx)
+                elseif rela == "parent" then
+                    store:addParentChild(graph, from_id, to_id, ctx)
+                elseif rela == "child" then
+                    store:addParentChild(graph, to_id, from_id, ctx)
+                elseif rela == "sibling" then
+                    store:addSibling(graph, from_id, to_id, ctx)
+                else
+                    -- Keep as association for non-FEM types
+                    store:addAssociation(graph, from_id, to_id, rela, asso.note, ctx)
+                end
+                if store.dedupeFamilyChildren then store:dedupeFamilyChildren(graph) end
+            end
+        end
         store:save(ctx.slug, graph)
         if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
         trace("showCharacterRelationships from=edit_save person_id=" .. tostring(character and character.id or "?"))

@@ -1346,20 +1346,12 @@ function XRayPlugin:checkPrefetchHorizon()
         local needs_pass
         if not already then
             needs_pass = true
-        elseif self.chapterNeedsCompanionPass then
-            local pass_idx = ch.toc_index or index
-            if self.narrativeChapterForTocIndex then
-                local narrative = self:narrativeChapterForTocIndex(pass_idx)
-                if narrative ~= nil then pass_idx = narrative end
-            end
-            needs_pass = self:chapterNeedsCompanionPass(pass_idx)
         else
-            local pass_idx = ch.toc_index or index
-            if self.narrativeChapterForTocIndex then
-                local narrative = self:narrativeChapterForTocIndex(pass_idx)
-                if narrative ~= nil then pass_idx = narrative end
-            end
-            needs_pass = not self:chapterHasStoredRelations(pass_idx)
+            -- Already-fetched chapters must NOT be AI re-scanned just because
+            -- relations aren't in chapter_relations (they may live in the graph
+            -- instead, or genuinely have none). A chapter already processed by
+            -- the companion should never be force-rescanned via AI.
+            needs_pass = false
         end
         if not needs_pass then
             self:log(string.format("[XRayTRACE] horizon queue_chapter idx=%s title='%s' -> SKIP (needs_pass=false)", tostring(index), tostring(ch.title)))
