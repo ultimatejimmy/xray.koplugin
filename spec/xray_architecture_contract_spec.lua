@@ -2,6 +2,8 @@
 -- Architecture Contract Tests: Snapshot & enforce module exports, mixin surface, and plugin lifecycle
 require("spec/spec_helper")
 
+local createMockPlugin = _G.createMockPlugin
+
 describe("X-Ray Architecture Contract Spec", function()
     local main_plugin
     local xray_ui
@@ -15,7 +17,7 @@ describe("X-Ray Architecture Contract Spec", function()
     local xray_anthology, xray_booktype, xray_style_cards, xray_menu_builder
     local xray_duplicates, xray_onboarding, xray_horizon, xray_images_ui
     local xray_bottom_popup, xray_log_viewer, xray_series_ui, xray_conductor
-    local xray_places
+    local xray_places, xray_companion
 
     setup(function()
         main_plugin = dofile("xray.koplugin/main.lua")
@@ -40,6 +42,7 @@ describe("X-Ray Architecture Contract Spec", function()
         xray_utils = require("xray_utils")
         xray_conductor = require("xray_conductor")
         xray_places = require("xray_places")
+        xray_companion = require("xray_companion")
     end)
 
     describe("Module Export Contracts", function()
@@ -486,6 +489,17 @@ describe("X-Ray Architecture Contract Spec", function()
             local des_ok, des_err = pcall(function() inst:destroy() end)
             assert.is_true(des_ok, "destroy threw error: " .. tostring(des_err))
             assert.is_true(inst.destroyed)
+        end)
+    it("xray_companion exports the live sync pull API", function()
+            for _, m in ipairs({
+                "pullCompanionUpdates", "pullUpdates", "checkForCompanionUpdates", "pullUpdatedGedcom",
+                "companionPullUrl", "companionAutoPullEnabled", "companionPullIntervalSeconds",
+                "toggleCompanionAutoPull", "cycleCompanionPullInterval", "startCompanionPolling",
+                "stopCompanionPolling", "showCompanionSyncSettings", "applyPulledGedcom",
+                "applyPulledCompanionData", "loadLiveSyncState", "saveLiveSyncState",
+            }) do
+                assert.are.equal("function", type(xray_companion[m]), "Missing function xray_companion." .. m)
+            end
         end)
     end)
 end)

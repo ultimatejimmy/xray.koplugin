@@ -266,6 +266,39 @@ msgstr "Live companion server"
 msgid "companion_settings_hint"
 msgstr "Enter the companion server URL hosted on your Mac or home server."
 
+msgid "companion_pull_updates"
+msgstr "Pull updates from companion"
+
+msgid "companion_auto_pull_menu"
+msgstr "Auto-pull updates"
+
+msgid "companion_sync_settings"
+msgstr "Live sync settings"
+
+msgid "companion_sync_title"
+msgstr "Live sync"
+
+msgid "companion_sync_desc"
+msgstr "Pull updates made on the companion website to this device.\nAuto-pull is off by default."
+
+msgid "companion_pull_now"
+msgstr "Pull updates now"
+
+msgid "companion_auto_pull"
+msgstr "Auto-pull: %s"
+
+msgid "companion_pull_interval"
+msgstr "Poll interval: %ds"
+
+msgid "companion_updated"
+msgstr "Updated from companion."
+
+msgid "companion_up_to_date"
+msgstr "Already up to date."
+
+msgid "companion_pull_failed"
+msgstr "Could not update from companion: %s"
+
 msgid "companion_share_zip"
 msgstr "This device cannot open a browser from KOReader.\n\nCopy this zip to a phone or computer:\n%s\n\nThen open:\n%s\nand load the zip."
 

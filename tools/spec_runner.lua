@@ -199,6 +199,7 @@ local specs = {
     "spec/xray_menu_builder_spec.lua",
     "spec/xray_rich_fields_spec.lua",
     "spec/xray_companion_spec.lua",
+    "spec/xray_live_sync_spec.lua",
     "spec/xray_book_picker_spec.lua",
     "spec/xray_units_spec.lua",
     "spec/xray_crypto_spec.lua",

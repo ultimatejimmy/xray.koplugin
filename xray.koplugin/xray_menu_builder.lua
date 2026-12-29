@@ -742,6 +742,33 @@ function M:getSeriesMenuItems()
             end,
         },
         {
+            text = self.loc:t("companion_pull_updates") or "Pull updates from companion",
+            keep_menu_open = true,
+            callback = function()
+                if self.pullCompanionUpdates then
+                    self:pullCompanionUpdates({ feedback = true })
+                end
+            end,
+        },
+        {
+            text = self.loc:t("companion_auto_pull_menu") or "Auto-pull updates",
+            checked_func = function() return self:companionAutoPullEnabled() end,
+            callback = function()
+                if self.toggleCompanionAutoPull then
+                    self:toggleCompanionAutoPull()
+                end
+            end,
+        },
+        {
+            text = self.loc:t("companion_sync_settings") or "Live sync settings",
+            keep_menu_open = true,
+            callback = function()
+                if self.showCompanionSyncSettings then
+                    self:showCompanionSyncSettings()
+                end
+            end,
+        },
+        {
             text = self.loc:t("graph_import_map") or "Import character map / GEDCOM",
             keep_menu_open = true,
             callback = function()

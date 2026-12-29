@@ -113,4 +113,30 @@ describe("xray_companion", function()
         assert.is_true(Companion.cacheIsNewerThanGraph(1798226161, 1798226200))
         assert.is_true(Companion.cacheIsNewerThanGraph(0, 1798226161))
     end)
+
+    it("includes the bearer token and JSON headers on companion posts", function()
+        local original_http = package.loaded["socket.http"]
+        local original_ltn12 = package.loaded["ltn12"]
+        local captured
+        package.loaded["socket.http"] = {
+            request = function(req)
+                captured = req
+                return 1, 200
+            end,
+        }
+        package.loaded["ltn12"] = {
+            sink = { table = function() return function() end end },
+            source = { string = function(value) return value end },
+        }
+        local ok, code = pcall(function()
+            return Companion:httpPostJson("http://companion.test/api/live/sync", { a = 1 }, "token-123")
+        end)
+        package.loaded["socket.http"] = original_http
+        package.loaded["ltn12"] = original_ltn12
+        assert.is_true(ok)
+        assert.are.equal(200, code)
+        assert.are.equal("Bearer token-123", captured.headers["Authorization"])
+        assert.are.equal("application/json", captured.headers["Content-Type"])
+        assert.are.equal(tostring(#captured.source), captured.headers["Content-Length"])
+    end)
 end)

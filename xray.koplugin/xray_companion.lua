@@ -61,6 +61,452 @@ function M:companionLiveUrl()
     return base .. "/?token=" .. cfg.token .. "&live=1"
 end
 
+local function urlEncodeComponent(value)
+    return tostring(value or ""):gsub("([^%w%-%._~])", function(c)
+        return string.format("%%%02X", string.byte(c))
+    end)
+end
+
+local function companionSettingsFilePath()
+    local ok, DataStorage = pcall(require, "datastorage")
+    if ok and DataStorage and DataStorage.getSettingsDir then
+        return DataStorage:getSettingsDir() .. "/xray/live_sync.json"
+    end
+    return nil
+end
+
+local function readJsonFile(path)
+    if not path then return nil end
+    local raw = readFile(path)
+    if not raw or raw == "" then return nil end
+    local ok, data = pcall(json.decode, raw)
+    if ok and type(data) == "table" then return data end
+    return nil
+end
+
+local function writeJsonFile(path, data)
+    if not path then return false end
+    local dir = path:match("^(.*)/[^/]+$")
+    if dir then
+        local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+        if not ok_lfs or type(lfs) ~= "table" then ok_lfs, lfs = pcall(require, "lfs") end
+        if ok_lfs and lfs and lfs.mkdir and lfs.attributes(dir) == nil then lfs.mkdir(dir) end
+    end
+    local tmp = path .. ".tmp." .. tostring(os.time()) .. "." .. tostring(math.random(1000, 9999))
+    local fh = io.open(tmp, "w")
+    if not fh then return false end
+    fh:write(json.encode(data))
+    fh:close()
+    if os.rename(tmp, path) then return true end
+    os.remove(tmp)
+    return false
+end
+
+local function writeFileAtomic(path, data)
+    if not path then return false, "missing path" end
+    local dir = path:match("^(.*)/[^/]+$")
+    if dir then
+        local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+        if not ok_lfs or type(lfs) ~= "table" then ok_lfs, lfs = pcall(require, "lfs") end
+        if ok_lfs and lfs and lfs.mkdir and lfs.attributes(dir) == nil then lfs.mkdir(dir) end
+    end
+    local tmp = path .. ".tmp." .. tostring(os.time()) .. "." .. tostring(math.random(1000, 9999))
+    local fh = io.open(tmp, "w")
+    if not fh then return false, "cannot open temporary file" end
+    fh:write(data)
+    fh:close()
+    if os.rename(tmp, path) then return true end
+    os.remove(tmp)
+    return false, "cannot replace file"
+end
+
+function M:liveSyncStatePath()
+    if self._live_sync_state_path then return self._live_sync_state_path end
+    return companionSettingsFilePath()
+end
+
+function M:loadLiveSyncState()
+    local state = readJsonFile(self:liveSyncStatePath()) or {}
+    if type(state.series) ~= "table" then state.series = {} end
+    return state
+end
+
+function M:saveLiveSyncState(state)
+    state = state or {}
+    if type(state.series) ~= "table" then state.series = {} end
+    return writeJsonFile(self:liveSyncStatePath(), state)
+end
+
+function M:liveSyncEntry(slug)
+    local state = self:loadLiveSyncState()
+    local entry = state.series and state.series[slug]
+    if type(entry) ~= "table" then entry = {} end
+    return state, entry
+end
+
+function M:storedContentHash(slug)
+    local state, entry = self:liveSyncEntry(slug)
+    if entry.content_hash then return tostring(entry.content_hash) end
+    if state.series_slug == nil or state.series_slug == slug then
+        return state.content_hash and tostring(state.content_hash) or nil
+    end
+    return nil
+end
+
+function M:storedRevision(slug)
+    local state, entry = self:liveSyncEntry(slug)
+    if entry.revision ~= nil then return entry.revision end
+    if state.series_slug == nil or state.series_slug == slug then return state.revision end
+    return nil
+end
+
+function M:localContentHashes(ged_path, sidecar_path)
+    local hashes = {}
+    local ged = ged_path and readFile(ged_path)
+    if not ged then return hashes end
+    local sidecar = sidecar_path and readFile(sidecar_path)
+    local ok_crypto, Crypto = pcall(require, plugin_path .. "xray_crypto")
+    if not ok_crypto or not Crypto then return hashes end
+    local function add(data)
+        local hex = Crypto:bytesToHex(Crypto:sha256(data))
+        hashes[hex] = true
+        hashes["sha256:" .. hex] = true
+    end
+    add(ged)
+    if sidecar then
+        add(sidecar)
+        add(ged .. sidecar)
+        add(ged .. "\0" .. sidecar)
+        add(ged .. "\n" .. sidecar)
+        add(sidecar .. ged)
+    end
+    return hashes
+end
+
+function M:companionPullUrl(slug)
+    local cfg = self:companionSettings()
+    if cfg.url == "" or cfg.token == "" or not slug or slug == "" then return nil end
+    local base = cfg.url:gsub("/+$", "")
+    return base .. "/api/live/sync/updated?series_slug=" .. urlEncodeComponent(slug)
+        .. "&token=" .. urlEncodeComponent(cfg.token)
+end
+
+function M:companionAutoPullEnabled()
+    local settings = self.ai_helper and self.ai_helper.settings or {}
+    return settings.companion_pull_auto == true
+end
+
+function M:companionPullIntervalSeconds()
+    local settings = self.ai_helper and self.ai_helper.settings or {}
+    local interval = tonumber(settings.companion_pull_interval)
+    if not interval or interval < 20 then return 60 end
+    if interval > 3600 then return 3600 end
+    return math.floor(interval)
+end
+
+function M:saveCompanionSettings(patch)
+    patch = patch or {}
+    local settings = self.ai_helper and self.ai_helper.settings
+    if not settings then return false end
+    for key, value in pairs(patch) do settings[key] = value end
+    if self.ai_helper and self.ai_helper.saveSettings then
+        self.ai_helper:saveSettings(settings)
+    end
+    return true
+end
+
+function M:toggleCompanionAutoPull()
+    local enabled = not self:companionAutoPullEnabled()
+    self:saveCompanionSettings({ companion_pull_auto = enabled })
+    if enabled then
+        self:startCompanionPolling()
+    else
+        self:stopCompanionPolling()
+    end
+    return enabled
+end
+
+function M:cycleCompanionPullInterval()
+    local intervals = { 30, 60, 120, 300, 600 }
+    local current = self:companionPullIntervalSeconds()
+    local next_interval = intervals[1]
+    for _, value in ipairs(intervals) do
+        if value > current then
+            next_interval = value
+            break
+        end
+    end
+    self:saveCompanionSettings({ companion_pull_interval = next_interval })
+    return next_interval
+end
+
+function M:reportPullFailure(reason, opts)
+    if self._live_sync_warned then return false, tostring(reason) end
+    self._live_sync_warned = true
+    UIManager:show(InfoMessage:new{
+        text = t(self, "companion_pull_failed", "Could not update from companion: %s"):format(tostring(reason)),
+        timeout = 4,
+    })
+    return false, tostring(reason)
+end
+
+function M:applyPulledGedcom(ged_path, sidecar_path, slug, ctx)
+    local Gedcom = require(plugin_path .. "xray_gedcom")
+    local parsed, err = Gedcom.parseFile(ged_path)
+    if not parsed then return false, err or "cannot parse GEDCOM" end
+    local graph, graph_ctx, store = self:syncSeriesGraphFromBook()
+    if not graph and self.ensureCompanionGraph then
+        graph, graph_ctx, store = self:ensureCompanionGraph()
+    end
+    if not graph then return false, "no graph" end
+    if not store and self.getSeriesGraphStore then store = self:getSeriesGraphStore() end
+    if not store then return false, "no graph store" end
+    local first_seen = store.firstSeenFromSnapshots and store:firstSeenFromSnapshots({ parsed }) or nil
+    local import_ctx = {
+        slug = slug,
+        series_name = (ctx and ctx.series_name) or graph.series_name,
+        book_index = tonumber((ctx and ctx.book_index)) or 1,
+        import_chapter = parsed.chapter_index or tonumber((ctx and ctx.chapter_index)) or 1,
+        first_seen = first_seen,
+    }
+    local next_graph, stats = store:importParsedGedcom(graph, parsed, import_ctx)
+    if next_graph then graph = next_graph end
+    graph.series_slug = slug
+    graph.gedcom_coverage = {
+        book_index = import_ctx.book_index,
+        through_chapter = import_ctx.import_chapter,
+        path = ged_path,
+    }
+    if store.save then store:save(slug, graph) end
+    self._series_graph = graph
+    self._series_graph_ctx = graph_ctx or ctx
+    if self.applyImportedGraphToBookCache then self:applyImportedGraphToBookCache(graph, store) end
+    if self.noteSeriesGraphView then self:noteSeriesGraphView(graph_ctx or ctx) end
+    if self.onSeriesGraphRefreshed then pcall(self.onSeriesGraphRefreshed, self, "companion") end
+    if self.refreshSeriesGraphUI then pcall(self.refreshSeriesGraphUI, self) end
+    return true, stats
+end
+
+function M:applyPulledCompanionData(data, slug, ctx, opts)
+    local store = self.getSeriesGraphStore and self:getSeriesGraphStore() or nil
+    local ged_path = store and store.getExportPath and store:getExportPath(slug) or nil
+    if not ged_path then return self:reportPullFailure("missing export path", opts) end
+    if store.ensureDirectory then store:ensureDirectory(ged_path) end
+    local sidecar_path = RichFields.sidecarPathForGedcom(ged_path)
+    local sidecar = data.sidecar
+    local sidecar_text
+    if sidecar == nil then
+        sidecar_text = "{}"
+    elseif type(sidecar) == "string" then
+        sidecar_text = sidecar
+    else
+        sidecar_text = json.encode(sidecar or {})
+    end
+    local ged_backup = readFile(ged_path)
+    local ok_ged, err_ged = writeFileAtomic(ged_path, data.ged)
+    if not ok_ged then return self:reportPullFailure(err_ged, opts) end
+    local ok_side, err_side = writeFileAtomic(sidecar_path, sidecar_text)
+    if not ok_side then
+        if ged_backup then writeFileAtomic(ged_path, ged_backup) end
+        return self:reportPullFailure(err_side, opts)
+    end
+    local ok_apply, apply_reason = self:applyPulledGedcom(ged_path, sidecar_path, slug, ctx)
+    if not ok_apply then return self:reportPullFailure(apply_reason, opts) end
+    local state = self:loadLiveSyncState()
+    state.series = state.series or {}
+    state.series[slug] = {
+        content_hash = data.content_hash,
+        revision = data.revision,
+        version_at = data.version_at,
+        updated_at = os.time(),
+    }
+    state.content_hash = data.content_hash
+    state.series_slug = slug
+    state.revision = data.revision
+    state.updated_at = os.time()
+    self:saveLiveSyncState(state)
+    if opts and opts.feedback and not opts.silent then
+        UIManager:show(InfoMessage:new{
+            text = t(self, "companion_updated", "Updated from companion."),
+            timeout = 3,
+        })
+    end
+    return true, "updated"
+end
+
+function M:pullCompanionUpdates(opts)
+    opts = opts or {}
+    if self.destroyed then return false, "destroyed" end
+    if not self:companionConfigured() then
+        if opts.on_done then opts.on_done(false, "not_configured") end
+        return false, "not_configured"
+    end
+    if self._live_sync_in_progress then
+        if opts.on_done then opts.on_done(false, "in_progress") end
+        return false, "in_progress"
+    end
+    local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
+    local slug = ctx.slug
+    if not slug or slug == "" then
+        if opts.on_done then opts.on_done(false, "no_series") end
+        return false, "no_series"
+    end
+    local cfg = self:companionSettings()
+    local url = self:companionPullUrl(slug)
+    if not url then
+        if opts.on_done then opts.on_done(false, "not_configured") end
+        return false, "not_configured"
+    end
+
+    local stored_hash = self:storedContentHash(slug)
+    local stored_revision = self:storedRevision(slug)
+    local local_hashes = {}
+    do
+        local ok_store, store = pcall(function()
+            return self.getSeriesGraphStore and self:getSeriesGraphStore() or nil
+        end)
+        local ged_path = ok_store and store and store.getExportPath and store:getExportPath(slug) or nil
+        local sidecar_path = ged_path and RichFields.sidecarPathForGedcom(ged_path) or nil
+        local_hashes = self:localContentHashes(ged_path, sidecar_path)
+    end
+
+    local function finish(ok, reason)
+        self._live_sync_in_progress = false
+        if opts.on_done then opts.on_done(ok, reason) end
+        return ok, reason
+    end
+
+    self._live_sync_in_progress = true
+    local function check(remote_hash, remote_revision, data)
+        local normalized = remote_hash and tostring(remote_hash):gsub("^sha256:", "") or nil
+        local in_sync = false
+        if stored_hash and normalized and normalized == tostring(stored_hash):gsub("^sha256:", "") then
+            in_sync = true
+        end
+        if not in_sync and normalized then
+            for hash in pairs(local_hashes) do
+                if tostring(hash):gsub("^sha256:", "") == normalized then
+                    in_sync = true
+                    break
+                end
+            end
+        end
+        if not in_sync and not remote_hash and stored_revision and remote_revision
+            and tostring(remote_revision) == tostring(stored_revision) then
+            in_sync = true
+        end
+        if in_sync then
+            if opts.feedback and not opts.silent then
+                UIManager:show(InfoMessage:new{
+                    text = t(self, "companion_up_to_date", "Already up to date."),
+                    timeout = 3,
+                })
+            end
+            return finish(true, "unchanged")
+        end
+        local ok, reason = self:applyPulledCompanionData(data, slug, ctx, opts)
+        return finish(ok, reason)
+    end
+
+    self:httpGetJsonAsync(url, cfg.token, function(code, response)
+        if self.destroyed then return finish(false, "destroyed") end
+        if code ~= 200 then return finish(false, "http_" .. tostring(code)) end
+        local ok, data = pcall(json.decode, response)
+        if not ok or type(data) ~= "table" or data.ok == false then
+            return finish(false, "invalid_response")
+        end
+        if type(data.ged) ~= "string" or data.ged == "" then
+            return finish(false, "missing_ged")
+        end
+        check(data.content_hash, data.revision, data)
+    end)
+    return true, "queued"
+end
+
+function M:startCompanionPolling()
+    if self.destroyed then return false end
+    if self._companion_pull_polling then return true end
+    self._companion_pull_polling = true
+    local gen = (self._companion_pull_poll_gen or 0) + 1
+    self._companion_pull_poll_gen = gen
+    local sync_scheduling = false
+    local function tick()
+        if sync_scheduling then return end
+        if self.destroyed or not self._companion_pull_polling or self._companion_pull_poll_gen ~= gen then return end
+        if self:companionAutoPullEnabled() and self:companionConfigured() then
+            pcall(function() self:pullCompanionUpdates({ silent = true }) end)
+        end
+        if self._companion_pull_poll_gen ~= gen then return end
+        sync_scheduling = true
+        UIManager:scheduleIn(self:companionPullIntervalSeconds(), tick)
+        sync_scheduling = false
+    end
+    sync_scheduling = true
+    UIManager:scheduleIn(self:companionPullIntervalSeconds(), tick)
+    sync_scheduling = false
+    return true
+end
+
+function M:stopCompanionPolling()
+    self._companion_pull_polling = false
+    self._companion_pull_poll_gen = (self._companion_pull_poll_gen or 0) + 1
+end
+
+function M:showCompanionSyncSettings()
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local function rebuild()
+        local dialog
+        dialog = ButtonDialog:new{
+            title = t(self, "companion_sync_title", "Live sync"),
+            text = t(self, "companion_sync_desc",
+                "Pull updates made on the companion website to this device.\nAuto-pull is off by default."),
+            buttons = {{
+                {
+                    text = t(self, "companion_pull_now", "Pull updates now"),
+                    is_enter_default = true,
+                    callback = function()
+                        UIManager:close(dialog)
+                        self:pullCompanionUpdates({ feedback = true })
+                    end,
+                },
+                {
+                    text = t(self, "companion_auto_pull", "Auto-pull: ")
+                        .. (self:companionAutoPullEnabled() and t(self, "on", "On") or t(self, "off", "Off")),
+                    callback = function()
+                        self:toggleCompanionAutoPull()
+                        self:showCompanionSyncSettings()
+                    end,
+                },
+                {
+                    text = t(self, "companion_pull_interval", "Poll interval: %ds"):format(self:companionPullIntervalSeconds()),
+                    callback = function()
+                        self:cycleCompanionPullInterval()
+                        self:showCompanionSyncSettings()
+                    end,
+                },
+                {
+                    text = t(self, "close", "Close"),
+                    callback = function() UIManager:close(dialog) end,
+                },
+            }},
+        }
+        UIManager:show(dialog)
+    end
+    rebuild()
+end
+
+function M:pullUpdates(opts)
+    return self:pullCompanionUpdates(opts)
+end
+
+function M:checkForCompanionUpdates(opts)
+    return self:pullCompanionUpdates(opts)
+end
+
+function M:pullUpdatedGedcom(opts)
+    return self:pullCompanionUpdates(opts)
+end
+
 function M:companionPublicUrl(ctx)
     local site = SeriesGraph.SITE_URL
     if not ctx then return site end
@@ -109,7 +555,7 @@ function M:exportCompanionZip()
     return zip_path, nil, ctx
 end
 
-local function companionHttpPost(url, body, token)
+local function companionHttpRequest(method, url, body, token, headers, connect_timeout, send_timeout)
     local ok_http, http = pcall(require, "socket.http")
     local ltn12 = require("ltn12")
     if not ok_http or not http then
@@ -117,30 +563,46 @@ local function companionHttpPost(url, body, token)
     end
     local ok_su, socketutil = pcall(require, "socketutil")
     if ok_su and socketutil and socketutil.set_timeout then
-        socketutil:set_timeout(3, 8)
+        socketutil:set_timeout(connect_timeout or 3, send_timeout or 8)
     end
     local response = {}
-    local _, code = http.request({
+    local req_headers = headers or {}
+    req_headers["Authorization"] = "Bearer " .. tostring(token or "")
+    local req = {
         url = url,
-        method = "POST",
-        headers = {
-            ["Content-Type"] = "application/json",
-            ["Content-Length"] = tostring(#body),
-            ["Authorization"] = "Bearer " .. tostring(token or ""),
-        },
-        source = ltn12.source.string(body),
+        method = method or "GET",
+        headers = req_headers,
         sink = ltn12.sink.table(response),
-    })
+    }
+    if body and body ~= "" then
+        req.source = ltn12.source.string(body)
+    end
+    local _, code = http.request(req)
     if ok_su and socketutil and socketutil.reset_timeout then
         socketutil:reset_timeout()
     end
     return tonumber(code), table.concat(response)
 end
 
--- Kept for callers that still expect a direct post. Live sync uses the
--- subprocess path so a slow companion cannot freeze the reader.
+local function companionHttpPost(url, body, token)
+    return companionHttpRequest("POST", url, body, token, {
+        ["Content-Type"] = "application/json",
+        ["Content-Length"] = tostring(#body),
+    }, 3, 8)
+end
+
+local function companionHttpGet(url, token)
+    return companionHttpRequest("GET", url, nil, token, {
+        ["Authorization"] = "Bearer " .. tostring(token or ""),
+    }, 5, 15)
+end
+
 function M:httpPostJson(url, payload, token)
     return companionHttpPost(url, json.encode(payload), token)
+end
+
+function M:httpGetJson(url, token)
+    return companionHttpGet(url, token)
 end
 
 local function companionSettingsDir()
@@ -161,12 +623,14 @@ local function companionSubprocess()
     return nil
 end
 
-function M:httpPostJsonAsync(url, payload, token, callback)
+function M:httpRequestAsync(method, url, body, token, callback)
     callback = callback or function() end
+    method = method or "GET"
     if self._companion_http_busy then
         self._companion_http_queue = {
+            method = method,
             url = url,
-            payload = payload,
+            body = body,
             token = token,
             callback = callback,
         }
@@ -180,14 +644,17 @@ function M:httpPostJsonAsync(url, payload, token, callback)
         self._companion_http_queue = nil
         pcall(callback, code, response)
         if queued and not self.destroyed then
-            self:httpPostJsonAsync(queued.url, queued.payload, queued.token, queued.callback)
+            self:httpRequestAsync(queued.method, queued.url, queued.body, queued.token, queued.callback)
         end
     end
 
     local ffiutil = companionSubprocess()
     local dir = companionSettingsDir()
     if not ffiutil or not dir then
-        -- A blocking socket call on the UI thread freezes page turns.
+        if _G.XRAY_DISABLE_UNIT_SUBPROCESS or _G.XRAY_LIVE_SYNC_INLINE_HTTP then
+            finish(companionHttpGet(url, token))
+            return
+        end
         UIManager:scheduleIn(0, function()
             finish(nil, "companion http subprocess unavailable")
         end)
@@ -197,7 +664,6 @@ function M:httpPostJsonAsync(url, payload, token, callback)
     local stamp = tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999))
     local req_path = dir .. "/companion_http_" .. stamp .. ".req"
     local res_path = dir .. "/companion_http_" .. stamp .. ".res"
-    local body = json.encode(payload or {})
     local req = io.open(req_path, "w")
     if not req then
         UIManager:scheduleIn(0, function()
@@ -205,6 +671,7 @@ function M:httpPostJsonAsync(url, payload, token, callback)
         end)
         return
     end
+    req:write(method .. "\n")
     req:write(tostring(url or ""))
     req:write("\n")
     req:write(tostring(token or ""))
@@ -216,11 +683,19 @@ function M:httpPostJsonAsync(url, payload, token, callback)
         local rf = io.open(req_path, "r")
         local code, response = nil, "companion request missing"
         if rf then
+            local req_method = rf:read("*l") or "GET"
             local req_url = rf:read("*l")
             local req_token = rf:read("*l")
             local req_body = rf:read("*a") or ""
             rf:close()
-            code, response = companionHttpPost(req_url, req_body, req_token)
+            local headers = nil
+            if req_method == "POST" then
+                headers = {
+                    ["Content-Type"] = "application/json",
+                    ["Content-Length"] = tostring(#req_body),
+                }
+            end
+            code, response = companionHttpRequest(req_method, req_url, req_body, req_token, headers, 5, 15)
         end
         local out = io.open(res_path .. ".tmp", "w")
         if out then
@@ -279,6 +754,14 @@ function M:httpPostJsonAsync(url, payload, token, callback)
         UIManager:scheduleIn(0.2, poll)
     end
     UIManager:scheduleIn(0.2, poll)
+end
+
+function M:httpGetJsonAsync(url, token, callback)
+    return self:httpRequestAsync("GET", url, nil, token, callback)
+end
+
+function M:httpPostJsonAsync(url, payload, token, callback)
+    return self:httpRequestAsync("POST", url, json.encode(payload or {}), token, callback)
 end
 
 local function cache_path_for(book_path)
@@ -1075,33 +1558,48 @@ function M:scheduleCompanionSync()
     end)
 end
 
+local function auto_pull_text()
+    return self:companionAutoPullEnabled() and "On" or "Off"
+end
+
 function M:showCompanionSettings()
-    local cfg = self:companionSettings()
-    local dialog
-    dialog = InputDialog:new{
-        title = t(self, "companion_settings", "Live companion server"),
-        input = cfg.url,
-        input_hint = "http://192.168.1.160:3000",
-        description = t(self, "companion_settings_hint",
-            "Enter the companion server URL hosted on your Mac or home server."),
-        buttons = {{
-            {
-                text = t(self, "cancel", "Cancel"),
-                callback = function() UIManager:close(dialog) end,
-            },
-            {
-                text = t(self, "companion_next_token", "Next: token"),
-                is_enter_default = true,
-                callback = function()
-                    local url = trim(dialog:getInputText() or "")
-                    UIManager:close(dialog)
-                    self:showCompanionTokenDialog(url)
-                end,
-            },
-        }},
-    }
-    UIManager:show(dialog)
-    dialog:onShowKeyboard()
+    local function rebuild()
+        local dialog = InputDialog:new{
+            title = t(self, "companion_settings", "Live companion server"),
+            text = t(self, "companion_sync_desc",
+                "Pull updates made on the companion website to this device.\nAuto-pull is off by default."),
+            buttons = {{
+                {
+                    text = t(self, "companion_pull_now", "Pull updates now"),
+                    is_enter_default = true,
+                    callback = function()
+                        UIManager:close(dialog)
+                        self:pullCompanionUpdates({ feedback = true })
+                    end,
+                },
+                {
+                    text = "Auto-pull: " .. (self:companionAutoPullEnabled() and "On" or "Off"),
+                    callback = function()
+                        self:toggleCompanionAutoPull()
+                        self:showCompanionSettings()
+                    end,
+                },
+                {
+                    text = t(self, "companion_pull_interval", "Poll interval: %ds"):format(self:companionPullIntervalSeconds()),
+                    callback = function()
+                        self:cycleCompanionPullInterval()
+                        self:showCompanionSettings()
+                    end,
+                },
+                {
+                    text = t(self, "close", "Close"),
+                    callback = function() UIManager:close(dialog) end,
+                },
+            }},
+        }
+        UIManager:show(dialog)
+    end
+    rebuild()
 end
 
 function M:showCompanionTokenDialog(url)

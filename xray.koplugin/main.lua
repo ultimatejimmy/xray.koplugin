@@ -292,6 +292,9 @@ end
 
 function XRayPlugin:destroy()
     if self.destroyed then return end
+    if self.stopCompanionPolling then
+        pcall(function() self:stopCompanionPolling() end)
+    end
     self:log("XRayPlugin: destroy called, marking as destroyed")
     if self.cancelActiveAIRequest then
         self:cancelActiveAIRequest("Plugin destroyed")
@@ -1455,6 +1458,9 @@ function XRayPlugin:onNetworkConnected()
 end
 
 function XRayPlugin:onResume()
+    if self.startCompanionPolling and self:companionAutoPullEnabled() and not self._companion_pull_polling then
+        pcall(function() self:startCompanionPolling() end)
+    end
     if self.onTimelineResume then
         pcall(function() self:onTimelineResume() end)
     end
@@ -1508,6 +1514,9 @@ end
 
 function XRayPlugin:onPageUpdate(pageno)
     if self.destroyed or not self.ui or not self.ui.document then return end
+    if self.startCompanionPolling and self:companionAutoPullEnabled() and not self._companion_pull_polling then
+        pcall(function() self:startCompanionPolling() end)
+    end
     self.last_pageno = pageno
     if self.syncReadingProgress then
         pcall(function() self:syncReadingProgress(pageno) end)
