@@ -1718,8 +1718,20 @@ function M:_isEntityAllowedByVisibility(entity, category, matched_text)
     return true
 end
 
+-- The bottom sheet sets _details_sheet_open, but only its onCloseWidget clears it.
+-- If a close/freeze skipped that, the flag sticks and pauses underline painting
+-- forever. Clear it here when it is set but no dialog is actually open.
+local function clear_stale_details_flag(self)
+    if self._details_sheet_open and not self.active_details_dialog then
+        self._details_sheet_open = false
+        self._underline_pause_logged = nil
+        log("EntityScanner: cleared stale _details_sheet_open flag (no active dialog); resuming underline painting")
+    end
+end
+
 function M:_resolveEntityHighlightBoxes(forced_page)
     local t_resolve_start = os.clock()
+    clear_stale_details_flag(self)
     if self.destroyed or not self.ui or not self.ui.document then
         self.entity_boxes = {}
         return
@@ -2267,6 +2279,7 @@ function M:mountEntityUnderlineOverlay()
 end
 
 function M:_drawEntityUnderlines(bb)
+    clear_stale_details_flag(self)
     local settings = self.ai_helper and self.ai_helper.settings or {}
     if settings.entity_footnotes_enabled ~= true then return end
 
