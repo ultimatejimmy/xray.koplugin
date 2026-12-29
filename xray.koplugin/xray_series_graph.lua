@@ -1325,6 +1325,10 @@ function SeriesGraph:missingTimelineFriezes(graph, cache, book_index, ctx)
     return false
 end
 
+local function log(...)
+    XRayLogger:log("harvestCacheKinship:", ...)
+end
+
 local function narrativeMomentCount(narrative)
     if type(narrative) ~= "table" or type(narrative.moments) ~= "table" then
         return 0
@@ -1873,6 +1877,22 @@ local function unique_given_name(person, people)
         if norm(other_name):match("^(%S+)") == first then count = count + 1 end
     end
     if count == 1 then return first end
+    -- Fall back: check if person has distinctive keys that uniquely identify them
+    local person_keys = person_keys(person, {})
+    if #person_keys > 0 then
+        for _, other in ipairs(people or {}) do
+            if other.person.id ~= person.id then
+                local other_keys = person_keys(other.person, {})
+                local shared = 0
+                for _, k in ipairs(person_keys) do
+                    for _, ok in ipairs(other_keys) do
+                        if k == ok then shared = shared + 1; break end
+                    end
+                end
+                if shared == 0 then return first end
+            end
+        end
+    end
     return nil
 end
 
@@ -2003,16 +2023,20 @@ function SeriesGraph:harvestCacheKinship(graph, characters, ctx)
     local relations = {}
     if not graph or type(characters) ~= "table" then return relations end
     ctx = ctx or {}
+    log("starting with", #characters, "characters")
     local people = {}
     for _, character in ipairs(characters) do
         if character and character.name then
             local person = self:findPersonForCharacter(graph, character)
             if person and (ctx.full_book or self:isPersonVisible(person, ctx) or not person.visible_from) then
                 table.insert(people, { character = character, person = person })
+                log("found person for character:", character.name, "-> person id:", person.id, "person name:", person.name)
             end
         end
     end
+    log("collected", #people, "people")
     if self.sanitizePersonAliases then self:sanitizePersonAliases(graph) end
+    log("resolving aliases across", #graph.people or 0, "people")
     local alias_owner, alias_clash = {}, {}
     for _, person in pairs(graph.people or {}) do
         local owner = norm(person.name)
@@ -2020,23 +2044,27 @@ function SeriesGraph:harvestCacheKinship(graph, characters, ctx)
             local key = norm(alias)
             if alias_owner[key] and alias_owner[key] ~= owner then
                 alias_clash[key] = true
+                log("alias clash detected for key:", key)
             else
                 alias_owner[key] = owner
             end
         end
     end
+log("alias_owner has", #alias_owner, "entries, alias_clash has", #alias_clash, "keys")
     for _, row in ipairs(people) do
         local owner = norm(row.person.name)
         for _, alias in ipairs(row.character.aliases or {}) do
             local key = norm(alias)
             if alias_owner[key] and alias_owner[key] ~= owner then
                 alias_clash[key] = true
+                log("row alias clash for key:", key, "person:", row.person.name, "character:", row.character.name)
             elseif not alias_clash[key] then
                 alias_owner[key] = owner
             end
         end
     end
     for key in pairs(alias_clash) do alias_owner[key] = nil end
+    log("after clash resolution, alias_owner has", #alias_owner, "entries")
     for _, row in ipairs(people) do
         row.keys = person_keys(row.character, alias_owner)
         for _, key in ipairs(person_keys(row.person, alias_owner)) do
@@ -2044,16 +2072,32 @@ function SeriesGraph:harvestCacheKinship(graph, characters, ctx)
         end
         row.given_name = unique_given_name(row.person, people) or unique_given_name(row.character, people)
     end
+    log("person_keys collected for", #people, "people")
     local seen = {}
     for _, row in ipairs(people) do
         local text = character_kinship_text(row.character)
         if text ~= "" then
+            log("character kinship text for", row.character.name, "-> person:", row.person.name, ":", text:sub(1, 100))
+            log("  person keys:", table.concat(row.keys, ", "))
+            log("  given_name:", row.given_name)
+            log("  other people in processing:")
+            for _, other in ipairs(people) do
+                if other.person.id ~= row.person.id then
+                    log("    - other.person.name:", other.person.name, "other.given_name:", other.given_name, "other.keys:", table.concat(other.keys, ", "))
+                end
+            end
             for sentence in (text .. "."):gmatch("([^%.%!%\n]+)") do
                 local folded = norm(sentence)
+                log("processing sentence:", folded:sub(1, 80))
                 for _, other in ipairs(people) do
                     if other.person.id ~= row.person.id then
                         local rel = kinship_from_sentence(folded, row.person, other.person, other.keys, other.given_name)
                         if rel then
+                            log("found relation:", rel.type, "from", rel.from, "to", rel.to)
+                            log("  other.person.name:", other.person.name, "other.given_name:", other.given_name, "other.keys:", table.concat(other.keys, ", "))
+                            log("  rel.from_id:", rel.from_id, "rel.to_id:", rel.to_id)
+                            log("  row.person.name:", row.person.name)
+                            log("found relation:", rel.type, "from", rel.from, "to", rel.to)
                             local key = table.concat({ rel.type, rel.from, rel.to }, "|")
                             local flip = table.concat({ rel.type, rel.to, rel.from }, "|")
                             if not seen[key] and not seen[flip] then
@@ -2075,12 +2119,19 @@ function SeriesGraph:harvestCacheKinship(graph, characters, ctx)
                                     rel.visible_from.book_index = tonumber(ctx.book_index)
                                 end
                                 table.insert(relations, rel)
+                                log("inserted relation:", rel.type, "(", rel.from_id, "->", rel.to_id, ") from", row.person.name, "to other.person.name:", other.person.name)
+                            log("  rel.type:", rel.type, "rel.from_id:", rel.from_id, "rel.to_id:", rel.to_id)
                             end
                         end
                     end
                 end
             end
         end
+    end
+    log("finished with", #relations, "relations found")
+    log("relation summary:")
+    for _, rel in ipairs(relations) do
+        log("  -", rel.type, "(", rel.from_id, "->", rel.to_id, ") ", graph.people[rel.from_id] and graph.people[rel.from_id].name or "?", "->", graph.people[rel.to_id] and graph.people[rel.to_id].name or "?")
     end
     return relations
 end
