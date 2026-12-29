@@ -3554,13 +3554,33 @@ end
 -- Stable identity list: every known name and alias, without chapter descriptions.
 -- Descriptions of people, places, and terms named in the current chapter are
 -- sent separately so the shared prefix can be cached.
+--
+-- Character entries now include age, birth date, role, and a truncated
+-- description so the AI can disambiguate same-named or similar-named people
+-- (e.g. "Saint Louis" vs "Louis X") before creating relationships or aliases.
+local function manifestCharSuffix(c)
+    local parts = {}
+    if c.age and tostring(c.age) ~= "" then table.insert(parts, "Age: " .. tostring(c.age)) end
+    if c.birth_date and tostring(c.birth_date) ~= "" then table.insert(parts, "Born: " .. tostring(c.birth_date)) end
+    if c.role and tostring(c.role) ~= "" then table.insert(parts, "Role: " .. tostring(c.role)) end
+    if c.aliases and #c.aliases > 0 then table.insert(parts, "Aliases: " .. table.concat(c.aliases, ", ")) end
+    local desc = tostring(c.description or "")
+    if desc ~= "" then table.insert(parts, "Desc: " .. desc:sub(1, 160)) end
+    if #parts > 0 then return " | " .. table.concat(parts, " | ") end
+    return ""
+end
+
+local function manifestCharLine(c)
+    return "- " .. (c.name or "?") .. manifestCharSuffix(c)
+end
+
 function M:buildCompactEntityManifest(story_id)
     local lines = {}
     local chars = story_entities(self, self.characters, story_id)
     if #chars > 0 then
         table.insert(lines, "CHARACTERS:")
         for _, c in ipairs(chars) do
-            table.insert(lines, "- " .. (c.name or "?") .. alias_suffix(c))
+            table.insert(lines, manifestCharLine(c))
         end
     end
     local locs = story_entities(self, self.locations, story_id)

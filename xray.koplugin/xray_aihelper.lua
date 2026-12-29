@@ -3458,6 +3458,8 @@ function AIHelper:chapterDeltaRelationsInstruction(batch)
         "- Write one relation object per pair. Do not emit the reverse link as a second object.",
         "- Include a short quote from this chapter when the text supports the link.",
         "- Skip uncertain guesses. Other links are welcome only when they are real and evidenced. If this chapter establishes no relationship, return an empty relations array.",
+        "- NAME DISAMBIGUATION: The manifest lists known characters with Age, Born, Role, and Aliases. If a name could match more than one known person, do NOT assume it is the same person. Check age, birth date, role, and existing relationships. If uncertain, do not create the link.",
+        "- AGE & LOGIC CHECK: Before creating any FAM link, verify the relationship is logically possible given ages and known facts (e.g. a 35-year-old cannot be the father of a 60-year-old). If ages make a link impossible, skip it.",
         "- Add a `relations` array to " .. scope .. ":",
         '"relations":[{"kind":"ASSO","type":"asso","from":"Adam","to":"Philippe","from_role":"Chambellan","to_role":"Maître","between":"","note":"","quote":""},{"kind":"FAM","type":"spouse","from":"Name A","to":"Name B","from_role":"","to_role":"","between":"married","note":"","quote":""}]',
     }, "\n")

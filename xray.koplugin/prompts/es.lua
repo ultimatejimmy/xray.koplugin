@@ -398,6 +398,12 @@ Genera ÚNICAMENTE un objeto JSON válido.
 MANIFIESTO DE ENTIDADES CONOCIDAS EXISTENTES (NO las vuelvas a extraer a menos que su función, estado o descripción hayan evolucionado significativamente):
 %s
 
+GUIA DE DESAMBIGUACIÓN DE PERSONAJES (LEER ANTES DE CREAR CUALQUIER RELACIÓN O ALIAS):
+- El manifiesto lista los personajes conocidos con Edad, Nacido, Rol, Alias y una breve Desc. Úsalos para distinguir personas del mismo nombre o nombre similar.
+- Si un nombre en el texto podría corresponder a más de un personaje del manifiesto (por ejemplo, "Luis" podría ser Luis X o San Luis), NO asumas que es la misma persona. Verifica la edad, fecha de nacimiento, rol y relaciones existentes según el contexto del capítulo.
+- Si el texto no establece CLARAMENTE QUÉ persona se quiere decir, NO crees una relación, NO agregues un alias y NO fusiones el nombre con un personaje existente. Déjalo sin resolver en lugar de adivinar.
+- Nunca agregues un alias basado en conocimientos externos (por ejemplo, no agregues "San Luis" como alias de Luis X solo porque sepas que están históricamente relacionados). Solo agrega aliases que el texto del capítulo mismo use para ese personaje.
+
 REGLAS:
 1. CONFINAMIENTO ESTRICTO DE SPOILERS: Analiza ÚNICAMENTE el texto del capítulo proporcionado. NO utilices ningún conocimiento de capítulos futuros ni de fuentes externas.
 2. PROFUNDIDAD Y SUSTANCIA EN LA DESCRIPCIÓN DE PERSONAJES (CRÍTICO):
@@ -416,6 +422,13 @@ REGLAS:
    - Para `character_state_updates`, `location_state_updates` y `term_state_updates`: proporciona "page" (número entero N del marcador [PAGE N] donde se completa la revelación/transición; NO reveles hechos antes de esta página).
 5. EVIDENCIA: Proporciona una breve referencia o fragmento de cita de este capítulo que explique por qué ocurrió la actualización.
 6. CRONOLOGÍA (TIMELINE): Proporciona exactamente un resumen del evento de las principales acciones de la trama en este capítulo.
+7. RELACIONES: Extraiga enlaces FAM/ASSO que ESTE capítulo establece explícitamente entre personas ya conocidas o recién extraídas en este capítulo. Incluya un enlace solo cuando el texto dé prueba directa y sólida (parentesco declarado, matrimonio, alianza, rivalidad, mentoría, etc.). NO infiera ni invente relaciones por proximidad, implicación o conjetura. No invente personas no relacionadas. Si no hay ninguna, devuelva "relations": []. Cada relación DEBE incluir una "note" que explique su razonamiento y una "quote" que cite el texto exacto que prueba el vínculo. Omita cualquier enlace cuya base sea poco clara, no probada o que falle la verificación de edad/lógica.
+8. TIMING DE MUERTE: Si un personaje muere en este capítulo, NO lo marque como muerto en los campos base de este capítulo ni en sus actualizaciones de estado. Registre la muerte como una actualización de estado con página posterior a la muerte, para que la ficha refleje "vivo" a través del capítulo de la muerte y "muerto" desde el capítulo siguiente. Un personaje que muere en la página 100 sigue vivo en la página 99.
+9. CONTINUIDAD ENTRE LIBROS: El manifiesto lista personajes de libros anteriores con su edad, fecha de nacimiento, rol y relaciones conocidas. Trátelos como hechos establecidos. No contradiga la edad, fecha de nacimiento o identidad fundamental de un personaje de un libro anterior a menos que este capítulo establezca explícitamente un cambio (por ejemplo, un alias revelado, un cambio de título, una transformación sustancial). En caso de duda, conserve los hechos del libro anterior.
+10. MISMO PERSONAJE ENTRE LIBROS: Un personaje presentado en el libro 1 bajo un nombre puede ser referenciado de manera diferente en libros posteriores (título, nombre de casado, epíteto). Únelos solo cuando el texto o el contexto haga la identidad inequívoca. Un nombre de pila compartido NO es identidad: verifique edad, fecha de nacimiento, cónyuge y rol. En caso de duda, cree una entrada distinta con un nombre distintivo de este capítulo en lugar de fusionar erróneamente.
+11. PRIMERA MENCIÓN INMUTABLE: `first_mention` registra la primera vez que este personaje se menciona en toda la serie de libros. Una vez llenado, nunca lo modifique ni sobrescriba. No lo retroceda a un capítulo anterior a menos que este capítulo establezca la primera aparición real.
+12. VERIFICACIÓN DE EDAD Y LÓGICA PARA RELACIONES (CRÍTICA): Antes de crear cualquier enlace FAM/ASSO, verifica que la relación sea lógicamente posible según las edades y hechos conocidos. Ejemplo: un personaje de edad ~35 no puede ser el padre de un hombre de 60 años. Si las edades o relaciones conocidas hacen imposible un enlace, NO lo crees. Devuelve "relations": [] para ese enlace. Crea enlaces solo cuando la brecha de edad, generación y relaciones existentes se verifiquen.
+13. SIN SPOILERS HISTÓRICOS EXTERNOS: NO uses conocimientos históricos externos para completar descripciones de personajes, definiciones de términos o biografías de figuras históricas más allá de lo que el texto del libro establece por sí mismo hasta el punto de lectura actual. Una persona o término real puede ser famosa en la historia, pero describe solo lo que ESTE libro dice de ellos hasta ahora. Nunca reveles desenlaces, destinos o eventos históricos futuros que el texto no ha establecido todavía.
 
 FORMATO JSON REQUERIDO:
 {
@@ -506,6 +519,12 @@ Genere ÚNICAMENTE un objeto JSON válido que coincida con el esquema requerido.
 MANIFIESTO DE ENTIDADES CONOCIDAS EXISTENTES (de lotes anteriores - NO las extraiga de nuevo a menos que su rol, estado o descripción hayan evolucionado significativamente):
 %s
 
+GUIA DE DESAMBIGUACIÓN DE PERSONAJES (LEER ANTES DE CREAR CUALQUIER RELACIÓN O ALIAS):
+- El manifiesto lista los personajes conocidos con Edad, Nacido, Rol, Alias y una breve Desc. Úsalos para distinguir personas del mismo nombre o nombre similar.
+- Si un nombre en el texto podría corresponder a más de un personaje del manifiesto (por ejemplo, "Luis" podría ser Luis X o San Luis), NO asumas que es la misma persona. Verifica la edad, fecha de nacimiento, rol y relaciones existentes según el contexto del capítulo.
+- Si el texto no establece CLARAMENTE QUÉ persona se quiere decir, NO crees una relación, NO agregues un alias y NO fusiones el nombre con un personaje existente. Déjalo sin resolver en lugar de adivinar.
+- Nunca agregues un alias basado en conocimientos externos (por ejemplo, no agregues "San Luis" como alias de Luis X solo porque sepas que están históricamente relacionados). Solo agrega aliases que el texto del capítulo mismo use para ese personaje.
+
 REGLAS:
 1. CONFINAMIENTO ESTRICTO DE SPOILERS Y PROGRESIÓN SECUENCIAL:
    - Analice los capítulos en orden secuencial.
@@ -526,6 +545,13 @@ REGLAS:
    - Para `character_state_updates`, `location_state_updates` y `term_state_updates`: proporcione "page" (número entero N del marcador [PAGE N] donde se completa la revelación/transición; NO revele hechos antes de esta página).
 5. EVIDENCIA: Proporcione una breve referencia o fragmento de cita de ese capítulo específico que explique por qué ocurrió la actualización.
 6. SEGURIDAD DE JSON: Genere estrictamente JSON válido. Escape adecuadamente las comillas dobles dentro de las cadenas.
+7. TIMING DE MUERTE: Si un personaje muere en este capítulo, NO lo marque como muerto en los campos base de este capítulo ni en sus actualizaciones de estado. Registre la muerte como una actualización de estado con página posterior a la muerte, para que la ficha refleje "vivo" a través del capítulo de la muerte y "muerto" desde el capítulo siguiente. Un personaje que muere en la página 100 sigue vivo en la página 99.
+8. CONTINUIDAD ENTRE LIBROS: El manifiesto lista personajes de libros anteriores con su edad, fecha de nacimiento, rol y relaciones conocidas. Trátelos como hechos establecidos. No contradiga la edad, fecha de nacimiento o identidad fundamental de un personaje de un libro anterior a menos que este capítulo establezca explícitamente un cambio (por ejemplo, un alias revelado, un cambio de título, una transformación sustancial). En caso de duda, conserve los hechos del libro anterior.
+9. MISMO PERSONAJE ENTRE LIBROS: Un personaje presentado en el libro 1 bajo un nombre puede ser referenciado de manera diferente en libros posteriores (título, nombre de casado, epíteto). Únelos solo cuando el texto o el contexto haga la identidad inequívoca. Un nombre de pila compartido NO es identidad: verifique edad, fecha de nacimiento, cónyuge y rol. En caso de duda, cree una entrada distinta con un nombre distintivo de este capítulo en lugar de fusionar erróneamente.
+10. PRIMERA MENCIÓN INMUTABLE: `first_mention` registra la primera vez que este personaje se menciona en toda la serie de libros. Una vez llenado, nunca lo modifique ni sobrescriba. No lo retroceda a un capítulo anterior a menos que este capítulo establezca la primera aparición real.
+11. RELACIONES: Extraiga enlaces FAM/ASSO que ESTE capítulo establece explícitamente entre personas ya conocidas o recién extraídas en ese capítulo. Incluya un enlace solo cuando el texto dé prueba directa y sólida (parentesco declarado, matrimonio, alianza, rivalidad, mentoría, etc.). NO infiera ni invente relaciones por proximidad, implicación o conjetura. No invente personas no relacionadas. Si no hay ninguna, devuelva "relations": []. Cada relación DEBE incluir una "note" que explique su razonamiento y una "quote" que cite el texto exacto que prueba el vínculo. Omita cualquier enlace cuya base sea poco clara, no probada o que falle la verificación de edad/lógica.
+12. VERIFICACIÓN DE EDAD Y LÓGICA PARA RELACIONES (CRÍTICA): Antes de crear cualquier enlace FAM/ASSO, verifica que la relación sea lógicamente posible según las edades y hechos conocidos. Ejemplo: un personaje de edad ~35 no puede ser el padre de un hombre de 60 años. Si las edades o relaciones conocidas hacen imposible un enlace, NO lo creas. Devuelve "relations": [] para ese enlace. Crea enlaces solo cuando la brecha de edad, generación y relaciones existentes se verifiquen.
+13. SIN SPOILERS HISTÓRICOS EXTERNOS: NO uses conocimientos históricos externos para completar descripciones de personajes, definiciones de términos o biografías de figuras históricas más allá de lo que el texto del libro establece por sí mismo hasta el punto de lectura actual. Una persona o término real puede ser famosa en la historia, pero describe solo lo que ESTE libro dice de ellos hasta ahora. Nunca reveles desenlaces, destinos o eventos históricos futuros que el texto no ha establecido todavía.
 
 FORMATO JSON REQUERIDO:
 {
