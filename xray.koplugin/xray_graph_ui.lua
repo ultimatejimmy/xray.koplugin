@@ -354,14 +354,15 @@ function M:feedSeriesGraphRelations(graph, ctx, store, book, slice)
             store:splitMergedGenerations(graph)
         end
         if store.harvestCacheKinship then
-            local again = store:harvestCacheKinship(graph, slice.characters or {}, {
+            local harvested = store:harvestCacheKinship(graph, slice.characters or {}, {
                 book_index = book.index,
                 chapter_index = ctx.chapter_index,
                 page = ctx.page,
                 full_book = book_is_fully_readable(book.index, ctx),
+                language = ctx.language,
             })
-            if #again > 0 then
-                store:mergeAnalyzedRelations(graph, { relations = again }, {
+            if #harvested > 0 then
+                store:mergeAnalyzedRelations(graph, { relations = harvested }, {
                     book_index = book.index,
                     full_book = book_is_fully_readable(book.index, ctx),
                     chapter_index = ctx.chapter_index,
@@ -369,9 +370,6 @@ function M:feedSeriesGraphRelations(graph, ctx, store, book, slice)
                     language = ctx.language,
                 })
             end
-        end
-        if store.splitMergedGenerations then
-            store:splitMergedGenerations(graph)
         end
         if store.cleanupImpossibleKinship then
             store:cleanupImpossibleKinship(graph)
