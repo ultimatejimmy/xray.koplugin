@@ -1158,6 +1158,7 @@ function M:_seriesScanProcess(job)
 
     local result_file = DataStorage:getSettingsDir() .. "/xray/bg_series_scan_" .. tostring(os.time()) .. ".json"
     local pid, err_code, err_msg = self.ai_helper:makeRequestAsync(req_params, result_file)
+    self:log("XRayPlugin: series_scan makeRequestAsync fired")
     if not pid then
         if err_code == "error_busy" then
             job.timer = UIManager:scheduleIn(2, function() self:_seriesScanProcess(job) end)

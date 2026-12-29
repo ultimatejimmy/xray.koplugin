@@ -131,17 +131,13 @@ function M:seriesGraphIsReusable()
         if graph then self._series_graph = graph end
     end
     if not graph then return false end
-    if graph.built_book == nil or graph.built_chapter == nil then
-        if self._series_graph_view and self._series_graph_view ~= self:seriesGraphViewKey(ctx) then
-            return false
-        end
-        if self.companionGraphIsStale and self:companionGraphIsStale() then
-            return false
-        end
-        return true
+    -- The series graph is per-series, not per-chapter. Reuse it across chapter
+    -- navigation (and across books in the series); visible_from gates enforce
+    -- spoiler protection at render time. Rebuilds only happen when caches
+    -- change (companionGraphIsStale), never on page turns.
+    if self.companionGraphIsStale and self:companionGraphIsStale() then
+        return false
     end
-    if tonumber(graph.built_book) ~= tonumber(ctx.book_index) then return false end
-    if tonumber(graph.built_chapter) ~= tonumber(ctx.chapter_index) then return false end
     return true
 end
 
@@ -608,6 +604,17 @@ function M:syncSeriesGraphFromBook()
         if self.noteSeriesGraphView then self:noteSeriesGraphView(ctx0) end
         local store = self:getSeriesGraphStore()
         return g, ctx0, store
+    end
+    -- Try loading from disk before expensive rebuild
+    local store = self:getSeriesGraphStore()
+    local disk_graph = store:load(ctx0.slug)
+    if disk_graph then
+        disk_graph.built_book = ctx0.book_index
+        disk_graph.built_chapter = ctx0.chapter_index
+        self._series_graph = disk_graph
+        self._series_graph_ctx = ctx0
+        if self.noteSeriesGraphView then self:noteSeriesGraphView(ctx0) end
+        return disk_graph, ctx0, store
     end
     if self:seriesGraphIsReusable() then
         local graph, ctx, store = self:loadOrCreateSeriesGraph()

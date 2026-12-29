@@ -1116,6 +1116,7 @@ warn(msg)
 
             result_file = settings_xray_dir .. "/bg_fetch_" .. tostring(os.time()) .. "_" .. tostring(fetch_generation) .. ".json"
             local started = self.ai_helper:makeRequestAsync(req_params, result_file)
+            self:log("XRayPlugin: fetch:1118 makeRequestAsync fired")
             if not started then
                 if wait_msg then UIManager:close(wait_msg) end
                 self:log("XRayPlugin: Failed to start async fetch")
@@ -5250,6 +5251,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 self._sequential_slot_done = slot_done
 
                 local pid, err_code, err_msg = self.ai_helper:makeRequestAsync(req_params, result_file)
+                self:log("XRayPlugin: fetch:5252 makeRequestAsync fired")
                 if not pid then
                     releaseSequentialSlot()
                     if err_code == "error_busy" and (busy_retries or 0) < 15 then

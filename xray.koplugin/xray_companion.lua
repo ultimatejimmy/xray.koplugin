@@ -699,10 +699,11 @@ function M:companionNeedsSnapshot(ctx)
     if not self._companion_has_snapshot or not prev then
         return true
     end
+    -- A new book always needs a fresh snapshot. Chapter-only navigation within
+    -- the same book does not: the graph data hasn't changed, so a full GEDCOM
+    -- + sidecar POST on every page turn would be wasteful. Use the lightweight
+    -- position sync instead (see syncCompanionPosition).
     if tonumber(prev.book_index) ~= tonumber(ctx.book_index) then
-        return true
-    end
-    if tonumber(prev.chapter_index) ~= tonumber(ctx.chapter_index) then
         return true
     end
     return false
@@ -757,6 +758,9 @@ end
 
 function M:syncCompanionNow(opts)
     opts = opts or {}
+    local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
+    self:log(string.format("[XRayTRACE] syncCompanionNow book=%s chapter=%s force=%s snapshot=%s inline=%s",
+        tostring(ctx.book_index), tostring(ctx.chapter_index), tostring(opts.force and true or false), tostring(opts.snapshot and true or false), tostring(opts.inline and true or false)))
     local function finish_sync(ok, reason)
         if opts.on_done then opts.on_done(ok, reason) end
         return ok, reason
@@ -769,7 +773,6 @@ function M:syncCompanionNow(opts)
         return finish_sync(false, "live_disabled")
     end
 
-    local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
     if not opts.force and not opts.snapshot and not self:companionNeedsSnapshot(ctx) then
         local data_sig = self:companionDataSignature()
         local prev = self._companion_last or {}
@@ -1061,6 +1064,8 @@ function M:scheduleCompanionSync()
     if chapter_changed and not self._companion_has_snapshot then
         delay = 8
     end
+    self:log(string.format("[XRayTRACE] scheduleCompanionSync book=%s chapter=%s chapter_changed=%s delay=%s has_snapshot=%s",
+        tostring(ctx.book_index), tostring(ctx.chapter_index), tostring(chapter_changed), tostring(delay), tostring(self._companion_has_snapshot and true or false)))
     UIManager:scheduleIn(delay, function()
         if self.destroyed or gen ~= self._companion_sync_gen then return end
         self:afterCompanionCachesSaved(function()

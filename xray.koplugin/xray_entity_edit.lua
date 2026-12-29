@@ -246,6 +246,25 @@ function M:afterEntriesChanged(category, keep_underlines)
         end
     end
 
+    -- Push updated graph to companion website after entity edits (not deletes;
+    -- deleteEntity handles that separately to avoid a double push).
+    if not self._entity_was_deleted and self.syncCompanionNow then
+        self._entity_was_deleted = nil
+        if self._companion_push_cb and UIManager.unschedule then
+            UIManager:unschedule(self._companion_push_cb)
+        end
+        local cb
+        cb = function()
+            if self._companion_push_cb ~= cb then return end
+            self._companion_push_cb = nil
+            if not self.destroyed then
+                pcall(function() self:syncCompanionNow() end)
+            end
+        end
+        self._companion_push_cb = cb
+        UIManager:scheduleIn(2, cb)
+    end
+
     local menu = self[LIST_MENUS[category]]
     if menu and menu.prepareItems then
         menu.raw_items = self[category] -- a fetch may have replaced the table since it opened
@@ -277,6 +296,7 @@ function M:deleteEntity(entity)
         story_title = item.story_title,
         entity = item,
     })
+    self._entity_was_deleted = true
     self:afterEntriesChanged(category)
     -- Remove deleted character from the in-memory series graph without forcing a full rebuild
     if self._series_graph and self._series_graph.people then
@@ -313,6 +333,15 @@ function M:deleteEntity(entity)
             local ctx = self:getSeriesGraphContext()
             if store and ctx then store:save(ctx.slug, self._series_graph) end
         end
+    end
+
+    -- Push updated graph to companion website after character deletion
+    if self.syncCompanionNow then
+        UIManager:scheduleIn(1, function()
+            if not self.destroyed then
+                pcall(function() self:syncCompanionNow({ force = true }) end)
+            end
+        end)
     end
     return true
 end

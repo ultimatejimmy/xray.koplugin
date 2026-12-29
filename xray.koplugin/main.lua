@@ -1222,6 +1222,13 @@ end
 function XRayPlugin:chapterNeedsCompanionPass(chapter_idx)
     chapter_idx = tonumber(chapter_idx)
     if not chapter_idx then return false end
+    -- Never re-query past chapters; companion passes are future-chapter only.
+    local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
+    local cur_chap = tonumber(ctx and ctx.chapter_index)
+    if cur_chap and chapter_idx < cur_chap then
+        self:log(string.format("[XRayTRACE] chapterNeedsCompanionPass(idx=%s) past_chapter(cur=%s) -> needs_pass=false", tostring(chapter_idx), tostring(cur_chap)))
+        return false
+    end
     local repair_attempted = self._companion_repair_attempted
         and (self._companion_repair_attempted[chapter_idx] or self._companion_repair_attempted[tostring(chapter_idx)])
     if repair_attempted then
