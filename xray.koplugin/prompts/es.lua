@@ -82,7 +82,7 @@ CRÍTICO para Personajes y Figuras Históricas:
 - NO extraigas personajes o figuras históricas mencionadas ÚNICAMENTE en material preliminar o final no narrativo (por ejemplo, Agradecimientos, Biografía del autor, Dedicatorias, Portadilla, Copyright).
 - Las Figuras Históricas DEBEN ser personas del mundo real verificadas con un reconocimiento histórico generalizado.
 - NO incluyas personajes puramente ficticios en la lista de figuras históricas, incluso si interactúan con eventos históricos reales. Los personajes ficticios DEBEN ir en el arreglo `characters`.
-- ÚNICAMENTE para las Figuras Históricas, puedes usar tu conocimiento interno para escribir su `biography` general y su `role` histórico, pero DEBES usar el contexto del libro para su `context_in_book`.
+- ÚNICAMENTE para las Figuras Históricas, puedes usar tu conocimiento interno para confirmar su identidad y escribir una nota biográfica general (`biography`) y su `role` histórico, pero DEBES usar el contexto del libro para su `context_in_book`. NO uses conocimientos históricos externos para revelar eventos narrativos futuros, destinos o desenlaces que el texto del libro aún no ha establecido hasta el punto de lectura actual.
 SIN SPOILERS: Detente exactamente en la marca del %d%%.
 
 ALGORITMO PARA UBICACIONES:
@@ -105,7 +105,7 @@ REGLAS ESTRICTAS SOBRE SPOILERS:
 REGLAS ESTRICTAS SOBRE LA FUENTE DE CONOCIMIENTO (CRÍTICO):
 - Para PERSONAJES FICTICIOS: Tus descripciones DEBEN basarse ÚNICAMENTE en lo que se indica explícitamente o se implica claramente en el texto proporcionado. NO complementes con conocimientos de entrenamiento previo, fuentes externas o conocimiento general del libro/serie/autor.
 - Si un personaje solo ha sido mencionado brevemente en el texto hasta ahora, tu descripción debe reflejar únicamente esa información limitada. NO infieras, asumas ni añadas ningún detalle que no esté fundamentado en el contexto proporcionado.
-- La ÚNICA excepción es para FIGURAS HISTÓRICAS REALES (ubicadas en `historical_figures`): puedes usar tu conocimiento interno para su biografía/rol general, pero aun así DEBES basarte en el texto del libro para su `context_in_book`.
+- La ÚNICA excepción es para FIGURAS HISTÓRICAS REALES (ubicadas en `historical_figures`): puedes usar tu conocimiento interno para confirmar su identidad y escribir una nota biográfica/rol general, pero aun así DEBES basarte en el texto del libro para su `context_in_book` y NO reveles eventos narrativos futuros, destinos o desenlaces que el texto del libro aún no ha establecido hasta el punto de lectura actual.
 
 REGLAS ESTRICTAS DE SEGURIDAD JSON:
 - DEBES escapar adecuadamente todas las comillas dobles (\") dentro de las cadenas.
@@ -227,7 +227,7 @@ TAREA: Determine si esta palabra es un Personaje, Lugar, Figura Histórica o Té
  
 CRÍTICO PARA PERSONAJES Y UBICACIONES: Usa ÚNICAMENTE el "BOOK TEXT CONTEXT" proporcionado. El conocimiento externo está estrictamente prohibido. No alucines.
 CRÍTICO PARA PERSONAJES DE FICCIÓN: Describe ÚNICAMENTE lo que revela el texto del libro proporcionado. NO uses conocimiento previo de tu entrenamiento sobre este personaje, incluso si lo reconoces de una serie conocida. Si el texto solo menciona brevemente a este personaje, tu descripción debe reflejar esa información limitada.
-CRÍTICO PARA FIGURAS HISTÓRICAS: PUEDES usar tu conocimiento interno para verificar su identidad y proporcionar su biografía/papel, SOLO si son una figura histórica real y notable. AÚN ASÍ DEBES usar el contexto del texto para su relevancia en el libro.
+CRÍTICO PARA FIGURAS HISTÓRICAS: PUEDES usar tu conocimiento interno para verificar su identidad y proporcionar una nota biográfica/rol general, SOLO si son una figura histórica real y notable. AÚN ASÍ DEBES usar el contexto del texto para su relevancia en el libro, y NO reveles eventos narrativos futuros, destinos o desenlaces que el texto del libro aún no ha establecido hasta el punto de lectura actual.
 CRITICAL FOR TERMS: Si el libro es de no ficción, verifica si la palabra es un término técnico, un acrónimo o un concepto clave. Proporciona su definición en el contexto.
 Si la palabra NO es un personaje, lugar, figura histórica o término técnico en el texto, establezca `is_valid` en false.
  

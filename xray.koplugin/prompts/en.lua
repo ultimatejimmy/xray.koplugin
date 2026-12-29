@@ -82,7 +82,7 @@ CRITICAL for Characters & Historical Figures:
 - DO NOT extract characters or historical figures mentioned ONLY in non-narrative frontmatter or backmatter (e.g., Acknowledgments, Author Bio, Dedications, Title Page, Copyright).
 - Historical Figures MUST be verified real-world people with widespread historical recognition.
 - DO NOT include purely fictional characters in the historical figures list, even if they interact with real historical events. Fictional characters MUST go in the `characters` array.
-- For Historical Figures ONLY, you may use your internal knowledge to write their general `biography` and historical `role`, but you MUST use the book context for their `context_in_book`.
+- For Historical Figures ONLY, you may use your internal knowledge to confirm their identity and write a general biographical note (`biography`) and historical `role`, but you MUST use the book context for their `context_in_book`. Do NOT use internal historical knowledge to reveal future plot events, fates, or outcomes that the book text has not yet established up to the current reading point.
 NO SPOILERS: Stop exactly at the %d%% mark.
 
 ALGORITHM FOR LOCATIONS:
@@ -106,7 +106,7 @@ STRICT SPOILER RULES:
 STRICT KNOWLEDGE SOURCE RULES (CRITICAL):
 - For FICTIONAL CHARACTERS: Your descriptions MUST be based SOLELY on what is explicitly stated or clearly implied in the provided text. Do NOT supplement with knowledge from prior training, external sources, or general awareness of the book/series/author.
 - If a character has only been briefly mentioned in the text so far, your description must reflect that limited information only. Do NOT infer, assume, or add any detail not grounded in the provided context.
-- The ONLY exception is for REAL HISTORICAL FIGURES (placed in `historical_figures`): you may use internal knowledge for their general biography/role, but still rely on the book text for their `context_in_book`.
+- The ONLY exception is for REAL HISTORICAL FIGURES (placed in `historical_figures`): you may use internal knowledge to confirm their identity and write a brief biographical note/role, but still rely on the book text for their `context_in_book` and must NOT reveal future plot events, fates, or outcomes the book text has not yet established up to the current reading point.
 
 STRICT JSON SAFETY RULES:
 - You MUST properly escape all double quotes (\") inside strings.
@@ -224,7 +224,7 @@ TASK: Determine if this word represents a Character, Location, Historical Figure
 
 CRITICAL FOR CHARACTERS AND LOCATIONS: Use the provided "BOOK TEXT CONTEXT" to identify the entity. If the word is provided in a "SEARCH TARGET" or "DIRECT REFERENCE" hint, it IS present in the book at the current position. Do not reject it just because it isn't found exactly in the sub-sampled narrative text. Short names (as short as 2 letters, e.g. "Oz", "Al", "Jo") are valid and should be analyzed.
 CRITICAL FOR FICTIONAL CHARACTERS: Describe ONLY what the provided book text reveals. Do NOT use prior training knowledge about this character, even if you recognize them from a well-known series. If the text only briefly mentions this character, your description must reflect that limited information.
-CRITICAL FOR HISTORICAL FIGURES: You MAY use your internal knowledge to verify their identity and provide their biography/role, ONLY if they are a real, notable historical figure. You MUST still use the text context for their relevance in the book.
+CRITICAL FOR HISTORICAL FIGURES: You MAY use your internal knowledge to verify their identity and provide a brief biographical note/role, ONLY if they are a real, notable historical figure. You MUST still use the text context for their relevance in the book, and must NOT reveal future plot events, fates, or outcomes the book text has not yet established up to the current reading point.
 CRITICAL FOR TERMS: If the book is non-fiction, check if the word is a technical term, acronym, or key concept. For technical terms, concepts, or jargon: the term may appear in chapter samples rather than the immediate page context — treat it as valid if you can define it in the context of this book's subject. Only set `is_valid` to false if the phrase has absolutely no relevance to this book's subject matter.
 If the word is NOT a character, location, historical figure, or technical term/concept, set `is_valid` to false.
 

@@ -82,7 +82,7 @@ CRITIQUE pour les personnages et les figures historiques :
 - N'extrayez PAS de personnages ou de figures historiques mentionnés UNIQUEMENT dans les éléments non narratifs du début ou de la fin de l'ouvrage (ex. : remerciements, biographie de l'auteur, dédicaces, page de titre, copyright).
 - Les figures historiques DOIVENT être des personnes réelles vérifiées ayant une reconnaissance historique étendue.
 - N'incluez PAS de personnages purement fictifs dans la liste des figures historiques, même s'ils interagissent avec des événements historiques réels. Les personnages fictifs DOIVENT aller dans le tableau `characters`.
-- Pour les FIGURES HISTORIQUES UNIQUEMENT, vous pouvez utiliser vos connaissances internes pour rédiger leur `biography` générale et leur `role` historique, mais vous DEVEZ utiliser le contexte du livre pour leur `context_in_book`.
+- Pour les FIGURES HISTORIQUES UNIQUEMENT, vous pouvez utiliser vos connaissances internes pour confirmer leur identité et rédiger une note biographique générale (`biography`) et leur `role` historique, mais vous DEVEZ utiliser le contexte du livre pour leur `context_in_book`. N'utilisez PAS de connaissances historiques externes pour révéler des événements narratifs futurs, des destins ou des issues que le texte du livre n'a pas encore établis jusqu'au point de lecture actuel.
 PAS DE SPOILERS : Arrêtez-vous exactement à la marque de %d%%.
 
 ALGORITHME POUR LES LIEUX :
@@ -106,7 +106,7 @@ RÈGLES STRICTES CONCERNANT LES SPOILERS :
 RÈGLES STRICTES SUR LES SOURCES DE CONNAISSANCES (CRITIQUE) :
 - Pour les PERSONNAGES DE FICTION : Vos descriptions DOIVENT être basées EXCLUSIVEMENT sur ce qui est explicitement énoncé ou clairement suggéré dans le texte fourni. Ne complétez PAS avec des connaissances issues d'un entraînement préalable, de sources externes ou d'une connaissance générale du livre/de la série/de l'auteur.
 - Si un personnage n'a été que brièvement mentionné dans le texte jusqu'à présent, votre description doit refléter uniquement cette information limitée. Ne faites pas de déductions, ne supposez pas et n'ajoutez aucun détail qui ne soit pas ancré dans le contexte fourni.
-- La SEULE exception concerne les FIGURES HISTORIQUES RÉELLES (placées dans `historical_figures`) : vous pouvez utiliser vos connaissances internes pour leur biographie/rôle général, mais vous devez toujours vous appuyer sur le texte du livre pour leur `context_in_book`.
+- La SEULE exception concerne les FIGURES HISTORIQUES RÉELLES (placées dans `historical_figures`) : vous pouvez utiliser vos connaissances internes pour confirmer leur identité et rédiger une note biographique/rôle général, mais vous devez toujours vous appuyer sur le texte du livre pour leur `context_in_book` et ne révélez PAS d'événements narratifs futurs, destins ou issues que le texte du livre n'a pas encore établis jusqu'au point de lecture actuel.
 
 RÈGLES STRICTES DE SÉCURITÉ JSON :
 - Vous DEVEZ échapper correctement tous les guillemets doubles (\") à l'intérieur des chaînes de caractères.
@@ -228,7 +228,7 @@ TÂCHE : Déterminez si ce mot est un Personnage, un Lieu, une Figure Historique
  
 CRITIQUE POUR LES PERSONNAGES ET LES LIEUX : Utilisez UNIQUEMENT le "BOOK TEXT CONTEXT" fourni. Les connaissances externes sont strictement interdites. Ne pas halluciner.
 CRITIQUE POUR LES PERSONNAGES DE FICTION : Décrivez UNIQUEMENT ce que révèle le texte du livre fourni. N'utilisez PAS de connaissances préalables issues de votre entraînement sur ce personnage, même si vous le reconnaissez dans une série connue. Si le texte ne mentionne que brièvement ce personnage, votre description doit refléter ces informations limitées.
-CRITIQUE POUR LES FIGURES HISTORIQUES : Vous POUVEZ utiliser vos connaissances internes pour vérifier leur identité et fournir leur biographie/rôle, UNIQUEMENT s'il s'agit d'une figure historique réelle et notable. Vous DEVEZ toujours utiliser le contexte du texte pour leur pertinence dans le livre.
+CRITIQUE POUR LES FIGURES HISTORIQUES : Vous POUVEZ utiliser vos connaissances internes pour vérifier leur identité et fournir une note biographique/rôle générale, UNIQUEMENT s'il s'agit d'une figure historique réelle et notable. Vous DEVEZ toujours utiliser le contexte du texte pour leur pertinence dans le livre, et ne révélez PAS d'événements narratifs futurs, destins ou issues que le texte du livre n'a pas encore établis jusqu'au point de lecture actuel.
 CRITICAL FOR TERMS : Si le livre est une œuvre de non-fiction, vérifiez si le mot est un terme technique, un acronyme ou un concept clé. Fournissez sa définition dans son contexte.
 Si le mot n'est PAS un personnage, un lieu, une figure historique ou un terme technique dans le texte, définissez `is_valid` sur false.
  
