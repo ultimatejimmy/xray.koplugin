@@ -527,6 +527,21 @@ function XRayBottomPopup:_buildContent()
         })
     end
 
+    -- Edit all fields (bottom popup character sheet)
+    if not e.is_timeline and not e.is_conversion and plugin and plugin.showEditMenu then
+        table.insert(raw_button_defs, {
+            label = get_loc_t("edit_entry", "Edit"),
+            cb = function()
+                UIManager:close(self)
+                local stored = e
+                for _, character in ipairs(plugin.characters or {}) do
+                    if character.name == e.name then stored = character; break end
+                end
+                plugin:showEditMenu(stored, self.list_opts or {})
+            end,
+        })
+    end
+
     if self.list_opts and self.list_opts.source == "in_text" and plugin and plugin.correctMentionIdentity
         and not e.is_timeline and not e.is_conversion then
         table.insert(raw_button_defs, {

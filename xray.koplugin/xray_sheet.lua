@@ -241,7 +241,9 @@ function M.fieldsFor(plugin, entity, kind)
     add(fields, loc_t(plugin, "label_age", "AGE"), RichFields.ageDisplayForCharacter(plugin, entity))
     add(fields, loc_t(plugin, "label_sex", "SEX"), sex_of(plugin, entity))
     if present(entity.status) and trim(entity.status):lower() ~= "alive" then
-        add(fields, loc_t(plugin, "label_status", "STATUS"), entity.status)
+        local status_key = "status_" .. trim(entity.status):lower():gsub("%s+", "_")
+        local status_text = loc_t(plugin, status_key, entity.status)
+        add(fields, loc_t(plugin, "label_status", "STATUS"), status_text)
     end
     add(fields, loc_t(plugin, "label_description", "DESCRIPTION"), description_of(entity), true)
     add(fields, loc_t(plugin, "label_quotes", "QUOTES"), quotes_of(entity), true)

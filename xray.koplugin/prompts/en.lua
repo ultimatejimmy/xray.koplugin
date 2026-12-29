@@ -403,7 +403,7 @@ RULES:
    - For `character_state_updates`, `location_state_updates`, and `term_state_updates`: provide "page" (integer N from the [PAGE N] marker where the revelation/transition completes; do NOT reveal facts before this page).
 5. EVIDENCE: Provide a brief reference or quote excerpt from this chapter explaining why the update occurred.
 6. TIMELINE: Provide exactly one event summary of the main plot actions in this chapter. Add date, place, and frieze moments when the text gives them.
-7. RELATIONSHIPS: Extract FAM/ASSO links that THIS chapter establishes among people already known or newly extracted in this chapter. Do not invent unrelated people. If none, return "relations": [].
+7. RELATIONSHIPS: Extract FAM/ASSO links that THIS chapter explicitly establishes among people already known or newly extracted in this chapter. Only include a link when the text gives solid, direct proof (a stated kinship, marriage, alliance, rivalry, mentorship, etc.). Do NOT infer or invent relationships from proximity, implication, or guesswork. Do not invent unrelated people. If none, return "relations": []. Only include relationships backed by explicit textual evidence; omit any link whose basis is unclear or unproven.
 8. RICHER SHEETS: For new or already-known characters, fill physical traits, mental traits, opinions (general views the character holds: political, emotional, moral, social, or other), decisive actions, important spoken phrases, and first mention when THIS chapter establishes them. If the text gives a birth date or age, record it. Otherwise estimate a birth year (ABT YYYY) so the sheet is not left empty.
 9. PLACES AND TRAVELS: For every real or placeable location, give latitude, longitude, a kilometre margin when the position is approximate, and the Wikipedia title. In the frieze, name the place of each moment and list movements from one place to another.
 
@@ -502,7 +502,7 @@ For EACH chapter in the batch, identify:
 1. NEW entities introduced in that chapter (characters, locations, terms).
 2. DELTA UPDATES (state transitions) for existing known entities (from the manifest OR introduced in an earlier chapter of this batch) IF AND ONLY IF their role, status, allegiance, or narrative condition underwent a substantive, lasting transformation.
 3. TIMELINE EVENT: A concise summary of the primary plot events occurring in that chapter.
-4. RELATIONSHIPS: FAM/ASSO links that THIS chapter establishes among people already known or newly extracted in that chapter. Do not invent unrelated people. If none, return "relations": [].
+4. RELATIONSHIPS: FAM/ASSO links that THIS chapter explicitly establishes among people already known or newly extracted in that chapter. Only include a link when the text gives solid, direct proof (stated kinship, marriage, alliance, rivalry, mentorship, etc.). Do NOT infer or invent relationships from proximity, implication, or guesswork. Do not invent unrelated people. If none, return "relations": []. Only include relationships backed by explicit textual evidence; omit any link whose basis is unclear or unproven.
 
 Output ONLY a valid JSON object matching the required schema.
 

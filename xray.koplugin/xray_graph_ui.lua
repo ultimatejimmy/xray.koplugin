@@ -549,6 +549,17 @@ function M:resolvedCharacterForGraph(character)
 end
 
 function M:syncSeriesGraphFromBook()
+    local ctx0 = self:getSeriesGraphContext()
+    -- If graph already loaded for this series, avoid full synchronous rebuild.
+    if self._series_graph and self._series_graph.series_slug == ctx0.slug then
+        local g = self._series_graph
+        g.built_book = ctx0.book_index
+        g.built_chapter = ctx0.chapter_index
+        self._series_graph_ctx = ctx0
+        if self.noteSeriesGraphView then self:noteSeriesGraphView(ctx0) end
+        local store = self:getSeriesGraphStore()
+        return g, ctx0, store
+    end
     if self:seriesGraphIsReusable() then
         local graph, ctx, store = self:loadOrCreateSeriesGraph()
         if self.noteSeriesGraphView then self:noteSeriesGraphView(ctx) end
@@ -910,37 +921,82 @@ function M:showCharacterRelationships(character, opts)
                 end,
                 hold_callback = function()
                     local ButtonDialog = require("ui/widget/buttondialog")
+                    local buttons = {}
+                    table.insert(buttons, {{
+                        text = t(self, "graph_fix_relation", "Fix with AI"),
+                        callback = function()
+                            UIManager:close(dlg)
+                            if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+                            self.active_graph_menu = nil
+                            self:_fixRelationshipWithAI(character, other_name, row, person, other, graph, ctx, store, opts)
+                        end,
+                    }})
+                    table.insert(buttons, {{
+                            text = t(self, "graph_edit_relation", "Edit relation"),
+                            callback = function()
+                                UIManager:close(dlg)
+                                if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+                                self.active_graph_menu = nil
+                                self:editRelationDialog(character, other, row, person, graph, ctx, store, opts)
+                            end,
+                        }})
+                    if row.kind == "asso" then
+                        table.insert(buttons, {{
+                            text = t(self, "graph_remove_relation", "Remove"),
+                            callback = function()
+                                UIManager:close(dlg)
+                                if row.outgoing then
+                                    store:removeAssociation(graph, person.id, row.other_id, row.role)
+                                    store:save(ctx.slug, graph)
+                                    if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+                                    self.active_graph_menu = nil
+                                    self:showCharacterRelationships(character, opts)
+                                end
+                            end,
+                        }})
+                    end
+                    -- Remove for family relations
+                    if row.kind == "fam" then
+                        table.insert(buttons, {{
+                            text = t(self, "graph_remove_relation", "Remove"),
+                            callback = function()
+                                UIManager:close(dlg)
+                                local fam = nil
+                                if store.findFamilyForCouple then
+                                    fam = store:findFamilyForCouple(graph, person.id, row.other_id)
+                                end
+                                if fam then
+                                    if fam.husb == person.id then fam.husb = nil end
+                                    if fam.wife == person.id then fam.wife = nil end
+                                    if fam.children then
+                                        local newc = {}
+                                        for _, c in ipairs(fam.children) do
+                                            if c ~= person.id then table.insert(newc, c) end
+                                        end
+                                        fam.children = newc
+                                    end
+                                    -- delete family if empty
+                                    if not fam.husb and not fam.wife and (not fam.children or #fam.children == 0) then
+                                        for id, f in pairs(graph.families) do
+                                            if f == fam then graph.families[id] = nil end
+                                        end
+                                    end
+                                    store:save(ctx.slug, graph)
+                                end
+                                if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+                                self.active_graph_menu = nil
+                                self:showCharacterRelationships(character, opts)
+                            end,
+                        }})
+                    end
+                    table.insert(buttons, {{
+                        text = t(self, "close", "Close"),
+                        callback = function() UIManager:close(dlg) end,
+                    }})
                     local dlg
                     dlg = ButtonDialog:new{
                         title = M.relationSentence(self, person, other, row),
-                        buttons = {
-                            {{
-                                text = t(self, "graph_fix_relation", "Fix with AI"),
-                                callback = function()
-                                    UIManager:close(dlg)
-                                    if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
-                                    self.active_graph_menu = nil
-                                    self:_fixRelationshipWithAI(character, other_name, row, person, other, graph, ctx, store, opts)
-                                end,
-                            }},
-                            {{
-                                text = t(self, "graph_remove_relation", "Remove"),
-                                callback = function()
-                                    UIManager:close(dlg)
-                                    if row.kind == "asso" and row.outgoing then
-                                        store:removeAssociation(graph, person.id, row.other_id, row.role)
-                                        store:save(ctx.slug, graph)
-                                        if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
-                                        self.active_graph_menu = nil
-                                        self:showCharacterRelationships(character, opts)
-                                    end
-                                end,
-                            }},
-                            {{
-                                text = t(self, "close", "Close"),
-                                callback = function() UIManager:close(dlg) end,
-                            }},
-                        },
+                        buttons = buttons,
                     }
                     UIManager:show(dlg)
                 end,
@@ -1106,6 +1162,108 @@ function M:_runRelationshipFixAI(character, other_name, row, person, other, grap
         end
         UIManager:scheduleIn(2, poll)
     end)
+end
+
+function M:editRelationDialog(character, other, row, person, graph, ctx, store, opts)
+    local Menu = require("ui/widget/menu")
+    local InputDialog = require("ui/widget/inputdialog")
+    -- Find the actual association object to edit
+    local asso = nil
+    if graph and graph.associations then
+        -- First try exact role match
+        for _, a in ipairs(graph.associations) do
+            if row.outgoing then
+                if a.from == person.id and a.to == row.other_id and (a.rela == row.role or a.label == row.role) then asso = a; break end
+            else
+                if a.to == person.id and a.from == row.other_id and (a.rela == row.role or a.label == row.role) then asso = a; break end
+            end
+        end
+        -- Fallback: any association between these two people
+    -- Fallback: find family relation
+    if not asso then
+        local fam = nil
+        if store.findFamilyForCouple then
+            fam = store:findFamilyForCouple(graph, person.id, row.other_id)
+        end
+        if fam then
+            asso = fam
+            asso._is_family = true
+        end
+    end
+    if not asso then
+            for _, a in ipairs(graph.associations) do
+                if row.outgoing then
+                    if a.from == person.id and a.to == row.other_id then asso = a; break end
+                else
+                    if a.to == person.id and a.from == row.other_id then asso = a; break end
+                end
+            end
+        end
+    end
+    if not asso then
+        UIManager:show(InfoMessage:new{ text = t(self, "graph_edit_no_relation", "No relation found to edit."), timeout = 3 })
+        return
+    end
+
+    local function openField(field, label, hint)
+        local dlg
+        dlg = InputDialog:new{
+            title = label,
+            input = tostring(asso[field] or ""),
+            input_hint = hint,
+            buttons = {{
+                { text = t(self, "cancel", "Cancel"), callback = function() UIManager:close(dlg) end },
+                { text = t(self, "save", "Save"), is_enter_default = true, callback = function()
+                    local v = dlg:getInputText()
+                    UIManager:close(dlg)
+                    if v ~= nil then
+                        if v == "" then asso[field] = nil else asso[field] = v end
+                    end
+                    self:editRelationDialog(character, other, row, person, graph, ctx, store, opts)
+                end },
+            }},
+        }
+        UIManager:show(dlg)
+        if dlg.onShowKeyboard then dlg:onShowKeyboard() end
+    end
+
+    local items = {}
+    table.insert(items, { text = t(self, "graph_edit_kind", "Kind: %s"):format(asso.kind or "asso"), callback = function()
+        local d
+        d = ButtonDialog:new{ title = t(self, "graph_edit_kind", "Kind"),
+            buttons = {
+                {{ text = "asso", callback = function() UIManager:close(d); asso.kind = "asso"; self:editRelationDialog(character, other, row, person, graph, ctx, store, opts) end }},
+                {{ text = "fam", callback = function() UIManager:close(d); asso.kind = "fam"; self:editRelationDialog(character, other, row, person, graph, ctx, store, opts) end }},
+                {{ text = t(self, "cancel", "Cancel"), callback = function() UIManager:close(d) end }},
+            } }
+        UIManager:show(d)
+    end })
+    table.insert(items, { text = t(self, "graph_edit_rela", "Relation: %s"):format(asso.rela or ""), callback = function() openField("rela", t(self, "graph_edit_rela", "Relation"), "spouse, parent, child, sibling…") end })
+    table.insert(items, { text = t(self, "graph_edit_from_role", "From role: %s"):format(asso.from_role or ""), callback = function() openField("from_role", t(self, "graph_edit_from_role", "From role"), "wife, son, daughter…") end })
+    table.insert(items, { text = t(self, "graph_edit_to_role", "To role: %s"):format(asso.to_role or ""), callback = function() openField("to_role", t(self, "graph_edit_to_role", "To role"), "husband, mother…") end })
+    table.insert(items, { text = t(self, "graph_edit_between", "Between label: %s"):format(asso.between_label or ""), callback = function() openField("between_label", t(self, "graph_edit_between", "Between label"), "siblings, cousins…") end })
+    table.insert(items, { text = t(self, "graph_edit_note", "Note: %s"):format(asso.note or ""), callback = function() openField("note", t(self, "graph_edit_note", "Note"), "optional note") end })
+    table.insert(items, { text = t(self, "graph_edit_quote", "Quote: %s"):format(asso.quote or ""), callback = function() openField("quote", t(self, "graph_edit_quote", "Quote"), "source quote") end })
+    table.insert(items, { text = t(self, "save", "Save"), callback = function()
+        store:save(ctx.slug, graph)
+        self:showCharacterRelationships(character, opts)
+    end })
+    table.insert(items, { text = t(self, "close", "Close"), callback = function()
+        self:showCharacterRelationships(character, opts)
+    end })
+
+    if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+    self.active_graph_menu = nil
+    local menu = Menu:new{
+        title = t(self, "graph_edit_title", "Edit relation: %s"):format(other and other.name or ""),
+        item_table = items,
+        is_borderless = true,
+        is_popout = false,
+        title_bar_fm_style = true,
+        close_callback = function() self.active_graph_menu = nil end,
+    }
+    self.active_graph_menu = menu
+    UIManager:show(menu)
 end
 
 function M:showAddRelationshipDialog(character, person, graph, ctx, store, opts)

@@ -9,7 +9,7 @@ local CATEGORIES = { "characters", "historical_figures", "locations", "terms" }
 
 -- The fields each type lets the reader edit
 local FIELDS = {
-    characters = { "description", "role", "status", "occupation", "gender" },
+    characters = { "description", "role", "status", "occupation", "gender", "aliases", "first_mention", "birth_date", "birth_place", "death_date", "death_place", "quotes" },
     historical_figures = { "description", "role" },
     locations = { "description" },
     terms = { "description" },
@@ -329,6 +329,13 @@ local function fieldLabel(loc, field, category)
     if field == "role" then return loc:t("edit_field_role") or "Role" end
     if field == "status" then return loc:t("edit_field_status") or "Status" end
     if field == "occupation" then return loc:t("edit_field_occupation") or "Occupation" end
+    if field == "first_mention" then return loc:t("edit_field_first_mention") or "First mention" end
+    if field == "birth_date" then return loc:t("edit_field_birth_date") or "Birth date" end
+    if field == "birth_place" then return loc:t("edit_field_birth_place") or "Birth place" end
+    if field == "death_date" then return loc:t("edit_field_death_date") or "Death date" end
+    if field == "death_place" then return loc:t("edit_field_death_place") or "Death place" end
+    if field == "quotes" then return loc:t("edit_field_quotes") or "Quotes" end
+    if field == "aliases" then return loc:t("edit_field_aliases") or "Aliases" end
     return loc:t("edit_field_gender") or "Gender"
 end
 
@@ -347,7 +354,14 @@ function M:getFieldValue(entity, field)
     else
         value = self:resolveEntityDetail(entity, field)
     end
-    if value == "---" then value = nil end
+    if field == "aliases" then
+        local v = entity.aliases
+        if type(v) == "table" then return table.concat(v, ", ") end
+        return v or ""
+    end
+    if type(value) == "table" then
+        value = table.concat(value, ", ")
+    end
     if field == "description" and (value == nil or value == "") then
         -- Nothing is unlocked at this page: the popup then shows the stored text, so edit that
         value = entity.description or entity.biography or entity.definition
@@ -425,6 +439,17 @@ function M:applyFieldEdit(entity, field, value)
         record = position
         record.fields = {}
         table.insert(item.user_edits, record)
+    end
+    if field == "aliases" then
+        local list = {}
+        for part in (value or ""):gmatch("[^,]+") do
+            local t = part:match("^%s*(.-)%s*$")
+            if t and t ~= "" then table.insert(list, t) end
+        end
+        item.aliases = list
+        self:afterEntriesChanged(category, true)
+        if self.onEntryContentEdited then self:onEntryContentEdited(item, category) end
+        return true
     end
     record.fields[field] = value
     self:afterEntriesChanged(category, true)
