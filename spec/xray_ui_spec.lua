@@ -76,6 +76,36 @@ describe("xray_ui", function()
             end
             assert.is_true(found)
         end)
+
+        it("lists visible series-graph people without mutating the book character cache", function()
+            plugin.characters = { { id = "alice", name = "Alice", description = "Test" } }
+            plugin._series_graph = { series_slug = "rois", people = {} }
+            plugin.getSeriesGraphContext = function()
+                return { slug = "rois", series_name = "Rois" }
+            end
+            plugin.getSeriesGraphStore = function()
+                return {
+                    load = function() return plugin._series_graph end,
+                    visiblePeople = function()
+                        return {
+                            { id = "alice", name = "Alice", description = "From graph" },
+                            { id = "bob", name = "Bob", description = "Series only" },
+                        }
+                    end,
+                }
+            end
+            plugin:showCharacters()
+            local last = _G.ui_tracker.last_shown
+            assert.are.equal(1, #plugin.characters)
+            assert.are.equal("Alice", plugin.characters[1].name)
+            local names = {}
+            for _, item in ipairs(last.raw_items or {}) do
+                names[item.name] = true
+            end
+            assert.is_true(names["Alice"])
+            assert.is_true(names["Bob"])
+            assert.are.equal(2, #last.raw_items)
+        end)
     end)
 
     describe("showCharacterDetails", function()

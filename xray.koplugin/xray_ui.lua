@@ -939,30 +939,100 @@ function M:showCharacters()
     self.characters = self.characters or {}
 
     local all_chars = {}
-    local seen = {}
+    local seen_id = {}
+    local seen_name = {}
 
-    -- Helper: normalized name key for dedup
     local function nkey(name)
         if not name then return nil end
-        return tostring(name):lower():gsub("%s+", " ")
+        local key = tostring(name):lower():gsub("%s+", " ")
+        if key == "" then return nil end
+        return key
     end
 
-    -- Start with current-book characters from cache (these have the fields
-    -- Koreader's UI expects for rendering).
-    for _, c in ipairs(self.characters or {}) do
-        local k = c.id or nkey(c.name)
-        if not seen[k] then
-            seen[k] = true
+    local function remember(ent)
+        if not ent then return end
+        if ent.id ~= nil and tostring(ent.id) ~= "" then
+            seen_id[tostring(ent.id)] = true
+        end
+        local key = nkey(ent.name)
+        if key then seen_name[key] = true end
+    end
+
+    local function already_listed(ent)
+        if not ent then return true end
+        if ent.id ~= nil and seen_id[tostring(ent.id)] then return true end
+        local key = nkey(ent.name)
+        return key ~= nil and seen_name[key] == true
+    end
+
+    -- Current-book cache entries keep the fields EntityListOverlay expects.
+    for _, c in ipairs(self.characters) do
+        if not already_listed(c) then
+            remember(c)
             table.insert(all_chars, c)
         end
     end
 
-    -- Sort alphabetically by name
+    -- Add series-graph people that are visible at the current spoiler gate.
+    -- Keep them on the overlay list so the book cache, menu counts, and later
+    -- duplicate scans stay limited to this book's characters.
+    -- EntityListOverlay paginates, so the full visible set can be passed through.
+    local graph, ctx, store = nil, nil, nil
+    local added_from_graph = 0
+    local ok_graph_load, err_graph_load = pcall(function()
+        store = self.getSeriesGraphStore and self:getSeriesGraphStore() or nil
+        ctx = (self.getSeriesGraphContext and self:getSeriesGraphContext()) or {}
+        local slug = ctx and ctx.slug
+        graph = self._series_graph
+        if (not graph or (slug and graph.series_slug and graph.series_slug ~= slug))
+            and store and slug and store.load then
+            graph = store:load(slug)
+        end
+    end)
+    if not ok_graph_load and self.log then
+        self:log("XRayPlugin: load graph for characters failed: " .. tostring(err_graph_load))
+    end
+    if graph and store and store.visiblePeople then
+        local ok_people, graph_people = pcall(function()
+            return store:visiblePeople(graph, ctx)
+        end)
+        if ok_people and graph_people then
+            for _, p in ipairs(graph_people) do
+                if not already_listed(p) then
+                    remember(p)
+                    table.insert(all_chars, {
+                        id = p.id,
+                        graph_id = p.id,
+                        name = p.name,
+                        aliases = p.aliases or {},
+                        role = p.role,
+                        gender = p.gender,
+                        sex = p.sex,
+                        occupation = p.occupation,
+                        description = p.description,
+                        books = p.books or {},
+                        visible_from = p.visible_from,
+                        source = "series_graph",
+                    })
+                    added_from_graph = added_from_graph + 1
+                end
+            end
+        elseif not ok_people and self.log then
+            self:log("XRayPlugin: visiblePeople failed: " .. tostring(graph_people))
+        end
+    end
+
     table.sort(all_chars, function(a, b)
         local na = tostring(a.name or ""):lower()
         local nb = tostring(b.name or ""):lower()
         return na < nb
     end)
+
+    if self.log then
+        self:log(string.format(
+            "XRayPlugin: showCharacters book=%d added_from_graph=%d total=%d",
+            #(self.characters or {}), added_from_graph, #all_chars))
+    end
 
     if self.char_menu then
         UIManager:close(self.char_menu)

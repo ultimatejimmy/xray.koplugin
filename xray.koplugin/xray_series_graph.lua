@@ -9,6 +9,10 @@ local logger = require("logger")
 local DataStorage = require("datastorage")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local ok_xl, XRayLogger = pcall(require, plugin_path .. "xray_logger")
+if not ok_xl or type(XRayLogger) ~= "table" then
+    XRayLogger = nil
+end
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local RelationLabels = require(plugin_path .. "xray_relation_labels")
@@ -1326,7 +1330,17 @@ function SeriesGraph:missingTimelineFriezes(graph, cache, book_index, ctx)
 end
 
 local function log(...)
-    XRayLogger:log("harvestCacheKinship:", ...)
+    if XRayLogger then
+        XRayLogger:log("harvestCacheKinship:", ...)
+    end
+end
+
+local function table_count(t)
+    local n = 0
+    if type(t) == "table" then
+        for _ in pairs(t) do n = n + 1 end
+    end
+    return n
 end
 
 local function narrativeMomentCount(narrative)
@@ -1868,7 +1882,7 @@ local function person_keys(person, alias_owner)
     return keys
 end
 
-local function unique_given_name(person, people)
+local function unique_given_name(person, people, alias_owner)
     local first = norm(person and person.name or ""):match("^(%S+)")
     if not first or #first < 6 then return nil end
     local count = 0
@@ -1878,11 +1892,11 @@ local function unique_given_name(person, people)
     end
     if count == 1 then return first end
     -- Fall back: check if person has distinctive keys that uniquely identify them
-    local person_keys = person_keys(person, {})
+    local person_keys = person_keys(person, alias_owner or {})
     if #person_keys > 0 then
         for _, other in ipairs(people or {}) do
             if other.person.id ~= person.id then
-                local other_keys = person_keys(other.person, {})
+                local other_keys = person_keys(other.person, alias_owner or {})
                 local shared = 0
                 for _, k in ipairs(person_keys) do
                     for _, ok in ipairs(other_keys) do
@@ -2050,7 +2064,7 @@ function SeriesGraph:harvestCacheKinship(graph, characters, ctx)
             end
         end
     end
-log("alias_owner has", #alias_owner, "entries, alias_clash has", #alias_clash, "keys")
+    log("alias_owner has", table_count(alias_owner), "entries, alias_clash has", table_count(alias_clash), "keys")
     for _, row in ipairs(people) do
         local owner = norm(row.person.name)
         for _, alias in ipairs(row.character.aliases or {}) do
@@ -2064,13 +2078,13 @@ log("alias_owner has", #alias_owner, "entries, alias_clash has", #alias_clash, "
         end
     end
     for key in pairs(alias_clash) do alias_owner[key] = nil end
-    log("after clash resolution, alias_owner has", #alias_owner, "entries")
+    log("after clash resolution, alias_owner has", table_count(alias_owner), "entries")
     for _, row in ipairs(people) do
         row.keys = person_keys(row.character, alias_owner)
         for _, key in ipairs(person_keys(row.person, alias_owner)) do
             table.insert(row.keys, key)
         end
-        row.given_name = unique_given_name(row.person, people) or unique_given_name(row.character, people)
+        row.given_name = unique_given_name(row.person, people, alias_owner) or unique_given_name(row.character, people, alias_owner)
     end
     log("person_keys collected for", #people, "people")
     local seen = {}
@@ -2078,26 +2092,14 @@ log("alias_owner has", #alias_owner, "entries, alias_clash has", #alias_clash, "
         local text = character_kinship_text(row.character)
         if text ~= "" then
             log("character kinship text for", row.character.name, "-> person:", row.person.name, ":", text:sub(1, 100))
-            log("  person keys:", table.concat(row.keys, ", "))
-            log("  given_name:", row.given_name)
-            log("  other people in processing:")
-            for _, other in ipairs(people) do
-                if other.person.id ~= row.person.id then
-                    log("    - other.person.name:", other.person.name, "other.given_name:", other.given_name, "other.keys:", table.concat(other.keys, ", "))
-                end
-            end
+            log("  person keys:", table.concat(row.keys, ", "), "given_name:", row.given_name)
             for sentence in (text .. "."):gmatch("([^%.%!%\n]+)") do
                 local folded = norm(sentence)
-                log("processing sentence:", folded:sub(1, 80))
                 for _, other in ipairs(people) do
                     if other.person.id ~= row.person.id then
                         local rel = kinship_from_sentence(folded, row.person, other.person, other.keys, other.given_name)
                         if rel then
-                            log("found relation:", rel.type, "from", rel.from, "to", rel.to)
-                            log("  other.person.name:", other.person.name, "other.given_name:", other.given_name, "other.keys:", table.concat(other.keys, ", "))
-                            log("  rel.from_id:", rel.from_id, "rel.to_id:", rel.to_id)
-                            log("  row.person.name:", row.person.name)
-                            log("found relation:", rel.type, "from", rel.from, "to", rel.to)
+                            log("found relation:", rel.type, "from", rel.from, "to", rel.to, "ids", rel.from_id, rel.to_id)
                             local key = table.concat({ rel.type, rel.from, rel.to }, "|")
                             local flip = table.concat({ rel.type, rel.to, rel.from }, "|")
                             if not seen[key] and not seen[flip] then
