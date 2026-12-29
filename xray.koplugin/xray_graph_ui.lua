@@ -162,10 +162,13 @@ function M:loadOrCreateSeriesGraph()
     local store = self:getSeriesGraphStore()
     local ctx = self:getSeriesGraphContext()
     local graph = self._series_graph
+    local from_disk = false
     if not graph or graph.series_slug ~= ctx.slug then
         graph = store:load(ctx.slug) or store:emptyGraph(ctx.slug, ctx.series_name)
+        from_disk = true
         self._series_graph = graph
     end
+    trace("loadOrCreateSeriesGraph slug=" .. tostring(ctx.slug) .. " from_memory=" .. tostring(not from_disk) .. " from_disk=" .. tostring(from_disk) .. " graph_present=" .. tostring(graph ~= nil))
     if self.migrateGraphChapterNumbering then
         pcall(function() self:migrateGraphChapterNumbering(graph, ctx.book_index) end)
     end
@@ -310,6 +313,7 @@ end
 
 function M:feedSeriesGraphRelations(graph, ctx, store, book, slice)
     slice = slice or {}
+    trace("feedSeriesGraphRelations book=" .. tostring(book and book.index or "?") .. " chapter_relations=" .. tostring(#(slice.chapter_relations or {})))
     for _, relations in pairs(slice.chapter_relations or {}) do
         if type(relations) == "table" then
             store:mergeAnalyzedRelations(graph, { relations = relations }, {
@@ -805,15 +809,7 @@ function M:characterGraphSummary(character)
     local ok, summary = pcall(function()
         local person, graph, ctx, store = self:ensureSeriesGraphPerson(character)
         if not person then return nil end
-    local rels = store:listRelations(graph, person.id, ctx)
-    local rel_debug = {}
-    for _, row in ipairs(rels) do
-        table.insert(rel_debug, string.format(
-            "rel[kind=%s role=%s other_id=%s fam_id=%s outgoing=%s name=%s]",
-            tostring(row.kind), tostring(row.role), tostring(row.other_id),
-            tostring(row.fam_id), tostring(row.outgoing), tostring(row.name)))
-    end
-    trace("showCharacterRelationships person_id=" .. tostring(person.id) .. " n=" .. #rels .. " " .. table.concat(rel_debug, " | "))
+        local rels = store:listRelations(graph, person.id, ctx)
         local bits = {}
         if person.occupation and person.occupation ~= "" then table.insert(bits, person.occupation) end
         if person.gender and person.gender ~= "" then table.insert(bits, person.gender) end
@@ -837,6 +833,7 @@ function M:addCharacterGraphButtons(action_btns, character, opts)
                 self.active_details_dialog = nil
             end
             UIManager:nextTick(function()
+                trace("showCharacterRelationships from=graph_button person_id=" .. tostring(character and character.id or "?"))
                 self:showCharacterRelationships(character, opts)
             end)
         end,
@@ -1174,6 +1171,14 @@ function M:showCharacterRelationships(character, opts)
     end
 
     local rels = store:listRelations(graph, person.id, ctx)
+    local rel_debug = {}
+    for _, row in ipairs(rels) do
+        table.insert(rel_debug, string.format(
+            "rel[kind=%s role=%s other_id=%s fam_id=%s outgoing=%s name=%s]",
+            tostring(row.kind), tostring(row.role), tostring(row.other_id),
+            tostring(row.fam_id), tostring(row.outgoing), tostring(row.name)))
+    end
+    trace("showCharacterRelationships entry person_id=" .. tostring(person.id) .. " n=" .. #rels .. " " .. table.concat(rel_debug, " | "))
     local Menu = require("ui/widget/menu")
     local items = {}
     local header = (t(self, "graph_sheet_header", "%s — %s")):format(person.name or "?", ctx.series_name or "")
@@ -1218,6 +1223,7 @@ hold_callback = function()
                         local seq = self.relationship_dialog_seq
                         local dlg
                         local function close_dialog()
+                            trace("hold close_dialog person_id=" .. tostring(person.id) .. " other=" .. tostring(row.other_id))
                             if self.relationship_dialog == dlg then
                                 pcall(UIManager.close, dlg)
                                 self.relationship_dialog = nil
@@ -1251,20 +1257,26 @@ hold_callback = function()
                         table.insert(buttons, {{
                             text = t(self, "graph_remove_relation", "Remove"),
                             callback = function()
+                                trace("hold remove pressed person_id=" .. tostring(person.id) .. " other=" .. tostring(row.other_id))
                                 close_dialog()
                                 UIManager:nextTick(function()
                                     if self.relationship_dialog_seq ~= seq then return end
                                     trace("remove relationship start (other=" .. tostring(row.other_id) .. ")")
                                     local ok, result = pcall(function()
                                         local removed = remove_relationship_row(graph, person, row)
-                                        store:save(ctx.slug, graph)
-                                        return removed
+                                        local saved = store:save(ctx.slug, graph)
+                                        if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
+                                        return removed, saved
                                     end)
                                     trace("remove relationship " .. (ok and (result and "removed" or "NOTHING MATCHED") or ("FAILED: " .. tostring(result))))
+                                    if ok and saved == false and self.log then
+                                        self:log("xray: relationship removed in memory but SAVE TO DISK FAILED")
+                                    end
                                     if not ok and self.log then
                                         self:log("xray: relationship remove failed: " .. tostring(result))
                                     end
                                     if self.active_graph_menu == menu then
+                                        trace("showCharacterRelationships from=remove person_id=" .. tostring(character and character.id or "?"))
                                         self:showCharacterRelationships(character, opts)
                                     end
                                     trace("remove relationship finished")
@@ -1283,12 +1295,14 @@ hold_callback = function()
                         }
                         self.relationship_dialog = dlg
                         UIManager:show(dlg)
+                        trace("hold open_dialog person_id=" .. tostring(person.id) .. " other=" .. tostring(row.other_id))
                     end
                     local stale = self.relationship_dialog
                     if stale then
                         UIManager:nextTick(function()
                             if self.active_graph_menu ~= menu then return end
                             if self.relationship_dialog == stale then
+                                trace("hold stale close person_id=" .. tostring(person.id))
                                 pcall(UIManager.close, stale)
                                 self.relationship_dialog = nil
                             end
@@ -1352,6 +1366,7 @@ hold_callback = function()
             if item and item.hold_callback then item.hold_callback() end
         end,
         close_callback = function()
+            trace("menu close_callback person_id=" .. tostring(person.id))
             if self.relationship_dialog then
                 pcall(UIManager.close, self.relationship_dialog)
                 self.relationship_dialog = nil
@@ -1360,6 +1375,7 @@ hold_callback = function()
         end,
     }
     UIManager:show(self.active_graph_menu)
+    trace("showCharacterRelationships menu shown person_id=" .. tostring(person.id))
 end
 
 function M:findBookCharacterForPerson(person)
@@ -1460,6 +1476,7 @@ function M:_runRelationshipFixAI(character, other_name, row, person, other, grap
                     UIManager:show(InfoMessage:new{ text = t(self, "graph_fix_relation_done", "Relationship updated."), timeout = 3 })
                     if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
                     self.active_graph_menu = nil
+                    trace("showCharacterRelationships from=ai_fix_top person_id=" .. tostring(character and character.id or "?"))
                     self:showCharacterRelationships(character, opts)
                     return
                 end
@@ -1472,6 +1489,7 @@ function M:_runRelationshipFixAI(character, other_name, row, person, other, grap
             UIManager:show(InfoMessage:new{ text = t(self, "graph_fix_relation_done", "Relationship updated."), timeout = 3 })
             if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
             self.active_graph_menu = nil
+            trace("showCharacterRelationships from=ai_fix_item person_id=" .. tostring(character and character.id or "?"))
             self:showCharacterRelationships(character, opts)
         end
         UIManager:scheduleIn(2, poll)
@@ -1560,9 +1578,12 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
     table.insert(items, { text = t(self, "graph_edit_quote", "Quote: %s"):format(asso.quote or ""), callback = function() openField("quote", t(self, "graph_edit_quote", "Quote"), "source quote") end })
     table.insert(items, { text = t(self, "save", "Save"), callback = function()
         store:save(ctx.slug, graph)
+        if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
+        trace("showCharacterRelationships from=edit_save person_id=" .. tostring(character and character.id or "?"))
         self:showCharacterRelationships(character, opts)
     end })
     table.insert(items, { text = t(self, "close", "Close"), callback = function()
+        trace("showCharacterRelationships from=edit_close person_id=" .. tostring(character and character.id or "?"))
         self:showCharacterRelationships(character, opts)
     end })
 
@@ -1623,6 +1644,8 @@ function M:showRelationshipTypeDialog(character, person, other, graph, ctx, stor
                     UIManager:close(dialog)
                     store:addSpouse(graph, person.id, other.id, ctx)
                     store:save(ctx.slug, graph)
+                    if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
+                    trace("showCharacterRelationships from=add_spouse person_id=" .. tostring(character and character.id or "?"))
                     self:showCharacterRelationships(character, opts)
                 end,
             }},
@@ -1632,6 +1655,8 @@ function M:showRelationshipTypeDialog(character, person, other, graph, ctx, stor
                     UIManager:close(dialog)
                     store:addParentChild(graph, other.id, person.id, ctx)
                     store:save(ctx.slug, graph)
+                    if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
+                    trace("showCharacterRelationships from=add_parent person_id=" .. tostring(character and character.id or "?"))
                     self:showCharacterRelationships(character, opts)
                 end,
             }},
@@ -1641,6 +1666,8 @@ function M:showRelationshipTypeDialog(character, person, other, graph, ctx, stor
                     UIManager:close(dialog)
                     store:addParentChild(graph, person.id, other.id, ctx)
                     store:save(ctx.slug, graph)
+                    if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
+                    trace("showCharacterRelationships from=add_child person_id=" .. tostring(character and character.id or "?"))
                     self:showCharacterRelationships(character, opts)
                 end,
             }},
@@ -1664,6 +1691,7 @@ function M:showRelationshipTypeDialog(character, person, other, graph, ctx, stor
                 text = t(self, "cancel", "Cancel"),
                 callback = function()
                     UIManager:close(dialog)
+                    trace("showCharacterRelationships from=pick_type_cancel person_id=" .. tostring(character and character.id or "?"))
                     self:showCharacterRelationships(character, opts)
                 end,
             }},
@@ -1684,6 +1712,7 @@ function M:promptAssociationLabel(character, person, other, graph, ctx, store, o
                 text = t(self, "cancel", "Cancel"),
                 callback = function()
                     UIManager:close(dialog)
+                    trace("showCharacterRelationships from=prompt_asso_cancel person_id=" .. tostring(character and character.id or "?"))
                     self:showCharacterRelationships(character, opts)
                 end,
             },
@@ -1696,7 +1725,9 @@ function M:promptAssociationLabel(character, person, other, graph, ctx, store, o
                     if rela and rela ~= "" then
                         store:addAssociation(graph, person.id, other.id, rela, nil, ctx)
                         store:save(ctx.slug, graph)
+                        if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
                     end
+                    trace("showCharacterRelationships from=prompt_asso_save person_id=" .. tostring(character and character.id or "?"))
                     self:showCharacterRelationships(character, opts)
                 end,
             },

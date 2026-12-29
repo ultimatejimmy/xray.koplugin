@@ -2284,17 +2284,20 @@ function M:_drawEntityUnderlines(bb)
     if settings.entity_footnotes_enabled ~= true then return end
 
     if self._details_sheet_open then
-        self._entity_resolve_gen = (self._entity_resolve_gen or 0) + 1
-        self._entity_resolving = false
-        self.entity_boxes = {}
-        self._entity_boxes_page = nil
-        self._entity_boxes_count = 0
-        self._entity_box_cache_sig = nil
-        if not self._underline_pause_logged then
-            self._underline_pause_logged = true
-            log("EntityScanner: underline painting paused while details sheet is open")
+        clear_stale_details_flag(self)
+        if self._details_sheet_open then
+            self._entity_resolve_gen = (self._entity_resolve_gen or 0) + 1
+            self._entity_resolving = false
+            self.entity_boxes = {}
+            self._entity_boxes_page = nil
+            self._entity_boxes_count = 0
+            self._entity_box_cache_sig = nil
+            if not self._underline_pause_logged then
+                self._underline_pause_logged = true
+                log("EntityScanner: underline painting paused while details sheet is open")
+            end
+            return
         end
-        return
     end
 
     if not self.entity_xp_matches and not self._entity_scan_in_progress and not self._entity_scan_attempted then
