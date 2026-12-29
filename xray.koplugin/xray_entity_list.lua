@@ -1390,6 +1390,14 @@ function EntityListOverlay:showMergeDialog()
                     end,
                 },
                 {
+                    text = (loc and loc:t("local_scan")) or "Local name/alias scan",
+                    callback = function()
+                        UIManager:close(merge_dialog)
+                        local pairs = p:findLocalDuplicates(items_to_merge)
+                        p:walkDuplicatePairs(items_to_merge, entity_type, pairs)
+                    end,
+                },
+                {
                     text = (loc and loc:t("manual_pick")) or "Manual Pick",
                     callback = function()
                         UIManager:close(merge_dialog)

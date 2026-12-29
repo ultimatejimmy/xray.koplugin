@@ -528,6 +528,34 @@ msgstr "Événement"
 msgid "edit_field_gender"
 msgstr "Genre"
 
+# en-hash: placeholder
+msgid "edit_field_aliases"
+msgstr "Alias"
+
+# en-hash: placeholder
+msgid "edit_field_first_mention"
+msgstr "Première mention"
+
+# en-hash: placeholder
+msgid "edit_field_birth_date"
+msgstr "Date de naissance"
+
+# en-hash: placeholder
+msgid "edit_field_birth_place"
+msgstr "Lieu de naissance"
+
+# en-hash: placeholder
+msgid "edit_field_death_date"
+msgstr "Date de décès"
+
+# en-hash: placeholder
+msgid "edit_field_death_place"
+msgstr "Lieu de décès"
+
+# en-hash: placeholder
+msgid "edit_field_quotes"
+msgstr "Citations"
+
 # en-hash: 49ee3087348e8d44e1feda1917443987
 msgid "edit_field_name"
 msgstr "Nom"
@@ -3355,4 +3383,16 @@ msgstr "Relation mise à jour."
 
 msgid "graph_remove_relation"
 msgstr "Supprimer"
+
+# en-hash: placeholder
+msgid "local_scan"
+msgstr "Scan local par nom/alias"
+
+# en-hash: placeholder
+msgid "status_alive"
+msgstr "Vivant(e)"
+
+# en-hash: placeholder
+msgid "status_dead"
+msgstr "Décédé(e)"
 

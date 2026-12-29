@@ -590,6 +590,47 @@ function M:showAIFindDuplicatesFlow(list, list_name, entity_label)
     end)
 end
 
+function M:findLocalDuplicates(list)
+    local pairs = {}
+    local seen = {}
+    local function names_of(item)
+        local out = {}
+        if type(item.name) == "string" and item.name ~= "" then table.insert(out, item.name) end
+        if type(item.aliases) == "table" then
+            for _, a in ipairs(item.aliases) do
+                if type(a) == "string" and a ~= "" then table.insert(out, a) end
+            end
+        end
+        return out
+    end
+    local function norm(s)
+        return (s or ""):lower():gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+    end
+    for i = 1, #list do
+        for j = i + 1, #list do
+            local a, b = list[i], list[j]
+            if a ~= b then
+                local match = false
+                for _, na in ipairs(names_of(a)) do
+                    for _, nb in ipairs(names_of(b)) do
+                        if norm(na) ~= "" and norm(na) == norm(nb) then
+                            match = true
+                        end
+                    end
+                end
+                if match then
+                    local key = tostring(i) .. "|" .. tostring(j)
+                    if not seen[key] then
+                        seen[key] = true
+                        table.insert(pairs, { _p = a, _s = b, primary = a.name, secondary = b.name })
+                    end
+                end
+            end
+        end
+    end
+    return pairs
+end
+
 function M:showMergeFlow(list, list_name)
     local ButtonDialog = require("ui/widget/buttondialog")
     local InfoMessage = require("ui/widget/infomessage")

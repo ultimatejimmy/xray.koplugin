@@ -278,6 +278,42 @@ function M:deleteEntity(entity)
         entity = item,
     })
     self:afterEntriesChanged(category)
+    -- Remove deleted character from the in-memory series graph without forcing a full rebuild
+    if self._series_graph and self._series_graph.people then
+        local target = (item.name or ""):lower():gsub("%s+", " ")
+        for id, person in pairs(self._series_graph.people) do
+            local pname = (person.name or ""):lower():gsub("%s+", " ")
+            if pname == target then
+                self._series_graph.people[id] = nil
+            end
+        end
+        -- Remove associations referencing removed people
+        local filtered = {}
+        for _, a in ipairs(self._series_graph.associations or {}) do
+            if self._series_graph.people[a.from] and self._series_graph.people[a.to] then
+                table.insert(filtered, a)
+            end
+        end
+        self._series_graph.associations = filtered
+        -- Remove families referencing removed people
+        local filtered_fams = {}
+        for id, fam in pairs(self._series_graph.families or {}) do
+            local ok = true
+            if fam.husb and not self._series_graph.people[fam.husb] then ok = false end
+            if fam.wife and not self._series_graph.people[fam.wife] then ok = false end
+            for _, c in ipairs(fam.children or {}) do
+                local cid = (type(c) == "table") and c.id or c
+                if cid and not self._series_graph.people[cid] then ok = false end
+            end
+            if ok then filtered_fams[id] = fam end
+        end
+        self._series_graph.families = filtered_fams
+        if self.getSeriesGraphStore and self.getSeriesGraphContext then
+            local store = self:getSeriesGraphStore()
+            local ctx = self:getSeriesGraphContext()
+            if store and ctx then store:save(ctx.slug, self._series_graph) end
+        end
+    end
     return true
 end
 

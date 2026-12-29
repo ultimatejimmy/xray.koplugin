@@ -379,6 +379,55 @@ function M:feedSeriesGraphLoadedBook(graph, ctx, store, book, cache)
 end
 
 function M:finishSeriesGraphRebuild(graph, ctx, store)
+    -- Remove deleted/tombstoned characters from the graph
+    if self.getDeletedEntries then
+        local deleted = self:getDeletedEntries() or {}
+        local deleted_names = {}
+        for _, d in ipairs(deleted) do
+            if type(d.name) == "string" then
+                deleted_names[(d.name or ""):lower():gsub("%s+", " ")] = true
+            end
+            if type(d.aliases) == "table" then
+                for _, a in ipairs(d.aliases) do
+                    if type(a) == "string" then deleted_names[a:lower():gsub("%s+", " ")] = true end
+                end
+            end
+        end
+        for id, person in pairs(graph.people or {}) do
+            local pname = (person.name or ""):lower():gsub("%s+", " ")
+            if deleted_names[pname] then
+                graph.people[id] = nil
+            end
+            if type(person.aliases) == "table" then
+                for _, a in ipairs(person.aliases) do
+                    if type(a) == "string" and deleted_names[a:lower():gsub("%s+", " ")] then
+                        graph.people[id] = nil
+                    end
+                end
+            end
+        end
+        -- Remove associations referencing removed people
+        local filtered_assos = {}
+        for _, a in ipairs(graph.associations or {}) do
+            if graph.people[a.from] and graph.people[a.to] then
+                table.insert(filtered_assos, a)
+            end
+        end
+        graph.associations = filtered_assos
+        -- Remove families referencing removed people
+        local filtered_fams = {}
+        for id, fam in pairs(graph.families or {}) do
+            local ok = true
+            if fam.husb and not graph.people[fam.husb] then ok = false end
+            if fam.wife and not graph.people[fam.wife] then ok = false end
+            for _, c in ipairs(fam.children or {}) do
+                local cid = (type(c) == "table") and c.id or c
+                if cid and not graph.people[cid] then ok = false end
+            end
+            if ok then filtered_fams[id] = fam end
+        end
+        graph.families = filtered_fams
+    end
     if store.sanitizePersonAliases then
         store:sanitizePersonAliases(graph)
     end
@@ -955,8 +1004,8 @@ function M:showCharacterRelationships(character, opts)
                             end,
                         }})
                     end
-                    -- Remove for family relations
-                    if row.kind == "fam" then
+                    -- Remove for family/blood relations
+                    if row.kind ~= "asso" then
                         table.insert(buttons, {{
                             text = t(self, "graph_remove_relation", "Remove"),
                             callback = function()
@@ -964,6 +1013,21 @@ function M:showCharacterRelationships(character, opts)
                                 local fam = nil
                                 if store.findFamilyForCouple then
                                     fam = store:findFamilyForCouple(graph, person.id, row.other_id)
+                                end
+                                -- Broaden: find any family containing both person and other
+                                if not fam then
+                                    for _, f in pairs(graph.families or {}) do
+                                        local has_person = (f.husb == person.id or f.wife == person.id)
+                                        local has_other = (f.husb == row.other_id or f.wife == row.other_id)
+                                        if not has_person or not has_other then
+                                            for _, c in ipairs(f.children or {}) do
+                                                local cid = (type(c) == "table") and c.id or c
+                                                if cid == person.id then has_person = true end
+                                                if cid == row.other_id then has_other = true end
+                                            end
+                                        end
+                                        if has_person and has_other then fam = f; break end
+                                    end
                                 end
                                 if fam then
                                     if fam.husb == person.id then fam.husb = nil end
