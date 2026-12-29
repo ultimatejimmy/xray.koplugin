@@ -805,7 +805,15 @@ function M:characterGraphSummary(character)
     local ok, summary = pcall(function()
         local person, graph, ctx, store = self:ensureSeriesGraphPerson(character)
         if not person then return nil end
-        local rels = store:listRelations(graph, person.id, ctx)
+    local rels = store:listRelations(graph, person.id, ctx)
+    local rel_debug = {}
+    for _, row in ipairs(rels) do
+        table.insert(rel_debug, string.format(
+            "rel[kind=%s role=%s other_id=%s fam_id=%s outgoing=%s name=%s]",
+            tostring(row.kind), tostring(row.role), tostring(row.other_id),
+            tostring(row.fam_id), tostring(row.outgoing), tostring(row.name)))
+    end
+    trace("showCharacterRelationships person_id=" .. tostring(person.id) .. " n=" .. #rels .. " " .. table.concat(rel_debug, " | "))
         local bits = {}
         if person.occupation and person.occupation ~= "" then table.insert(bits, person.occupation) end
         if person.gender and person.gender ~= "" then table.insert(bits, person.gender) end
@@ -930,90 +938,187 @@ local function asso_matches_row(a, row)
     return false
 end
 
-local function remove_spouse_from_family(fam, cid)
-    local removed = false
-    if fam.husb == cid then fam.husb = nil; removed = true end
-    if fam.wife == cid then fam.wife = nil; removed = true end
-    return removed
+local function family_child_ids(fam)
+    local ids = {}
+    if type(fam.children) ~= "table" then return ids end
+    for _, child in ipairs(fam.children) do
+        local cid = (type(child) == "table") and child.id or child
+        if cid then table.insert(ids, cid) end
+    end
+    return ids
+end
+
+local function family_has_child(fam, cid)
+    if type(fam.children) ~= "table" then return false end
+    for _, child in ipairs(fam.children) do
+        local child_id = (type(child) == "table") and child.id or child
+        if child_id == cid then return true end
+    end
+    return false
 end
 
 local function remove_child_from_family(fam, cid)
-    if not fam.children then return false end
+    if type(fam.children) ~= "table" then return false end
     local kept, removed = {}, false
-    for _, c in ipairs(fam.children) do
-        local child_id = (type(c) == "table") and c.id or c
+    for _, child in ipairs(fam.children) do
+        local child_id = (type(child) == "table") and child.id or child
         if child_id == cid then removed = true
-        else table.insert(kept, c) end
+        else table.insert(kept, child) end
     end
     fam.children = kept
     return removed
 end
 
--- Remove the relationship represented by `row` from `graph`, working from the
--- row itself (family id or association link) so it does not depend on reverse
--- lookups or on the row's outgoing flag. Returns true when something was removed.
-local function remove_relationship_row(graph, person, row)
-    if not graph or not person or not row then return false end
+local function family_is_empty(fam)
+    if fam.husb or fam.wife then return false end
+    if type(fam.children) == "table" and #fam.children > 0 then return false end
+    return true
+end
 
-    -- Family-backed row: detach the relevant party from the family the row came
-    -- from. The role tells us who is the parent vs the child, so a "child" row
-    -- (person is the parent, other is the child) removes the child, not the
-    -- parent, and vice versa for "parent" rows.
-    if row.fam_id and graph.families and graph.families[row.fam_id] then
-        local fam = graph.families[row.fam_id]
-        local acted = false
-        if row.role == "spouse" then
-            acted = remove_spouse_from_family(fam, person.id)
-        elseif row.role == "parent" then
-            acted = remove_child_from_family(fam, person.id)
-        elseif row.role == "child" then
-            acted = remove_child_from_family(fam, row.other_id)
-        else -- sibling: detach the row owner from the shared children
-            acted = remove_child_from_family(fam, person.id)
-        end
-        if acted then
-            if not fam.husb and not fam.wife and (not fam.children or #fam.children == 0) then
-                graph.families[row.fam_id] = nil
+local function prune_family(graph, fam_id, fam)
+    if family_is_empty(fam) then graph.families[fam_id] = nil end
+end
+
+local function prune_couple_family(graph, fam_id, fam)
+    local has_children = type(fam.children) == "table" and #fam.children > 0
+    if not has_children and not (fam.husb and fam.wife) then
+        graph.families[fam_id] = nil
+    end
+end
+
+local function remove_family_relation(graph, pid, oid, role, fam_id)
+    local removed = false
+    if role == "spouse" then
+        for fid, fam in pairs(graph.families) do
+            if (fam.husb == pid and fam.wife == oid) or (fam.husb == oid and fam.wife == pid) then
+                if fam.husb == pid then fam.husb = nil else fam.wife = nil end
+                removed = true
+                prune_couple_family(graph, fid, fam)
             end
-            return true
+        end
+    elseif role == "child" then
+        for fid, fam in pairs(graph.families) do
+            if (fam.husb == pid or fam.wife == pid) and family_has_child(fam, oid) then
+                remove_child_from_family(fam, oid)
+                removed = true
+                prune_family(graph, fid, fam)
+            end
+        end
+    elseif role == "parent" then
+        for fid, fam in pairs(graph.families) do
+            if (fam.husb == oid or fam.wife == oid) and family_has_child(fam, pid) then
+                remove_child_from_family(fam, pid)
+                removed = true
+                prune_family(graph, fid, fam)
+            end
+        end
+    elseif role == "sibling" then
+        -- Prefer the row's fam_id (always set for family-based sibling rows).
+        if fam_id and graph.families[fam_id] then
+            local fam = graph.families[fam_id]
+            if family_has_child(fam, pid) and family_has_child(fam, oid) then
+                remove_child_from_family(fam, pid)
+                removed = true
+                prune_family(graph, fam_id, fam)
+            end
+        else
+            for fid, fam in pairs(graph.families) do
+                if family_has_child(fam, pid) and family_has_child(fam, oid) then
+                    local kids = family_child_ids(fam)
+                    if #kids == 2 and not fam.husb and not fam.wife then
+                        remove_child_from_family(fam, pid)
+                        removed = true
+                        prune_family(graph, fid, fam)
+                    end
+                end
+            end
         end
     end
+    return removed
+end
 
-    -- Association-backed row (direct asso, or kinship derived from associations).
-    local is_blood = (row.kind ~= "asso")
-    local from_id, to_id = person.id, row.other_id
-    if not graph.associations then graph.associations = {} end
+local function remove_associations_for_pair(graph, pid, oid, row, is_blood)
     local removed = false
-
-    -- Pass 1: exact role match for asso rows; any kinship link for blood rows.
+    local any_pair_asso = row.role == "spouse" or row.role == "child" or row.role == "parent"
+    local function links(a)
+        return asso_links_pair(a, pid, oid)
+    end
     for i = #graph.associations, 1, -1 do
         local a = graph.associations[i]
-        if asso_links_pair(a, from_id, to_id) then
-            local hit = is_blood and is_kinship_rela(a.rela) or asso_matches_row(a, row)
+        if links(a) then
+            local hit
+            if is_blood then
+                if any_pair_asso then
+                    hit = true
+                elseif row.role == "sibling" then
+                    hit = asso_matches_row(a, row) or (is_kinship_rela(a.rela) and norm_rela(a.rela) == "sibling")
+                else
+                    hit = is_kinship_rela(a.rela)
+                end
+            else
+                hit = row.role and asso_matches_row(a, row) or true
+            end
             if hit then
                 table.remove(graph.associations, i)
                 removed = true
             end
         end
     end
-    if removed then return true end
-
-    -- Pass 2: fallback when the row's role does not match the stored association
-    -- (e.g. reversed from/to, or grandchild<->grandparent role inversion).
-    for i = #graph.associations, 1, -1 do
-        local a = graph.associations[i]
-        if asso_links_pair(a, from_id, to_id) then
-            if is_blood then
-                if is_kinship_rela(a.rela) then
-                    table.remove(graph.associations, i)
-                    removed = true
-                end
-            else
+    if not removed and row.kind == "asso" and row.role and row.role ~= "sibling" then
+        for i = #graph.associations, 1, -1 do
+            if links(graph.associations[i]) then
                 table.remove(graph.associations, i)
                 removed = true
             end
         end
     end
+    return removed
+end
+
+-- Remove the relationship represented by `row` from `graph`, across every
+-- family/association that encodes that specific pair, so duplicate records do
+-- not leave the relationship visible. Returns true when something was removed.
+local function remove_relationship_row(graph, person, row)
+    if not graph or not person or not row then return false end
+    local pid, oid = person.id, row.other_id
+    local role = row.role
+    local concrete = (role == "spouse" or role == "child" or role == "parent" or role == "sibling")
+    local is_blood = (row.kind ~= "asso")
+    local removed = false
+
+    graph.families = graph.families or {}
+    graph.associations = graph.associations or {}
+
+    local fam_debug = {}
+    for fid, fam in pairs(graph.families) do
+        local mh, mw = (fam.husb == pid), (fam.wife == pid)
+        local ch = family_has_child(fam, oid)
+        local cp = family_has_child(fam, pid)
+        if mh or mw or ch or cp then
+            table.insert(fam_debug, string.format("fam[id=%s husb=%s wife=%s children=%s match_pid=%s match_oid_child=%s match_oid_parent=%s]",
+                tostring(fid), tostring(fam.husb), tostring(fam.wife),
+                table.concat(family_child_ids(fam), ","), tostring(mh or mw), tostring(ch), tostring(cp)))
+        end
+    end
+    local asso_debug = {}
+    for _, a in ipairs(graph.associations) do
+        if asso_links_pair(a, pid, oid) then
+            table.insert(asso_debug, string.format("asso[from=%s to=%s rela=%s from_role=%s to_role=%s]",
+                tostring(a.from), tostring(a.to), tostring(a.rela), tostring(a.from_role), tostring(a.to_role)))
+        end
+    end
+    trace("remove rel pid=" .. tostring(pid) .. " oid=" .. tostring(oid) .. " role=" .. tostring(role)
+        .. " kind=" .. tostring(row.kind) .. " fam_id=" .. tostring(row.fam_id)
+        .. " concrete=" .. tostring(concrete) .. " blood=" .. tostring(is_blood)
+        .. " fam_cands=" .. table.concat(fam_debug, "; ")
+        .. " asso_cands=" .. table.concat(asso_debug, "; "))
+
+    if concrete then
+        removed = remove_family_relation(graph, pid, oid, role, row.fam_id) or removed
+    end
+    removed = remove_associations_for_pair(graph, pid, oid, row, is_blood) or removed
+
+    trace("remove rel result=" .. tostring(removed))
     return removed
 end
 
@@ -1101,26 +1206,32 @@ function M:showCharacterRelationships(character, opts)
 hold_callback = function()
                     local ButtonDialog = require("ui/widget/buttondialog")
                     trace("relationship hold open")
-                    local function closeDialog()
-                        if self.relationship_dialog then
-                            pcall(UIManager.close, self.relationship_dialog)
-                            self.relationship_dialog = nil
-                        end
-                    end
-                    local function closeRelationshipMenu()
-                        if self.active_graph_menu then
-                            pcall(UIManager.close, self.active_graph_menu)
+                    local menu = self.active_graph_menu
+                    local function close_menu()
+                        if self.active_graph_menu == menu then
+                            pcall(UIManager.close, menu)
                             self.active_graph_menu = nil
                         end
                     end
-                    local function buildAndShow()
+                    local function open_dialog()
+                        self.relationship_dialog_seq = (self.relationship_dialog_seq or 0) + 1
+                        local seq = self.relationship_dialog_seq
+                        local dlg
+                        local function close_dialog()
+                            if self.relationship_dialog == dlg then
+                                pcall(UIManager.close, dlg)
+                                self.relationship_dialog = nil
+                            end
+                        end
                         local buttons = {}
                         table.insert(buttons, {{
                             text = t(self, "graph_fix_relation", "Fix with AI"),
                             callback = function()
-                                closeDialog()
+                                close_dialog()
                                 UIManager:nextTick(function()
-                                    closeRelationshipMenu()
+                                    if self.relationship_dialog_seq ~= seq then return end
+                                    if self.active_graph_menu ~= menu then return end
+                                    close_menu()
                                     self:_fixRelationshipWithAI(character, other_name, row, person, other, graph, ctx, store, opts)
                                 end)
                             end,
@@ -1128,9 +1239,11 @@ hold_callback = function()
                         table.insert(buttons, {{
                             text = t(self, "graph_edit_relation", "Edit relation"),
                             callback = function()
-                                closeDialog()
+                                close_dialog()
                                 UIManager:nextTick(function()
-                                    closeRelationshipMenu()
+                                    if self.relationship_dialog_seq ~= seq then return end
+                                    if self.active_graph_menu ~= menu then return end
+                                    close_menu()
                                     self:editRelationDialog(character, other, row, person, graph, ctx, store, opts)
                                 end)
                             end,
@@ -1138,32 +1251,32 @@ hold_callback = function()
                         table.insert(buttons, {{
                             text = t(self, "graph_remove_relation", "Remove"),
                             callback = function()
-                                closeDialog()
-                                -- Do the removal/save/re-render off the button callback:
-                                -- closing the list and rebuilding it synchronously inside
-                                -- a dialog callback can re-enter/deadlock the UI thread.
+                                close_dialog()
                                 UIManager:nextTick(function()
+                                    if self.relationship_dialog_seq ~= seq then return end
                                     trace("remove relationship start (other=" .. tostring(row.other_id) .. ")")
-                                    local ok, err = pcall(function()
-                                        remove_relationship_row(graph, person, row)
+                                    local ok, result = pcall(function()
+                                        local removed = remove_relationship_row(graph, person, row)
                                         store:save(ctx.slug, graph)
+                                        return removed
                                     end)
-                                    trace("remove relationship " .. (ok and "done" or ("FAILED: " .. tostring(err))))
+                                    trace("remove relationship " .. (ok and (result and "removed" or "NOTHING MATCHED") or ("FAILED: " .. tostring(result))))
                                     if not ok and self.log then
-                                        self:log("xray: relationship remove failed: " .. tostring(err))
+                                        self:log("xray: relationship remove failed: " .. tostring(result))
                                     end
-                                    self:showCharacterRelationships(character, opts)
-                                    trace("remove relationship re-rendered")
+                                    if self.active_graph_menu == menu then
+                                        self:showCharacterRelationships(character, opts)
+                                    end
+                                    trace("remove relationship finished")
                                 end)
                             end,
                         }})
                         table.insert(buttons, {{
                             text = t(self, "close", "Close"),
                             callback = function()
-                                closeDialog()
+                                close_dialog()
                             end,
                         }})
-                        local dlg
                         dlg = ButtonDialog:new{
                             title = M.relationSentence(self, person, other, row),
                             buttons = buttons,
@@ -1171,17 +1284,20 @@ hold_callback = function()
                         self.relationship_dialog = dlg
                         UIManager:show(dlg)
                     end
-                    -- Close any stale popup on a later tick so opening the new one
-                    -- can't re-enter the UI thread.
                     local stale = self.relationship_dialog
-                    self.relationship_dialog = nil
                     if stale then
                         UIManager:nextTick(function()
-                            pcall(UIManager.close, stale)
-                            buildAndShow()
+                            if self.active_graph_menu ~= menu then return end
+                            if self.relationship_dialog == stale then
+                                pcall(UIManager.close, stale)
+                                self.relationship_dialog = nil
+                            end
+                            if not self.relationship_dialog and self.active_graph_menu == menu then
+                                open_dialog()
+                            end
                         end)
                     else
-                        buildAndShow()
+                        open_dialog()
                     end
                 end,
             })
