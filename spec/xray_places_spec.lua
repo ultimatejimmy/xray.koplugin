@@ -61,6 +61,86 @@ describe("xray_places", function()
         assert.are.equal("Paris", record.name)
     end)
 
+    it("knows a place is reached although the pages have moved since it was scanned", function()
+        local gate = { chapter_index = 5, page_hint = 67, chapter_pct = 0, ch_start_page = 67, ch_end_page = 79 }
+        local later = { chapter_index = 5, page_hint = 73, chapter_pct = 0.5, ch_start_page = 67, ch_end_page = 79 }
+        local plugin = setmetatable({ locations = {
+            { name = "Orly", lat = 1, lon = 2, visible_from = gate },
+            { name = "Villemont", lat = 1, lon = 2, visible_from = later },
+        }, cache_manager = {} }, { __index = require("xray_places") })
+        local pct = 0
+        local ctx = { book_index = 1, chapter_index = 5, page = 61, is_gate_unlocked = function(g) return g.chapter_pct <= pct end }
+        assert.are.equal("Orly", plugin:collectCompanionPlaces(ctx)[1].name)
+        assert.are.equal(1, plugin:placesReached(ctx))
+        assert.are.same({ villemont = true }, plugin:unreachedPlaces(ctx))
+        pct = 0.6
+        assert.are.equal(2, #plugin:collectCompanionPlaces(ctx))
+        assert.are.equal(2, plugin:placesReached(ctx)) -- one more: the website gets it
+    end)
+
+    it("says on the sheet that it is a place, and whether it is on the map", function()
+        local Sheet = require("xray_sheet")
+        local function kind(place) return Sheet.fieldsFor({}, place, "location")[1].value end
+        assert.are.equal("Place", kind({ name = "Orly", lat = 1, lon = 2 }))
+        assert.are.equal("Place, approximate position on the map", kind({ name = "Orly", lat = 1, lon = 2, geo_accuracy_km = 3 }))
+        assert.are.equal("Place, not on the map yet", kind({ name = "Orly" }))
+    end)
+
+    describe("shown on the companion's map from its sheet", function()
+        local UIManager, plugin, shown, sent, answer, original
+        before_each(function()
+            UIManager, shown, sent, answer = require("ui/uimanager"), {}, {}, { 200, '{"ok":true,"page_open":true}' }
+            original = UIManager.show
+            UIManager.show = function(_, w) table.insert(shown, w) end
+            plugin = setmetatable({
+                companionConfigured = function() return true end,
+                companionSettings = function() return { url = "http://pc/", token = "secret" } end,
+                getSeriesGraphContext = function() return { slug = "saga", series_name = "Saga" } end,
+                httpRequestAsync = function(_, method, url, body, token, callback)
+                    table.insert(sent, { method, url, require("json").decode(body), token })
+                    callback(answer[1], answer[2])
+                end,
+                companionAddress = function() return "address", true end,
+                openCompanionSite = function(self, address) self.opened = address end,
+            }, { __index = require("xray_places") })
+        end)
+        after_each(function() UIManager.show = original end)
+        local place = { name = "Orly", lat = 1.5, lon = 2.5, geo_accuracy_km = 2 }
+
+        it("sends the whole place to the page that is open", function()
+            assert.is_true(plugin:canShowPlaceOnMap(place))
+            plugin:showPlaceOnMap(place)
+            assert.are.equal("http://pc/api/live/show-place", sent[1][2])
+            assert.are.equal("saga", sent[1][3].series_slug)
+            assert.are.equal(1.5, sent[1][3].place.lat)
+            assert.are.equal(2, sent[1][3].place.geo_accuracy_km)
+            assert.is_truthy(shown[1].args.text:find("Orly", 1, true))
+        end)
+
+        it("offers to open the website when no page is open, and says when nobody answers", function()
+            answer[2] = '{"ok":true,"page_open":false}'
+            plugin:showPlaceOnMap(place)
+            shown[1].buttons[1][2].callback()
+            assert.are.equal("address", plugin.opened)
+            answer = { nil, "timeout" }
+            plugin:showPlaceOnMap(place)
+            assert.are.equal("X-Ray: the companion does not answer.", shown[2].args.text)
+            plugin.companionConfigured = function() return false end
+            assert.is_false(plugin:canShowPlaceOnMap(place))
+        end)
+
+        it("looks for the coordinates first when there are none", function()
+            local missing, asked = { name = "Brest" }, nil
+            plugin.locateRealPlaces = function(_, opts) asked = opts.only end
+            plugin:showPlaceOnMap(missing)
+            assert.are.equal(missing, asked)
+            assert.are.equal(0, #sent)
+            plugin.locateRealPlaces = function(_, opts) opts.only.lat, opts.only.lon = 1, 2 end
+            plugin:showPlaceOnMap(missing)
+            assert.are.equal("Brest", sent[1][3].place.name)
+        end)
+    end)
+
     it("keeps an approximate place with its error margin in kilometres", function()
         local parsed = Places.parseAiPlaces({
             places = {

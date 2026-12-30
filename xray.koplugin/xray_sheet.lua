@@ -223,6 +223,12 @@ function M.fieldsFor(plugin, entity, kind)
     end
 
     if kind == "location" then
+        -- Says at once that this is a place, and whether the companion can show it
+        local on_map = tonumber(entity.lat) and tonumber(entity.lon)
+        add(fields, loc_t(plugin, "label_category", "CATEGORY"),
+            not on_map and loc_t(plugin, "place_kind_unplaced", "Place, not on the map yet")
+            or tonumber(entity.geo_accuracy_km) and loc_t(plugin, "place_kind_approximate", "Place, approximate position on the map")
+            or loc_t(plugin, "place_kind", "Place"))
         add(fields, loc_t(plugin, "label_description", "DESCRIPTION"), description_of(entity), true)
         add(fields, loc_t(plugin, "label_aliases", "ALIAS"), aliases_of(plugin, entity))
         return fields

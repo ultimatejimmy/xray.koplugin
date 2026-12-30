@@ -70,11 +70,6 @@ function M:getSubMenuItems()
             keep_menu_open = true,
             callback = function() self:showLocations() end,
         },
-        {
-            text = self.loc:t("menu_locate_places") or "Locate real places",
-            keep_menu_open = true,
-            callback = function() self:locateRealPlaces() end,
-        },
     }
 
     table.insert(items, {
@@ -94,6 +89,12 @@ function M:getSubMenuItems()
         keep_menu_open = true,
         callback = function() self:showAuthorInfo() end,
         separator = true,
+    })
+
+    table.insert(items, {
+        text_func = function() return self.getScanStatusText and self:getScanStatusText() or "" end,
+        keep_menu_open = true,
+        callback = function() self:showScanStatus() end,
     })
 
     table.insert(items, {

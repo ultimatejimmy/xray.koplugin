@@ -346,6 +346,7 @@ describe("xray_page_gate_spec", function()
 
             -- On Page 95: alias unlocks
             plugin.getCurrentDocPage = function() return 95 end
+            plugin._reading_progress_page = 95 -- read, not jumped to
             local matches_late = plugin.lookup_manager:lookupAll("The Masked Culprit")
             assert.are.equal(1, #matches_late)
             assert.are.equal("Vance", matches_late[1].item.name)
@@ -379,6 +380,7 @@ describe("xray_page_gate_spec", function()
 
             -- On Page 99 (end of chapter 5): event unlocks
             plugin.getCurrentDocPage = function() return 99 end
+            plugin._reading_progress_page = 99 -- read, not jumped to
             overlay:prepareItems()
             assert.are.equal(1, #overlay.items)
             assert.are.equal("The castle gates are breached and the king is slain.", overlay.items[1].event)

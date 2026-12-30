@@ -446,7 +446,7 @@ describe("xray_series_graph", function()
         end
         local function row(id, other)
             local found = {}
-            for _, r in ipairs(store:listRelations(graph, id, { full_book = true })) do
+            for _, r in ipairs(store:listRelations(graph, id, { full_book = true, language = "fr" })) do
                 if r.other_id == other then table.insert(found, r.kind .. ":" .. r.role) end
             end
             table.sort(found)
@@ -465,6 +465,10 @@ describe("xray_series_graph", function()
 
         it("stores an in-law as an association, whichever field names it", function()
             merge({ kind = "FAM", type = "mother_in_law", from = "mother", to = "louis" })
+            -- The tree proves it: it is told once, as deduced, and stays recorded
+            assert.are.equal("marriage:belle-mère", row("louis", "mother"))
+            assert.are.equal(2, #graph.associations)
+            graph.families = {}
             assert.are.equal("asso:Belle-mère,asso:Gendre", row("louis", "mother"))
             local plugin, said = { loc = { t = function(_, key) return key end } }, {}
             local sentence = require("xray_graph_ui").relationSentence
@@ -474,6 +478,7 @@ describe("xray_series_graph", function()
             assert.is_true(said["louis is gendre of mother"])
             assert.is_true(said["mother is belle-mère of louis"])
             merge({ kind = "FAM", type = "sibling", rela = "beau-frère", from = "eudes", to = "louis" })
+            assert.are.equal(3, #graph.associations)
             assert.are.equal("asso:beau-frère", row("louis", "eudes"):lower())
         end)
 
@@ -482,7 +487,7 @@ describe("xray_series_graph", function()
                 { kind = "FAM", type = "child", from = "louis", to = "mother" },
                 { kind = "FAM", type = "sibling", from = "louis", to = "eudes" },
                 { kind = "FAM", type = "sibling", from = "philippe", to = "marguerite" })
-            assert.are.equal("asso:Belle-mère,asso:Gendre", row("louis", "mother"))
+            assert.are.equal("marriage:belle-mère", row("louis", "mother"))
             assert.is_nil(row("louis", "eudes"):find("blood", 1, true))
             assert.is_nil(row("philippe", "marguerite"):find("blood", 1, true))
             assert.are.equal("blood:parent", row("marguerite", "mother"))
@@ -505,7 +510,8 @@ describe("xray_series_graph", function()
         it("gives a child only the parents the text names", function()
             merge({ kind = "FAM", type = "parent", from = "louis", to = "kid" })
             assert.are.equal("blood:child", row("louis", "kid"))
-            assert.are.equal("", row("marguerite", "kid"))
+            -- Perhaps the mother, perhaps not: neither "daughter" nor "stepdaughter"
+            assert.are.equal("marriage:fille de l’époux", row("marguerite", "kid"))
             merge({ kind = "FAM", type = "parent", from = "marguerite", to = "kid" })
             assert.are.equal("blood:child", row("marguerite", "kid"))
             assert.are.equal("blood:parent", row("kid", "louis"))
@@ -589,7 +595,7 @@ describe("xray_series_graph", function()
             assert.are.equal("cousin", roles.cousin)
             assert.are.equal("distant_cousin", roles.distant)
             assert.are.equal("niece", roles.niece)
-            assert.is_nil(roles.stepmother)
+            assert.are.equal("step-parent", roles.stepmother)
             assert.are.equal("great_grandchild", roles_of(graph, "greatgrandpa").ego)
             assert.are.equal("great_niece", roles_of(graph, "greatuncle").ego)
         end)
@@ -641,7 +647,7 @@ describe("xray_series_graph", function()
         it("removes a wrong parent for good, keeping the other parent and the marriage", function()
             local graph = graph_of({ { husb = "louis", wife = "clemence", children = { "eudeline", "jean" } } })
             assert.is_true(remove(graph, "clemence", "eudeline", "child"))
-            assert.is_nil(roles_of(graph, "clemence").eudeline)
+            assert.are.equal("child of the spouse", roles_of(graph, "clemence").eudeline)
             assert.are.equal("child", roles_of(graph, "louis").eudeline)
             assert.are.equal("child", roles_of(graph, "clemence").jean)
             assert.are.equal("spouse", roles_of(graph, "clemence").louis)
@@ -651,7 +657,7 @@ describe("xray_series_graph", function()
                 { kind = "FAM", type = "child", from = "eudeline", to = "clemence" },
                 { kind = "FAM", type = "parent", from = "louis", to = "eudeline" },
             } }, { full_book = true })
-            assert.is_nil(roles_of(graph, "clemence").eudeline)
+            assert.are.equal("child of the spouse", roles_of(graph, "clemence").eudeline)
             assert.are.equal("child", roles_of(graph, "louis").eudeline)
         end)
 

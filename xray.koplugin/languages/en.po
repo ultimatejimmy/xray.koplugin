@@ -978,7 +978,7 @@ msgid "graph_role_half_sibling_n"
 msgstr "half-sibling"
 
 msgid "graph_deduced_hint"
-msgstr "This link is deduced from recorded parent and sibling links. To change it, change those."
+msgstr "This link is deduced from recorded marriages, parents and siblings. To change it, change those."
 
 msgid "graph_edit_type"
 msgstr "Change to a family link…"
@@ -1596,7 +1596,7 @@ msgid "menu_linked_entries_settings"
 msgstr "Linked Entries Settings"
 
 msgid "menu_locate_places"
-msgstr "Locate real places"
+msgstr "Get missing coordinates"
 
 msgid "menu_locations"
 msgstr "Locations"
@@ -3217,3 +3217,147 @@ msgstr "new entry"
 
 msgid "correction_accept"
 msgstr "Accept"
+
+msgid "sheet_open_entry"
+msgstr "Open: %s"
+
+msgid "sheet_wrong_link"
+msgstr "Wrong link: choose another…"
+
+msgid "sheet_make_link"
+msgstr "Link to a person or place…"
+
+msgid "sheet_no_link"
+msgstr "No link here"
+
+msgid "sheet_link_title"
+msgstr "Who or what is “%s”?"
+
+msgid "sheet_add_entry"
+msgstr "Add to X-Ray (AI)"
+
+msgid "sheet_dictionary"
+msgstr "Dictionary"
+
+msgid "scan_and_more"
+msgstr "and %d more"
+
+msgid "scan_msg_started"
+msgstr "X-Ray: scanning %s in the background"
+
+msgid "scan_msg_resumed"
+msgstr "X-Ray: picking up the interrupted scan of %s"
+
+msgid "scan_msg_done"
+msgstr "X-Ray: %s scanned"
+
+msgid "scan_msg_stopped"
+msgstr "X-Ray: %s not scanned (%s)"
+
+msgid "scan_reason_network"
+msgstr "no connection: it goes on when there is one"
+
+msgid "scan_reason_paused"
+msgstr "set aside for another request; the answer is kept"
+
+msgid "scan_reason_memory"
+msgstr "the device is short of memory"
+
+msgid "scan_reason_stopped"
+msgstr "stopped"
+
+msgid "scan_reason_ai"
+msgstr "the AI did not answer: next try when the book is opened again"
+
+msgid "scan_line_running"
+msgstr "Scan running: %s"
+
+msgid "scan_line_fetch"
+msgstr "Scan running: pages just read"
+
+msgid "scan_line_kept"
+msgstr "Scan to finish: %s"
+
+msgid "scan_line_last"
+msgstr "No scan running. Last one: %s"
+
+msgid "scan_line_none"
+msgstr "No scan running"
+
+msgid "scan_not_done"
+msgstr "not done"
+
+msgid "scan_ok"
+msgstr "done"
+
+msgid "scan_step_asleep"
+msgstr "Waiting for the device to wake up"
+
+msgid "scan_step_ai"
+msgstr "Waiting for the AI's answer"
+
+msgid "scan_step_work"
+msgstr "Reading the text or saving the results"
+
+msgid "scan_step_count"
+msgstr "%d of %d chapters done"
+
+msgid "scan_kept_ready"
+msgstr "the answer has arrived"
+
+msgid "scan_kept_running"
+msgstr "the AI is still answering"
+
+msgid "scan_last_ones"
+msgstr "Last scans:"
+
+msgid "scan_stop"
+msgstr "Stop the scan"
+
+msgid "place_kind"
+msgstr "Place"
+
+msgid "place_kind_approximate"
+msgstr "Place, approximate position on the map"
+
+msgid "place_kind_unplaced"
+msgstr "Place, not on the map yet"
+
+msgid "places_all_placed"
+msgstr "All %d places have coordinates."
+
+msgid "places_some_missing"
+msgstr "%d of %d places have no coordinates and are not on the map."
+
+msgid "place_show_on_map"
+msgstr "Show on the map"
+
+msgid "place_map_shown"
+msgstr "X-Ray: « %s » is on the companion's map."
+
+msgid "place_map_no_page"
+msgstr "X-Ray: no page of the companion is open. Open it now to see « %s »?"
+
+msgid "place_map_failed"
+msgstr "X-Ray: the companion does not answer."
+
+msgid "place_map_old_server"
+msgstr "X-Ray: the companion does not know this book yet, or it needs an update."
+
+msgid "graph_section_marriage"
+msgstr "By marriage, deduced from the family tree"
+
+msgid "graph_and"
+msgstr "and"
+
+msgid "position_question"
+msgstr "You were reading %s, and this is %s.\nHave you read up to here?"
+
+msgid "position_here"
+msgstr "Yes, I am reading here now"
+
+msgid "position_look"
+msgstr "No, I am only looking"
+
+msgid "position_back"
+msgstr "Go back to my page"

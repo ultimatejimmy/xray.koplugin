@@ -57,6 +57,7 @@ end
 -- Background chapter work should stay readable without blocking the page.
 local function _chapterScanToast(text, timeout)
     if not text or text == "" then return end
+    if not text:find("^X%-Ray") then text = "X-Ray: " .. text end -- always say who speaks
     local ok, Notification = pcall(require, "ui/widget/notification")
     if ok and Notification then
         UIManager:show(Notification:new{ text = text, timeout = timeout or 3 })
@@ -104,7 +105,17 @@ function M:isRequestTimedOut(started_at, timeout_seconds)
     return os.difftime(os.time(), started_at or os.time()) >= timeout_seconds
 end
 
+-- Something else needs the place, or nobody is there any more. The request goes on and its
+-- answer is kept. A reader who presses Cancel goes through the request's own button instead.
 function M:cancelActiveAIRequest(reason)
+    if self.ai_helper and self.ai_helper.keepAnswers then
+        self.ai_helper:keepAnswers(function() self:leaveActiveAIRequest(reason) end)
+    else
+        self:leaveActiveAIRequest(reason)
+    end
+end
+
+function M:leaveActiveAIRequest(reason)
     if self._active_ai_cancel then
         local ok, err = pcall(self._active_ai_cancel, reason or "AI request cancelled")
         if not ok then
@@ -142,10 +153,16 @@ function M:stopBackgroundAIForManualRequest()
     end
     if self.clearPendingBackgroundFetch then self:clearPendingBackgroundFetch() end
     if self.is_sequential_scan_active and not self.active_sequential_user_requested and self.cancelSequentialChapterScan then
-        self:cancelSequentialChapterScan()
+        self:cancelSequentialChapterScan(true)
     end
     -- The rebuild stays queued on its entry and runs again later
-    if self.cancelEntityRebuild then self:cancelEntityRebuild() end
+    if self.cancelEntityRebuild then
+        if self.ai_helper and self.ai_helper.keepAnswers then
+            self.ai_helper:keepAnswers(function() self:cancelEntityRebuild() end)
+        else
+            self:cancelEntityRebuild()
+        end
+    end
     if self.bg_fetch_active or (self.ai_helper and self.ai_helper._async_child_pid) then
         self:cancelActiveAIRequest("Background request replaced by a manual one")
     end
@@ -194,7 +211,10 @@ function M:updateFromAI()
     end)
 end
 
-function M:fetchSingleWord(text, pos0, pos1)
+-- `opts.passage`: the text the words were selected in, when it is not the page being read but the
+-- description on the sheet of `opts.sheet`.
+function M:fetchSingleWord(text, pos0, pos1, opts)
+    opts = opts or {}
     if type(text) == "table" then
         text = text.text or text.word or text.selection_text or ""
     end
@@ -302,7 +322,7 @@ function M:fetchSingleWord(text, pos0, pos1)
                 start_page = math.max(start_page, current_story.start_page)
                 end_page = math.min(end_page, current_story.end_page)
             end
-            local raw_book_text = self.chapter_analyzer:getTextFromPageRange(self.ui, start_page, end_page, 25000) or ""
+            local raw_book_text = opts.passage or self.chapter_analyzer:getTextFromPageRange(self.ui, start_page, end_page, 25000) or ""
             local book_text = raw_book_text
             -- #150: Clamp single-word lookup text so it doesn't leak remainder of the page beyond the target
             if text and text ~= "" and #raw_book_text > 0 then
@@ -320,6 +340,11 @@ function M:fetchSingleWord(text, pos0, pos1)
             local context_prefix = "SEARCH TARGET: \"" .. text .. "\"\n"
                 .. "IMPORTANT: The reader highlighted exactly this text. It IS a meaningful term from this book.\n"
                 .. "Even if the exact phrase does not appear in the page samples below, it was highlighted on the reader's current page. Treat it as a valid term and provide its definition.\n\n"
+            if opts.passage then
+                context_prefix = "SEARCH TARGET: \"" .. text .. "\"\n"
+                    .. "The reader selected exactly this text in the notes about \"" .. tostring(opts.sheet or "") .. "\", given below. "
+                    .. "It is a meaningful name or term of this book. Say who or what it is there.\n\n"
+            end
             book_text = context_prefix .. (book_text or "")
             
             -- Always inject a direct reference to ensure the AI validates the term
@@ -373,7 +398,8 @@ function M:fetchSingleWord(text, pos0, pos1)
 
             -- Cancel any existing background fetch child before starting targeted inline fetch
             if self.ai_helper and self.ai_helper._async_child_pid then
-                self.ai_helper:cancelAsyncChild()
+                local function leave() self.ai_helper:cancelAsyncChild() end
+                if self.ai_helper.keepAnswers then self.ai_helper:keepAnswers(leave) else leave() end
             end
 
             result_file = settings_xray_dir .. "/sw_fetch_" .. tostring(os.time()) .. ".json"
@@ -5085,6 +5111,8 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
     self.active_sequential_cancelled = false
     self.active_sequential_user_requested = self._sequential_user_requested and true or false
     self._sequential_user_requested = nil
+    local resuming = self._sequential_resuming == true
+    self._sequential_resuming = nil
 
     local function notifyProgress()
         if self.active_sequential_on_progress then
@@ -5095,26 +5123,14 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 self.active_sequential_total_chapters
             )
         end
-        -- Automatic scans have no progress callback. Show the same chapter
-        -- count the manual scan puts in the menu.
-        if not self.active_sequential_is_manual and not self.active_sequential_user_requested then
-            local done = self.active_sequential_completed_chapters or self.active_sequential_completed or 0
-            local total = self.active_sequential_total_chapters or self.active_sequential_total or 0
-            if done > 0 and done ~= self._auto_scan_progress_done then
-                self._auto_scan_progress_done = done
-                local fmt = _locText(self, "pregeneration_progress", "Scanning this book: chapter %d of %d...")
-                _chapterScanToast(string.format(fmt, done, total))
-            end
-        end
     end
 
     local scan_mode = is_manual and "Manual full-book pre-generation" or "Horizon prefetch"
     self:log(string.format("XRayPlugin: %s started - %d chapters (%d segments) queued.",
         scan_mode, self.active_sequential_total_chapters, self.active_sequential_total))
-    if not is_manual and not self.active_sequential_user_requested and not self.is_sequential_scan_active then
-        self._auto_scan_progress_done = nil
-        _chapterScanToast(_locText(self, "auto_chapter_scan_started",
-            "Automatic chapter scan started in the background."))
+    if not is_manual and (resuming or not self.active_sequential_user_requested) and not self.is_sequential_scan_active
+        and self.tellScanStarted then
+        self:tellScanStarted(self:scanTitles(queue), resuming)
     end
 
     -- If a scan is already running, re-targeting the queue is sufficient;
@@ -5136,22 +5152,22 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         end
     end
 
-    local function finishScan(success, err_msg)
+    -- Titles of what is being scanned, for the messages
+    local current_titles = self.scanTitles and self:scanTitles(queue) or {}
+    local function finishScan(success, err_msg, reason)
         releaseSequentialSlot()
+        self.active_sequential_current_batch = nil
+        self.active_sequential_batch_start_time = nil
         local auto_scan = not self.active_sequential_is_manual and not self.active_sequential_user_requested
         self.is_sequential_scan_active = false
         self.active_sequential_queue = nil
         local cb = self.active_sequential_on_done
         self.active_sequential_on_done = nil
         self.active_sequential_on_progress = nil
-        if auto_scan then
-            if success and (batches_processed or 0) > 0 then
-                _chapterScanToast(_locText(self, "auto_chapter_scan_done",
-                    "Automatic chapter scan finished."), 4)
-            elseif not success then
-                _chapterScanToast(_locText(self, "auto_chapter_scan_failed",
-                    "Automatic chapter scan did not finish."), 4)
-            end
+        if not success and not self.destroyed and self.noteScan and reason ~= "stopped" then -- told by the button
+            reason = reason or "ai"
+            self:noteScan(current_titles, false, reason)
+            if auto_scan or resuming then self:tellScanStopped(current_titles, reason) end
         end
         if success then
             if self.sortTimelineByTOC and self.timeline and #self.timeline > 1 then
@@ -5205,6 +5221,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
     -- collected for the current batch must survive that pause.
     local batch_items = {}
     local total_batch_chars = 0
+    local batch_failures, batch_left = {}, {}
 
     -- KOReader may lay the book out again while a scan waits, which moves every page.
     -- Page numbers taken before that would read another chapter's text.
@@ -5250,14 +5267,15 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
 
     local function processNext(busy_retries)
         if self.destroyed or not self.ui or not self.ui.document or self.active_sequential_cancelled then
-            finishScan(false, "Scan cancelled or document closed")
+            finishScan(false, "Scan cancelled or document closed", "paused")
             return
         end
+        if self.holdScanWhileAsleep and self:holdScanWhileAsleep(function() processNext(busy_retries) end) then return end
 
         local utils = require(plugin_path .. "xray_utils")
-        if not self.active_sequential_is_manual and utils and utils.isSilentNetworkAvailable and not utils:isSilentNetworkAvailable() then
+        if not self.active_sequential_is_manual and not resuming and utils and utils.isSilentNetworkAvailable and not utils:isSilentNetworkAvailable() then
             self:log("XRayPlugin: Silent prefetch horizon paused because network route is unavailable.")
-            finishScan(false, "Network route unavailable")
+            finishScan(false, "Network route unavailable", "network")
             return
         end
 
@@ -5265,7 +5283,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
             collectgarbage("collect")
             if utils:isLowMemory() then
                 self:log("XRayPlugin: Device memory critically low, pausing sequential chapter prefetch.")
-                finishScan(false, "Device memory critically low")
+                finishScan(false, "Device memory critically low", "memory")
                 return
             end
         end
@@ -5490,6 +5508,18 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
 
         -- The choice is read once here: a new scan may replace the queue while this one waits.
         local batch_only = not batch_items[1].companion_repair and self.active_sequential_only or nil
+        if self.scanTitles then current_titles = self:scanTitles(batch_items) end
+        local batch_key = self.scanRequestKey and self:scanRequestKey(batch_items, batch_only)
+        if batch_key and batch_items[1].companion_repair then batch_key = "repair|" .. batch_key end
+        local batch_meta
+        if batch_key and not batch_items[1].companion_repair then
+            batch_meta = { kind = "scan", book = self.ui.document.file, chapters = {}, titles = current_titles, only = batch_only,
+                story = batch_items[1].story_id, user = (self.active_sequential_user_requested or self.active_sequential_is_manual) and true or nil }
+            for _, bi in ipairs(batch_items) do table.insert(batch_meta.chapters, self.scanItemId(bi)) end
+        end
+        local function answerSaved()
+            if batch_key and self.ai_helper.answerUsed then self.ai_helper:answerUsed(batch_key) end
+        end
         local scope_text = M.scanScopeInstruction(batch_only)
         if scope_text then
             prompt = prompt .. "\n\n" .. scope_text
@@ -5542,12 +5572,13 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
             run = function(slot_done)
                 if self.destroyed or not self.ui or self.ui.document ~= doc or self.active_sequential_cancelled then
                     slot_done()
-                    finishScan(false, "Scan cancelled or document closed")
+                    finishScan(false, "Scan cancelled or document closed", "paused")
                     return
                 end
                 self._sequential_slot_done = slot_done
 
-                local pid, err_code, err_msg = self.ai_helper:makeRequestAsync(req_params, result_file)
+                local pid, err_code, err_msg = self.ai_helper:makeRequestAsync(req_params, result_file,
+                    { key = batch_key, meta = batch_meta, hold = batch_key ~= nil })
                 self:log("XRayPlugin: fetch:5252 makeRequestAsync fired")
                 if not pid then
                     releaseSequentialSlot()
@@ -5575,21 +5606,30 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 self._active_sequential_pid = pid
 
                 local start_t = os.time()
+                -- Time spent asleep does not count: nothing can arrive then
+                local waited, last_look = 0, start_t
                 local last_logged_elapsed = 0
                 local timeout = 300
                 local function pollResult()
+                    local look = os.time()
+                    if self._device_asleep or look - last_look > 60 then
+                        waited = waited + 2
+                    else
+                        waited = waited + math.max(0, look - last_look)
+                    end
+                    last_look = look
                     if self.destroyed or self.active_sequential_cancelled then
                         pcall(function() os.remove(result_file) end)
                         if pid and self.ai_helper and self.ai_helper.cancelAsyncChild then
                             self.ai_helper:cancelAsyncChild(pid)
                         end
                         self._active_sequential_pid = nil
-                        finishScan(false, "Pre-generation cancelled")
+                        finishScan(false, "Pre-generation cancelled", self._scan_stopped_by_reader and "stopped" or "paused")
                         return
                     end
                     local data, p_err = self.ai_helper:checkAsyncResult(result_file, pid)
                     if data == nil then
-                        local elapsed = os.time() - start_t
+                        local elapsed = waited
                         if elapsed > 0 and (elapsed % 15 == 0) and elapsed ~= last_logged_elapsed then
                             last_logged_elapsed = elapsed
                             self:log(string.format("XRayPlugin: Waiting for AI response... (%ds elapsed)", elapsed))
@@ -5628,6 +5668,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     self:log("XRayPlugin: CHECKPOINT ERROR: " .. tostring(err_ckpt))
                                     self:log("XRayPlugin: CHECKPOINT TRACEBACK:\n" .. tostring(tb_ckpt))
                                 end
+                                answerSaved()
                                 self:log("XRayPlugin: Batch finish after checkpoint")
                                 collectgarbage("step", 200)
                                 self:log("XRayPlugin: Batch finish after gc")
@@ -5640,6 +5681,14 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                 restoreScanMarks()
                                 self.active_sequential_status = "Batch completed. Pacing..."
                                 notifyProgress()
+                                if self.noteScan then
+                                    self:noteScan(current_titles, true)
+                                    local total = self.active_sequential_total_chapters
+                                    -- A single chapter the reader asked for has its own message
+                                    if not self.active_sequential_on_done or (total or 0) > 1 then
+                                        self:tellScanDone(current_titles, self.active_sequential_completed_chapters, total)
+                                    end
+                                end
                                 self:log("XRayPlugin: Batch finish after notifyProgress")
 
                                 self:log(string.format("XRayPlugin: Batch completed (%d/%d chapters, %d/%d segments). Pacing cooldown: waiting 3s before next batch...",
@@ -5710,6 +5759,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     if self.autoLoadCache then pcall(function() self:autoLoadCache() end) end
                                     if self.rebuildEntityIndex then self:rebuildEntityIndex() end
                                     markScanFailed(target_item)
+                                    answerSaved() -- it would fail again
                                     self.active_sequential_status = "Merge failed for '" .. tostring(target_item.title) .. "'. Manual rescan required."
                                     self:log("XRayPlugin: Merge failed; rolled back to last saved cache. Manual rescan required for this chapter.")
                                     resetBatch()
@@ -5800,9 +5850,14 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                             end)
                         else
                             releaseSequentialSlot()
-                            local retry_count = batch_items._retries or 0
-                            if retry_count < 2 then
-                                batch_items._retries = retry_count + 1
+                            -- Counted apart from the batch, which is made anew for each try. A request
+                            -- set aside for another one did not fail.
+                            local count_id = tostring(batch_items[1].unique_id)
+                            local left = p_err == "error_stale" and (batch_left[count_id] or 0) < 10
+                            if left then batch_left[count_id] = (batch_left[count_id] or 0) + 1 end
+                            local retry_count = batch_failures[count_id] or 0
+                            if left or retry_count < 2 then
+                                if not left then batch_failures[count_id] = retry_count + 1 end
                                 self:log(string.format("XRayPlugin: Batch failed (%s). Re-queuing to retry in 5s (attempt %d/2)...", tostring(p_err), retry_count + 1))
                                 self.active_sequential_status = string.format("Temporary error (%s). Retrying in 5s...", tostring(p_err))
                                 for i = #batch_items, 1, -1 do
@@ -5820,6 +5875,10 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                 end
                                 restoreScanMarks()
                                 notifyProgress()
+                                if self.noteScan then
+                                    self:noteScan(current_titles, false, "ai")
+                                    self:tellScanStopped(current_titles, "ai")
+                                end
                                 resetBatch()
                                 UIManager:scheduleIn(3, processNext)
                             end
@@ -5845,15 +5904,26 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
     UIManager:scheduleIn(0, processNext)
 end
 
-function M:cancelSequentialChapterScan()
+-- `keep`: something else goes first. The answer is kept, and the scan is taken up again after.
+function M:cancelSequentialChapterScan(keep)
     self.active_sequential_cancelled = true
+    self._scan_stopped_by_reader = not keep
+    self._scan_after_wake = nil
     local done_cb = self._sequential_slot_done
     self._sequential_slot_done = nil
     if type(done_cb) == "function" then
         pcall(done_cb)
     end
     if self._active_sequential_pid and self.ai_helper and self.ai_helper.cancelAsyncChild then
-        self.ai_helper:cancelAsyncChild(self._active_sequential_pid)
+        local pid = self._active_sequential_pid
+        if keep and self.ai_helper.keepAnswers then
+            self.ai_helper:keepAnswers(function() self.ai_helper:cancelAsyncChild(pid) end)
+        else
+            self.ai_helper:cancelAsyncChild(pid)
+        end
+    end
+    if keep and self.schedulePrefetchHorizon and not self.destroyed then
+        pcall(function() self:schedulePrefetchHorizon(20) end)
     end
     self._active_sequential_pid = nil
     self.active_sequential_queue = nil
@@ -5971,6 +6041,7 @@ end
 -- Scan a range of chapters now. `only` limits it to some of characters, terms and places.
 function M:forceScanChapterAndRelations(which, only)
     local function notify(text, timeout)
+        if not text:find("^X%-Ray") then text = "X-Ray\n\n" .. text end
         UIManager:show(InfoMessage:new{ text = text, timeout = timeout or 4 })
     end
     if self.is_sequential_scan_active or self.bg_fetch_active or self.bg_fetch_pending then
@@ -6010,8 +6081,9 @@ function M:forceScanChapterAndRelations(which, only)
         end
         local title = group[1].parent_title or group[1].title or "?"
         self:log("XRayPlugin: Forced chapter scan and relations for " .. tostring(which) .. " chapter '" .. tostring(title) .. "'.")
-        notify(self.loc and self.loc:t("force_scan_started")
-            or "Chapter scan started in the background. Unread pages stay hidden.")
+        local hidden = self.loc and self.loc:t("force_scan_started")
+            or "Chapter scan started in the background. Unread pages stay hidden."
+        notify(self.scanStartedText and (self:scanStartedText(self:scanTitles(group)) .. "\n\n" .. hidden) or hidden, 6)
         -- Keep the read cursor in place and later facts gated, but treat this
         -- as a scan the reader asked for so suspend does not cancel it.
         self._sequential_user_requested = true

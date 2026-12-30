@@ -1280,9 +1280,9 @@ msgstr "demi-frère"
 msgid "graph_role_half_sibling_n"
 msgstr "demi-frère ou demi-sœur"
 
-# en-hash: 77fd87305d0b3b9f8b7dead3351a389f
+# en-hash: 8fbce64e8c10170a5d6963c3f5d0c277
 msgid "graph_deduced_hint"
-msgstr "Ce lien est déduit des liens de parenté enregistrés (parents, frères et sœurs). Pour le modifier, modifiez ceux-ci."
+msgstr "Ce lien est déduit des mariages, parents et frères et sœurs enregistrés. Pour le changer, modifiez ceux-là."
 
 # en-hash: 153a0af204d537de815f47648b4c37c9
 msgid "graph_edit_type"
@@ -2099,9 +2099,9 @@ msgstr "Langue"
 msgid "menu_linked_entries_settings"
 msgstr "Paramètres des entrées liées"
 
-# en-hash: 4d860ff8aa9a9fafe4fd18c9233c7f8a
+# en-hash: 8f482893d90d4ff21ea1300e01c46e91
 msgid "menu_locate_places"
-msgstr "Localiser les lieux réels"
+msgstr "Récupérer les coordonnées manquantes"
 
 # en-hash: eebd338ddbd547e41e4a1296de82963a
 msgid "menu_locations"
@@ -4109,3 +4109,195 @@ msgstr "nouvelle entrée"
 # en-hash: c4408d335012a56ff58937d78050efad
 msgid "correction_accept"
 msgstr "Accepter"
+
+# en-hash: 7debb3c5173d18f2cc13fc8057ff6a64
+msgid "sheet_open_entry"
+msgstr "Ouvrir : %s"
+
+# en-hash: a235bae531823784c5cdd7d5da7db1d5
+msgid "sheet_wrong_link"
+msgstr "Mauvais lien : en choisir un autre…"
+
+# en-hash: 26d579629f436fdc000064eac66bdc6e
+msgid "sheet_make_link"
+msgstr "Lier à une personne ou un lieu…"
+
+# en-hash: c529c9cd4239e7f5f9958c2fb6c6f5c1
+msgid "sheet_no_link"
+msgstr "Aucun lien ici"
+
+# en-hash: cd54b2c322b29c12313eed6019d6e248
+msgid "sheet_link_title"
+msgstr "Que désigne « %s » ?"
+
+# en-hash: 1dc4a47f2fabf70a5ff14a2d538385f9
+msgid "sheet_add_entry"
+msgstr "Ajouter à X-Ray (IA)"
+
+# en-hash: 3beb75d1563ebc22253341be4ce57f44
+msgid "sheet_dictionary"
+msgstr "Dictionnaire"
+
+# en-hash: ce78f378a2f6a9da55955d94d09c775e
+msgid "scan_and_more"
+msgstr "et %d autres"
+
+# en-hash: 746b81abfd21128f348f49f1659e83d6
+msgid "scan_msg_started"
+msgstr "X-Ray : scan de %s en arrière-plan"
+
+# en-hash: 77d8a8165671048c611a358648afbf18
+msgid "scan_msg_resumed"
+msgstr "X-Ray : reprise du scan interrompu de %s"
+
+# en-hash: 6e7c7ff159e223668b9cbf47fdb80065
+msgid "scan_msg_done"
+msgstr "X-Ray : scan terminé pour %s"
+
+# en-hash: 4ec39ec44b0b46dba297940a538a8c6d
+msgid "scan_msg_stopped"
+msgstr "X-Ray : scan non terminé pour %s (%s)"
+
+# en-hash: 73bae2aff3363457b7b7af64930a96dd
+msgid "scan_reason_network"
+msgstr "pas de réseau : il reprendra dès son retour"
+
+# en-hash: 4eeca449bf0529e48b6abf8a70d8f9b5
+msgid "scan_reason_paused"
+msgstr "mis de côté pour une autre demande, la réponse est gardée"
+
+# en-hash: 16f6d0ff494cdb7d7b7ea390d457aaf0
+msgid "scan_reason_memory"
+msgstr "mémoire insuffisante"
+
+# en-hash: f0a0bfe6bc7d2c58d2989034f83183e0
+msgid "scan_reason_stopped"
+msgstr "arrêté"
+
+# en-hash: b05ec5bedd3a3a6761aeb2adb124ee68
+msgid "scan_reason_ai"
+msgstr "l'IA n'a pas répondu : nouvel essai à la prochaine ouverture du livre"
+
+# en-hash: e9a496429e1f75b4c69b0e761346a2ce
+msgid "scan_line_running"
+msgstr "Scan en cours : %s"
+
+# en-hash: 8da2541408ea1fcf2d2e69c2891652a0
+msgid "scan_line_fetch"
+msgstr "Scan en cours : pages que vous venez de lire"
+
+# en-hash: b3b32cb1022e64bb609de5da2abfdba0
+msgid "scan_line_kept"
+msgstr "Scan à terminer : %s"
+
+# en-hash: dd3284ed7d2efeaa61702fa6ae601afb
+msgid "scan_line_last"
+msgstr "Aucun scan en cours. Dernier : %s"
+
+# en-hash: 4afb5fd100bde9343c06438a70a94177
+msgid "scan_line_none"
+msgstr "Aucun scan en cours"
+
+# en-hash: b8b9ebc4e2bef1a93e6eacc4205b90ee
+msgid "scan_not_done"
+msgstr "non terminé"
+
+# en-hash: 6b2ded51d81a4403d8a4bd25fa1e57ee
+msgid "scan_ok"
+msgstr "terminé"
+
+# en-hash: 77aefc6ed0c3e8702e58f5dec026b168
+msgid "scan_step_asleep"
+msgstr "En attente du réveil de l'appareil"
+
+# en-hash: 420e07ba658ff2a819811a1f2c5ff4fe
+msgid "scan_step_ai"
+msgstr "En attente de la réponse de l'IA"
+
+# en-hash: 9129868dbe668a92479a0c5d429349e6
+msgid "scan_step_work"
+msgstr "Lecture du texte ou enregistrement des résultats"
+
+# en-hash: 2ba30f76ceb8096122ac0de60625702b
+msgid "scan_step_count"
+msgstr "%d chapitres terminés sur %d"
+
+# en-hash: 5f435f4b9c40e9673899a0e5e7da4aa8
+msgid "scan_kept_ready"
+msgstr "la réponse est arrivée"
+
+# en-hash: 4f643d5dccf0c227360078de04131ce4
+msgid "scan_kept_running"
+msgstr "l'IA répond encore"
+
+# en-hash: b22927f97dd7ef3e8ccc8fc226645a56
+msgid "scan_last_ones"
+msgstr "Derniers scans :"
+
+# en-hash: b0f81010b96b74a60b69ba7e6fe6a2a9
+msgid "scan_stop"
+msgstr "Arrêter le scan"
+
+# en-hash: 7b9cf007806ed854cd12ab800c8a982b
+msgid "place_kind"
+msgstr "Lieu"
+
+# en-hash: 0b065680f70fc74e99270d70b6f009d8
+msgid "place_kind_approximate"
+msgstr "Lieu, position approximative sur la carte"
+
+# en-hash: 7bd7f2b441d72b6021c8c6715471e61e
+msgid "place_kind_unplaced"
+msgstr "Lieu, pas encore sur la carte"
+
+# en-hash: fcb57d31f4a058ce1463ea081d9b05bb
+msgid "places_all_placed"
+msgstr "Les %d lieux ont tous des coordonnées."
+
+# en-hash: fa48a5fe100e2b82ecf3b516fa284dcd
+msgid "places_some_missing"
+msgstr "%d lieux sur %d n'ont pas de coordonnées et ne sont pas sur la carte."
+
+# en-hash: 670e2481d67669acf8ede739cabe4889
+msgid "place_show_on_map"
+msgstr "Afficher sur la carte"
+
+# en-hash: e7423e83f09fcb9638ebec4dd64a8e2d
+msgid "place_map_shown"
+msgstr "X-Ray : « %s » est affiché sur la carte du Companion."
+
+# en-hash: 05062777bcaaf2bce0adbf8002b6715d
+msgid "place_map_no_page"
+msgstr "X-Ray : aucune page du Companion n'est ouverte. L'ouvrir maintenant pour voir « %s » ?"
+
+# en-hash: 2ce8d90fa44bbb34c4bb077400f2e393
+msgid "place_map_failed"
+msgstr "X-Ray : le Companion ne répond pas."
+
+# en-hash: 2c3e58873c07c933e46576cd6e1f7dd9
+msgid "place_map_old_server"
+msgstr "X-Ray : le Companion ne connaît pas encore ce livre, ou doit être mis à jour."
+
+# en-hash: 97056dfea54d7446b72e57437d350c3e
+msgid "graph_section_marriage"
+msgstr "Par alliance, déduits de l'arbre"
+
+# en-hash: be5d5d37542d75f93a87094459f76678
+msgid "graph_and"
+msgstr "et"
+
+# en-hash: 9e0fb9c471286288b74c12d00aa3ebf6
+msgid "position_question"
+msgstr "Vous lisiez %s, et vous êtes ici à %s.\nAvez-vous lu jusqu'ici ?"
+
+# en-hash: 0f9f39662472541295d73edbe8e0fe64
+msgid "position_here"
+msgstr "Oui, je lis ici maintenant"
+
+# en-hash: 1518eb2336117b3a9f8b4e8619c5540b
+msgid "position_look"
+msgstr "Non, je regarde seulement"
+
+# en-hash: d31780aa93f3c2f649e9da151f7441fe
+msgid "position_back"
+msgstr "Revenir à ma page"

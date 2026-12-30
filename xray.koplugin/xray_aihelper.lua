@@ -33,6 +33,7 @@ local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local XRayLogger = require(plugin_path .. "xray_logger")
 local Trapper = require("ui/trapper")
 local utils = require(plugin_path .. "xray_utils")
+local Kept = require(plugin_path .. "xray_kept_answers")
 
 -- Series index for prompts: 3 -> "3", 2.5 -> "2.5"
 local function formatSeriesIndex(index)
@@ -466,6 +467,7 @@ function AIHelper:kinshipRulesInstruction()
         "BLOOD RELATIVES AND RELATIVES BY MARRIAGE (CRITICAL):",
         "- parent, child, and sibling mean blood only. Use them only when the text shows that the person was born of that parent, or that both people were born of the same parent.",
         "- Mother-in-law, father-in-law, son-in-law, daughter-in-law, brother-in-law, and sister-in-law are NOT blood. Always return them as kind=ASSO, type=asso, with `from_role` and `to_role` naming the exact in-law role of each person in the output language. Do the same for step-parents and stepchildren.",
+        "- The application works out in-laws, step-parents, uncles, nephews, cousins and grandparents from marriages, parents and siblings. So when the text proves the steps behind such a word (whose wife she is, whose brother he is), also return those FAM spouse, parent, or sibling links. Do not guess a step the text leaves out: then the word alone is enough.",
         "- Example: {\"kind\":\"ASSO\",\"type\":\"asso\",\"from\":\"Wife's mother\",\"to\":\"Husband\",\"from_role\":\"mother-in-law\",\"to_role\":\"son-in-law\"} (roles written in the output language).",
         "- People, especially in medieval and historical settings, often call a mother-in-law 'mother', a father-in-law 'father', a brother-in-law 'brother', or a sister-in-law 'sister'. Allies, clergy, and sovereigns also say 'brother', 'father', 'son', or 'cousin' as a courtesy. A form of address is never proof of blood.",
         "- Before returning parent, child, or sibling, check both people's known spouses. If the link exists only through a marriage, it is an in-law link.",
@@ -946,10 +948,130 @@ function AIHelper:isRequestWaiting(pid)
     return type(pid) == "string" and not (self._async_tickets and self._async_tickets[pid]) and self:_waitingPlace(pid) ~= nil
 end
 
+-- ── answers that outlive whoever asked ───────────────────────────────────────
+
+local function answer_dir()
+    return require("datastorage"):getSettingsDir() .. "/xray/"
+end
+
+local function answer_process_alive(helper)
+    return function(pid)
+        pid = tonumber(pid)
+        if not pid then return false end
+        local own = helper._own_children and helper._own_children[pid]
+        if own == "ended" then return false end
+        if own then return not helper:_isAsyncChildDone(pid) end
+        if not process_ffi then return false end
+        local ok, there = pcall(function() return process_ffi.C.kill(pid, 0) == 0 end)
+        if ok and there then return nil end
+        return false
+    end
+end
+
+function AIHelper:keptAnswers()
+    local ok, list = pcall(function() return Kept.list(answer_dir(), answer_process_alive(self)) end)
+    return ok and list or {}
+end
+
+-- What the answer was about is saved now, so it is not needed again.
+function AIHelper:answerUsed(key)
+    for _, entry in ipairs(key and self:keptAnswers() or {}) do
+        if entry.key == key then Kept.remove(answer_dir(), entry.file) end
+    end
+end
+
+-- Whatever `fn` cancels goes on in the background, and its answer is kept.
+function AIHelper:keepAnswers(fn)
+    self._keeping = (self._keeping or 0) + 1
+    local ok, err = pcall(fn)
+    self._keeping = self._keeping - 1
+    if not ok then self:log("AIHelper: keepAnswers: " .. tostring(err)) end
+    return ok
+end
+
+-- Nobody reads `result_file` any more, but its answer stays. False when it was not a kept one.
+function AIHelper:_letGo(result_file)
+    local real = result_file and self._async_real and self._async_real[result_file]
+    if not real then return false end
+    if self._async_parse and self._async_parse.result_file == result_file then
+        if self._async_parse.pid then self:_terminateAsyncProcess(self._async_parse.pid, true) end
+        self._async_parse = nil
+    end
+    if Kept.exists(result_file) then os.rename(result_file, real.dir .. real.file) end
+    os.remove(result_file .. ".parsed")
+    self._async_real[result_file] = nil
+    return true
+end
+
+-- A child nobody waits for must still be collected when it ends.
+function AIHelper:_collectLater(pid)
+    local ok, UIManager = pcall(require, "ui/uimanager")
+    if not ok or not UIManager.scheduleIn then return end
+    local tries = 0
+    local function look()
+        tries = tries + 1
+        if self._own_children and self._own_children[pid] == "ended" then return end
+        if self:_isAsyncChildDone(pid) then
+            self._own_children[pid] = "ended"
+            self:log("AIHelper: The kept request of PID " .. tostring(pid) .. " has ended")
+        elseif tries < 120 then
+            UIManager:scheduleIn(15, look)
+        end
+    end
+    UIManager:scheduleIn(15, look)
+end
+
+-- Returns true when the answer is in `result_file`, nil while it is not there.
+function AIHelper:_checkKept(token, kept)
+    if kept.ready then return true end
+    local dir = answer_dir()
+    local state = Kept.state(dir, kept.entry, answer_process_alive(self))
+    if state == "running" then return nil end
+    if state == "ready" then
+        os.remove(kept.result_file)
+        if os.rename(dir .. kept.entry.file, kept.result_file) then
+            kept.ready = true
+            self._async_unread = self._async_unread or {}
+            self._async_unread[kept.result_file] = token
+            self._async_real = self._async_real or {}
+            self._async_real[kept.result_file] = { dir = dir, file = kept.entry.file, hold = kept.opts.hold }
+            self:log("AIHelper: Using the answer that was already received (" .. tostring(kept.entry.file) .. ")")
+            return true
+        end
+    end
+    -- It never came: ask for real
+    Kept.remove(dir, kept.entry.file)
+    self:log("AIHelper: The earlier request ended without an answer; asking again")
+    local pid = self:makeRequestAsync(kept.request, kept.result_file,
+        { wait = true, key = kept.opts.key, meta = kept.opts.meta, hold = kept.opts.hold, fresh = true })
+    self._kept_tickets[token] = nil
+    if not pid then return false end
+    self._async_tickets = self._async_tickets or {}
+    self._async_tickets[token] = pid
+    return nil
+end
+
 -- Fork a child process to perform the HTTP request. Returns its process id if started.
+-- opts.key: what the question is about. The same key finds an answer nobody has read, even when
+-- the prompt changed a little since; without it, the same prompt does.
+-- opts.meta: kept with the answer. opts.hold: keep it until answerUsed(key) is called.
 -- opts.wait: when another request is running, wait in line instead of failing. The ticket
 -- returned stands for the process id, and the request starts while its result is asked for.
 function AIHelper:makeRequestAsync(request_params, result_file, opts)
+    opts = opts or {}
+    local key = opts.key or Kept.requestKey(request_params)
+    if key and result_file and not opts.fresh then
+        local ok_kept, entry = pcall(function() return Kept.find(answer_dir(), key, answer_process_alive(self)) end)
+        if ok_kept and entry then
+            self._kept_count = (self._kept_count or 0) + 1
+            local token = "kept:" .. self._kept_count
+            self._kept_tickets = self._kept_tickets or {}
+            self._kept_tickets[token] = { entry = entry, request = request_params, result_file = result_file,
+                opts = { key = key, meta = opts.meta, hold = opts.hold } }
+            self:log("AIHelper: This was already asked; its answer is " .. tostring(entry.state))
+            return token
+        end
+    end
     self:_waitingPlace(nil) -- those that gave up leave the line
     local line = self._async_line or {}
     local busy = self._async_child_pid and not self:_isAsyncChildDone(self._async_child_pid)
@@ -957,7 +1079,8 @@ function AIHelper:makeRequestAsync(request_params, result_file, opts)
         self._async_ticket_count = (self._async_ticket_count or 0) + 1
         local ticket = "waiting:" .. self._async_ticket_count
         self._async_line = line
-        table.insert(line, { ticket = ticket, request = request_params, result_file = result_file, asked = os.time() })
+        table.insert(line, { ticket = ticket, request = request_params, result_file = result_file, asked = os.time(),
+            opts = { key = key, meta = opts.meta, hold = opts.hold, fresh = true } })
         self:log("AIHelper: Another request is running; this one is number " .. #line .. " in line")
         return ticket
     end
@@ -975,10 +1098,32 @@ function AIHelper:makeRequestAsync(request_params, result_file, opts)
         pcall(function() os.remove(result_file) end)
     end
 
+    -- The child writes to a file of its own: whoever asked can go away and clean up behind them.
+    local real
+    if key and result_file then
+        local ok_dir, dir = pcall(answer_dir)
+        if ok_dir then
+            self._kept_count = (self._kept_count or 0) + 1
+            real = { dir = dir, file = "answer_" .. os.time() .. "_" .. self._kept_count .. ".json", hold = opts.hold }
+        end
+    end
+    local function started(pid)
+        self._own_children = self._own_children or {}
+        self._own_children[pid] = true
+        self._async_real = self._async_real or {}
+        self._async_real[result_file or ""] = real
+        if real then
+            local ok_add, err_add = pcall(Kept.add, real.dir, { file = real.file, key = key, asked = os.time(), pid = pid, meta = opts.meta })
+            if not ok_add then self:log("AIHelper: request not noted: " .. tostring(err_add)) end
+        end
+    end
+
     local ffiutil = getFFIUtil()
     local ok_ffi = ffiutil ~= nil
     
     local function child_logic(pid, write_fd)
+        local final_file = real and (real.dir .. real.file) or result_file
+        local result_file = final_file and (final_file .. ".tmp") -- luacheck: ignore
         local child_ok, child_err = pcall(function()
             collectgarbage("collect")
             self:log("AIHelper Child: Started background process")
@@ -1312,6 +1457,9 @@ function AIHelper:makeRequestAsync(request_params, result_file, opts)
             end
         end
 
+        -- Under its name only once complete
+        if final_file then os.rename(result_file, final_file) end
+
         -- Close write_fd if provided by runInSubProcess
         if process_ffi and write_fd and write_fd > 0 then
             pcall(function()
@@ -1348,6 +1496,7 @@ function AIHelper:makeRequestAsync(request_params, result_file, opts)
             self._async_child_pid = pid
             self._async_child_uses_process_group = true
             self._async_result_file = result_file
+            started(pid)
             return pid
         end
     end
@@ -1378,6 +1527,7 @@ function AIHelper:makeRequestAsync(request_params, result_file, opts)
             self._async_child_pid = pid
             self._async_child_uses_process_group = false
             self._async_result_file = result_file
+            started(pid)
             return pid
         end
     end
@@ -1398,7 +1548,18 @@ local function parsed_async_result_path(result_file)
     return tostring(result_file) .. ".parsed"
 end
 
-function AIHelper:_finishAsyncResultCleanup(result_file, expected_pid)
+-- `ok`: the answer could be read
+function AIHelper:_finishAsyncResultCleanup(result_file, expected_pid, ok)
+    local real = self._async_real and self._async_real[result_file]
+    if real then
+        self._async_real[result_file] = nil
+        if ok and real.hold and Kept.exists(result_file) then
+            os.rename(result_file, real.dir .. real.file)
+            Kept.used(real.dir, real.file)
+        else
+            Kept.remove(real.dir, real.file)
+        end
+    end
     pcall(function() os.remove(result_file) end)
     pcall(function() os.remove(parsed_async_result_path(result_file)) end)
     if self._async_unread then self._async_unread[result_file] = nil end
@@ -1424,7 +1585,7 @@ function AIHelper:_readParsedAsyncResult(result_file, expected_pid)
     local status = f:read("*l")
     local payload = f:read("*a") or ""
     f:close()
-    self:_finishAsyncResultCleanup(result_file, expected_pid)
+    self:_finishAsyncResultCleanup(result_file, expected_pid, status == "OK")
     if status == "OK" then
         local ok, data = pcall(json.decode, payload)
         if ok and type(data) == "table" then
@@ -1505,7 +1666,12 @@ end
 --   false, error_code, error_msg (failed)
 -- Large responses are parsed in a subprocess so page turns stay responsive.
 function AIHelper:checkAsyncResult(result_file, expected_pid)
-    if type(expected_pid) == "string" then
+    local kept = self._kept_tickets and self._kept_tickets[expected_pid]
+    if kept then
+        local there = self:_checkKept(expected_pid, kept)
+        if there == false then return false, "error_start", "Failed to start background process" end
+        if not there then return nil end
+    elseif type(expected_pid) == "string" then
         local started = self._async_tickets and self._async_tickets[expected_pid]
         if not started then
             local place, waiting = self:_waitingPlace(expected_pid)
@@ -1513,12 +1679,13 @@ function AIHelper:checkAsyncResult(result_file, expected_pid)
             waiting.asked = os.time()
             if place > 1 or (self._async_child_pid and not self:_isAsyncChildDone(self._async_child_pid)) then return nil end
             table.remove(self._async_line, 1)
-            local pid, code, message = self:makeRequestAsync(waiting.request, waiting.result_file)
+            local pid, code, message = self:makeRequestAsync(waiting.request, waiting.result_file, waiting.opts)
             if not pid then return false, code or "error_start", message or "Failed to start background process" end
             self._async_tickets = self._async_tickets or {}
             self._async_tickets[expected_pid] = pid
             return nil
         end
+        if type(started) == "string" then return self:checkAsyncResult(result_file, started) end
         expected_pid = started
     end
     if expected_pid then
@@ -1547,6 +1714,10 @@ function AIHelper:checkAsyncResult(result_file, expected_pid)
         end
     end
 
+    local real = self._async_real and self._async_real[result_file]
+    if real and not async_result_file_exists(result_file) and Kept.exists(real.dir .. real.file) then
+        os.rename(real.dir .. real.file, result_file)
+    end
     if not async_result_file_exists(result_file) then return nil end
 
     -- One answer is read at a time as well.
@@ -1696,7 +1867,24 @@ function AIHelper:_parseAsyncResultNow(result_file, expected_pid, keep_files)
     end
 end
 
+-- Kills the request and forgets its answer. Inside keepAnswers it only stops waiting for it.
 function AIHelper:cancelAsyncChild(expected_pid)
+    local keeping = (self._keeping or 0) > 0
+    local kept = self._kept_tickets and self._kept_tickets[expected_pid]
+    if kept then
+        self._kept_tickets[expected_pid] = nil
+        if self._async_unread then self._async_unread[kept.result_file] = nil end
+        if keeping then
+            self:_letGo(kept.result_file)
+        else
+            if self._own_children and self._own_children[kept.entry.pid] == true then
+                self:_terminateAsyncProcess(kept.entry.pid, true)
+            end
+            if self._async_real then self._async_real[kept.result_file] = nil end
+            Kept.remove(answer_dir(), kept.entry.file)
+        end
+        return true
+    end
     if type(expected_pid) == "string" then
         local started = self._async_tickets and self._async_tickets[expected_pid]
         if not started then
@@ -1705,11 +1893,18 @@ function AIHelper:cancelAsyncChild(expected_pid)
             return place ~= nil
         end
         self._async_tickets[expected_pid] = nil
+        if type(started) == "string" then return self:cancelAsyncChild(started) end
         expected_pid = started
     end
     for file, pid in pairs(expected_pid and self._async_unread or {}) do
         if pid == expected_pid then
             self._async_unread[file] = nil
+            local real = self._async_real and self._async_real[file]
+            if keeping and self:_letGo(file) then return true end
+            if real then
+                self._async_real[file] = nil
+                Kept.remove(real.dir, real.file)
+            end
             pcall(os.remove, file)
             pcall(os.remove, file .. ".parsed")
             return true
@@ -1722,8 +1917,14 @@ function AIHelper:cancelAsyncChild(expected_pid)
         return false
     end
 
-    self:log("AIHelper: Cancelling async child process PID " .. tostring(pid))
     local result_file = self._async_result_file
+    if keeping and self:_letGo(result_file) then
+        self:log("AIHelper: PID " .. tostring(pid) .. " goes on without us; its answer will be kept")
+        self:_clearAsyncChildState(pid)
+        self:_collectLater(pid)
+        return true
+    end
+    self:log("AIHelper: Cancelling async child process PID " .. tostring(pid))
     -- Signal the process group without first calling a helper that may reap
     -- the child. Also signal the PID in case cancellation happens before the
     -- child creates its process group.
@@ -1738,6 +1939,11 @@ function AIHelper:cancelAsyncChild(expected_pid)
     end
 
     self:_clearAsyncChildState(pid)
+    local real = result_file and self._async_real and self._async_real[result_file]
+    if real then
+        self._async_real[result_file] = nil
+        Kept.remove(real.dir, real.file)
+    end
     if result_file then
         pcall(function() os.remove(result_file) end)
         pcall(function() os.remove(result_file .. ".parsed") end)

@@ -1436,11 +1436,26 @@ function M:findMentionedSheetEntities(text, exclude_name)
     return mentions
 end
 
-function M:buildLinkedDescriptionHtml(text, mentions)
+-- `fixes`: what the reader decided for some words, see sheetLinkFixesFor
+function M:buildLinkedDescriptionHtml(text, mentions, fixes)
     text = tostring(text or "")
     mentions = mentions or {}
     local candidates = {}
     local lower = text:lower()
+    local one_line = lower:gsub("%s", " ")
+    for _, fix in ipairs(fixes or {}) do
+        local needle, start_at = tostring(fix.text or ""):lower(), 1
+        while needle ~= "" do
+            local found = one_line:find(needle, start_at, true)
+            if not found then break end
+            local finish_at = found + #needle - 1
+            if nameBoundaryOk(text, found, finish_at) then
+                table.insert(candidates, { start_at = found, finish_at = finish_at, name = fix.name, kind = fix.kind,
+                    length = #needle, fixed = true })
+            end
+            start_at = found + 1
+        end
+    end
     for index, mention in ipairs(mentions) do
         for _, key in ipairs(mention.keys or {}) do
             local needle = tostring(key):lower()
@@ -1465,7 +1480,8 @@ function M:buildLinkedDescriptionHtml(text, mentions)
     end
     table.sort(candidates, function(a, b)
         if a.length ~= b.length then return a.length > b.length end
-        return a.start_at < b.start_at
+        if a.start_at ~= b.start_at then return a.start_at < b.start_at end
+        return a.fixed == true and not b.fixed
     end)
     local spans = {}
     for _, candidate in ipairs(candidates) do
@@ -1478,6 +1494,9 @@ function M:buildLinkedDescriptionHtml(text, mentions)
         end
         if not overlap then table.insert(spans, candidate) end
     end
+    for i = #spans, 1, -1 do
+        if not spans[i].name then table.remove(spans, i) end -- the reader wants no link there
+    end
     table.sort(spans, function(a, b) return a.start_at < b.start_at end)
     if #spans == 0 then return nil, {} end
     local parts, targets, cursor = {}, {}, 1
@@ -1485,7 +1504,7 @@ function M:buildLinkedDescriptionHtml(text, mentions)
         if span.start_at > cursor then
             table.insert(parts, htmlEscape(text:sub(cursor, span.start_at - 1)))
         end
-        table.insert(targets, { name = span.name, kind = span.kind })
+        table.insert(targets, { name = span.name, kind = span.kind, text = text:sub(span.start_at, span.finish_at) })
         local label = htmlEscape(text:sub(span.start_at, span.finish_at))
         local href_kind = span.kind == "location" and "location" or (span.kind == "historical" and "historical" or "character")
         table.insert(parts, string.format('<a href="xray://%s/%d">%s</a>', href_kind, #targets, label))
@@ -1542,6 +1561,7 @@ function M:attachSheetLinks(opts, entity, sheet_opts)
     local plugin = self
     opts.link_value = function(text, width, face, align)
         return plugin:makeLinkedDescriptionWidget(text, {
+            fixes = plugin.sheetLinkFixesFor and plugin:sheetLinkFixesFor(entity) or nil,
             exclude_name = exclude,
             width = width,
             face = face,
@@ -1648,15 +1668,17 @@ end
 function M:makeLinkedDescriptionWidget(text, opts)
     opts = opts or {}
     local function plain_widget()
-        return TextBoxWidget:new{
+        local widget = TextBoxWidget:new{
             text = text,
             face = opts.face,
             width = opts.width,
             alignment = opts.alignment or "left",
         }
+        widget._xray_linkable = true -- a link can be added by hand, see xray_sheet_selection.lua
+        return widget
     end
     local mentions = self:findMentionedSheetEntities(text, opts.exclude_name)
-    local html, targets = self:buildLinkedDescriptionHtml(text, mentions)
+    local html, targets = self:buildLinkedDescriptionHtml(text, mentions, opts.fixes)
     if not html then
         return plain_widget()
     end
@@ -1736,7 +1758,9 @@ function M:makeLinkedDescriptionWidget(text, opts)
                 -- sits as far below its label as the other fields do.
                 local top = math.max(0, math.floor((tonumber(y0) or 0) - font_px * 0.25))
                 local bottom = math.ceil(tonumber(y1) or tonumber(used) or box.dimen.h)
+                box._xray_linkable, box._xray_text, box._xray_targets = true, text, targets
                 if top > 2 and bottom > top then
+                    box._xray_top = top
                     local render_h = bottom + 2
                     local view_h = bottom - top + 2
                     box.dimen.h = view_h
@@ -2762,6 +2786,10 @@ function M:startFullBookPreGeneration()
     end
 
     if self.is_sequential_scan_active or (self.isSequentialChapterScanActive and self:isSequentialChapterScanActive()) then
+        if self.showScanStatus then
+            self:showScanStatus()
+            return
+        end
         local done_ch = self.active_sequential_completed_chapters or self.active_sequential_completed or 0
         local total_ch = self.active_sequential_total_chapters or self.active_sequential_total or 0
         local done_seg = self.active_sequential_completed or 0

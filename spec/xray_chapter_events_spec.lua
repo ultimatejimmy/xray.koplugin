@@ -57,6 +57,25 @@ describe("events of the chapter being read", function()
         assert.are.equal("How it ends.", graph.chapter_narratives["2:5"].note)
     end)
 
+    it("tell where the story is, not all the places of the chapter", function()
+        local chapter = graph.chapter_narratives["2:5"]
+        chapter.location = "Orly and the castle of Villemont"
+        chapter.moments[1].place, chapter.moments[2].place = "Orly", "Castle of Villemont"
+        chapter.travels = { { from = "Brest", to = "Orly" }, { from = "Orly", to = "Villemont" } }
+        local ahead = { unreached_places = { villemont = true } }
+        local _, now = at(0, 60)
+        assert.are.equal("Orly", now.location)
+        assert.are.equal(1, #now.travels)
+        _, now = at(0.5, 85, ahead)
+        assert.are.equal("Orly", now.location)
+        assert.are.equal(1, #now.travels)
+        _, now = at(0.5, 85)
+        assert.are.equal("Castle of Villemont", now.location)
+        assert.are.equal(2, #now.travels)
+        _, now = at(0.97, 99)
+        assert.are.equal("Orly and the castle of Villemont", now.location)
+    end)
+
     it("wait for somebody not met yet, or leave them out of the list", function()
         local labels, chapter = at(0.8, 70)
         assert.are.equal("One Two Four", labels) -- the text of "Three" names Mark Cole

@@ -5,6 +5,7 @@
 -- events. An event whose text names somebody not met yet waits for that person.
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
+local Places = require(plugin_path .. "xray_places")
 
 local M = {}
 
@@ -75,6 +76,27 @@ local function start_pages(moments, first_named)
     return pages
 end
 
+local function names_unreached(text, unreached)
+    text = " " .. Places.fold(text) .. " "
+    for name in pairs(unreached or {}) do
+        if name ~= "" and text:find(" " .. name .. " ", 1, true) then return true end
+    end
+    return false
+end
+
+-- The journeys made so far. Like the events, they come in order and have no page.
+local function travels_so_far(travels, place, unreached)
+    local out = {}
+    for i, travel in ipairs(type(travels) == "table" and travels or {}) do
+        if place and place < SHARE * (i - 1) / #travels then break end
+        if type(travel) == "table" and not names_unreached(tostring(travel.from or travel.from_place or "") .. " . "
+            .. tostring(travel.to or travel.to_place or ""), unreached) then
+            table.insert(out, travel)
+        end
+    end
+    return out
+end
+
 -- `narrative` itself when it is not the chapter being read. Otherwise a copy with only what is
 -- reached. `people`: the whole tree; `met`: those of the snapshot.
 function M.asReached(narrative, people, met, ctx)
@@ -101,6 +123,15 @@ function M.asReached(narrative, people, met, ctx)
         if not reached then break end -- those after it are further still
         if not speaks_of_unmet(moment, unmet) then table.insert(out.moments, with_people_met(moment, unmet)) end
     end
+    if place ~= 1 then
+        -- The place of the chapter names all of its places at once: say where the story is instead
+        out.location, out.place = nil, nil
+        for _, moment in ipairs(out.moments) do
+            local where = moment.place or moment.location
+            if where and not names_unreached(where, ctx.unreached_places) then out.location = where end
+        end
+        out.travels = travels_so_far(narrative.travels, place, ctx.unreached_places)
+    end
     return out
 end
 
@@ -108,6 +139,7 @@ function M.count(narratives)
     local count = 0
     for _, narrative in pairs(narratives or {}) do
         count = count + #(type(narrative.moments) == "table" and narrative.moments or {}) + (narrative.note and 1 or 0)
+            + #(type(narrative.travels) == "table" and narrative.travels or {})
     end
     return count
 end

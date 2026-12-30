@@ -17,6 +17,7 @@ local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local PersonStatus = require(plugin_path .. "xray_person_status")
 local ChapterEvents = require(plugin_path .. "xray_chapter_events")
+local KinTerms = require(plugin_path .. "xray_kin_terms")
 local RelationLabels = require(plugin_path .. "xray_relation_labels")
 local utils = require(plugin_path .. "xray_utils")
 local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
@@ -3428,6 +3429,19 @@ function SeriesGraph:buildKinIndex(graph, ctx)
     return index
 end
 
+local function sex_of(person)
+    local raw = tostring(person and (person.sex or person.gender) or ""):lower()
+    if raw == "m" or raw == "male" or raw == "homme" or raw:find("masc", 1, true) then return "m" end
+    if raw == "f" or raw == "female" or raw == "femme" or raw:find("fém", 1, true) or raw:find("fem", 1, true) then return "f" end
+    return nil
+end
+
+-- What KinTerms.describe needs to know about the people of the tree
+function SeriesGraph:kinAbout(graph, index, lang)
+    return { lang = lang or "en", sexOf = function(id) return sex_of(graph.people[id]) end,
+        parentCount = function(id) return KinTerms.parentCount(index, id) end }
+end
+
 -- How many parents two people share, and whether that makes them half-siblings: one
 -- shared parent while each has another, different parent on record. With an unknown
 -- parent on either side, they stay plain siblings.
@@ -3549,11 +3563,40 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
     end
 
     local index = self:buildKinIndex(graph, ctx)
+    local ways, about = KinTerms.waysFrom(index, person_id), self:kinAbout(graph, index, ctx.language)
     for other_id, fam_id in pairs(index.spouses[person_id] or {}) do
         emit({ kind = "blood", role = "spouse", other_id = other_id, fam_id = fam_id })
     end
     for other_id, kin in pairs(self:bloodRelatives(index, person_id)) do
         emit_blood({ role = kin.role, other_id = other_id, fam_id = kin.fam_id, derived = kin.derived })
+    end
+
+    -- Relatives by marriage follow from the tree too. `term` is what this person is to the other,
+    -- `term_back` what the other is to this person.
+    local by_marriage = {}
+    for other_id, known in pairs(blood_rows) do
+        local way = ways[other_id]
+        if known.derived and way and not KinTerms.hasMarriage(way) then
+            known.term, known.term_back = KinTerms.describe(way, about), KinTerms.describe(KinTerms.reverse(way), about)
+        end
+    end
+    for other_id, way in pairs(ways) do
+        if KinTerms.hasMarriage(way) and #way.steps > 1 then
+            local term = KinTerms.describe(way, about)
+            local term_back = KinTerms.describe(KinTerms.reverse(way), about)
+            local known = blood_rows[other_id]
+            if known then
+                -- Nearer through a marriage than by blood: both are said
+                if term.kind ~= "distant" and term.kind ~= "compound" then
+                    known.also, known.way = term, way
+                end
+            elseif term.kind ~= "distant" then
+                local row = { kind = "marriage", role = term_back.text, other_id = other_id, derived = true,
+                    term = term, term_back = term_back, way = way }
+                by_marriage[other_id] = row
+                emit(row)
+            end
+        end
     end
 
     -- Associations — same model as the website .ged ASSO blocks.
@@ -3639,9 +3682,36 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
         end
     end
 
-    -- Sheet order: parents, siblings, children, spouses, then wider blood degrees, then other links.
+    -- "Rival / Brother-in-law": the tree says the second part, so the link keeps the first. A
+    -- link with nothing left goes, and its evidence stays with the deduced one. What the tree does
+    -- not prove stays as it was written.
+    for i = #rows, 1, -1 do
+        local row = rows[i]
+        local known = row.kind == "asso" and (by_marriage[row.other_id] or blood_rows[row.other_id])
+        if known and known.term and known.term_back then
+            local own, other = known.term, known.term_back
+            if not row.outgoing then own, other = other, own end
+            local from_role = KinTerms.without(row.from_role or row.role, own)
+            local between = KinTerms.without(row.between_label, own)
+            if from_role ~= (row.from_role or row.role) or between ~= row.between_label then
+                known.note = known.note or row.note
+                if from_role or between then
+                    row.role, row.from_role = from_role or between, from_role or between
+                    row.to_role = KinTerms.without(row.to_role, other)
+                    row.between_label = between
+                    row.pair_label = KinTerms.without(row.pair_label, own)
+                else
+                    table.remove(rows, i)
+                end
+            end
+        end
+    end
+
+    -- Sheet order: parents, siblings, children, spouses, then wider blood degrees, then relatives
+    -- by marriage from the nearest to the farthest, then other links.
     local function relation_rank(row)
         if row.kind == "asso" then return 1000 end
+        if row.kind == "marriage" then return 600 + #row.way.steps * 10 + (row.term.kind == "compound" and 5 or 0) end
         return BLOOD_RANK[row.role] or 500
     end
     local function other_name(row)

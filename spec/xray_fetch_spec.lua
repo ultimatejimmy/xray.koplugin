@@ -1207,6 +1207,73 @@ describe("xray_fetch", function()
             assert.are.equal(2, filed.two)
         end)
 
+        local function scan_with(answers)
+            local ChapterAnalyzer = require("xray_chapteranalyzer")
+            local orig_text, orig_yield = ChapterAnalyzer.getSingleChapterText, ChapterAnalyzer.extractChapterTextYielding
+            ChapterAnalyzer.extractChapterTextYielding = nil
+            ChapterAnalyzer.getSingleChapterText = function() return string.rep("Sample chapter content for analysis. ", 10) end
+            for name, fn in pairs(require("xray_scan_status")) do plugin[name] = fn end
+            plugin.ui.document.getToc = function() return { { title = "One", page = 5 } } end
+            plugin.timeline, plugin.chapters_fetched = {}, {}
+            plugin.mergeChapterDeltaRelations = function() end
+            plugin.noteScan = function(_, titles, ok, reason) plugin.noted = { titles[1], ok, reason } end
+            plugin.tellScanStopped, plugin.tellScanDone, plugin.tellScanStarted = function() end, function() end, function() end
+            local seen, result = { asked = 0, keys = {}, saved = {} }, nil
+            plugin.ai_helper = {
+                hasApiKey = function() return true end, settings = {}, prompts = { batch_chapter_delta = "x" },
+                buildBatchChapterDeltaPrompt = function() return "prompt" end,
+                buildComprehensiveRequest = function() return { url = "mock" } end,
+                makeRequestAsync = function(_, _, _, opts)
+                    seen.asked = seen.asked + 1
+                    seen.keys[seen.asked], seen.meta = opts.key, opts.meta
+                    return seen.asked
+                end,
+                answerUsed = function(_, key) table.insert(seen.saved, key) end,
+                checkAsyncResult = function() return answers(seen.asked, plugin) end,
+            }
+            plugin:queueSequentialChapterScan({ { title = "One", page = 5, end_page = 14, toc_index = 1 } },
+                true, nil, function(ok) result = ok end)
+            for _ = 1, 60 do if result == nil then advance_time(5) end end
+            ChapterAnalyzer.getSingleChapterText, ChapterAnalyzer.extractChapterTextYielding = orig_text, orig_yield
+            for name in pairs(require("xray_scan_status")) do plugin[name] = nil end
+            return seen, result
+        end
+
+        it("stops asking for a chapter that always fails", function()
+            local seen, result = scan_with(function() return false, "error_api", "HTTP 400" end)
+            assert.is_true(result)
+            assert.are.equal(3, seen.asked)
+            assert.are.same({ "One", false, "ai" }, plugin.noted)
+        end)
+
+        it("asks again under the same name after it was set aside, and lets the answer go once saved", function()
+            local seen, result = scan_with(function(asked)
+                if asked < 6 then return false, "error_stale" end
+                return { chapter_index = 1, chapter_title = "One", timeline_event = "It happened" }
+            end)
+            assert.is_true(result)
+            assert.are.equal(6, seen.asked) -- being set aside is not a failure
+            assert.are.equal(seen.keys[1], seen.keys[6])
+            assert.are.same({ "1:1:One" }, seen.meta.chapters)
+            assert.are.same({ seen.keys[1] }, seen.saved)
+            assert.are.same({ "One", true }, plugin.noted)
+        end)
+
+        it("does not give up because the device slept", function()
+            local original_time, slept = os.time, 0
+            os.time = function(...) return ... and original_time(...) or original_time() + slept end
+            local looks = 0
+            local seen, result = scan_with(function()
+                looks = looks + 1
+                slept = slept + 4000
+                if looks < 4 then return nil end
+                return { chapter_index = 1, chapter_title = "One", timeline_event = "It happened" }
+            end)
+            os.time = original_time
+            assert.is_true(result)
+            assert.are.equal(1, seen.asked)
+        end)
+
         it("reads a chapter again when the pages move during the scan", function()
             local ChapterAnalyzer = require("xray_chapteranalyzer")
             local orig_yield = ChapterAnalyzer.extractChapterTextYielding

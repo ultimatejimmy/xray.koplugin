@@ -1374,6 +1374,33 @@ function EntityListOverlay:close()
     end
 end
 
+-- An icon alone does not say what it does: tell it, with the number of places concerned
+function EntityListOverlay:showCoordinatesDialog()
+    local p = self.plugin
+    local Places = require(plugin_path .. "xray_places")
+    local function t(key, fallback)
+        local text = p.loc and p.loc:t(key)
+        return text and text ~= key and text or fallback
+    end
+    local missing = 0
+    for _, location in ipairs(p.locations or {}) do if not Places.alreadyResolved(location) then missing = missing + 1 end end
+    local total = #(p.locations or {})
+    local dialog
+    local buttons = { { text = t("close", "Close"), callback = function() UIManager:close(dialog) end } }
+    if missing > 0 then
+        table.insert(buttons, { text = t("menu_locate_places", "Get missing coordinates"), is_enter_default = true, callback = function()
+            UIManager:close(dialog)
+            p:locateRealPlaces()
+        end })
+    end
+    dialog = require("ui/widget/buttondialog"):new{ modal = true,
+        title = missing == 0 and t("places_all_placed", "All %d places have coordinates."):format(total)
+            or t("places_some_missing", "%d of %d places have no coordinates and are not on the map."):format(missing, total),
+        buttons = { buttons },
+    }
+    UIManager:show(dialog)
+end
+
 function EntityListOverlay:showMergeDialog()
     local p = self.plugin
     if not p then return end
@@ -3106,6 +3133,10 @@ function EntityListOverlay:buildUI()
             -- B. Merge Duplicates button
             if self.mode == "characters" or self.mode == "locations" or self.mode == "terms" then
                 addHeaderAction("merge", "git-merge.svg", function() self:showMergeDialog() end)
+            end
+
+            if self.mode == "locations" and p and p.locateRealPlaces then
+                addHeaderAction("coordinates", "map-pin.svg", function() self:showCoordinatesDialog() end)
             end
 
             -- C. Fetch More button (Characters & Terms; Timeline specifically omits it per user requirement)

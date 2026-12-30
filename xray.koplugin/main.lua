@@ -75,6 +75,9 @@ safeRequireMixin("xray_book_versions")
 safeRequireMixin("xray_chapter_people")
 safeRequireMixin("xray_person_lookup")
 safeRequireMixin("xray_name_correction")
+safeRequireMixin("xray_sheet_selection")
+safeRequireMixin("xray_scan_status")
+safeRequireMixin("xray_reading_position")
 safeRequireMixin("xray_mentions")
 safeRequireMixin("xray_unitscanner")
 safeRequireMixin("xray_entityscanner")
@@ -130,8 +133,13 @@ function XRayPlugin:init()
             ok, lfs = pcall(require, "lfs")
         end
         if ok and lfs and lfs.dir then
+            -- Kept answers have their own rules, see xray_kept_answers.lua
+            local kept = {}
+            for _, entry in ipairs(require(plugin_path .. "xray_kept_answers").load(settings_xray_dir .. "/")) do
+                if entry.file then kept[entry.file], kept[entry.file .. ".tmp"] = true, true end
+            end
             for file in lfs.dir(settings_xray_dir) do
-                local kind = file:match("^(%a[%a_]*)_%d%d%d%d%d%d%d%d%d%d[%d_]*%.json") -- also .json.parsed and .tmp
+                local kind = not kept[file] and file:match("^(%a[%a_]*)_%d%d%d%d%d%d%d%d%d%d[%d_]*%.json") -- also .json.parsed and .tmp
                 local at = kind and tonumber(file:match("_(%d%d%d%d%d%d%d%d%d%d)"))
                 if file:find("^bg_fetch_.*%.json$") or (at and os.time() - at > 3600) then
                     os.remove(settings_xray_dir .. "/" .. file)
@@ -307,6 +315,9 @@ function XRayPlugin:destroy()
         pcall(function() self:stopCompanionPolling() end)
     end
     self:log("XRayPlugin: destroy called, marking as destroyed")
+    -- Whatever was asked is paid for: it goes on, and the answer waits for the next opening
+    local helper = self.ai_helper
+    if helper and helper.keepAnswers then helper._keeping = (helper._keeping or 0) + 1 end
     if self.cancelActiveAIRequest then
         self:cancelActiveAIRequest("Plugin destroyed")
     elseif self.ai_helper then
@@ -330,6 +341,7 @@ function XRayPlugin:destroy()
     if self.cancelTimelineRegeneration then
         pcall(function() self:cancelTimelineRegeneration() end)
     end
+    if helper and helper.keepAnswers then helper._keeping = helper._keeping - 1 end
     
     if self.active_mention_scan and self.active_mention_scan.cancel_handle then
         self.active_mention_scan.cancel_handle:cancel()
@@ -416,6 +428,16 @@ function XRayPlugin:onSaveSettings()
 end
 
 function XRayPlugin:onSuspend()
+    self._device_asleep = true
+    local helper = self.ai_helper
+    if helper and helper.keepAnswers then
+        helper:keepAnswers(function() self:pauseForSuspend() end)
+    else
+        self:pauseForSuspend()
+    end
+end
+
+function XRayPlugin:pauseForSuspend()
     if self.onTimelineSuspend then
         pcall(function() self:onTimelineSuspend() end)
     end
@@ -439,8 +461,8 @@ function XRayPlugin:onSuspend()
     if self.cancelBackgroundWork then
         pcall(function() self:cancelBackgroundWork("Device suspended") end)
     end
-    -- A chapter scan the reader started should finish after the device wakes.
-    if not (self.is_sequential_scan_active and self.active_sequential_user_requested) then
+    -- A running chapter scan finishes after the device wakes.
+    if not self.is_sequential_scan_active then
         if self.cancelActiveAIRequest then
             self:cancelActiveAIRequest("Fetch cancelled because the device suspended")
         elseif self.ai_helper then
@@ -656,10 +678,10 @@ function XRayPlugin:cancelBackgroundWork(reason)
     if self.bg_fetch_active and self.cancelActiveAIRequest then
         pcall(function() self:cancelActiveAIRequest(reason or "Background work cancelled") end)
     end
-    if self.is_sequential_scan_active and not self.active_sequential_is_manual
+    if self.is_sequential_scan_active and not self.active_sequential_is_manual and not self._device_asleep
         and not self.active_sequential_user_requested and self.cancelSequentialChapterScan then
         self:log("XRayPlugin: Cancelling background chapter scan" .. (reason and (": " .. tostring(reason)) or "."))
-        pcall(function() self:cancelSequentialChapterScan() end)
+        pcall(function() self:cancelSequentialChapterScan(true) end)
     end
     if self._unit_scan_in_progress and not self._unit_scan_manual and self._cancelUnitScanChild then
         pcall(function() self:_cancelUnitScanChild(reason or "background work cancelled") end)
@@ -700,7 +722,7 @@ function XRayPlugin:reclaimMemory(level)
             self:log("XRayPlugin: Halting background sequential prefetch due to critical memory reclaim.")
             self.active_sequential_cancelled = true
             if self.cancelSequentialChapterScan then
-                pcall(function() self:cancelSequentialChapterScan() end)
+                pcall(function() self:cancelSequentialChapterScan(true) end)
             end
         end
         if self._unit_scan_in_progress and not self._unit_scan_manual and self._cancelUnitScanChild then
@@ -743,6 +765,7 @@ function XRayPlugin:onReaderReady()
     self._cached_toc = nil
     self:clearPendingBackgroundFetch()
     self:autoLoadCache()
+    if self.loadReadingPosition then pcall(function() self:loadReadingPosition() end) end
     if self.onTimelineReaderReady then
         pcall(function() self:onTimelineReaderReady() end)
     end
@@ -777,6 +800,7 @@ function XRayPlugin:onReaderReady()
     end
     if self.syncReadingProgress then
         pcall(function() self:syncReadingProgress(self.last_pageno) end)
+        if self.considerReadingQuestion then pcall(function() self:considerReadingQuestion() end) end
     end
 
     -- Mount overlays and tap handlers immediately
@@ -1336,6 +1360,7 @@ function XRayPlugin:checkPrefetchHorizon()
     if self.destroyed or not self.ui or not self.ui.document then return end
     if self.is_sequential_scan_active then return end
     if self.isCacheOverwriteProtected and self:isCacheOverwriteProtected() then return end
+    if self.resumeKeptScan and self:resumeKeptScan() then return end
     local horizon = self.ai_helper and self.ai_helper.settings and tonumber(self.ai_helper.settings.prefetch_horizon_chapters)
     if horizon == nil then horizon = 1 end
     if horizon <= 0 then return end
@@ -1497,6 +1522,7 @@ end
 function XRayPlugin:onNetworkConnected()
     local document = self.ui and self.ui.document
     if not document then return end
+    if self.schedulePrefetchHorizon and self._reader_ready then self:schedulePrefetchHorizon(6) end -- a scan may be waiting
     self:log("XRayPlugin: onNetworkConnected fired. Scheduling series context check in 2 seconds.")
     UIManager:scheduleIn(2, function()
         if self.destroyed or not self.ui or self.ui.document ~= document then return end
@@ -1521,6 +1547,8 @@ function XRayPlugin:onNetworkConnected()
 end
 
 function XRayPlugin:onResume()
+    if self.wakeScan then self:wakeScan() end
+    if self.schedulePrefetchHorizon and self._reader_ready then self:schedulePrefetchHorizon(8) end
     if self.startCompanionPolling and self:companionAutoPullEnabled() and not self._companion_pull_polling then
         pcall(function() self:startCompanionPolling() end)
     end
@@ -1579,6 +1607,7 @@ function XRayPlugin:onDocumentPartiallyRerendered()
 end
 
 function XRayPlugin:onPageUpdate(pageno)
+    if self._device_asleep and self.wakeScan then self:wakeScan() end -- somebody is reading
     if self.destroyed or not self.ui or not self.ui.document then return end
     if self.startCompanionPolling and self:companionAutoPullEnabled() and not self._companion_pull_polling then
         pcall(function() self:startCompanionPolling() end)
@@ -1587,6 +1616,7 @@ function XRayPlugin:onPageUpdate(pageno)
     if self.syncReadingProgress then
         pcall(function() self:syncReadingProgress(pageno) end)
     end
+    if self.considerReadingQuestion and self._reader_ready then pcall(function() self:considerReadingQuestion() end) end
     local progress_page = (self.getReadingProgressPage and self:getReadingProgressPage()) or pageno
     -- Scans and chapter catch-up follow the reading page, not a temporary note jump.
     pageno = progress_page

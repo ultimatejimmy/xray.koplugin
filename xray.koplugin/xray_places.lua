@@ -399,6 +399,42 @@ function M.placeRecord(location)
     }
 end
 
+-- Whether the reader has come to `gate`. Its page was counted in the layout of that day: only the
+-- reader's own context knows how to compare it with the page of now.
+local function gate_reached(ctx, gate)
+    if ctx.is_gate_unlocked then return ctx.is_gate_unlocked(gate) and true or false end
+    local gate_chap, cur_chap = tonumber(gate.chapter_index), tonumber(ctx.chapter_index)
+    if gate_chap and cur_chap and cur_chap ~= gate_chap then return cur_chap > gate_chap end
+    local hint, page = tonumber(gate.page_hint or gate.page), tonumber(ctx.page) or 0
+    return not hint or page <= 0 or page >= hint
+end
+
+-- Places of the chapter being read whose passage is still ahead: folded name -> true
+function M:unreachedPlaces(ctx)
+    local out = {}
+    local chapter = tonumber(ctx and ctx.chapter_index)
+    for _, location in ipairs(chapter and self.locations or {}) do
+        local gate = location.visible_from
+        if type(gate) == "table" and tonumber(gate.chapter_index) == chapter and not gate_reached(ctx, gate) then
+            out[M.fold(location.name)] = true
+        end
+    end
+    return out
+end
+
+-- How many places of the chapter being read are on the map by now
+function M:placesReached(ctx)
+    local count, chapter = 0, tonumber(ctx and ctx.chapter_index)
+    for _, location in ipairs(chapter and self.locations or {}) do
+        local gate = location.visible_from
+        if type(gate) == "table" and tonumber(gate.chapter_index) == chapter and M.alreadyResolved(location)
+            and gate_reached(ctx, gate) then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 local function cache_manager(plugin)
     if plugin.cache_manager then return plugin.cache_manager end
     plugin.cache_manager = require(plugin_path .. "xray_cachemanager"):new()
@@ -417,19 +453,13 @@ function M:collectCompanionPlaces(ctx)
         if book > current_book then return end
         -- A prefetched later chapter must not put its places on the companion map yet.
         if book == current_book and type(location.visible_from) == "table" then
-            local gate = location.visible_from
-            local gate_chap = tonumber(gate.chapter_index)
-            local cur_chap = tonumber(ctx.chapter_index)
-            if gate_chap and cur_chap and cur_chap < gate_chap then return end
-            local hint = tonumber(gate.page_hint or gate.page)
-            if hint and current_page > 0 and (not gate_chap or not cur_chap or cur_chap == gate_chap) and current_page < hint then
-                return
-            end
+            if not gate_reached(ctx, location.visible_from) then return end
         end
         if book == current_book and current_page > 0 and type(location.history) == "table" then
             local earliest
             for _, item in ipairs(location.history) do
                 local page = tonumber(item and item.page)
+                if page and self.livePageOfHistory then page = tonumber(self:livePageOfHistory(item)) or page end
                 if page and (not earliest or page < earliest) then earliest = page end
             end
             if earliest and earliest > current_page then return end
@@ -556,6 +586,64 @@ function M:scheduleSilentPlaceLookup(delay)
     UIManager:scheduleIn(delay or 1, cb)
 end
 
+-- ── "Show on the map" ─────────────────────────────────────────────────────────
+
+local function say(self, key, fallback, ...)
+    local text = self.loc and self.loc.t and self.loc:t(key)
+    text = text and text ~= "" and text ~= key and text or fallback
+    return select("#", ...) > 0 and text:format(...) or text
+end
+
+function M:canShowPlaceOnMap(location)
+    return type(location) == "table" and type(location.name) == "string" and location.name ~= ""
+        and self.companionConfigured ~= nil and self:companionConfigured() and self.httpRequestAsync ~= nil
+end
+
+-- Send this very place to the page of the companion that is open. It holds everything the map
+-- needs, so it works even when the place is missing from what the page has.
+function M:showPlaceOnMap(location)
+    local UIManager = require("ui/uimanager")
+    local InfoMessage = require("ui/widget/infomessage")
+    local function tell(text) UIManager:show(InfoMessage:new{ text = text, timeout = 5 }) end
+    if not M.alreadyResolved(location) then
+        self:locateRealPlaces({ only = location })
+        if not M.alreadyResolved(location) then return end -- the lookup has said why
+    end
+    local cfg = self:companionSettings()
+    local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
+    local body = json.encode({ series_slug = ctx.slug, series_name = ctx.series_name, place = M.placeRecord(location) })
+    self:httpRequestAsync("POST", cfg.url:gsub("/+$", "") .. "/api/live/show-place", body, cfg.token, function(code, response)
+        if self.destroyed or (self.SUPERSEDED and response == self.SUPERSEDED) then return end -- tapped twice
+        if code ~= 200 then
+            if self.log then self:log("XRayPlugin: show-place failed: " .. tostring(code)) end
+            tell(code == 404 and say(self, "place_map_old_server", "X-Ray: the companion does not know this book yet, or it needs an update.")
+                or say(self, "place_map_failed", "X-Ray: the companion does not answer."))
+            return
+        end
+        local answer = response
+        if type(answer) == "string" then
+            local ok, decoded = pcall(json.decode, answer)
+            answer = ok and decoded or nil
+        end
+        if type(answer) ~= "table" or answer.page_open ~= false then
+            tell(say(self, "place_map_shown", "X-Ray: « %s » is on the companion's map.", location.name))
+            return
+        end
+        local dialog
+        dialog = require("ui/widget/buttondialog"):new{ modal = true,
+            title = say(self, "place_map_no_page", "X-Ray: no page of the companion is open. Open it now to see « %s »?", location.name),
+            buttons = { {
+                { text = say(self, "close", "Close"), callback = function() UIManager:close(dialog) end },
+                { text = say(self, "companion_open_site", "Open the website on this device"), callback = function()
+                    UIManager:close(dialog)
+                    self:openCompanionSite((self:companionAddress()))
+                end },
+            } },
+        }
+        UIManager:show(dialog)
+    end, "show_place")
+end
+
 function M:locateRealPlaces(opts)
     opts = opts or {}
     local UIManager = require("ui/uimanager")
@@ -563,8 +651,11 @@ function M:locateRealPlaces(opts)
     local lang = plugin_lang(self)
     local locations = self.locations or {}
     local pending = {}
-    for _, location in ipairs(locations) do
-        if M.needsLookup(location, opts.force) then pending[#pending + 1] = location end
+    for _, location in ipairs(opts.only and { opts.only } or locations) do
+        -- Asked by hand: those the AI could not place before get another try
+        if M.needsLookup(location, opts.force or (not opts.silent and not M.alreadyResolved(location))) then
+            pending[#pending + 1] = location
+        end
     end
     if #pending == 0 then
         if not opts.silent then

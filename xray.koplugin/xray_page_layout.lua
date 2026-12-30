@@ -178,6 +178,7 @@ function M:acknowledgePageLayout()
     self._page_markers = self._page_markers or {}
     move(data, "last_fetch_page", data.page_markers, "last_fetch_page")
     move(data, "reading_progress_page", data.page_markers, "reading_progress_page")
+    move(data, "reading_furthest_page", data.page_markers, "reading_furthest_page")
     for id, state in pairs(type(data.story_fetch_state) == "table" and data.story_fetch_state or {}) do
         if type(state) == "table" then move(state, "last_fetch_page", data.page_markers, "story:" .. tostring(id)) end
     end

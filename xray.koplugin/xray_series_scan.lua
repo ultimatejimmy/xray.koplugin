@@ -1225,7 +1225,12 @@ function M:_seriesScanProcess(job)
     end
 
     local result_file = DataStorage:getSettingsDir() .. "/xray/bg_series_scan_" .. tostring(os.time()) .. ".json"
-    local pid, err_code, err_msg = self.ai_helper:makeRequestAsync(req_params, result_file)
+    -- Paused by a closed book or by sleep: the same chapters find the answer they were waiting for
+    local ids = { "series", tostring(book.path) }
+    for _, item in ipairs(batch) do
+        table.insert(ids, tostring(item.toc_index) .. ":" .. tostring(item.chapter and item.chapter.part_index or 1) .. ":" .. tostring(item.title))
+    end
+    local pid, err_code, err_msg = self.ai_helper:makeRequestAsync(req_params, result_file, { key = table.concat(ids, "|") })
     self:log("XRayPlugin: series_scan makeRequestAsync fired")
     if not pid then
         if err_code == "error_busy" then

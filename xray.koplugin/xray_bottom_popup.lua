@@ -475,6 +475,16 @@ function XRayBottomPopup:_buildContent()
         })
     end
 
+    if sheet_kind == "location" and plugin and plugin.canShowPlaceOnMap and plugin:canShowPlaceOnMap(place_record) then
+        table.insert(raw_button_defs, {
+            label = get_loc_t("place_show_on_map", "Show on the map"),
+            cb = function()
+                UIManager:close(self)
+                UIManager:nextTick(function() plugin:showPlaceOnMap(place_record) end)
+            end,
+        })
+    end
+
     -- Past Evolution button
     local evolution_enabled = plugin and plugin.ai_helper and plugin.ai_helper.settings and plugin.ai_helper.settings.evolution_enabled ~= false
     local has_evo = evolution_enabled and (((plugin and plugin.hasEntityEvolution) and plugin:hasEntityEvolution(e))
@@ -751,6 +761,8 @@ function XRayBottomPopup:_buildContent()
             body_widget = ScrollableContainer:new{
                 dimen = Geom:new{ w = inner_w, h = body_budget },
                 show_parent = self,
+                -- A long press selects text; a drag or a swipe still scrolls
+                ignore_events = { "hold", "hold_pan", "hold_release" },
                 body,
             }
             self.cropping_widget = body_widget
@@ -820,6 +832,9 @@ function XRayBottomPopup:_buildContent()
     }
     if self.plugin and self.plugin.bindSheetLinkDialog then
         self.plugin:bindSheetLinkDialog(self, self)
+    end
+    if self.plugin and self.plugin.makeSheetSelectable then
+        self.plugin:makeSheetSelectable(self, self.popup_frame, e)
     end
 end
 

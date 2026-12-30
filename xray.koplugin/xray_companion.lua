@@ -1062,6 +1062,7 @@ function M:buildCompanionSnapshotPayload(graph, ctx, store)
     ctx = ctx or {}
     ctx.language = lang
     if self.firstPagesInChapter then ctx.first_named = self:firstPagesInChapter(ctx) end
+    if self.unreachedPlaces then ctx.unreached_places = self:unreachedPlaces(ctx) end
     if store.relocalizeRelationLabels then
         local rewritten = store:relocalizeRelationLabels(graph, lang)
         if rewritten and rewritten > 0 and ctx.slug then
@@ -1216,9 +1217,10 @@ function M:companionLacksNamed(sent)
         and type(self.entity_xp_matches) == "table" and #self.entity_xp_matches > 0
 end
 
--- How many people of the current chapter the reader has already met, and events reached
+-- How many people of the current chapter the reader has already met, and events and places reached
 function M:companionPeopleMet(ctx)
     if ctx and self.firstPagesInChapter then ctx.first_named = self:firstPagesInChapter(ctx) end
+    if ctx and self.unreachedPlaces then ctx.unreached_places = self:unreachedPlaces(ctx) end
     local chapter, met = tonumber(ctx and ctx.chapter_index), 0
     if not chapter or not self.isPositionGateUnlocked then return 0 end
     for _, character in ipairs(self.characters or {}) do
@@ -1233,6 +1235,7 @@ function M:companionPeopleMet(ctx)
         local store = self:getSeriesGraphStore()
         if store and store.eventsReached then met = met + store:eventsReached(graph, ctx) end
     end
+    if self.placesReached then met = met + self:placesReached(ctx) end
     return met
 end
 

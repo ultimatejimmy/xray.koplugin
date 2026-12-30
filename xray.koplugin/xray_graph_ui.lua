@@ -1123,6 +1123,7 @@ function M.relationSentence(self, person, other, row)
         end
         return sentence:format(other_name, lower_role(role), person_name)
     end
+    if row and row.kind == "marriage" then return sentence:format(person_name, row.term.text, other_name) end
     -- The row names what the other person is; the sentence says what the sheet character is.
     local labels = row and KIN_SENTENCE[row.role]
     local role
@@ -1131,6 +1132,8 @@ function M.relationSentence(self, person, other, row)
     else
         role = lower_role(row and row.role)
     end
+    -- A cousin can be a brother-in-law too
+    if row and row.also then role = role .. " " .. t(self, "graph_and", "and") .. " " .. row.also.text end
     return sentence:format(person_name, role, other_name)
 end
 
@@ -1165,10 +1168,11 @@ function M:showCharacterRelationships(character, opts)
         local sections = {
             { rows = {}, title = t(self, "graph_section_family", "Recorded family links (hold to change)") },
             { rows = {}, title = t(self, "graph_section_deduced", "Deduced from the family tree") },
+            { rows = {}, title = t(self, "graph_section_marriage", "By marriage, deduced from the family tree") },
             { rows = {}, title = t(self, "graph_section_other", "Other links (hold to change)") },
         }
         for _, row in ipairs(rels) do
-            local section = (row.kind == "asso" and 3) or (row.derived and 2) or 1
+            local section = (row.kind == "asso" and 4) or (row.kind == "marriage" and 3) or (row.derived and 2) or 1
             table.insert(sections[section].rows, row)
         end
         local ordered = {}
@@ -1202,9 +1206,16 @@ function M:showCharacterRelationships(character, opts)
                 end,
                 hold_callback = function()
                     if row.derived then
+                        -- Through whom: a relation by marriage is hard to follow otherwise
+                        local through = {}
+                        for i, id in ipairs(row.way and row.way.path or {}) do
+                            through[i] = graph.people[id] and graph.people[id].name or tostring(id)
+                        end
                         UIManager:show(InfoMessage:new{
                             text = M.relationSentence(self, person, other, row) .. "\n\n"
-                                .. t(self, "graph_deduced_hint", "This link is deduced from recorded parent and sibling links. To change it, change those."),
+                                .. (#through > 0 and table.concat(through, " → ") .. "\n\n" or "")
+                                .. (present(row.note) and "« " .. row.note .. " »\n\n" or "")
+                                .. t(self, "graph_deduced_hint", "This link is deduced from recorded marriages, parents and siblings. To change it, change those."),
                         })
                         return
                     end

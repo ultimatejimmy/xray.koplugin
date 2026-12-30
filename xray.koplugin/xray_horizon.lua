@@ -102,23 +102,49 @@ function M:chapterTitleAtPage(page)
     return title
 end
 
-function M:isEndMatterPage(page)
-    return self:isEndMatterTitle(self:chapterTitleAtPage(page))
+-- Titles that announce the end of a book only when no chapter follows them: a glossary or a note
+-- of the author can also open it.
+local CLOSING_TITLES = {
+    "^bibliogra", "^glossa", "^glosario", "^lexique", "^annexe", "^appendi", "^postface", "^afterword", "^nachwort",
+    "^remerciement", "^acknowledg", "^agradec", "^danksag", "^ringrazia", "^du meme auteur", "^dans la meme", "^table des", "^table of",
+    "^sommaire", "^chronolog", "^cronolog", "^note de l", "^note d", "^note", "^author.?.?.?s note", "^anmerk", "^indice", "^index",
+    "^credits", "^mentions legales", "^acheve d", "^sources", "^arbre", "^genealog", "^cartes?$", "^maps?$", "^a propos", "^about",
+    "^quatrieme de couverture",
+}
+
+function M:isClosingTitle(title)
+    if self:isEndMatterTitle(title) then return true end
+    if self.isNonNarrativeChapter and self:isNonNarrativeChapter(title) then return true end
+    local lower = foldVisitTitle(title)
+    for _, pattern in ipairs(CLOSING_TITLES) do if lower:match(pattern) then return true end end
+    return false
 end
 
-function M:firstEndMatterPage()
-    local toc = self:flatReadingToc()
-    for _, entry in ipairs(toc) do
-        if self:isEndMatterTitle(entry.title) then
-            local entry_page = tonumber(entry.page)
-            if not entry_page and entry.xpointer and self.ui and self.ui.document and self.ui.document.getPageFromXPointer then
-                pcall(function() entry_page = self.ui.document:getPageFromXPointer(entry.xpointer) end)
-                entry_page = tonumber(entry_page)
-            end
-            if entry_page then return entry_page end
-        end
+local function page_of_entry(self, entry)
+    local page = tonumber(entry.page)
+    if not page and entry.xpointer and self.ui and self.ui.document and self.ui.document.getPageFromXPointer then
+        pcall(function() page = self.ui.document:getPageFromXPointer(entry.xpointer) end)
+        page = tonumber(page)
     end
-    return nil
+    return page
+end
+
+-- Where the story is over: the first of the closing titles that no chapter follows
+function M:firstEndMatterPage()
+    local toc, first = self:flatReadingToc(), nil
+    for i = #toc, 1, -1 do
+        if not self:isClosingTitle(toc[i].title) then break end
+        if i == 1 then return nil end -- nothing but such titles: they say nothing
+        first = page_of_entry(self, toc[i]) or first
+    end
+    return first
+end
+
+function M:isEndMatterPage(page)
+    page = tonumber(page)
+    if self:isEndMatterTitle(self:chapterTitleAtPage(page)) then return true end
+    local first = page and self:firstEndMatterPage()
+    return first ~= nil and page >= first
 end
 
 function M:noteReturnPage()
@@ -184,7 +210,8 @@ end
 function M:syncReadingProgress(physical_page)
     local physical = tonumber(physical_page) or tonumber(self:getCurrentDocPage())
     if not physical then return end
-    if self.acknowledgePageLayout then self:acknowledgePageLayout() end
+    local relaid = self.acknowledgePageLayout and self:acknowledgePageLayout() or false
+    if self.noteReadingStep then self:noteReadingStep(physical, relaid) end
     local saved = self.book_data and tonumber(self.book_data.reading_progress_page) or nil
     if not self._reading_progress_page then
         self._reading_progress_page = saved or physical
@@ -219,6 +246,7 @@ function M:syncReadingProgress(physical_page)
         local pending = tonumber(self._pending_note_origin)
         local progress = tonumber(self._reading_progress_page) or physical
         if pending and physical > pending then
+            self._walking = false
             self._note_visit_anchor = pending
             self._note_visit_footnote = self._pending_note_footnote and true or false
             self._reading_progress_page = pending
@@ -235,8 +263,17 @@ function M:syncReadingProgress(physical_page)
 
     if self._note_visit_anchor then
         self._reading_progress_page = self._note_visit_anchor
+        self._reading_away = nil
+        if self.book_data and self.moveReadingPosition then
+            self.book_data.reading_away = true
+            self:saveReadingPosition()
+        end
     elseif not end_matter then
-        self._reading_progress_page = physical
+        if self.moveReadingPosition then
+            self:moveReadingPosition(physical, relaid)
+        else
+            self._reading_progress_page = physical
+        end
     end
     if self.book_data and self._reading_progress_page then
         self.book_data.reading_progress_page = self._reading_progress_page
