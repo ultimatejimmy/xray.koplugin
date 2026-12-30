@@ -1318,7 +1318,7 @@ local function entityMentionKeys(plugin, item, alias_count, allow_given)
     for _, alias in ipairs(aliases) do
         if type(alias) == "string" and alias_count[alias:lower()] == 1 then
             if allow_given then
-                if alias:find(" ", 1, true) and #alias >= 8 then
+                if alias:find(" ", 1, true) and #alias >= 8 and not utils:isTitleAlone(alias) then
                     table.insert(keys, alias)
                 end
             elseif #alias >= 4 then
@@ -1328,7 +1328,8 @@ local function entityMentionKeys(plugin, item, alias_count, allow_given)
     end
     if allow_given then
         local given = tostring(name):match("^(%S+)")
-        if given and #given >= 6 and alias_count[given:lower()] == 1 then
+        -- "Princess" in "Princess Anna" is a title: alone, it can be any princess
+        if given and #given >= 6 and alias_count[given:lower()] == 1 and not utils:isTitleAlone(given) then
             table.insert(keys, given)
         end
     end
@@ -1668,14 +1669,14 @@ function M:makeLinkedDescriptionWidget(text, opts)
     local css = "@page { margin: 0; } " .. font_css .. "html, body { margin: 0; padding: 0; line-height: 1.3; text-align: " .. align .. "; }"
         .. " p, div { margin: 0; padding: 0; }"
         .. " a { text-decoration: none; color: #000000; }"
-    self._sheet_link_targets = targets
     local plugin = self
     local function on_link(link)
         local uri = type(link) == "table"
             and tostring(link.uri or link.url or link.href or "")
             or tostring(link or "")
         local kind, index = uri:match("xray://(%a+)/(%d+)")
-        local target = index and plugin._sheet_link_targets and plugin._sheet_link_targets[tonumber(index)]
+        -- The targets of this very text: a sheet holds several, each numbering its links from 1
+        local target = index and targets[tonumber(index)]
         if target then
             if type(target) == "table" then
                 target.kind = kind or target.kind

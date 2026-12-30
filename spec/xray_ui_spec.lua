@@ -4158,6 +4158,37 @@ describe("xray_ui", function()
             assert.is_true(found)
         end)
 
+        it("does not link a title on its own", function()
+            plugin.characters = {
+                { name = "Princesse Jeanne" }, { name = "Marie de Hongrie", aliases = { "La reine", "Reine de Hongrie" } }, { name = "Clémence Reed" },
+            }
+            plugin.locations, plugin._sheet_mention_indexes = {}, nil
+            local text = "Princesse élevée par la reine. Princesse Jeanne et Clémence voient la Reine de Hongrie."
+            local html, targets = plugin:buildLinkedDescriptionHtml(text, plugin:findMentionedSheetEntities(text))
+            assert.are.equal("Princesse élevée par la reine. <a", html:sub(1, #"Princesse élevée par la reine. <a"))
+            local names = {}
+            for _, target in ipairs(targets) do table.insert(names, target.name) end
+            assert.are.same({ "Princesse Jeanne", "Clémence Reed", "Marie de Hongrie" }, names)
+        end)
+
+        it("opens what each text links to when a sheet holds several texts", function()
+            plugin.characters = { { name = "Tom Hale" }, { name = "Anna Reed" }, { name = "Mark Cole" } }
+            plugin.locations = { { name = "Old Harbour" } }
+            local opened = {}
+            plugin.openLinkedSheetTarget = function(_, target) table.insert(opened, target.kind .. " " .. target.name) end
+            local function widget(text)
+                return plugin:makeLinkedDescriptionWidget(text, { face = { size = 20 }, width = 400, height = 200 })
+            end
+            local first = widget("Tom Hale met Anna Reed and Mark Cole.")
+            local last = widget("Seen at Old Harbour.")
+            local function tap(box, uri) (box.html_link_tapped_callback or box.args.html_link_tapped_callback)({ uri = uri }) end
+            tap(first, "xray://character/1")
+            tap(first, "xray://character/3")
+            tap(last, "xray://location/1")
+            assert.are.same({ "character Tom Hale", "character Mark Cole", "location Old Harbour" }, opened)
+            plugin.openLinkedSheetTarget = nil
+        end)
+
         it("draws linked sheet text at the same pixel size as the rest of the sheet", function()
             assert.are.equal(48, plugin.linkedDescriptionFontSize({ face = { size = 48 }, font_size = 20 }))
             plugin.characters = {

@@ -44,7 +44,7 @@ local ENTITY_LOW_MEM_MAX_RETRIES = 3    -- Max retries when deferred due to low 
 local ENTITY_LOW_MEM_RETRY_DELAY = 60   -- Seconds between low-memory retries
 local ENTITY_AUTO_RETRY_DELAY = 30      -- Seconds before single auto-scan subprocess retry
 local ENTITY_BUCKET_SLICE_SIZE = 100    -- Matches processed per slice during async bucket rebuild
-local ENTITY_CACHE_LOGIC_VERSION = "v11" -- v11: names match with either apostrophe
+local ENTITY_CACHE_LOGIC_VERSION = "v12" -- v12: titles alone are not names
 local MIN_TERM_LEN = 3                  -- Minimum character length for entity terms
 local MAX_REGEX_LEN = 3000              -- SRELL regex engine safe chunk size
 
@@ -194,7 +194,7 @@ local function _isWholeWordHit(hit)
     return true
 end
 
-local PERSON_HONORIFICS = xray_utils.PERSON_HONORIFICS
+local function isTitle(low) return xray_utils.PERSON_HONORIFICS[low] == true or xray_utils.PERSON_TITLES[low] == true end
 local PERSON_STOP_WORDS = xray_utils.PERSON_STOP_WORDS
 
 local function _stripPossessive(token)
@@ -225,8 +225,8 @@ local function _derivePersonSubNames(phrase)
     local seen = {}
     local function addCandidate(candidate)
         if not candidate or #candidate < MIN_TERM_LEN then return end
-        local low = candidate:lower()
-        if PERSON_HONORIFICS[low] or PERSON_STOP_WORDS[low] or NAME_PARTICLES[low] then return end
+        local low = xray_utils:utf8Lower(candidate)
+        if isTitle(low) or PERSON_STOP_WORDS[low] or NAME_PARTICLES[low] then return end
         -- "one" in "Little one" is a common word, not a name
         if xray_utils:isLowerCaseWord(candidate) then return end
         if not seen[low] then
@@ -244,9 +244,13 @@ local function _derivePersonSubNames(phrase)
     end
     -- "Marie de Cressay" still yields the given name. The family name is often a place.
     if has_particle then
+        local after_title = false
         for _, tok in ipairs(raw_tokens) do
-            local low = tok:lower()
-            if not PERSON_HONORIFICS[low] and not NAME_PARTICLES[low] and not PERSON_STOP_WORDS[low] then
+            local low = xray_utils:utf8Lower(tok)
+            -- "Comte de Clairval": what follows is a place, not a given name
+            if after_title and NAME_PARTICLES[low] then break end
+            after_title = after_title or isTitle(low)
+            if not isTitle(low) and not NAME_PARTICLES[low] and not PERSON_STOP_WORDS[low] then
                 addCandidate(tok)
                 break
             end
@@ -254,8 +258,8 @@ local function _derivePersonSubNames(phrase)
         return derived
     end
 
-    local first_low = raw_tokens[1]:lower()
-    local has_honorific = PERSON_HONORIFICS[first_low] == true
+    local first_low = xray_utils:utf8Lower(raw_tokens[1])
+    local has_honorific = isTitle(first_low)
 
     if has_honorific and n >= 3 then
         -- e.g. "Master Peter Cratchit" -> "<Title> <FirstName>" ("Master Peter")

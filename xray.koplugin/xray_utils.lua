@@ -922,6 +922,21 @@ M.PERSON_HONORIFICS = wordSet([[
     madam madame mistress monsieur herr frau
 ]])
 
+-- Titles that name nobody alone either. Kept apart: a "Countess of X" still competes for the
+-- family name X (see _aliasClaimedByAnother), which a mere "Mrs X" does not.
+M.PERSON_TITLES = wordSet([[
+    duke duchess count countess viscount viscountess marquess marchioness baron baroness
+    emperor empress regent pope cardinal archbishop bishop abbot abbess chancellor consul
+    roi reine princesse duc duchesse comte comtesse vicomte vicomtesse marquis marquise
+    baronne empereur impératrice régent régente dauphin dauphine connétable chancelier
+    pape archevêque évêque abbé abbesse chevalier écuyer sire seigneur messire
+    monseigneur mademoiselle maître maîtresse frère sœur père mère oncle tante cousine
+    docteur capitaine colonel général
+    rey reina príncipe princesa duque duquesa conde condesa marqués marquesa señor señora
+    könig königin prinz prinzessin herzog herzogin graf gräfin kaiser kaiserin freiherr
+    principe principessa duca duchessa conte contessa marchese signor signore signora
+]])
+
 M.PERSON_STOP_WORDS = wordSet([[
     the of and in at to for from with by on old young little great first second third
     ghost spirit man woman boy girl child yet come present past future
@@ -934,11 +949,26 @@ M.PERSON_STOP_WORDS = wordSet([[
     gli suo sua uno uma seu het een zijn haar hun
 ]])
 
+local ARTICLES = wordSet("the le la les el los las il lo der die das")
+
 -- True for a lone word that is a title, pronoun, number or similar filler
 function M:isGenericNameWord(word)
     if type(word) ~= "string" then return true end
-    local low = word:gsub("['’][sS]$", ""):gsub("^%p+", ""):gsub("%p+$", ""):lower()
-    return low == "" or M.PERSON_HONORIFICS[low] == true or M.PERSON_STOP_WORDS[low] == true
+    local low = M:utf8Lower(word:gsub("['’][sS]$", ""):gsub("^%p+", ""):gsub("%p+$", ""))
+    low = low:gsub("^[ld]'", ""):gsub("^[ld]’", "") -- "l'abbesse"
+    return low == "" or M.PERSON_HONORIFICS[low] == true or M.PERSON_TITLES[low] == true or M.PERSON_STOP_WORDS[low] == true
+end
+
+-- True for a title that names nobody by itself, with or without its article: "la reine"
+function M:isTitleAlone(text)
+    if type(text) ~= "string" then return true end
+    local word = text:match("^%s*(%S+)%s*$")
+    if not word then
+        local article
+        article, word = text:match("^%s*(%a+)%s+(%S+)%s*$")
+        if not article or not ARTICLES[article:lower()] then return false end
+    end
+    return self:isGenericNameWord(word)
 end
 
 -- True when `word` was written in lower case: such a part of a name ("one" in

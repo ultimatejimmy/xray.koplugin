@@ -211,6 +211,7 @@ local specs = {
     "spec/xray_chapter_marks_spec.lua",
     "spec/xray_ai_queue_spec.lua",
     "spec/xray_adopt_people_spec.lua",
+    "spec/xray_given_name_spec.lua",
     "spec/xray_note_description_spec.lua",
     "spec/xray_fix_ai_spec.lua",
     "spec/xray_book_picker_spec.lua",

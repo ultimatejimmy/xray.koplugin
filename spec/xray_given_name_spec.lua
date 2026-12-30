@@ -47,6 +47,13 @@ describe("bare given names", function()
         assert.are.equal("Eliabel", from_title[1])
     end)
 
+    it("takes neither the title nor the place from a titled name", function()
+        assert.are.same({ "Jeanne" }, Scanner._derivePersonSubNames("Princesse Jeanne"))
+        assert.are.same({}, Scanner._derivePersonSubNames("Comte de Clairval"))
+        assert.are.same({ "Marie" }, Scanner._derivePersonSubNames("Reine Marie de Clairval"))
+        assert.are.same({}, Scanner._derivePersonSubNames("Évêque de Clairval"))
+    end)
+
     it("still scans a given name shared by two people", function()
         local plugin = plugin_with({
             { name = "Marie de Cressay", aliases = { "Damoiselle de Cressay" } },
