@@ -226,6 +226,8 @@ local specs = {
     "spec/xray_edit_clash_spec.lua",
     "spec/xray_book_versions_spec.lua",
     "spec/xray_chapter_people_spec.lua",
+    "spec/xray_page_turn_spec.lua",
+    "spec/xray_wasted_work_spec.lua",
     "spec/xray_sheet_selection_spec.lua",
     "spec/xray_chapter_events_spec.lua",
     "spec/xray_extract_budget_spec.lua",

@@ -66,6 +66,12 @@ local function edited_by_reader(person, field)
     return false
 end
 
+-- Whether verified facts settle this person's birth, be it as "not known": nothing to estimate then.
+function M.settlesBirth(index, person)
+    local entry = index and entry_of(index, person)
+    return entry ~= nil and entry.birth ~= nil
+end
+
 -- Dates and sheet fields. Returns how many people changed. Only the main name counts:
 -- aliases such as "le roi" can belong to several people.
 function M.apply(index, people)

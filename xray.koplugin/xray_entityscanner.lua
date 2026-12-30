@@ -880,6 +880,7 @@ function M:loadEntityCache(resolved_dir, expected_sig)
         self._entity_cache_file_key = attr and (tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)) or nil
     end
     log("loadEntityCache: loaded " .. tostring(#matches) .. " matches from cache")
+    if #matches > 0 and self.companionNamesFound then pcall(function() self:companionNamesFound() end) end
     if #matches > 0 and next(by_page) == nil and doc and doc.getPageFromXPointer then
         self:_scheduleRebuildEntityPageBuckets(self._entity_bucket_page_count, self._entity_bucket_render_hash)
     end
@@ -974,6 +975,40 @@ local function _entityToc(self)
         if ok and type(toc) == "table" and #toc > 0 then return toc end
     end
     return nil
+end
+
+local function _layoutKey(doc)
+    local ok_count, count = pcall(function() return doc.getPageCount and doc:getPageCount() end)
+    local ok_hash, hash = pcall(function() return doc.getDocumentRenderingHash and doc:getDocumentRenderingHash(true) end)
+    return tostring(ok_hash and hash or "") .. ":" .. tostring(ok_count and count or "")
+end
+
+-- match -> the page it is on now. `match.page` alone can belong to an earlier layout: only the
+-- chapters that were shown since have new numbers, until the whole book has been gone through.
+function M:livePagesOfMatches()
+    local doc = self.ui and self.ui.document
+    local layout = doc and _layoutKey(doc)
+    local moved = self._entity_pages_stale or self._entity_pages_partial
+        or (layout and self._entity_bucket_render_hash and layout ~= tostring(self._entity_bucket_render_hash) .. ":" .. tostring(self._entity_bucket_page_count or ""))
+    if not moved or not doc.getPageFromXPointer then
+        self._live_pages = nil
+        return function(match) return tonumber(match.page) end
+    end
+    -- Only until the whole book has new numbers, and only for the names that were asked about
+    local kept = self._live_pages
+    if not kept or kept.layout ~= layout then
+        kept = { layout = layout, pages = {} }
+        self._live_pages = kept
+    end
+    return function(match)
+        local page = kept.pages[match]
+        if page == nil then
+            local ok, found = pcall(doc.getPageFromXPointer, doc, match.start_xp)
+            page = ok and tonumber(found) or false
+            kept.pages[match] = page
+        end
+        return page or nil
+    end
 end
 
 -- Page numbers stored with each underline belong to the pagination that was
@@ -1080,8 +1115,14 @@ function M:_refreshVisibleChapterEntityPages(current_page)
     self._entity_bucket_page_count = page_count
     self._entity_bucket_render_hash = render_hash
     self._entity_pages_stale = nil
-    -- Other chapters still carry pages of the old layout until they are shown.
+    -- The other chapters still carry pages of the old layout. They get theirs in small slices once
+    -- the reader has settled: a stale page would lend its names to the page being read.
     self._entity_pages_partial = true
+    UIManager:scheduleIn(4, function()
+        if self.destroyed or not self._entity_pages_partial or not self.ui or self.ui.document ~= doc
+            or _layoutKey(doc) ~= hash_key then return end
+        self:_scheduleRebuildEntityPageBuckets(page_count, render_hash)
+    end)
     self._entity_box_cache_sig = nil
     log(string.format("visible chapter underlines refreshed: %d matches, xpointers=%s", refreshed, tostring(used_xpointers)))
     return true
@@ -1129,6 +1170,13 @@ function M:_scheduleRebuildEntityPageBuckets(target_page_count, target_render_ha
             return
         end
 
+        -- Laid out again meanwhile: these numbers are already old
+        if target_render_hash and _layoutKey(d) ~= tostring(target_render_hash) .. ":" .. tostring(target_page_count or "") then
+            self._entity_bucket_rebuilding = nil
+            self._entity_pages_stale = true
+            self._entity_box_cache_sig = nil
+            return
+        end
         self.entity_matches_by_page = new_by_page
         self._entity_bucket_page_count = target_page_count or (d.getPageCount and d:getPageCount())
         self._entity_bucket_render_hash = target_render_hash or (d.getDocumentRenderingHash and d:getDocumentRenderingHash(true))
@@ -1136,6 +1184,7 @@ function M:_scheduleRebuildEntityPageBuckets(target_page_count, target_render_ha
         self._entity_bucket_rebuilding = nil
         self._entity_pages_stale = nil
         self._entity_pages_partial = nil
+        self._live_pages = nil
         log(string.format("_scheduleRebuildEntityPageBuckets: rebuilt %d matches in %.2fs", total, os.clock() - t0))
         if self.ui.view and self.ui.view.dialog then
             UIManager:setDirty(self.ui.view.dialog, "ui")
@@ -1695,6 +1744,54 @@ function M:personClaimsBareName(entity, bare)
     return false
 end
 
+-- lone word -> who can be called so: { { entity, category }, ... }. Taking the names of everybody
+-- apart for each name of each page was most of the time a page turn took. Made again when somebody
+-- is added, renamed, or gets another name; it grows with the people of the book, not its pages.
+function M:_bareNameClaims(bare)
+    local lists = { self.characters or {}, self.historical_figures or {} }
+    local people, letters = 0, 0
+    for _, list in ipairs(lists) do
+        for _, entity in ipairs(list) do
+            people = people + 1
+            letters = letters + #tostring(entity.name or "")
+            local aliases = entity.aliases
+            if type(aliases) == "table" then
+                for i = 1, #aliases do letters = letters + 100 + #tostring(aliases[i]) end
+            end
+        end
+    end
+    local index = self._bare_name_index
+    if not index or index.people ~= people or index.letters ~= letters
+        or index.characters ~= self.characters or index.figures ~= self.historical_figures then
+        index = { people = people, letters = letters, characters = self.characters, figures = self.historical_figures, words = {} }
+        for i, list in ipairs(lists) do
+            for _, entity in ipairs(list) do
+                local claim
+                local function add(word)
+                    word = word:lower()
+                    if word == "" or word:find("%s") then return end
+                    claim = claim or { entity = entity, category = i == 1 and "character" or "historical_figure" }
+                    local claims = index.words[word]
+                    if not claims then
+                        index.words[word] = { claim }
+                    elseif claims[#claims] ~= claim then
+                        claims[#claims + 1] = claim
+                    end
+                end
+                local function add_name(name)
+                    if type(name) ~= "string" then return end
+                    add(_normalize(name))
+                    for _, part in ipairs(_derivePersonSubNames(name)) do add(part) end
+                end
+                add_name(entity.name)
+                if type(entity.aliases) == "table" then for _, alias in ipairs(entity.aliases) do add_name(alias) end end
+            end
+        end
+        self._bare_name_index = index
+    end
+    return index.words[bare:lower()] or {}
+end
+
 function M:personAppearsInChapter(entity, chapter, page)
     if type(entity) ~= "table" then return false end
     chapter = tonumber(chapter)
@@ -1723,7 +1820,10 @@ function M:personAppearsInChapter(entity, chapter, page)
     return false
 end
 
--- One bare given name, resolved for this page. ambiguous means several people still fit.
+-- One bare given name, resolved for this page: the one rule for the underlines, for a tap, and for
+-- the people of the page sent to the website. The reader's own choice comes first, then the only
+-- one who can be meant here, then the one a reader would understand (personBehindName).
+-- ambiguous means several people still fit.
 function M:resolveBarePersonMatch(text, page, start_xp)
     local bare = _bareName(text)
     if not bare then return nil, false end
@@ -1735,24 +1835,45 @@ function M:resolveBarePersonMatch(text, page, start_xp)
     if self.mentionBlockedNames then
         blocked = self:mentionBlockedNames(bare, { page = page, start_xp = start_xp }) or {}
     end
+    -- The same name comes back many times on a page, and this walks every person of the book
+    local cache, plain = self._bare_claims, next(blocked) == nil
+    if not cache or cache.characters ~= self.characters or cache.count ~= #(self.characters or {})
+        or os.time() - cache.at > 5 then
+        cache = { characters = self.characters, count = #(self.characters or {}), at = os.time(), names = {} }
+        self._bare_claims = cache
+    end
+    local place = tostring(page) .. "|" .. bare
+    local function several(list)
+        local bearers, category_of = {}, {}
+        for _, claim in ipairs(list) do
+            table.insert(bearers, claim.entity)
+            category_of[claim.entity] = claim.category
+        end
+        local meant = self.personBehindName and self:personBehindName(bare, page, start_xp, bearers)
+        if meant then return meant, false, category_of[meant] end
+        return nil, true
+    end
+    local known = plain and cache.names[place]
+    if known then
+        if known.several then return several(known.several) end
+        return known.entity, false, known.category
+    end
+    local function remember(answer)
+        if plain then cache.names[place] = answer end
+        if answer.several then return several(answer.several) end
+        return answer.entity, false, answer.category
+    end
     local claimants = {}
-    local function consider(list, category)
-        for _, entity in ipairs(list or {}) do
-            local name = entity and entity.name
-            if name and not blocked[tostring(name):lower()] and self:personClaimsBareName(entity, bare) then
-                local visible = true
-                if self.isEntityVisibleAtCurrentPosition then
-                    visible = self:isEntityVisibleAtCurrentPosition(entity, nil, page)
-                end
-                if visible then
-                    table.insert(claimants, { entity = entity, category = category })
-                end
-            end
+    for _, claim in ipairs(self:_bareNameClaims(bare)) do
+        local name = claim.entity.name
+        -- What the reader knows where they are, whatever the page of the name: one position for all
+        -- the checks of a page, else the answers already given are thrown away each time
+        if name and not blocked[tostring(name):lower()]
+            and (not self.isEntityVisibleAtCurrentPosition or self:isEntityVisibleAtCurrentPosition(claim.entity)) then
+            table.insert(claimants, claim)
         end
     end
-    consider(self.characters, "character")
-    consider(self.historical_figures, "historical_figure")
-    if #claimants == 0 then return nil, false end
+    if #claimants == 0 then return remember({}) end
 
     local chapter = self.getCurrentChapterIndex and self:getCurrentChapterIndex(page) or nil
     local in_chapter = {}
@@ -1762,13 +1883,12 @@ function M:resolveBarePersonMatch(text, page, start_xp)
         end
     end
     if #in_chapter == 1 then
-        return in_chapter[1].entity, false, in_chapter[1].category
+        return remember({ entity = in_chapter[1].entity, category = in_chapter[1].category })
     end
-    if #in_chapter > 1 then return nil, true end
-    if #claimants == 1 then
-        return claimants[1].entity, false, claimants[1].category
+    if #in_chapter == 0 and #claimants == 1 then
+        return remember({ entity = claimants[1].entity, category = claimants[1].category })
     end
-    return nil, true
+    return remember({ several = claimants })
 end
 
 function M:_isEntityAllowedByVisibility(entity, category, matched_text)
@@ -1828,6 +1948,8 @@ local function clear_stale_details_flag(self)
         log("EntityScanner: cleared stale _details_sheet_open flag (no active dialog); resuming underline painting")
     end
 end
+
+local RESOLVE_SLICE = 0.06 -- seconds of work before the page is shown without waiting any longer
 
 function M:_resolveEntityHighlightBoxes(forced_page)
     local t_resolve_start = os.clock()
@@ -1890,12 +2012,26 @@ function M:_resolveEntityHighlightBoxes(forced_page)
     local has_buckets = next(by_page) ~= nil
     local has_xp_page_api = type(doc.getPageFromXPointer) == "function"
     if has_buckets or has_xp_page_api then
-        for _, pg in ipairs({ current_page - 1, current_page, current_page + 1 }) do
-            local bucket = by_page[pg]
-            if bucket then
-                for _, m in ipairs(bucket) do
-                    table.insert(matches_to_resolve, m)
+        local view = self.ui.view
+        if has_xp_page_api and view and view.view_mode == "page" then
+            -- Only what is on the screen: one page or two, and a name that began on the page before
+            local ok_count, shown = pcall(function() return tonumber(doc:getVisiblePageCount()) end)
+            local last_page = current_page + math.max(1, ok_count and shown or 1) - 1
+            local page_of = self:livePagesOfMatches()
+            for pg = current_page - 1, last_page do
+                for _, m in ipairs(by_page[pg] or {}) do
+                    local at = page_of(m)
+                    if at and at >= current_page and at <= last_page then
+                        table.insert(matches_to_resolve, m)
+                    elseif at == current_page - 1 and m.end_xp then
+                        local ok_end, ends = pcall(doc.getPageFromXPointer, doc, m.end_xp)
+                        if ok_end and tonumber(ends) and ends >= current_page then table.insert(matches_to_resolve, m) end
+                    end
                 end
+            end
+        else
+            for pg = current_page - 1, current_page + 1 do
+                for _, m in ipairs(by_page[pg] or {}) do table.insert(matches_to_resolve, m) end
             end
         end
         if #matches_to_resolve == 0 and self.entity_xp_matches and #self.entity_xp_matches > 0 then
@@ -1921,6 +2057,7 @@ function M:_resolveEntityHighlightBoxes(forced_page)
     local resolve_gen = (self._entity_resolve_gen or 0) + 1
     self._entity_resolve_gen = resolve_gen
     self._entity_resolving = true
+    self._entity_resolve_late = nil
     self._entity_resolve_page = current_page
     self._entity_resolve_sig = sig
 
@@ -1964,17 +2101,32 @@ function M:_resolveEntityHighlightBoxes(forced_page)
                 resolved = stash
             end
         elseif #resolved > 0 then
-            self._entity_underline_page_stash = self._entity_underline_page_stash or {}
-            self._entity_underline_page_stash[current_page] = resolved
+            self._entity_underline_page_stash = { [current_page] = resolved }
         end
 
         local had_boxes = self.entity_boxes and #self.entity_boxes > 0
         self.entity_boxes = resolved
         self._entity_boxes_page = #resolved > 0 and current_page or nil
         self._entity_boxes_count = #resolved
-        if #resolved > 0 or (had_boxes and #resolved == 0) then
+        if self._entity_resolve_late then
+            -- The page is on the screen already: refresh only where the underlines go
+            self._entity_resolve_late = nil
+            if #resolved > 0 and self.ui and self.ui.view then
+                local x0, y0, x1, y1 = math.huge, math.huge, 0, 0
+                for _, box in ipairs(resolved) do
+                    x0, y0 = math.min(x0, box.x), math.min(y0, box.y)
+                    x1, y1 = math.max(x1, box.x + box.w), math.max(y1, box.y + box.h)
+                end
+                local margin = Screen:scaleBySize(6)
+                local Geom = require("ui/geometry")
+                UIManager:setDirty(self.ui.view.dialog or self.ui, function()
+                    return "ui", Geom:new{ x = math.max(0, x0 - margin), y = math.max(0, y0 - margin),
+                        w = x1 - x0 + 2 * margin, h = y1 - y0 + 2 * margin }
+                end)
+            end
+        elseif not self._entity_painting and (#resolved > 0 or had_boxes) then
             UIManager:setDirty(nil, "ui")
-        end
+        end -- inside a paint they are drawn right away, with the page itself
         if #resolved > 0 or not self.entity_xp_matches or #self.entity_xp_matches == 0 then
             self._entity_box_cache_sig = sig
             self._entity_empty_sig = nil
@@ -1991,7 +2143,8 @@ function M:_resolveEntityHighlightBoxes(forced_page)
             (os.clock() - t_resolve_start) * 1000))
     end
 
-    local function resolve_step()
+    local resolve_step
+    resolve_step = function()
         if self.destroyed then
             self._entity_resolving = false
             return
@@ -1999,6 +2152,14 @@ function M:_resolveEntityHighlightBoxes(forced_page)
         if self._entity_resolve_gen ~= resolve_gen then return end
         local t0 = os.clock()
         while resolve_idx <= #matches_to_resolve do
+            -- The page does not wait: what is not ready in time comes just after it
+            if self._entity_painting or self._entity_resolve_late then
+                if os.clock() - t0 > RESOLVE_SLICE and UIManager.scheduleIn then
+                    self._entity_resolve_late = true
+                    UIManager:scheduleIn(0.01, resolve_step)
+                    return
+                end
+            end
             local match = matches_to_resolve[resolve_idx]
             local t_lookup = os.clock()
             local entity = self:_findEntityByNameAndCategory(match.entity_name, match.category)
@@ -2317,8 +2478,7 @@ end
 function M:stashEntityUnderlineBoxes()
     local page = _getCurrentPage(self)
     if self.entity_boxes and #self.entity_boxes > 0 and page then
-        self._entity_underline_page_stash = self._entity_underline_page_stash or {}
-        self._entity_underline_page_stash[page] = self.entity_boxes
+        self._entity_underline_page_stash = { [page] = self.entity_boxes }
     end
 end
 
@@ -2383,6 +2543,9 @@ function M:clearEntityUnderlines()
     self.entity_matches_by_page = nil
     self._entity_box_cache_sig = nil
     self._entity_underline_page_stash = nil
+    -- Everything made to answer quickly goes with them
+    for _, key in ipairs({ "_bare_name_index", "_bare_claims", "_full_names", "_first_pages", "_known_on_page", "_visibility_cache",
+        "_visibility_cache_key", "_live_pages", "_entity_name_index" }) do self[key] = nil end
     if self.ui and self.ui.view and self.ui.view.dialog then
         UIManager:setDirty(self.ui.view.dialog, "ui")
     end
@@ -2462,7 +2625,6 @@ function M:_drawEntityUnderlines(bb)
         self._entity_box_cache_sig = nil
         self._entity_empty_sig = nil
         self._entity_empty_page = nil
-        UIManager:setDirty(nil, "ui")
     elseif not self._entity_resolving and self._entity_boxes_page and self._entity_boxes_page ~= paint_page then
         self._entity_box_cache_sig = nil
         self._entity_empty_sig = nil
@@ -2470,7 +2632,13 @@ function M:_drawEntityUnderlines(bb)
     elseif self._entity_resolving and resolving_page == paint_page then
         return
     end
-    self:_resolveEntityHighlightBoxes(paint_page)
+    self._entity_painting = true
+    local ok_boxes, err_boxes = pcall(self._resolveEntityHighlightBoxes, self, paint_page)
+    self._entity_painting = nil
+    if not ok_boxes then
+        self._entity_resolving = false
+        error(err_boxes, 0)
+    end
     if self._entity_last_paint_page ~= paint_page then
         self._entity_last_paint_page = paint_page
         log(string.format("underline paint page=%s boxes=%s box_page=%s resolving=%s resolving_page=%s",

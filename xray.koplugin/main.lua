@@ -1801,6 +1801,17 @@ function XRayPlugin:onPageUpdate(pageno)
         return 
     end
 
+    -- The title page of a part holds no story. Asking for it made the AI read the chapters before
+    -- it once more.
+    if self.isTocChapterContainer then
+        for i, entry in ipairs(toc) do
+            if entry.title == chapter_title and entry.page == chapter_page and self:isTocChapterContainer(entry, toc, i) then
+                log_auto_once("title page of a part -> skip")
+                return
+            end
+        end
+    end
+
     -- Check if it's already populated in the timeline data
     local is_populated = false
     local norm_title = self:normalizeChapterName(chapter_title)

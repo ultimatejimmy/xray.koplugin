@@ -2683,14 +2683,18 @@ function SeriesGraph:relocalizeRelationLabels(graph, lang)
             changed = changed + 1
         end
     end
+    local links_of = {}
+    for _, asso in ipairs(graph.associations or {}) do
+        local key = pair_key(asso.from, asso.to)
+        links_of[key] = links_of[key] or {}
+        table.insert(links_of[key], asso)
+    end
     for _, entry in utils.sortedPairs(graph.pair_labels or {}) do
         local sex = nil
-        for _, asso in ipairs(graph.associations or {}) do
-            if (asso.from == entry.a and asso.to == entry.b) or (asso.from == entry.b and asso.to == entry.a) then
-                local holder = graph.people and graph.people[asso.from]
-                if holder and holder.sex then sex = holder.sex end
-                if kinship_asso_role(asso.rela) then break end
-            end
+        for _, asso in ipairs(entry.a and entry.b and links_of[pair_key(entry.a, entry.b)] or {}) do
+            local holder = graph.people and graph.people[asso.from]
+            if holder and holder.sex then sex = holder.sex end
+            if kinship_asso_role(asso.rela) then break end
         end
         local kept, seen = {}, {}
         for _, aspect in ipairs(entry.aspects or {}) do

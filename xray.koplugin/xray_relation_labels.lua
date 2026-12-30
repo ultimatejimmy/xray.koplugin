@@ -335,8 +335,22 @@ function M.localizeAspect(text, lang, sex)
     return label_for(key, lang) or text
 end
 
+-- The same few hundred labels come back for every link, several times for each update of the website
+local localized_labels, localized_count = {}, 0
+local LABELS_KEPT = 800
+
 function M.localize(text, lang, sex)
     if type(text) ~= "string" then return text end
+    local key = tostring(lang) .. "|" .. tostring(sex) .. "|" .. text
+    local known = localized_labels[key]
+    if known then return known end
+    if localized_count >= LABELS_KEPT then localized_labels, localized_count = {}, 0 end
+    known = M.localizeNow(text, lang, sex)
+    localized_labels[key], localized_count = known, localized_count + 1
+    return known
+end
+
+function M.localizeNow(text, lang, sex)
     local parts, seen, out = {}, {}, {}
     for part in text:gmatch("[^/]+") do
         local aspect = trim(part)

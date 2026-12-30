@@ -274,11 +274,12 @@ end
 function M:knownPeopleForLookup(passage)
     local present, others = {}, {}
     local folded = utils:utf8Lower(utils.foldApostrophes(tostring(passage or "")))
+    local named = RichFields.mentionFinder(passage, self.characters)
     for _, person in ipairs(self.characters or {}) do
         if type(person.name) == "string" and (not self.isEntityVisibleAtCurrentPosition or self:isEntityVisibleAtCurrentPosition(person)) then
             local title = title_key(person.occupation)
             local titled = #title >= 8 and folded:find(utils:utf8Lower(title), 1, true) ~= nil
-            if #present < 14 and (titled or RichFields.entityMentionedInText(person, passage, self.characters)) then
+            if #present < 14 and (titled or named(person)) then
                 table.insert(present, person)
             elseif #others < 150 then
                 table.insert(others, person.name)

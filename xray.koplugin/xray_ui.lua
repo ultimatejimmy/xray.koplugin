@@ -1162,22 +1162,37 @@ function M:findRelatedEntities(text, exclude_name, source_entity)
 
     -- Check if a term appears in the text surrounded by non-word characters.
     -- Pads the text so names at the very start/end of a string also match.
+    local padded_text = " " .. lower_text .. " "
     local function termFound(term)
         if not term or #term < 2 then return false end
-        local escaped = term:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
-        return (" " .. lower_text .. " "):find("[^%w]" .. escaped:lower() .. "[^%w]") ~= nil
+        local low = term:lower()
+        if not lower_text:find(low, 1, true) then return false end
+        local escaped = low:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
+        return padded_text:find("[^%w]" .. escaped .. "[^%w]") ~= nil
+    end
+    -- Whether any name of the entry stands in the text at all. Nearly none of the book's entries
+    -- do, and the questions below cost far more than this one.
+    local function anyNameInText(item)
+        if type(item.name) == "string" and lower_text:find(item.name:lower(), 1, true) then return true end
+        for _, alias in ipairs(type(item.aliases) == "table" and item.aliases or {}) do
+            if type(alias) == "string" and lower_text:find(alias:lower(), 1, true) then return true end
+        end
+        for _, entry in ipairs(type(item.name_history) == "table" and item.name_history or {}) do
+            if type(entry.name) == "string" and lower_text:find(entry.name:lower(), 1, true) then return true end
+        end
+        return false
     end
 
     local function scanList(list, type_name)
         if not list then return end
         for _, item in ipairs(list) do
-            local pass_story = true
-            if target_story_id then
+            local pass_story = anyNameInText(item)
+            if pass_story and target_story_id then
                 local it_st = item.story_id or (self.resolveEntityStory and self:resolveEntityStory(item))
                 if it_st ~= target_story_id then pass_story = false end
             end
-            local pass_vis = not self.isEntityVisibleAtCurrentPosition or self:isEntityVisibleAtCurrentPosition(item)
-            local name = (self.getDisplayName and self:getDisplayName(item)) or item.name
+            local pass_vis = pass_story and (not self.isEntityVisibleAtCurrentPosition or self:isEntityVisibleAtCurrentPosition(item))
+            local name = pass_vis and (self.getDisplayName and self:getDisplayName(item)) or item.name
             if item ~= source_entity and pass_story and pass_vis and name and not seen[name:lower()] then
                 local found = false
 
@@ -1573,6 +1588,8 @@ function M:attachSheetLinks(opts, entity, sheet_opts)
     return opts
 end
 
+local WIDGET_PARTS = { "_added_widgets", "movable", "htmlbox_widget", "buttontable", "args" }
+
 -- ScrollHtmlWidget indexes self.dialog while the reader scrolls or taps.
 -- Sheet widgets are built before their dialog exists, so the host is attached afterwards.
 function M:bindSheetLinkDialog(node, dialog)
@@ -1584,14 +1601,10 @@ function M:bindSheetLinkDialog(node, dialog)
         if item.type == "ScrollHtmlWidget" or (item.htmlbox_widget and item.html_link_tapped_callback) then
             item.dialog = dialog
         end
-        for key, value in pairs(item) do
-            if key ~= "parent" and key ~= "dialog" and type(value) == "table" then
-                walk(value)
-            end
-        end
-        for _, child in ipairs(item) do
-            walk(child)
-        end
+        -- Only what is drawn. A widget also points at the plugin, and through it at the whole book
+        -- and at KOReader itself: following everything took most of the time a sheet needs to open.
+        for _, key in ipairs(WIDGET_PARTS) do walk(item[key]) end
+        for _, child in ipairs(item) do walk(child) end
     end
     walk(node)
 end

@@ -6,6 +6,7 @@
 ]]
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local utils = require(plugin_path .. "xray_utils")
 
 local M = {}
 
@@ -38,8 +39,12 @@ local function present(val)
 end
 
 local function norm(s)
-    s = trim(s):lower()
-    s = s:gsub("’", "'"):gsub("%s+", " ")
+    if type(s) ~= "string" then return "" end
+    -- Most names need none of these: looking first makes no new string
+    if s:find("^%s") or s:find("%s$") then s = trim(s) end
+    s = s:lower()
+    if s:find("’", 1, true) then s = s:gsub("’", "'") end
+    if s:find("%s%s") or s:find("[\t\n\r\v\f]") then s = s:gsub("%s+", " ") end
     return s
 end
 
@@ -824,20 +829,29 @@ function M.encodeJson(obj)
     return "{" .. table.concat(parts, ",") .. "}"
 end
 
-function M.mapMomentCharacters(moments, people)
+-- name or alias -> id. A name goes before an alias.
+local function people_by_name(people)
+    local index, by_alias = {}, {}
+    for id, person in utils.sortedPairs(people or {}) do
+        local key = norm(person.name)
+        index[key] = index[key] or id
+        for _, alias in ipairs(person.aliases or {}) do
+            key = norm(alias)
+            by_alias[key] = by_alias[key] or id
+        end
+    end
+    for key, id in pairs(by_alias) do index[key] = index[key] or id end
+    return index
+end
+
+-- `index`: see people_by_name, made here when it is not given
+function M.mapMomentCharacters(moments, people, index)
+    index = index or people_by_name(people)
     local mapped = {}
     for _, moment in ipairs(moments or {}) do
         local ids = {}
         for _, name in ipairs(moment.characters or {}) do
-            local found
-            local want = norm(name)
-            for id, person in pairs(people or {}) do
-                if norm(person.name) == want then found = id; break end
-                for _, alias in ipairs(person.aliases or {}) do
-                    if norm(alias) == want then found = id; break end
-                end
-                if found then break end
-            end
+            local found = index[norm(name)]
             table.insert(ids, found and ("@" .. tostring(found):gsub("@", "") .. "@") or name)
         end
         table.insert(mapped, {
@@ -856,6 +870,7 @@ function M.buildSidecar(graph, ctx)
     ctx = ctx or {}
     local books = {}
     local narratives = graph.chapter_narratives or {}
+    local by_name = people_by_name(graph.people)
     local by_book = {}
     for _, narrative in pairs(narratives) do
         if type(narrative) == "table" then
@@ -883,7 +898,7 @@ function M.buildSidecar(graph, ctx)
                     location = narrative.location or narrative.place,
                     note = narrative.note,
                     sourceQuote = narrative.source_quote,
-                    moments = M.mapMomentCharacters(narrative.moments, graph.people),
+                    moments = M.mapMomentCharacters(narrative.moments, graph.people, by_name),
                     travels = narrative.travels or {},
                     reached_only = narrative.reached_only,
                 },
@@ -1141,8 +1156,14 @@ function M:estimateMissingBirths(opts)
     local pending = {}
     local filled_people = {}
     local filled = 0
+    -- Saving puts verified facts back. Estimating what they call unknown would start again for
+    -- ever, with the whole book written each time.
+    local Facts = require(plugin_path .. "xray_reference_facts")
+    local ok_facts, facts = pcall(function() return Facts.forSeries(self.book_data and self.book_data.series_slug) end)
+    facts = ok_facts and facts or nil
     for _, character in ipairs(self.characters or {}) do
-        if type(character) == "table" and present(character.name) and not present(character.birth_date) then
+        if type(character) == "table" and present(character.name) and not present(character.birth_date)
+            and not Facts.settlesBirth(facts, character) then
             if M.estimateBirthFromAge(character, year) then
                 filled = filled + 1
                 filled_people[#filled_people + 1] = character
@@ -1226,7 +1247,10 @@ function M:scheduleReadingEnrichment()
             pcall(function() self:scheduleCompanionSync() end)
         end
         self._reading_enrichment_running = false
-        if filled > 0 and remaining > 0 and not self.destroyed then
+        -- Another round only while it gets somewhere, whatever undoes its work
+        local before = self._births_remaining
+        self._births_remaining = remaining
+        if filled > 0 and remaining > 0 and (not before or remaining < before) and not self.destroyed then
             UIManager:scheduleIn(8, function()
                 if not self.destroyed and self.scheduleReadingEnrichment then
                     self:scheduleReadingEnrichment()
@@ -1240,33 +1264,34 @@ local function fold_text(value)
     return norm(value)
 end
 
-local function text_mentions(haystack, needle)
-    needle = fold_text(needle)
-    if needle == "" or #needle < 3 then return false end
-    return haystack:find(needle, 1, true) ~= nil
-end
-
-local function alias_hidden_by_longer_name(haystack, alias, entities)
-    alias = fold_text(alias)
+-- Says which of `entities` a text names. The text and the full names it holds are prepared once:
+-- they were converted again for each of a thousand entries, and that froze the screen before a scan.
+local function mention_finder(text, entities)
+    local haystack = fold_text(text)
+    local full_names = {}
     for _, other in ipairs(entities or {}) do
         local full = fold_text(other.name)
-        if full ~= "" and full ~= alias and full:find(alias, 1, true) and haystack:find(full, 1, true) then
-            return true
-        end
+        if full ~= "" and haystack:find(full, 1, true) then full_names[#full_names + 1] = full end
     end
-    return false
-end
-
-local function entity_mentioned(haystack, entity, entities)
-    if type(entity) ~= "table" then return false end
-    if text_mentions(haystack, entity.name) then return true end
-    for _, alias in ipairs(entity.aliases or {}) do
-        if text_mentions(haystack, alias) and not alias_hidden_by_longer_name(haystack, alias, entities) then
-            return true
+    -- "Anna" in "Anna Reed" is not another Anna
+    local function hidden_by_longer_name(alias)
+        for _, full in ipairs(full_names) do
+            if full ~= alias and full:find(alias, 1, true) then return true end
         end
+        return false
     end
-    return false
+    return function(entity)
+        if type(entity) ~= "table" then return false end
+        local name = fold_text(entity.name)
+        if #name >= 3 and haystack:find(name, 1, true) then return true end
+        for _, alias in ipairs(entity.aliases or {}) do
+            alias = fold_text(alias)
+            if #alias >= 3 and haystack:find(alias, 1, true) and not hidden_by_longer_name(alias) then return true end
+        end
+        return false
+    end
 end
+M.mentionFinder = mention_finder
 
 local function missing_fields(character)
     local fields = {}
@@ -1282,7 +1307,7 @@ end
 
 -- Ask only for sheet fields that are still empty, and only for people named here.
 function M.missingSheetFieldsNote(plugin, chapter_text)
-    local haystack = fold_text(chapter_text)
+    local mentioned = mention_finder(chapter_text, plugin and plugin.characters)
     local lines = {
         "MISSING SHEET FIELDS:",
         "- Return a character_profiles entry only for a person listed below, and only for the listed fields that THIS chapter supports.",
@@ -1291,7 +1316,7 @@ function M.missingSheetFieldsNote(plugin, chapter_text)
     }
     local listed = 0
     for _, character in ipairs((plugin and plugin.characters) or {}) do
-        if entity_mentioned(haystack, character, plugin.characters) then
+        if mentioned(character) then
             local fields = missing_fields(character)
             if #fields > 0 then
                 listed = listed + 1
@@ -1306,7 +1331,7 @@ function M.missingSheetFieldsNote(plugin, chapter_text)
 end
 
 function M.entityMentionedInText(entity, chapter_text, entities)
-    return entity_mentioned(fold_text(chapter_text), entity, entities)
+    return mention_finder(chapter_text, entities)(entity)
 end
 
 -- Mixin wrappers used by fetch / scan / UI.

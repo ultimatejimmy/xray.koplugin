@@ -941,6 +941,7 @@ end
 
 local function showBottomPopup(plugin, entity, opts)
     if not entity then return end
+    local started = os.clock()
     if plugin.active_details_dialog then
         UIManager:close(plugin.active_details_dialog)
         plugin.active_details_dialog = nil
@@ -1022,6 +1023,7 @@ local function showBottomPopup(plugin, entity, opts)
     plugin.active_details_dialog = popup
     plugin._details_sheet_open = true
     UIManager:show(popup)
+    if plugin.log then plugin:log(string.format("XRayPlugin: Sheet built in %.0f ms", (os.clock() - started) * 1000)) end
 end
 
 local function shouldUseBottomPopup(plugin, opts)

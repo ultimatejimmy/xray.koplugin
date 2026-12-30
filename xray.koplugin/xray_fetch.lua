@@ -169,6 +169,25 @@ function M:stopBackgroundAIForManualRequest()
     return not (self.ai_helper and self.ai_helper._async_child_pid)
 end
 
+-- Whether the timeline tells this chapter: { title, page, index in `toc` }. The page of an event
+-- belongs to the layout it was made in, so it only tells apart chapters of the same name. Else a
+-- scanned chapter looked missing after a change of layout, and was sent to the AI, and paid for, again.
+function M:chapterHasEvent(entry, toc)
+    local norm = self:normalizeChapterName(entry.title)
+    local namesakes = 0
+    for _, other in ipairs(toc or {}) do
+        if self:normalizeChapterName(other.title or "") == norm then namesakes = namesakes + 1 end
+    end
+    local number = self.narrativeChapterForTocIndex and self:narrativeChapterForTocIndex(entry.index)
+    for _, ev in ipairs(self.timeline or {}) do
+        if self:normalizeChapterName(ev.chapter or "") == norm
+            and (not ev.page or ev.page == entry.page or namesakes <= 1 or (number and tonumber(ev.chapter_index) == number)) then
+            return true
+        end
+    end
+    return false
+end
+
 local function sanitizeMetadata(val)
     return utils:sanitizeMetadata(val)
 end
@@ -992,21 +1011,16 @@ warn(msg)
                 local entry = toc[i]
                 if entry.page and entry.page <= current_page then
                     if not is_anthology or not current_story or (entry.page >= current_story.start_page and entry.page <= (current_story.end_page or current_page)) then
-                        if not self:isNonNarrativeChapter(entry.title) then
-                            table.insert(candidate_chapters, entry)
+                        if not self:isNonNarrativeChapter(entry.title)
+                            and not (self.isTocChapterContainer and self:isTocChapterContainer(entry, toc, i)) then
+                            table.insert(candidate_chapters, { title = entry.title, page = entry.page, index = i })
                             if #candidate_chapters >= 3 then break end
                         end
                     end
                 end
             end
             for _, entry in ipairs(candidate_chapters) do
-                local norm = self:normalizeChapterName(entry.title)
-                local found = false
-                for _, ev in ipairs(self.timeline or {}) do
-                    if self:normalizeChapterName(ev.chapter or "") == norm then
-                        if not ev.page or ev.page == entry.page then found = true; break end
-                    end
-                end
+                local found = self:chapterHasEvent(entry, toc)
                 if not found then
                     is_repair_mode = true
                     if not first_missing_page or entry.page < first_missing_page then
@@ -3781,8 +3795,9 @@ function M:buildChapterPresenceNotes(story_id, chapter_text)
     local RichFields = require(plugin_path .. "xray_rich_fields")
     local lines = { "PRESENT IN THIS CHAPTER:" }
     local chars = story_entities(self, self.characters, story_id)
+    local named = RichFields.mentionFinder(chapter_text, chars)
     for _, c in ipairs(chars) do
-        if RichFields.entityMentionedInText(c, chapter_text, chars) then
+        if named(c) then
             local role, status, desc
             if self.resolveEntityState then
                 role, status, desc = self:resolveEntityState(c)
@@ -3794,8 +3809,9 @@ function M:buildChapterPresenceNotes(story_id, chapter_text)
         end
     end
     local locs = story_entities(self, self.locations, story_id)
+    named = RichFields.mentionFinder(chapter_text, locs)
     for _, l in ipairs(locs) do
-        if RichFields.entityMentionedInText(l, chapter_text, locs) then
+        if named(l) then
             local desc = l.description
             if self.resolveEntityState then
                 local _, _, resolved = self:resolveEntityState(l)
@@ -3805,8 +3821,9 @@ function M:buildChapterPresenceNotes(story_id, chapter_text)
         end
     end
     local terms = story_entities(self, self.terms, story_id)
+    named = RichFields.mentionFinder(chapter_text, terms)
     for _, t in ipairs(terms) do
-        if RichFields.entityMentionedInText(t, chapter_text, terms) then
+        if named(t) then
             local desc = t.description or t.definition
             if self.resolveEntityState then
                 local _, _, resolved = self:resolveEntityState(t)
@@ -5464,10 +5481,19 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         local title = props.title or "Book"
         local author = props.authors or props.author or "Author"
         local manifest_story_id = (self.isAnthologyMode and self:isAnthologyMode() and batch_items[1]) and batch_items[1].story_id or nil
+        if not batch_items._notes then
+            local batch_text = {}
+            for _, bi in ipairs(batch_items) do table.insert(batch_text, bi.text or "") end
+            batch_items._notes = self.buildChapterPresenceNotes and self:buildChapterPresenceNotes(manifest_story_id, table.concat(batch_text, "\n")) or ""
+            -- The rest of the request in another step, so that a page can be turned in between
+            UIManager:scheduleIn(0, function()
+                if self.destroyed or self.active_sequential_cancelled or not self.is_sequential_scan_active then return end
+                processNext(busy_retries)
+            end)
+            return
+        end
         local manifest = self:buildCompactEntityManifest(manifest_story_id)
-        local batch_text = {}
-        for _, bi in ipairs(batch_items) do table.insert(batch_text, bi.text or "") end
-        local chapter_context = self.buildChapterPresenceNotes and self:buildChapterPresenceNotes(manifest_story_id, table.concat(batch_text, "\n")) or ""
+        local chapter_context = batch_items._notes
         if self.knownLinksNote then
             local ok_links, links = pcall(function() return self:knownLinksNote(batch_items) end)
             if ok_links and links ~= "" then chapter_context = chapter_context .. "\n\n" .. links end

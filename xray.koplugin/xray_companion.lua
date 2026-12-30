@@ -19,6 +19,8 @@ local Gedcom = require(plugin_path .. "xray_gedcom")
 local M = {}
 
 M.SUPERSEDED = "superseded"
+-- What the lists of the chapters hold: 1 people, 2 people and places. A new number sends them again.
+M.NAMED_LISTS = 2
 
 local function t(self, key, fallback)
     if self.loc and self.loc.t then
@@ -1056,20 +1058,56 @@ function M:ensureCompanionGraph()
     return graph, ctx, store
 end
 
-function M:buildCompanionSnapshotPayload(graph, ctx, store)
+-- Long work in short steps: `work(pause)` calls pause() where the screen may be drawn and a page
+-- turned. `on_stop(reason)` when it could not finish: closed book, or an error.
+local STEP_GAP = 0.02
+function M:runInSteps(work, on_stop)
+    local document = self.ui and self.ui.document
+    local thread = coroutine.create(function() work(coroutine.yield) end)
+    local function step()
+        if self.destroyed or (document and (not self.ui or self.ui.document ~= document)) then
+            if on_stop then on_stop("destroyed") end
+            return
+        end
+        local ok, err = coroutine.resume(thread)
+        if not ok then
+            if on_stop then on_stop(err) end
+        elseif coroutine.status(thread) ~= "dead" then
+            UIManager:scheduleIn(STEP_GAP, step)
+        end
+    end
+    UIManager:scheduleIn(0, step)
+end
+
+-- Which edits of the website the graph contains now
+function M:companionEditMarks(ctx)
+    return {
+        applied = self.appliedCompanionEdits and self:appliedCompanionEdits(ctx.slug) or nil,
+        failed = self.failedCompanionEdits and self:failedCompanionEdits(ctx.slug) or nil,
+    }
+end
+
+-- `made`: what the caller has already, and how to pause: { snap, edits, pause }
+function M:buildCompanionSnapshotPayload(graph, ctx, store, made)
+    made = made or {}
+    local pause = made.pause or function() end
     store = store or SeriesGraph:new()
     local lang = self.loc and self.loc.getLanguage and self.loc:getLanguage() or "en"
     ctx = ctx or {}
     ctx.language = lang
-    if self.firstPagesInChapter then ctx.first_named = self:firstPagesInChapter(ctx) end
-    if self.unreachedPlaces then ctx.unreached_places = self:unreachedPlaces(ctx) end
-    if store.relocalizeRelationLabels then
-        local rewritten = store:relocalizeRelationLabels(graph, lang)
-        if rewritten and rewritten > 0 and ctx.slug then
-            store:save(ctx.slug, graph)
+    local snap, edits = made.snap, made.edits
+    if not snap then
+        if self.firstPagesInChapter then ctx.first_named = self:firstPagesInChapter(ctx) end
+        if self.unreachedPlaces then ctx.unreached_places = self:unreachedPlaces(ctx) end
+        if store.relocalizeRelationLabels then
+            local rewritten = store:relocalizeRelationLabels(graph, lang)
+            if rewritten and rewritten > 0 and ctx.slug then
+                store:save(ctx.slug, graph)
+            end
         end
+        snap = store:snapshotAt(graph, ctx)
     end
-    local snap = store:snapshotAt(graph, ctx)
+    edits = edits or self:companionEditMarks(ctx)
     local mention = (lang == "fr") and "Première mention" or "First mention"
     local ged = Gedcom.write(snap, {
         source = ctx.series_name or ctx.slug,
@@ -1077,10 +1115,13 @@ function M:buildCompanionSnapshotPayload(graph, ctx, store)
         note = string.format("X-Ray snapshot at book %s, chapter %s.",
             tostring(ctx.book_index or 1), tostring(ctx.chapter_index or 1)),
     })
+    pause()
     if self.collectCompanionPlaces then
         ctx.places = self:collectCompanionPlaces(ctx)
     end
+    pause()
     local sidecar = RichFields.buildSidecar(snap, ctx)
+    pause()
     local named = false
     if self.addNamedPeople then
         local ok, done = pcall(function() return self:addNamedPeople(sidecar, snap.people, ctx) end)
@@ -1094,8 +1135,8 @@ function M:buildCompanionSnapshotPayload(graph, ctx, store)
     payload.sidecar = sidecar
     payload.vis_sig = M.companionVisibilitySignature(snap)
     -- Read together with the graph: this snapshot contains the edits up to here.
-    payload.applied_edits = self.appliedCompanionEdits and self:appliedCompanionEdits(ctx.slug) or nil
-    payload.failed_edits = self.failedCompanionEdits and self:failedCompanionEdits(ctx.slug) or nil
+    payload.applied_edits = edits.applied
+    payload.failed_edits = edits.failed
     return payload, snap
 end
 
@@ -1213,7 +1254,7 @@ end
 
 -- Whether the website has no list of the people named in the chapters, while it can now be made
 function M:companionLacksNamed(sent)
-    return sent ~= nil and not sent.named and self.addNamedPeople ~= nil
+    return sent ~= nil and sent.named ~= M.NAMED_LISTS and self.addNamedPeople ~= nil
         and type(self.entity_xp_matches) == "table" and #self.entity_xp_matches > 0
 end
 
@@ -1239,6 +1280,36 @@ function M:companionPeopleMet(ctx)
     return met
 end
 
+-- KOReader writes an empty table as {} unless it is marked as a list
+function M.emptyList() return setmetatable({}, { __is_luajson_array = true, __jsontype = "array" }) end
+
+-- For the website: who is named on the page being read. See peopleOnPage.
+function M:addPagePeople(payload, ctx)
+    if not self.peopleOnPage or not self.getSeriesGraphStore then return end
+    local ok, err = pcall(function()
+        local graph, store = self._series_graph, self:getSeriesGraphStore()
+        if type(graph) ~= "table" or type(graph.people) ~= "table" then return end
+        local met = {}
+        for id, person in pairs(graph.people) do
+            if store:isPersonVisible(person, ctx) then met[id] = person end
+        end
+        local named = self:peopleOnPage(met, ctx)
+        -- An empty table alone would be written as {} instead of []
+        if named then payload.page_people = #named > 0 and named or M.emptyList() end
+    end)
+    self._page_people_missing = payload.page_people == nil
+    if not ok and self.log then self:log("XRayPlugin: people of the page not sent: " .. tostring(err)) end
+end
+
+-- The names of the text are known now. What was sent without them is sent again, or the website
+-- would lack the people of this page until the reader turns it.
+function M:companionNamesFound()
+    if self.destroyed or not self:companionConfigured() then return end
+    if not self._page_people_missing and not self:companionLacksNamed(self._companion_snapshot_at) then return end
+    self._page_people_due = self._page_people_missing or nil
+    self:scheduleCompanionSync()
+end
+
 function M:syncCompanionPosition(ctx, callback)
     local cfg = self:companionSettings()
     ctx = ctx or (self.getSeriesGraphContext and self:getSeriesGraphContext()) or {}
@@ -1246,7 +1317,7 @@ function M:syncCompanionPosition(ctx, callback)
     if tonumber(prev.page) == tonumber(ctx.page)
         and tonumber(prev.book_index) == tonumber(ctx.book_index)
         and tonumber(prev.chapter_index) == tonumber(ctx.chapter_index)
-        and not self._companion_snapshot_pending_flag then
+        and not self._companion_snapshot_pending_flag and not self._page_people_due then
         if callback then callback(true, "unchanged") end
         return true, "unchanged"
     end
@@ -1254,6 +1325,8 @@ function M:syncCompanionPosition(ctx, callback)
     payload.mode = "position"
     payload.data_sig = prev.data_sig
     payload.vis_sig = prev.vis_sig
+    self:addPagePeople(payload, ctx)
+    self._page_people_due = nil
     payload.snapshot_pending = self:companionNeedsSnapshot(ctx)
         or self._companion_snapshot_running
         or false
@@ -1325,8 +1398,9 @@ function M:syncCompanionNow(opts)
         return true, "deferred"
     end
 
-    -- Snapshot planning and GED assembly stay off the page-turn tick.
-    UIManager:scheduleIn(0, function()
+    -- Snapshot planning and GED assembly stay off the page-turn tick, and are done in short steps:
+    -- the reader can turn pages between two of them.
+    self:runInSteps(function(pause)
         if self.destroyed then
             finish_sync(false, "destroyed")
             return
@@ -1341,8 +1415,12 @@ function M:syncCompanionNow(opts)
             end
         end
         local data_sig = self:companionDataSignature()
+        pause()
         local met = self:companionPeopleMet(ctx) -- also finds the first pages, which the snapshot uses
+        pause()
         local snap = store:snapshotAt(graph, ctx)
+        -- Read together with the graph: what follows works on this copy
+        local edits = self:companionEditMarks(ctx)
         local vis_sig = M.companionVisibilitySignature(snap)
         local now = {
             force = (opts.force or self:companionLacksNamed(self._companion_snapshot_at)) and true or false,
@@ -1367,11 +1445,25 @@ function M:syncCompanionNow(opts)
             self:syncCompanionPosition(ctx, opts.on_done)
             return
         end
-        local payload = self:buildCompanionSnapshotPayload(graph, ctx, store)
+        pause()
+        local payload = self:buildCompanionSnapshotPayload(graph, ctx, store, { snap = snap, pause = pause, edits = edits })
         payload.mode = "snapshot"
         payload.data_sig = data_sig
         payload.snapshot_pending = false
 
+        pause()
+        -- The reader may have gone on meanwhile. In another chapter this snapshot is of no use, and
+        -- would take the website back; in the same one only the place is told again.
+        local here = self.getSeriesGraphContext and self:getSeriesGraphContext() or ctx
+        if tonumber(here.book_index) ~= tonumber(ctx.book_index) or tonumber(here.chapter_index) ~= tonumber(ctx.chapter_index) then
+            self._companion_snapshot_pending = true -- once more, for where the reader is
+            finish_sync(false, "moved")
+            return
+        end
+        for _, field in ipairs({ "page", "ch_start_page", "ch_end_page", "chapter_pct" }) do
+            ctx[field], payload[field] = here[field], here[field]
+        end
+        self:addPagePeople(payload, ctx)
         local url = cfg.url:gsub("/+$", "") .. "/api/live/sync"
         local people = 0
         for _ in pairs(snap.people or {}) do people = people + 1 end
@@ -1403,7 +1495,7 @@ function M:syncCompanionNow(opts)
                 vis_sig = payload.vis_sig or vis_sig,
             }
             ctx.met = met
-            ctx.named = payload.has_named or nil
+            ctx.named = payload.has_named and M.NAMED_LISTS or nil
             self._companion_snapshot_at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, met = met, named = ctx.named }
             self:rememberCompanionPublish(ctx, data_sig, payload.vis_sig or vis_sig)
             if payload.failed_edits and self.forgetFailedCompanionEdits then
@@ -1412,6 +1504,9 @@ function M:syncCompanionNow(opts)
             if self.noticeCompanionEdits then self:noticeCompanionEdits(response) end
             finish_sync(true, "snapshot")
         end)
+    end, function(reason)
+        self:log("XRayPlugin: update of the companion stopped: " .. tostring(reason))
+        finish_sync(false, tostring(reason))
     end)
     return true, "queued"
 end
@@ -1598,6 +1693,8 @@ function M:publishCompanionAfterScan(on_done)
     end)
 end
 
+local SAVE_PATIENCE = 6 -- seconds
+
 function M:scheduleCompanionSync()
     if self.destroyed or not self:companionConfigured() then return end
     local cfg = self:companionSettings()
@@ -1621,10 +1718,15 @@ function M:scheduleCompanionSync()
         tostring(ctx.book_index), tostring(ctx.chapter_index), tostring(chapter_changed), tostring(delay), tostring(self._companion_has_snapshot and true or false)))
     UIManager:scheduleIn(delay, function()
         if self.destroyed or gen ~= self._companion_sync_gen then return end
-        self:afterCompanionCachesSaved(function()
-            if self.destroyed or gen ~= self._companion_sync_gen then return end
+        local sent = false
+        local function send()
+            if sent or self.destroyed or gen ~= self._companion_sync_gen then return end
+            sent = true
             pcall(function() self:syncCompanionNow() end)
-        end)
+        end
+        self:afterCompanionCachesSaved(send)
+        -- A book that is being saved again and again must not silence the website
+        if not sent then UIManager:scheduleIn(SAVE_PATIENCE, send) end
     end)
 end
 

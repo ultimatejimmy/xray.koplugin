@@ -101,7 +101,7 @@ describe("events of the chapter being read", function()
         local _, _, _, first = at(0, 60)
         local _, _, _, later = at(0.5, 85)
         host._companion_has_snapshot, host._companion_last = true, { book_index = 2, chapter_index = 5 }
-        host._companion_snapshot_at = { book_index = 2, chapter_index = 5, named = true, met = host:companionPeopleMet(first) }
+        host._companion_snapshot_at = { book_index = 2, chapter_index = 5, named = Companion.NAMED_LISTS, met = host:companionPeopleMet(first) }
         assert.is_false(host:companionNeedsSnapshot(first))
         assert.is_true(host:companionNeedsSnapshot(later))
         assert.are_not.equal(Companion.companionVisibilitySignature(store:snapshotAt(graph, { book_index = 2, chapter_index = 5, page = 85, chapter_pct = 0.2 })),

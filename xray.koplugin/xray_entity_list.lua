@@ -437,7 +437,7 @@ local function getChapterCount(entity)
     return count
 end
 
-local function calculateImportanceScore(entity, plugin)
+local function importanceScore(entity, plugin)
     local r_score = getRoleScore(getEntityRole(entity, plugin))
     local ch_count = getChapterCount(entity)
     local m_count = (entity.mentions and #entity.mentions) or 0
@@ -448,7 +448,7 @@ local function calculateImportanceScore(entity, plugin)
     end
 end
 
-local function getAppearanceOrder(entity, plugin)
+local function appearanceOrder(entity, plugin)
     if not entity then return 9999, 999999 end
     local min_chap = nil
     local min_page = nil
@@ -764,6 +764,15 @@ function EntityListOverlay:buildStorySections(items)
 end
 
 function EntityListOverlay:prepareItems()
+    local started = os.clock()
+    EntityListOverlay.collectItems(self)
+    local p = self.plugin
+    if p and p.log then
+        p:log(string.format("XRayPlugin: List %s prepared in %.0f ms (%d entries)", tostring(self.mode), (os.clock() - started) * 1000, #(self.items or {})))
+    end
+end
+
+function EntityListOverlay:collectItems()
     local p = self.plugin
     local cur_page = p and ((p.getReadingProgressPage and p:getReadingProgressPage())
         or (p.getCurrentDocPage and p:getCurrentDocPage()))
@@ -870,9 +879,10 @@ function EntityListOverlay:prepareItems()
 
         if visible then
             unfiltered_visible_count = unfiltered_visible_count + 1
-            local name = ((p and p.getDisplayName and p:getDisplayName(entity, cur_page))
+            local name = q and ((p and p.getDisplayName and p:getDisplayName(entity, cur_page))
                 or entity.name or entity.chapter or ""):lower()
-            local desc_resolved = (p and p.resolveDescriptionForPage and p:resolveDescriptionForPage(entity, cur_page))
+            -- The texts are only needed to search in them
+            local desc_resolved = not q and "" or (p and p.resolveDescriptionForPage and p:resolveDescriptionForPage(entity, cur_page))
             if p and p.readableText and (not desc_resolved or desc_resolved == "---") then
                 desc_resolved = p:readableText(entity) or entity.event or entity.snippet or ""
             end
@@ -899,6 +909,33 @@ function EntityListOverlay:prepareItems()
     end
     self.unfiltered_visible_count = unfiltered_visible_count
 
+    -- A sort compares each entry many times: what it compares is worked out once per entry
+    local scores, orders, sort_names = {}, {}, {}
+    local function calculateImportanceScore(entity, plugin)
+        local score = scores[entity]
+        if not score then
+            score = importanceScore(entity, plugin)
+            scores[entity] = score
+        end
+        return score
+    end
+    local function getAppearanceOrder(entity, plugin)
+        local order = orders[entity]
+        if not order then
+            order = { appearanceOrder(entity, plugin) }
+            orders[entity] = order
+        end
+        return order[1], order[2]
+    end
+    local function sortName(entity)
+        local name = sort_names[entity]
+        if not name then
+            name = ((p and p.getDisplayName and p:getDisplayName(entity)) or entity.name or entity.chapter or ""):lower()
+            sort_names[entity] = name
+        end
+        return name
+    end
+
     -- Sorting (timeline and mentions have their own sequence, others use sort modes)
     if self.mode == "mentions" then
         table.sort(entries, function(a, b)
@@ -912,9 +949,7 @@ function EntityListOverlay:prepareItems()
             table.sort(entries, function(a, b)
                 local ea = (self.mode == "linked_entries" and a.item.item) or a.item
                 local eb = (self.mode == "linked_entries" and b.item.item) or b.item
-                local pl = self.plugin
-                local na = ((pl and pl.getDisplayName and pl:getDisplayName(ea)) or ea.name or ea.chapter or ""):lower()
-                local nb = ((pl and pl.getDisplayName and pl:getDisplayName(eb)) or eb.name or eb.chapter or ""):lower()
+                local na, nb = sortName(ea), sortName(eb)
                 if na == nb then return a._orig_idx < b._orig_idx end
                 return na < nb
             end)
