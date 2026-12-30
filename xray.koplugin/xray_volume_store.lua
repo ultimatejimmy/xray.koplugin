@@ -32,7 +32,7 @@ local VolumeStore = {}
 local FORMAT = 1
 local PREV_MAX_AGE = 24 * 3600
 -- How many earlier versions of a book are kept, by reason. The others are never removed.
-local KEPT_VERSIONS = { daily = 7, lost = 10, ["before-restore"] = 5 }
+local KEPT_VERSIONS = { daily = 7, lost = 10, cleared = 5, ["before-restore"] = 5 }
 
 local LISTS = { "characters", "historical_figures", "locations", "terms", "timeline" }
 

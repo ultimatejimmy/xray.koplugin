@@ -2834,6 +2834,21 @@ msgstr "Later"
 msgid "loss_see_copy"
 msgstr "See the copy"
 
+msgid "loss_faded"
+msgstr "%d entries of “%s” are still listed, but lost what this book said of them. A copy from before was kept."
+
+msgid "loss_faded_too"
+msgstr "%d others are still listed, but lost what this book said of them."
+
+msgid "version_faded"
+msgstr "%d entries are still in the book, with what earlier books say of them, but without this book's own notes. This version has those notes:"
+
+msgid "version_put_back_notes"
+msgstr "Put back this book's notes too"
+
+msgid "versions_hidden"
+msgstr "%d from chapters you have not read yet, not named here"
+
 msgid "and_more"
 msgstr "and %d more"
 

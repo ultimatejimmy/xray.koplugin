@@ -3714,6 +3714,21 @@ msgstr "Plus tard"
 msgid "loss_see_copy"
 msgstr "Voir la copie"
 
+msgid "loss_faded"
+msgstr "%d entrées de « %s » sont toujours là, mais ont perdu ce que ce livre disait d'elles. Une copie d'avant a été gardée."
+
+msgid "loss_faded_too"
+msgstr "%d autres sont toujours là, mais ont perdu ce que ce livre disait d'elles."
+
+msgid "version_faded"
+msgstr "%d entrées sont bien dans le livre, avec ce qu'en disent les tomes précédents, mais sans les notes propres à ce livre. Cette version a ces notes :"
+
+msgid "version_put_back_notes"
+msgstr "Remettre aussi les notes de ce livre"
+
+msgid "versions_hidden"
+msgstr "%d viennent de chapitres que vous n'avez pas encore lus et ne sont pas nommées ici"
+
 msgid "and_more"
 msgstr "et %d autres"
 

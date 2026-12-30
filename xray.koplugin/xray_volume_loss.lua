@@ -135,23 +135,41 @@ local function accounted(data)
     return known
 end
 
+-- Names still listed, but only as a copy from an earlier volume
+local function listed_as_copy(data)
+    local names, chapters = {}, chapters_of(data)
+    for _, category in ipairs(CATEGORIES) do
+        for _, item in ipairs(category ~= "timeline" and data[category] or {}) do
+            if type(item) == "table" and type(item.name) == "string" and not is_own(item, chapters) then
+                names[category .. "|" .. utils.nameKey(item.name)] = true
+            end
+        end
+    end
+    return names
+end
+
 -- `before` is an outline. Returns nil when nothing is missing, or
--- { names = { characters = {...} }, total, details = true|nil, tell = true|nil }
+-- { names = { characters = {...} }, total, faded, faded_total, details = true|nil, tell = true|nil }
+-- `faded`: entries still listed, that lost what this volume said of them.
 function M.compare(before, data)
-    local known = accounted(data)
-    local loss = { names = {}, total = 0 }
+    local known, copies = accounted(data), listed_as_copy(data)
+    local loss = { names = {}, total = 0, faded = {}, faded_total = 0 }
     for _, category in ipairs(CATEGORIES) do
         for _, name in ipairs(before.names[category] or {}) do
-            if not known[category .. "|" .. utils.nameKey(name)] then
-                loss.names[category] = loss.names[category] or {}
-                table.insert(loss.names[category], name)
-                loss.total = loss.total + 1
+            local key = category .. "|" .. utils.nameKey(name)
+            if not known[key] then
+                local target, count = loss.names, "total"
+                if copies[key] then target, count = loss.faded, "faded_total" end
+                target[category] = target[category] or {}
+                table.insert(target[category], name)
+                loss[count] = loss[count] + 1
             end
         end
     end
     if before.details >= DETAILS_MIN and details(data) < before.details * DETAILS_LEFT then loss.details = true end
-    if loss.total < KEEP and not loss.details then return nil end
-    loss.tell = loss.total >= TELL or loss.details or nil
+    local all = loss.total + loss.faded_total
+    if all < KEEP and not loss.details then return nil end
+    loss.tell = all >= TELL or loss.details or nil
     return loss
 end
 
@@ -165,7 +183,25 @@ local function copy(value)
 end
 M.copy = copy
 
--- What `earlier` has and `data` lacks, as copies: { characters = {...}, ..., relations, chapters, total }
+-- Some old entries only know their chapter through their history. Without it they would show from
+-- the first page. Returns false when the place cannot be found.
+local function give_place(item, places)
+    local from = type(item.visible_from) == "table" and item.visible_from or {}
+    if from.chapter_index then return true end
+    local first
+    local function consider(chapter, page)
+        if chapter and (not first or chapter < first.chapter_index) then first = { chapter_index = chapter, page_hint = page } end
+    end
+    for _, state in ipairs(item.states or {}) do consider(tonumber(state.chapter_index), tonumber(state.page_hint)) end
+    for _, moment in ipairs(item.history or {}) do
+        if type(moment) == "table" then consider(places[moment.chapter or ""], tonumber(moment.page)) end
+    end
+    if first then item.visible_from = first end
+    return first ~= nil
+end
+
+-- What `earlier` has and `data` lacks, as copies: { characters = {...}, ..., relations, chapters,
+-- total, faded = { characters = {...} }, faded_total }
 function M.missing(earlier, data)
     local known, chapters, earlier_chapters = accounted(data), chapters_of(data), chapters_of(earlier)
     -- Known here only as the alias of somebody from an earlier volume: it would come back twice
@@ -178,16 +214,30 @@ function M.missing(earlier, data)
             end
         end
     end
-    local out = { total = 0, relations = {}, narratives = {}, chapters = {} }
+    local places = {}
+    for _, event in ipairs(earlier.timeline or {}) do
+        if type(event) == "table" and event.source ~= "series_prior" and event.chapter then places[event.chapter] = tonumber(event.chapter_index) end
+    end
+    local copies = listed_as_copy(data)
+    local out = { total = 0, faded = {}, faded_total = 0, relations = {}, narratives = {}, chapters = {} }
     for _, category in ipairs(CATEGORIES) do
-        out[category] = {}
+        out[category], out.faded[category] = {}, {}
         for _, item in ipairs(earlier[category] or {}) do
             local title = is_own(item, earlier_chapters) and title_of(category, item)
             local key = type(title) == "string" and category .. "|" .. utils.nameKey(title)
             if key and title ~= "" and not known[key] then
                 known[key] = true
-                table.insert(out[category], copy(item))
-                out.total = out.total + 1
+                local back = copy(item)
+                -- A copy from an earlier volume with no place here could tell too much: it stays out
+                if category == "timeline" or give_place(back, places) or not back.source_book then
+                    if copies[key] then
+                        table.insert(out.faded[category], back)
+                        out.faded_total = out.faded_total + 1
+                    else
+                        table.insert(out[category], back)
+                        out.total = out.total + 1
+                    end
+                end
             end
         end
     end
@@ -205,9 +255,9 @@ function M.missing(earlier, data)
     return out
 end
 
--- Put `missing` into the lists of `data`. An entry takes the place of the copy an earlier volume
--- left under its name.
-function M.putBack(missing, data)
+-- Put `missing` into the lists of `data`. With `with_faded`, an entry that is still listed gets
+-- back what this volume said of it: it takes the place of the copy an earlier volume left.
+function M.putBack(missing, data, with_faded)
     local chapters = chapters_of(data)
     for _, category in ipairs(CATEGORIES) do
         local list = data[category] or {}
@@ -216,7 +266,8 @@ function M.putBack(missing, data)
         for i, item in ipairs(list) do
             if type(item) == "table" and not is_own(item, chapters) and category ~= "timeline" then place[utils.nameKey(item.name)] = i end
         end
-        for _, item in ipairs(missing[category]) do
+        for _, item in ipairs(missing[category]) do table.insert(list, item) end
+        for _, item in ipairs(with_faded and missing.faded[category] or {}) do
             local i = place[utils.nameKey(item.name)]
             if i then
                 item.graph_id = list[i].graph_id or item.graph_id

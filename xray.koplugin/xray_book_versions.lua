@@ -28,8 +28,38 @@ local function current_file(self)
     return self.ui and self.ui.document and self.ui.document.file
 end
 
--- "Characters (3): Anna Reed, Tom Hale, Mark Cole"
-local function name_lines(self, names)
+-- Whether the reader may see that this entry exists
+local function is_met(self, category, item)
+    if category == "timeline" then
+        local chapter, page = tonumber(item.chapter_index), tonumber(item.page)
+        local now = self.getReadingProgressPage and tonumber(self:getReadingProgressPage())
+        local reached = self.getCurrentChapterIndex and now and tonumber(self:getCurrentChapterIndex(now))
+        if chapter and reached then return chapter <= reached end
+        return page ~= nil and now ~= nil and page <= now
+    end
+    if not self.isEntityVisibleAtCurrentPosition then return false end
+    local ok, visible = pcall(self.isEntityVisibleAtCurrentPosition, self, item)
+    return ok and visible == true
+end
+
+-- The names the reader may see, and how many others there are, from entries by category
+local function names_met(self, entries)
+    local names, hidden = {}, 0
+    for _, category in ipairs(LISTS) do
+        names[category] = {}
+        for _, item in ipairs(entries[category] or {}) do
+            if is_met(self, category, item) then
+                table.insert(names[category], (self.getDisplayName and category ~= "timeline" and self:getDisplayName(item)) or item.name or item.chapter)
+            else
+                hidden = hidden + 1
+            end
+        end
+    end
+    return names, hidden
+end
+
+-- "Characters (3): Anna Reed, Tom Hale, Mark Cole", and how many come later in the book
+local function name_lines(self, names, hidden)
     local lines = {}
     for _, category in ipairs(LISTS) do
         local list = names[category] or {}
@@ -40,6 +70,9 @@ local function name_lines(self, names)
             if #list > NAMES_SHOWN then text = text .. " " .. t(self, "and_more", "and %d more"):format(#list - NAMES_SHOWN) end
             table.insert(lines, text)
         end
+    end
+    if (hidden or 0) > 0 then
+        table.insert(lines, t(self, "versions_hidden", "%d from chapters you have not read yet, not named here"):format(hidden))
     end
     return table.concat(lines, "\n\n")
 end
@@ -74,17 +107,40 @@ end
 function M:showBookLoss(book_path, title, loss)
     if self._loss_dialog then UIManager:close(self._loss_dialog) end
     title = tostring(title or tostring(book_path):match("([^/\\]+)$"))
-    local text = loss.total > 0
+    local gone_total, faded_total = loss.total, loss.faded_total or 0
+    local text = gone_total > 0
         and t(self, "loss_text", "%d entries of “%s” are gone, and you did not delete them. A copy from before was kept."):format(loss.total, title)
+        or faded_total > 0 and t(self, "loss_faded", "%d entries of “%s” are still listed, but lost what this book said of them. A copy from before was kept."):format(faded_total, title)
         or t(self, "loss_details", "Many details of “%s” are gone. A copy from before was kept."):format(title)
-    local names = name_lines(self, loss.names)
-    if names ~= "" then text = text .. "\n\n" .. names end
+    local own_book = book_path == current_file(self)
+    if own_book and gone_total + faded_total > 0 then
+        -- The names alone do not say where in the book they come from: the copy does
+        local version = VolumeStore.versions(book_path)[1]
+        local record = version and VolumeStore.loadVersion(version)
+        local gone, entries, found = {}, {}, 0
+        for _, category in ipairs(LISTS) do
+            entries[category] = {}
+            local names = gone_total > 0 and loss.names or loss.faded
+            for _, name in ipairs(names[category] or {}) do gone[category .. "|" .. name] = true end
+            for _, item in ipairs(record and record.data[category] or {}) do
+                if gone[category .. "|" .. tostring(item.name or item.chapter)] then
+                    table.insert(entries[category], item)
+                    found = found + 1
+                end
+            end
+        end
+        local names, hidden = names_met(self, entries)
+        text = text .. "\n\n" .. name_lines(self, names, hidden + math.max(0, (gone_total > 0 and gone_total or faded_total) - found))
+        if gone_total > 0 and faded_total > 0 then
+            text = text .. "\n\n" .. t(self, "loss_faded_too", "%d others are still listed, but lost what this book said of them."):format(faded_total)
+        end
+    end
     local function close()
         UIManager:close(self._loss_dialog)
         self._loss_dialog = nil
     end
     local buttons = {{ { text = t(self, "loss_later", "Later"), callback = close } }}
-    if book_path == current_file(self) then
+    if own_book then
         table.insert(buttons[1], { text = t(self, "loss_see_copy", "See the copy"), callback = function()
             close()
             local version = VolumeStore.versions(book_path)[1]
@@ -132,14 +188,15 @@ function M:showBookVersion(version)
         return
     end
     local missing = Loss.missing(record.data, live_data(self))
-    local names = {}
-    for _, category in ipairs(LISTS) do
-        names[category] = {}
-        for _, item in ipairs(missing[category]) do table.insert(names[category], item.name or item.chapter) end
-    end
+    local names, hidden = names_met(self, missing)
+    local faded, faded_hidden = names_met(self, missing.faded)
     local text = missing.total > 0
-        and t(self, "version_missing", "This version has %d entries that are no longer in the book:"):format(missing.total) .. "\n\n" .. name_lines(self, names)
+        and t(self, "version_missing", "This version has %d entries that are no longer in the book:"):format(missing.total) .. "\n\n" .. name_lines(self, names, hidden)
         or t(self, "version_nothing", "Nothing from this version is missing from the book.")
+    if missing.faded_total > 0 then
+        text = text .. "\n\n" .. t(self, "version_faded", "%d entries are still in the book, with what earlier books say of them, but without this book's own notes. This version has those notes:"):format(missing.faded_total)
+            .. "\n\n" .. name_lines(self, faded, faded_hidden)
+    end
     local dialog
     local function close() UIManager:close(dialog) end
     local buttons = {}
@@ -147,6 +204,12 @@ function M:showBookVersion(version)
         table.insert(buttons, {{ text = t(self, "version_put_back", "Put back what is missing"), callback = function()
             close()
             self:putBackFromVersion(version)
+        end }})
+    end
+    if missing.faded_total > 0 then
+        table.insert(buttons, {{ text = t(self, "version_put_back_notes", "Put back this book's notes too"), callback = function()
+            close()
+            self:putBackFromVersion(version, true)
         end }})
     end
     table.insert(buttons, {
@@ -192,11 +255,11 @@ local function restore(self, version, change)
     return result
 end
 
-function M:putBackFromVersion(version)
+function M:putBackFromVersion(version, with_faded)
     local count = restore(self, version, function(data, earlier)
         local missing = Loss.missing(earlier, data)
-        Loss.putBack(missing, data)
-        return missing.total
+        Loss.putBack(missing, data, with_faded)
+        return missing.total + (with_faded and missing.faded_total or 0)
     end)
     if count then message(t(self, "version_put_back_done", "%d entries put back."):format(count)) end
     return count

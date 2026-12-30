@@ -95,6 +95,16 @@ describe("earlier versions of a book", function()
         assert.are.equal(20, #VolumeStore.load(BOOK).data.characters)
     end)
 
+    it("tells an entry that is gone from one that only lost its notes", function()
+        save(book(people(1, 12)))
+        local now = people(1, 4)
+        for i = 5, 9 do table.insert(now, { name = "Person " .. i, source = "series_prior", description = "from volume 1" }) end
+        save(book(now))
+        assert.are.equal(3, told[1].loss.total)
+        assert.are.equal(5, told[1].loss.faded_total)
+        assert.are.equal("Person 10", told[1].loss.names.characters[1])
+    end)
+
     it("ignores unmarked copies of earlier volumes", function()
         local copies = people(30, 40)
         for _, person in ipairs(copies) do
@@ -109,7 +119,7 @@ describe("earlier versions of a book", function()
         assert.are.equal(6, #Loss.outline(book(all)).names.characters)
     end)
 
-    it("keeps a limited number of copies, and every cleared one", function()
+    it("keeps a limited number of copies of each kind", function()
         for i = 1, 13 do
             save(book(people(i * 10, i * 10 + 8)))
         end
@@ -117,6 +127,13 @@ describe("earlier versions of a book", function()
         assert.are.equal(10, lost)
         cm:clearCache(BOOK)
         assert.are.equal("cleared", VolumeStore.versions(BOOK)[1].reason)
+        for i = 1, 7 do
+            save(book(people(1, 6 + i)))
+            cm:clearCache(BOOK)
+        end
+        local _, cleared = reasons():gsub("cleared", "")
+        assert.are.equal(5, cleared)
+        assert.are.equal(13, VolumeStore.versions(BOOK)[1].characters) -- the newest stay
     end)
 
     local function open_book(data)
@@ -136,7 +153,24 @@ describe("earlier versions of a book", function()
         table.insert(now.characters, { name = "Person 3", source = "series_prior", graph_id = "I7", description = "from volume 1" })
         save(now)
         local plugin = open_book(now)
-        assert.are.equal(7, plugin:putBackFromVersion(VolumeStore.versions(BOOK)[1]))
+        local version = VolumeStore.versions(BOOK)[1]
+        -- Person 3 is still listed, as volume 1 knows them: not missing, only without the notes
+        local TextDialog, shown = require("xray_text_dialog"), nil
+        local show = TextDialog.show
+        TextDialog.show = function(args) shown = args return {} end
+        plugin.isEntityVisibleAtCurrentPosition = function() return true end
+        plugin:showBookVersion(version)
+        TextDialog.show = show
+        local gone, noted = shown.text:match("^(.-)still in the book(.*)$")
+        assert.truthy(gone:find("Person 4", 1, true))
+        assert.is_nil(gone:find("Person 3", 1, true))
+        assert.truthy(noted:find("Person 3", 1, true))
+        assert.are.equal(3, #shown.buttons)
+        assert.are.equal(6, plugin:putBackFromVersion(version))
+        for _, person in ipairs(plugin.characters) do
+            if person.name == "Person 3" then assert.are.equal("from volume 1", person.description) end
+        end
+        assert.are.equal(1, plugin:putBackFromVersion(version, true))
         local by_name = {}
         for _, person in ipairs(plugin.characters) do
             assert.is_nil(by_name[person.name])
@@ -171,6 +205,46 @@ describe("earlier versions of a book", function()
         save(plugin.book_data)
         save(book(people(15, 40)))
         assert.are.equal(1, #told) -- watched again afterwards
+    end)
+
+    it("names nobody from a chapter the reader has not reached", function()
+        local before = book(people(1, 20), { chapter_relations = {} })
+        for i = 11, 20 do before.characters[i].visible_from = { chapter_index = 9 } end
+        table.insert(before.timeline, { chapter = "IX", chapter_index = 9, page = 90, event = "e" })
+        save(before)
+        local now = book(people(1, 2))
+        save(now)
+        local plugin = open_book(now)
+        plugin.getReadingProgressPage = function() return 20 end
+        plugin.getCurrentChapterIndex = function() return 3 end
+        plugin.isEntityVisibleAtCurrentPosition = function(_, item) return item.visible_from.chapter_index <= 3 end
+        local TextDialog, texts = require("xray_text_dialog"), {}
+        local show = TextDialog.show
+        TextDialog.show = function(args) table.insert(texts, args.text) return {} end
+        plugin:showBookLoss(BOOK, "Book", told[1].loss)
+        plugin:showBookVersion(VolumeStore.versions(BOOK)[1])
+        plugin:showBookLoss("/other.epub", "Other", told[1].loss)
+        TextDialog.show = show
+        for i = 1, 2 do
+            assert.truthy(texts[i]:find("Person 3", 1, true))
+            assert.is_nil(texts[i]:find("Person 11", 1, true))
+            assert.is_nil(texts[i]:find("IX", 1, true))
+            assert.truthy(texts[i]:find("11 from chapters", 1, true))
+        end
+        assert.is_nil(texts[3]:find("Person", 1, true)) -- another book: only the number
+    end)
+
+    it("gives an old entry the chapter its history knows", function()
+        local before = book({}, { timeline = { { chapter = "IX", chapter_index = 9, page = 90, event = "e" } }, chapters_fetched = { ["IX_90"] = true } })
+        before.locations = {
+            { name = "Harbour", source_book = 1, from_series = true, history = { { chapter = "IX", page = 92 } } },
+            { name = "Mill" },
+        }
+        local missing = Loss.missing(before, book({}))
+        assert.are.equal(9, missing.locations[1].visible_from.chapter_index)
+        assert.are.equal("Mill", missing.locations[2].name)
+        before.timeline[1].chapter_index = nil
+        assert.are.equal("Mill", Loss.missing(before, book({})).locations[1].name)
     end)
 
     it("shows the loss, the list and one version", function()
