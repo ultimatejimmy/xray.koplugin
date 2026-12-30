@@ -17,6 +17,7 @@ local SeriesGraph = require(plugin_path .. "xray_series_graph")
 local Gedcom = require(plugin_path .. "xray_gedcom")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local utils = require(plugin_path .. "xray_utils")
+local Evidence = require(plugin_path .. "xray_evidence")
 local Horizon = require(plugin_path .. "xray_horizon")
 
 local M = {}
@@ -184,6 +185,7 @@ local function slim_job(job)
         running = job.running,
         pause_reason = job.pause_reason,
         enrich = job.enrich ~= false,
+        force = job.force == true or nil,
         then_analyze = job.then_analyze == true,
         updated_at = os.time(),
     }
@@ -398,6 +400,7 @@ end
 function M:isSeriesScanChapterComplete(chapter, cache, opts)
     if not chapter or type(cache) ~= "table" then return false end
     opts = opts or {}
+    if opts.force then return false end
     -- Enrich mode re-reads chapters fetched by older code so relations and
     -- website fields can be merged without wiping the existing cache.
     if opts.enrich then
@@ -471,6 +474,7 @@ function M:defaultSeriesScanStart(book, chapters, cache, graph, opts)
     chapters = chapters or {}
     cache = cache or {}
     opts = opts or {}
+    if opts.force then return 1 end
     if opts.enrich then
         for _, ch in ipairs(chapters) do
             if not self:isSeriesScanChapterComplete(ch, cache, { enrich = true, book_index = tonumber(book and book.index), graph = graph }) then
@@ -906,6 +910,7 @@ function M:_seriesScanNextChapter(job)
             local complete_opts = {
                 gedcom_coverage = book.gedcom_coverage,
                 enrich = job.enrich ~= false,
+                force = job.force,
                 book_index = tonumber(book.index),
             }
             if not self:isSeriesScanChapterComplete(ch, book.cache, complete_opts) then
@@ -1134,7 +1139,7 @@ function M:_seriesScanProcess(job)
     end
     local batch_chars = 0
     for _, item in ipairs(batch) do batch_chars = batch_chars + #(item.text or "") end
-    local complete_opts = { gedcom_coverage = book.gedcom_coverage, enrich = job.enrich ~= false, book_index = tonumber(book.index) }
+    local complete_opts = { gedcom_coverage = book.gedcom_coverage, enrich = job.enrich ~= false, force = job.force, book_index = tonumber(book.index) }
     local cursor = (chapter.scan_index or job.chapter_i) 
     while #batch < 3 and batch_chars < 45000 do
         cursor = cursor + 1
@@ -1298,10 +1303,14 @@ function M:_seriesScanProcess(job)
             if type(delta) == "table" then
                 self:withSeriesScanBookState(book, book.cache, job.handle, function()
                     if self.checkChapterEvidence and item.text then
-                        pcall(function()
+                        local checked, why = pcall(function()
                             self:checkChapterEvidence(delta, Evidence.index(item.text),
                                 scanned.narrative_chapter or scanned.toc_index or scanned.scan_index, book.index)
                         end)
+                        if not checked then -- unchecked links must not get in
+                            delta.relations, delta.corrections = {}, {}
+                            self:log("XRayPlugin: EVIDENCE CHECK ERROR: " .. tostring(why))
+                        end
                     end
                     scanned.rescan = job.force or nil
                     if self.mergeSequentialChapterDelta then
@@ -1605,7 +1614,7 @@ function M:_reviewSeriesScanSelection(selected, info, enrich, then_analyze)
         self:closeSeriesScanDocument(handle)
         local cache = self:loadSeriesScanCache(book.path)
         self:fillSeriesScanChapterPages(chapters, cache)
-        local default_index = self:defaultSeriesScanStart(book, chapters, cache, graph, { enrich = enrich })
+        local default_index = self:defaultSeriesScanStart(book, chapters, cache, graph, { enrich = enrich, force = enrich == "fix" })
         if default_index > #chapters then default_index = #chapters end
         if default_index < 1 then default_index = 1 end
 
@@ -1653,7 +1662,8 @@ function M:_reviewSeriesScanSelection(selected, info, enrich, then_analyze)
 end
 
 function M:seriesScanReviewTitle(prepared, enrich, then_analyze)
-    local mode_line = enrich
+    local mode_line = enrich == "fix" and t(self, "series_scan_mode_fix", "Read everything again and fix mistakes")
+        or enrich
         and t(self, "series_scan_mode_enrich", "Enrich already cached chapters")
         or t(self, "series_scan_mode_skip", "Skip already complete chapters")
     local lines = {
@@ -1712,7 +1722,8 @@ function M:_showSeriesScanReview(prepared, info, enrich, then_analyze)
                             books = job_books,
                             book_i = 1,
                             chapter_i = 1,
-                            enrich = enrich,
+                            enrich = enrich and true or false,
+                            force = enrich == "fix" or nil,
                             then_analyze = then_analyze,
                         })
                     end,
@@ -1735,6 +1746,13 @@ function M:_chooseSeriesScanMode(selected, info)
                 callback = function()
                     UIManager:close(dialog)
                     self:_reviewSeriesScanSelection(selected, info, true)
+                end,
+            }},
+            {{
+                text = t(self, "series_scan_mode_fix", "Read everything again and fix mistakes"),
+                callback = function()
+                    UIManager:close(dialog)
+                    self:_reviewSeriesScanSelection(selected, info, "fix", false)
                 end,
             }},
             {{

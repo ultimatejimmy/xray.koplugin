@@ -1318,7 +1318,7 @@ function EntityListOverlay:handleEvent(ev)
             return self:showSearchDialog()
         elseif (key == "t" or key == "T") and self.mode == "evolution" then
             return self:showEvolutionFilterDialog()
-        elseif (key == "m" or key == "M") and (self.mode == "characters" or self.mode == "locations") then
+        elseif (key == "m" or key == "M") and (self.mode == "characters" or self.mode == "locations" or self.mode == "terms") then
             return self:showMergeDialog()
         elseif (key == "+" or key == "=" or key == "a" or key == "A") and (self.mode == "characters" or self.mode == "terms") then
             if self.mode == "characters" and self.plugin then self.plugin:fetchMoreCharacters(); return true
@@ -1375,9 +1375,10 @@ function EntityListOverlay:showMergeDialog()
     if not p then return end
     local ButtonDialog = require("ui/widget/buttondialog")
     local loc = p.loc
-    local items_to_merge = (self.mode == "characters") and p.characters or p.locations or {}
+    local items_to_merge = p[self.mode] or {}
     local entity_type = self.mode
-    local entity_label = (self.mode == "characters") and ((loc and loc:t("entity_label_characters")) or "characters") or ((loc and loc:t("entity_label_locations")) or "locations")
+    local entity_label = (self.mode == "characters") and ((loc and loc:t("entity_label_characters")) or "characters") or (self.mode == "terms") and ((loc and loc:t("entity_label_terms")) or "terms")
+        or ((loc and loc:t("entity_label_locations")) or "locations")
 
     local merge_dialog
     merge_dialog = ButtonDialog:new{
@@ -3096,8 +3097,8 @@ function EntityListOverlay:buildUI()
                 end
             end)
         else
-            -- B. Merge Duplicates button (characters and locations only)
-            if self.mode == "characters" or self.mode == "locations" then
+            -- B. Merge Duplicates button
+            if self.mode == "characters" or self.mode == "locations" or self.mode == "terms" then
                 addHeaderAction("merge", "git-merge.svg", function() self:showMergeDialog() end)
             end
 

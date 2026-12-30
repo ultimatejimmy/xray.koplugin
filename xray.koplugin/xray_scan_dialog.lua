@@ -123,6 +123,13 @@ function M:showForceScanRangeDialog(selected)
             :format(remaining, math.ceil(remaining / CHAPTERS_PER_REQUEST))
     end
 
+    local read_count = count("read")
+    local read_text = t(self, "force_scan_range_read", "Everything read so far, to check and fix it")
+    if read_count > 0 then
+        read_text = read_text .. " — " .. t(self, "force_scan_cost", "%d chapters, about %d AI requests")
+            :format(read_count, math.ceil(read_count / CHAPTERS_PER_REQUEST))
+    end
+
     dialog = ButtonDialog:new{
         title = t(self, "force_scan_where", "Which pages should it read?\n\nAnything you have not read yet stays hidden."),
         buttons = {
@@ -140,6 +147,9 @@ function M:showForceScanRangeDialog(selected)
             end),
             choice(t(self, "force_scan_range_next", "Next chapter"), count("next"), function()
                 self:forceScanChapterAndRelations("next", only)
+            end),
+            choice(read_text, read_count, function()
+                self:forceScanChapterAndRelations("read", only)
             end),
             choice(remaining_text, remaining, function()
                 if only then

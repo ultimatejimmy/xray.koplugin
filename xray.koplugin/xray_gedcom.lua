@@ -506,7 +506,7 @@ function Gedcom.parse(text)
 
     for id, person in pairs(parsed.people) do
         person.id = id
-        person.description = present_note(person.note)
+        person.description = present_note(RichFields.descriptionOfNote(person.note))
         person.role = note_role(person.note)
         local parsed_fields = RichFields.parseNoteFields(person.note)
         for k, v in pairs(parsed_fields) do

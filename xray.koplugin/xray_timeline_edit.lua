@@ -265,7 +265,7 @@ function M:regenerateTimelineEvent(event, on_done)
     local InfoMessage = require("ui/widget/infomessage")
     local job = {}
     job.result_file = require("datastorage"):getSettingsDir() .. "/xray/event_" .. tostring(os.time()) .. ".json"
-    job.pid = helper:makeRequestAsync(request, job.result_file)
+    job.pid = helper:makeRequestAsync(request, job.result_file, { wait = true })
     if not job.pid then
         notify(self.loc:t("regenerate_busy") or "X-Ray is busy with another request. Try again shortly.")
         return false

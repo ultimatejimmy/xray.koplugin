@@ -10,6 +10,10 @@ local ButtonDialog = require("ui/widget/buttondialog")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
 local RichFields = require(plugin_path .. "xray_rich_fields")
+local Finder = require(plugin_path .. "xray_duplicate_finder")
+local TextDialog = require(plugin_path .. "xray_text_dialog")
+local Corrections = require(plugin_path .. "xray_correction_store")
+local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
 
 local M = {}
 
@@ -19,10 +23,11 @@ local M = {}
 -- again from every volume, so a merge has to be remembered and done again each time.
 --
 -- book_data.entity_merges = list, oldest first, of
---   category     "characters" or "locations"
+--   category     "characters", "locations" or "terms"
 --   keep         name of the kept entry before the merge
 --   removed      name of the entry merged into it
 --   name         name of the kept entry afterwards (the more complete of the two)
+--   keep_name    the reader chose this name: a longer one does not replace it
 --   description  text after the merge
 --   keep_sum, removed_sum   fingerprints of the two texts it was made from
 --   aliases      other names of the removed entry
@@ -33,7 +38,13 @@ local M = {}
 local nameKey = utils.nameKey
 
 local function textOf(item)
-    return item.description or item.biography or ""
+    return item.definition or item.description or item.biography or ""
+end
+
+local function tr(self, key, fallback)
+    local text = self.loc and self.loc.t and self.loc:t(key)
+    if text and text ~= "" and text ~= key then return text end
+    return fallback
 end
 
 local function fingerprint(text)
@@ -134,7 +145,7 @@ function M:applyEntityMerges(inherited)
             and (merge.graph_only or merge.removed_sum == fingerprint(textOf(removed))) then
             text = merge.description
         end -- otherwise an earlier volume was analysed again: join the new texts
-        self:mergeEntryItems(list, keep, removed, text)
+        self:mergeEntryItems(list, keep, removed, text, merge.keep_name)
     end
     for _, merge in ipairs(inherited or {}) do apply(merge, true) end
     for _, merge in ipairs(self:getEntityMerges()) do apply(merge, false) end
@@ -313,10 +324,11 @@ end
 
 -- Merge `secondary` into `primary` for good: here, after every import, and in the series graph.
 -- Returns whether it was done, the kept entry's earlier name, and the kept entry.
-function M:mergeForGood(list, list_name, primary, secondary, ai_text)
+function M:mergeForGood(list, list_name, primary, secondary, ai_text, keep_name)
     if not primary or not secondary or primary == secondary then return false end
     local function graphOnly(item) return item.source == "series_graph" end
     -- An entry of the book holds more than a person known only from the graph
+    local wanted_name = keep_name and primary.name or nil
     if graphOnly(primary) and not graphOnly(secondary) then primary, secondary = secondary, primary end
     local keep_is_graph_only = graphOnly(primary)
     local removed = secondary
@@ -340,7 +352,11 @@ function M:mergeForGood(list, list_name, primary, secondary, ai_text)
     }
     if removed == secondary and secondary.source ~= "series_prior" then merge.entity = copyOf(secondary) end
 
-    local ok, old_name = self:mergeEntryItems(list, primary, removed, ai_text)
+    local ok, old_name = self:mergeEntryItems(list, primary, removed, ai_text, keep_name)
+    if ok and wanted_name and nameKey(primary.name) ~= nameKey(wanted_name) then
+        self:promoteName(primary, wanted_name) -- the kept name was that of a person known from the graph only
+    end
+    merge.keep_name = keep_name and true or nil
     if keep_is_graph_only then
         for i = #list, 1, -1 do
             if list[i] == primary then table.remove(list, i) end
@@ -525,9 +541,11 @@ function M:makeRejectKey(p_item, s_item)
 end
 
 function M:isPairRejected(p_item, s_item)
-    if not p_item or not s_item or not self.book_data or not self.book_data.rejected_merge_pairs then
-        return false
+    if not p_item or not s_item then return false end
+    for _, entry in ipairs(Corrections.load(self.getSeriesGraphContext and self:getSeriesGraphContext().slug)) do
+        if entry.kind == "different" and Corrections.same(entry, { kind = "different", name = p_item.name, other = s_item.name }) then return true end
     end
+    if not self.book_data or not self.book_data.rejected_merge_pairs then return false end
     local rejs = self.book_data.rejected_merge_pairs
     local scoped_key = self:makeRejectKey(p_item, s_item)
     if rejs[scoped_key] then return true end
@@ -537,6 +555,126 @@ function M:isPairRejected(p_item, s_item)
     local s_name = (s_item.name or ""):lower()
     local legacy_key = p_name < s_name and (p_name .. "|" .. s_name) or (s_name .. "|" .. p_name)
     return rejs[legacy_key] == true
+end
+
+local function seriesSlug(self)
+    local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext()
+    return ctx and ctx.slug or (self.book_data and self.book_data.series_slug)
+end
+
+-- "Not the same": never proposed again, in this volume or a later one.
+function M:rejectDuplicatePair(a, b)
+    self:log("XRayPlugin: Rejecting pair '" .. tostring(a.name) .. "' / '" .. tostring(b.name) .. "'")
+    self.book_data = self.book_data or {}
+    self.book_data.rejected_merge_pairs = self.book_data.rejected_merge_pairs or {}
+    self.book_data.rejected_merge_pairs[self:makeRejectKey(a, b)] = true
+    local doc_file = self.ui and self.ui.document and self.ui.document.file
+    if doc_file and self.cache_manager then self.cache_manager:asyncSaveCache(doc_file, self.book_data) end
+    local slug = seriesSlug(self)
+    if slug then Corrections.add(slug, { kind = "different", name = a.name, other = b.name, at = os.time() }) end
+end
+
+function M:differentPairs()
+    local out = {}
+    for _, entry in ipairs(Corrections.load(seriesSlug(self))) do
+        if entry.kind == "different" then table.insert(out, entry.name .. " / " .. entry.other) end
+    end
+    return out
+end
+
+function M:saveMergedList(list, list_name)
+    self.book_data = self.book_data or {}
+    saveMerges(self, list, list_name)
+end
+
+-- Whether the list holds entries that no automatic check has seen. An AI request about the
+-- same list again would only cost money.
+function M:hasUncheckedEntries(list, list_name)
+    local seen = self.book_data and self.book_data.duplicates_checked and self.book_data.duplicates_checked[list_name] or {}
+    for _, item in ipairs(list or {}) do
+        if not seen[nameKey(item.name)] then return true end
+    end
+    return false
+end
+
+function M:markEntriesChecked(list, list_name)
+    self.book_data = self.book_data or {}
+    self.book_data.duplicates_checked = self.book_data.duplicates_checked or {}
+    local seen = {}
+    for _, item in ipairs(list or {}) do seen[nameKey(item.name)] = true end
+    self.book_data.duplicates_checked[list_name] = seen
+end
+
+-- What speaks against merging two entries, see xray_duplicate_finder.lua. nil when nothing does.
+function M:duplicateObstacle(a, b)
+    local graph, store = currentGraph(self)
+    return Finder.obstacle(a, b, { graph = graph, store = store, facts = ReferenceFacts.forSeries(seriesSlug(self)) })
+end
+
+-- A few lines that tell the reader which entry this is.
+function M:duplicateDetails(item)
+    local lines = { shownName(self, item) }
+    local facts = {}
+    for _, field in ipairs({ "role", "occupation", "category" }) do
+        if type(item[field]) == "string" and item[field] ~= "" and #facts == 0 then table.insert(facts, item[field]) end
+    end
+    if type(item.birth_date) == "string" and item.birth_date ~= "" then table.insert(facts, tr(self, "dup_born", "born %s"):format(item.birth_date)) end
+    if #facts > 0 then table.insert(lines, table.concat(facts, " · ")) end
+    local aliases = {}
+    for i, alias in ipairs(type(item.aliases) == "table" and item.aliases or {}) do if i <= 4 then table.insert(aliases, alias) end end
+    if #aliases > 0 then table.insert(lines, tr(self, "dup_also", "Also: %s"):format(table.concat(aliases, ", "))) end
+    local text = textOf(item):gsub("%s+", " ")
+    if text ~= "" then
+        local size = 170
+        if #text > size then
+            while size > 0 and (text:byte(size + 1) or 0) >= 0x80 and (text:byte(size + 1) or 0) < 0xC0 do size = size - 1 end
+            text = text:sub(1, size) .. "…"
+        end
+        table.insert(lines, text)
+    end
+    return table.concat(lines, "\n")
+end
+
+-- Merge `others` into `keep`, asking the AI once to join their texts. done(count, kept)
+function M:mergeWithText(list, list_name, keep, others, done, keep_name)
+    local texts = {}
+    for _, item in ipairs(others) do
+        if textOf(item) ~= "" and textOf(item) ~= textOf(keep) then table.insert(texts, textOf(item)) end
+    end
+    local function merge(joined)
+        local count = 0
+        for i, item in ipairs(others) do
+            local gone = item.name
+            -- The joined text is set with the last one; before it, nothing is appended.
+            local text = joined or (i < #others and textOf(keep) ~= "" and textOf(keep)) or nil
+            local ok, old_name, kept = self:mergeForGood(list, list_name, keep, item, text, keep_name)
+            if ok then
+                count = count + 1
+                if self.migrateStoryPresence then
+                    self:migrateStoryPresence(gone, kept.name)
+                    if old_name and old_name ~= kept.name then self:migrateStoryPresence(old_name, kept.name) end
+                end
+                keep = kept
+            end
+        end
+        done(count, keep)
+    end
+    if #texts == 0 or textOf(keep) == "" or not self.ai_helper or not self.ai_helper.mergeDescriptionsWithAI
+        or (self.ai_helper.hasApiKey and not self.ai_helper:hasApiKey()) then
+        return merge(nil)
+    end
+    local wait_msg = InfoMessage:new{ text = self.loc:t("merging_smartly") or "Merging...", timeout = 120 }
+    UIManager:show(wait_msg)
+    UIManager:scheduleIn(0.1, function()
+        coroutine.wrap(function()
+            if self.destroyed or not self.ui or not self.ui.document then return end
+            if self.ai_helper.setTrapWidget then self.ai_helper:setTrapWidget(wait_msg) end
+            local ok, joined = pcall(function() return self.ai_helper:mergeDescriptionsWithAI(textOf(keep), table.concat(texts, "\n\n")) end)
+            if self.ai_helper.resetTrapWidget then self.ai_helper:resetTrapWidget() end
+            UIManager:close(wait_msg)
+            merge(ok and type(joined) == "string" and joined ~= "" and joined or nil)
+        end)()
+    end)
 end
 
 function M:filterValidDuplicatePairs(list, pairs)
@@ -557,8 +695,10 @@ function M:filterValidDuplicatePairs(list, pairs)
 
     for _, pair in ipairs(pairs) do
         local p_item, s_item, cross_story = self:resolveDuplicatePair(candidates, pair, current_story)
-        if p_item and s_item and not self:isPairRejected(p_item, s_item)
-            and not utils.isOtherNumber(p_item.name, s_item.name) then
+        local against = p_item and s_item and self:duplicateObstacle(p_item, s_item)
+        if against then
+            self:log(("XRayPlugin: Not proposed as duplicates (%s): %s / %s"):format(against, p_item.name, s_item.name))
+        elseif p_item and s_item and not self:isPairRejected(p_item, s_item) then
             local r_key = tostring(p_item) .. "<->" .. tostring(s_item)
             local r_key_rev = tostring(s_item) .. "<->" .. tostring(p_item)
             if not seen_resolved[r_key] and not seen_resolved[r_key_rev] then
@@ -633,7 +773,8 @@ function M:walkDuplicatePairs(list, list_name, pairs_found)
             UIManager:show(InfoMessage:new{ text = msg, timeout = 3 })
             self:log("XRayPlugin: Duplicate walk complete. " .. tostring(merge_count) .. " merge(s) performed.")
             if list_name == "characters" then self:showCharacters()
-            elseif list_name == "locations" then self:showLocations() end
+            elseif list_name == "locations" then self:showLocations()
+            elseif list_name == "terms" and self.showTerms then self:showTerms() end
             return
         end
 
@@ -769,116 +910,64 @@ function M:walkDuplicatePairs(list, list_name, pairs_found)
                 }}
             }
         else
-            -- Same-story Merge Confirmation
-            local confirm_text = string.format(
-                "%s\n\nKEEP:   %s\nREMOVE: %s\n\n%s: %s",
-                self.loc:t("ai_merge_confirm_title") or "AI Duplicate Detected",
-                shownName(self, primary_item), shownName(self, secondary_item),
-                self.loc:t("reason") or "Reason",
-                pair.reason or "Similar entries"
-            )
-
-            confirm_dialog = ButtonDialog:new{
-                modal = true,
-                title = confirm_text,
-                buttons = {{
-                    {
-                        text = self.loc:t("merge_button") or "Merge",
-                        callback = function()
-                            self:log("XRayPlugin: Merging duplicate pair: keep '" .. tostring(primary_item.name) .. "', remove '" .. tostring(secondary_item.name) .. "'")
-                            UIManager:close(confirm_dialog)
-                            local sec_name_before = secondary_item.name
-                            local p_desc = primary_item.description or primary_item.biography
-                            local s_desc = secondary_item.description or secondary_item.biography
-                            if p_desc and s_desc then
-                                local wait_msg = InfoMessage:new{ text = self.loc:t("merging_smartly") or "Merging...", timeout = 120 }
-                                UIManager:show(wait_msg)
-                                UIManager:scheduleIn(0.1, function()
-                                    coroutine.wrap(function()
-                                        if self.destroyed or not self.ui or not self.ui.document then return end
-                                        if self.ai_helper then self.ai_helper:setTrapWidget(wait_msg) end
-                                        local ai_desc = self.ai_helper:mergeDescriptionsWithAI(p_desc, s_desc)
-                                        if self.ai_helper then self.ai_helper:resetTrapWidget() end
-                                        UIManager:close(wait_msg)
-                                        local ok, old_p_name, kept = self:mergeForGood(list, list_name, primary_item, secondary_item, ai_desc)
-                                        if ok then
-                                            if kept ~= primary_item then primary_item, secondary_item, sec_name_before = kept, primary_item, primary_item.name end
-                                            merged_into[secondary_item] = kept
-                                            merge_count = merge_count + 1
-                                            if self.migrateStoryPresence then
-                                                self:migrateStoryPresence(sec_name_before, primary_item.name)
-                                                if old_p_name and old_p_name ~= primary_item.name then
-                                                    self:migrateStoryPresence(old_p_name, primary_item.name)
-                                                end
-                                            end
-                                        end
-                                        processNextPair()
-                                    end)()
-                                end)
-                            else
-                                local ok, old_p_name, kept = self:mergeForGood(list, list_name, primary_item, secondary_item, nil)
-                                if ok then
-                                    if kept ~= primary_item then primary_item, secondary_item, sec_name_before = kept, primary_item, primary_item.name end
-                                    merged_into[secondary_item] = kept
-                                    merge_count = merge_count + 1
-                                    if self.migrateStoryPresence then
-                                        self:migrateStoryPresence(sec_name_before, primary_item.name)
-                                        if old_p_name and old_p_name ~= primary_item.name then
-                                            self:migrateStoryPresence(old_p_name, primary_item.name)
-                                        end
-                                    end
-                                end
+            local function merge()
+                self:log("XRayPlugin: Merging duplicate pair: keep '" .. tostring(primary_item.name) .. "', remove '" .. tostring(secondary_item.name) .. "'")
+                self:mergeWithText(list, list_name, primary_item, { secondary_item }, function(count, kept)
+                    if count > 0 then
+                        merged_into[kept == primary_item and secondary_item or primary_item] = kept
+                        merge_count = merge_count + count
+                        -- Saved each time: leaving the book in the middle must not lose them.
+                        saveMerges(self, list, list_name)
+                    end
+                    processNextPair()
+                end)
+            end
+            local function show_pair()
+                local progress = ("%s (%d/%d)"):format(tr(self, "dup_title", "Possible duplicate"), pair_idx - 1, #pairs_found)
+                confirm_dialog = TextDialog.show{
+                    title = progress,
+                    on_close = function()
+                        pair_idx = #pairs_found + 1
+                        processNextPair()
+                    end,
+                    text = table.concat({
+                        (self.loc:t("reason") or "Reason") .. ": " .. (pair.reason or "Similar entries"),
+                        tr(self, "dup_keep", "KEEP") .. "\n" .. self:duplicateDetails(primary_item),
+                        tr(self, "dup_merge_into", "MERGE INTO IT") .. "\n" .. self:duplicateDetails(secondary_item),
+                    }, "\n\n"),
+                    buttons = {
+                        {
+                            { text = self.loc:t("merge_button") or "Merge", callback = function()
+                                UIManager:close(confirm_dialog)
+                                merge()
+                            end },
+                            { text = tr(self, "dup_swap", "Swap"), callback = function()
+                                UIManager:close(confirm_dialog)
+                                primary_item, secondary_item = secondary_item, primary_item
+                                show_pair()
+                            end },
+                        },
+                        {
+                            { text = tr(self, "dup_different", "Not the same"), callback = function()
+                                UIManager:close(confirm_dialog)
+                                self:rejectDuplicatePair(primary_item, secondary_item)
                                 processNextPair()
-                            end
-                        end
+                            end },
+                            { text = self.loc:t("skip") or "Skip", callback = function()
+                                UIManager:close(confirm_dialog)
+                                processNextPair()
+                            end },
+                            { text = self.loc:t("stop") or "Stop", callback = function()
+                                UIManager:close(confirm_dialog)
+                                pair_idx = #pairs_found + 1
+                                processNextPair()
+                            end },
+                        },
                     },
-                    {
-                        text = self.loc:t("skip") or "Skip",
-                        callback = function()
-                            self:log("XRayPlugin: Skipping pair '" .. tostring(pair.primary) .. "' / '" .. tostring(pair.secondary) .. "'")
-                            UIManager:close(confirm_dialog)
-                            processNextPair()
-                        end
-                    },
-                    {
-                        text = self.loc:t("reject_pair") or "Reject",
-                        callback = function()
-                            self:log("XRayPlugin: Rejecting pair '" .. tostring(pair.primary) .. "' / '" .. tostring(pair.secondary) .. "'")
-                            UIManager:close(confirm_dialog)
-                            local doc_file = self.ui and self.ui.document and self.ui.document.file
-                            if not self.book_data then
-                                if not self.cache_manager then
-                                    self.cache_manager = require(plugin_path .. "xray_cachemanager"):new()
-                                end
-                                self.book_data = (doc_file and self.cache_manager:loadCache(doc_file)) or {}
-                            end
-                            self.book_data.rejected_merge_pairs = self.book_data.rejected_merge_pairs or {}
-                            local key = self:makeRejectKey(primary_item, secondary_item)
-                            self.book_data.rejected_merge_pairs[key] = true
-                            
-                            -- Save cache to persist rejection
-                            if not self.cache_manager then
-                                self.cache_manager = require(plugin_path .. "xray_cachemanager"):new()
-                            end
-                            if doc_file and self.cache_manager then
-                                self.cache_manager:asyncSaveCache(doc_file, self.book_data)
-                            end
-                            
-                            UIManager:show(InfoMessage:new{ text = self.loc:t("pair_rejected") or "Pair marked as not a duplicate.", timeout = 2 })
-                            processNextPair()
-                        end
-                    },
-                    {
-                        text = self.loc:t("stop") or "Stop",
-                        callback = function()
-                            self:log("XRayPlugin: User stopped duplicate walk after " .. tostring(merge_count) .. " merge(s)")
-                            UIManager:close(confirm_dialog)
-                            pair_idx = #pairs_found + 1
-                            processNextPair()
-                        end
-                    }
-                }}
-            }
+                }
+            end
+            show_pair()
+            return
         end
         UIManager:show(confirm_dialog)
     end
@@ -911,12 +1000,6 @@ function M:showAIFindDuplicatesFlow(list, list_name, entity_label)
     local is_anthology = self.isAnthologyMode and self:isAnthologyMode()
     local current_story = is_anthology and self:getCurrentStory(current_page) or nil
 
-    if not self.chapter_analyzer then
-        self.chapter_analyzer = require(plugin_path .. "xray_chapteranalyzer"):new()
-    end
-    local dup_book_text = self.chapter_analyzer:getTextForAnalysis(
-        self.ui, 15000, nil, current_page, nil, nil, current_story)
-
     local target_list = self:duplicateScanList(list, list_name)
     if is_anthology then
         target_list = self:buildDuplicateCandidates(list, current_story)
@@ -932,7 +1015,7 @@ function M:showAIFindDuplicatesFlow(list, list_name, entity_label)
         if self.destroyed or not self.ui or not self.ui.document then return end
         local scope_story_id = current_story and current_story.story_id or nil
         local pairs_found, err_code, err_msg = self.ai_helper:findDuplicates(
-            title, author, target_list, entity_label, reading_percent, dup_book_text, scope_story_id
+            title, author, target_list, entity_label, reading_percent, scope_story_id, self:differentPairs()
         )
         UIManager:close(wait_msg)
 
@@ -950,48 +1033,27 @@ function M:showAIFindDuplicatesFlow(list, list_name, entity_label)
     end)
 end
 
+local function reasonText(self, pair)
+    if pair.kind == "name" then return tr(self, "dup_same_name", "“%s” names both"):format(pair.match) end
+    if pair.kind == "alias" then return tr(self, "dup_shared_name", "both are also called “%s”"):format(pair.match) end
+    if pair.kind == "page" then return tr(self, "dup_same_page", "same Wikipedia page") end
+    if pair.kind == "spelling" then return tr(self, "dup_spelling", "nearly the same spelling") end
+    return tr(self, "dup_part", "one name is part of the other")
+end
+
 function M:findLocalDuplicates(list, list_name)
-    list = self:duplicateScanList(list, list_name)
     local pairs = {}
-    local seen = {}
-    local function names_of(item)
-        local out = {}
-        if type(item.name) == "string" and item.name ~= "" then table.insert(out, item.name) end
-        if type(item.aliases) == "table" then
-            for _, a in ipairs(item.aliases) do
-                if type(a) == "string" and a ~= "" then table.insert(out, a) end
-            end
-        end
-        return out
-    end
-    local norm = nameKey
-    for i = 1, #list do
-        for j = i + 1, #list do
-            local a, b = list[i], list[j]
-            if a ~= b then
-                local match
-                for _, na in ipairs(names_of(a)) do
-                    for _, nb in ipairs(names_of(b)) do
-                        if norm(na) ~= "" and norm(na) == norm(nb) then
-                            match = match or na
-                        end
-                    end
-                end
-                if match and not utils.isOtherNumber(a.name, b.name) then
-                    local key = tostring(i) .. "|" .. tostring(j)
-                    if not seen[key] then
-                        seen[key] = true
-                        table.insert(pairs, { _p = a, _s = b, primary = a.name, secondary = b.name,
-                            reason = "« " .. match .. " »" })
-                    end
-                end
-            end
-        end
+    for _, pair in ipairs(Finder.find(self:duplicateScanList(list, list_name))) do
+        table.insert(pairs, { _p = pair.a, _s = pair.b, primary = pair.a.name, secondary = pair.b.name, reason = reasonText(self, pair) })
     end
     return pairs
 end
 
 function M:showMergeFlow(list, list_name)
+    -- Stories of an anthology are linked rather than merged: they keep the two-step lists.
+    if self.showMergePicker and not (self.isAnthologyMode and self:isAnthologyMode()) then
+        return self:showMergePicker(list, list_name)
+    end
     local ButtonDialog = require("ui/widget/buttondialog")
     local InfoMessage = require("ui/widget/infomessage")
     

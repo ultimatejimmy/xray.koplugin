@@ -982,7 +982,7 @@ function M:saveCurrentBookCache(data, on_done_cb)
     return self.cache_manager:asyncSaveCache(doc_file, data, on_done_cb)
 end
 
-function M:mergeEntryItems(list, primary, secondary, ai_merged_desc)
+function M:mergeEntryItems(list, primary, secondary, ai_merged_desc, keep_name)
     if not primary or not secondary or primary == secondary then return false end
     local sec_idx = nil
     for i, item in ipairs(list) do
@@ -998,7 +998,7 @@ function M:mergeEntryItems(list, primary, secondary, ai_merged_desc)
     if addsToPriorEntry(self, primary, secondary) then self:adoptPriorEntity(primary) end
 
     -- 1. Check for Name Promotion (if secondary name is more complete)
-    if self:isMoreCompleteName(secondary.name, primary.name) then
+    if not keep_name and self:isMoreCompleteName(secondary.name, primary.name) then
         self:promoteName(primary, secondary.name)
     else
         -- Absorb secondary's name as an alias of primary (if not already present)
@@ -1025,19 +1025,21 @@ function M:mergeEntryItems(list, primary, secondary, ai_merged_desc)
         end
     end
 
-    -- 3. Merge description
+    -- 3. Merge description. Terms keep theirs in `definition`.
+    local field = (primary.definition or secondary.definition) and "definition" or "description"
+    local own, other = primary[field] or primary.description, secondary[field] or secondary.description
     if ai_merged_desc and ai_merged_desc ~= "" then
-        local prior = primary.source_book and SeriesManager.priorSections(primary.description)
-        primary.description = ai_merged_desc
+        local prior = primary.source_book and SeriesManager.priorSections(own)
+        own = ai_merged_desc
         if prior and not SeriesManager.hasPriorSection(ai_merged_desc) then
-            primary.description = ai_merged_desc .. "\n\n" .. prior
+            own = ai_merged_desc .. "\n\n" .. prior
         end
-    elseif secondary.description and secondary.description ~= ""
-       and secondary.description ~= primary.description then
-        local sep = SeriesManager.hasPriorSection(primary.description) and "\n\n" or "\n"
-        primary.description = (primary.description or "")
-            .. sep .. "[Also known as " .. secondary.name .. ": " .. secondary.description .. "]"
+    elseif other and other ~= "" and other ~= own then
+        local sep = SeriesManager.hasPriorSection(own) and "\n\n" or "\n"
+        own = (own or "") .. sep .. "[Also known as " .. secondary.name .. ": " .. other .. "]"
     end
+    primary[field] = own
+    if field == "definition" and primary.description then primary.description = own end
 
     -- 4. Merge mentions from secondary into primary
     if secondary.mentions and type(secondary.mentions) == "table" then

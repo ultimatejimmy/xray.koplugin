@@ -2829,7 +2829,7 @@ msgstr "Ignorer les chapitres déjà complets"
 
 # en-hash: 7c81873750ddd08edc469c1d19136905
 msgid "series_scan_mode_title"
-msgstr "Comment traiter les chapitres déjà scannés ?\n\nEnrichir (recommandé) : relire en arrière-plan les chapitres déjà en cache, conserver les personnages existants, et ajouter les relations manquantes ainsi que les fiches enrichies.\nIgnorer : laisser inchangés les chapitres déjà complets."
+msgstr "Comment traiter les chapitres déjà scannés ?\n\nEnrichir (recommandé) : relire en arrière-plan les chapitres déjà en cache, conserver les personnages existants, et ajouter les relations manquantes ainsi que les fiches enrichies.\nCorriger : relire tous les chapitres et corriger ce que le livre contredit.\nIgnorer : laisser inchangés les chapitres déjà complets."
 
 # en-hash: f035eb9f8fe345ed8dafeb19aadfe870
 msgid "series_scan_no_books"
@@ -3689,3 +3689,279 @@ msgstr "Ce fichier permet d'ouvrir votre série sur le site sans serveur. Il con
 
 msgid "companion_zip_running"
 msgstr "Préparation du fichier… Vous pouvez continuer à lire."
+
+msgid "menu_corrections"
+msgstr "Corrections faites par l'IA"
+
+msgid "corrections_empty"
+msgstr "L'IA n'a encore rien corrigé."
+
+msgid "correction_link"
+msgstr "Lien faux retiré : %s — %s — %s"
+
+msgid "correction_link_parent"
+msgstr "parent de"
+
+msgid "correction_link_spouse"
+msgstr "époux de"
+
+msgid "correction_link_sibling"
+msgstr "frère ou sœur de"
+
+msgid "correction_link_other"
+msgstr "lien"
+
+msgid "correction_alias"
+msgstr "« %s » n'est pas un autre nom de %s"
+
+msgid "correction_merge"
+msgstr "%s et %s sont la même personne"
+
+msgid "correction_delete"
+msgstr "%s n'est pas une personne"
+
+msgid "correction_where"
+msgstr "Tome %s, chapitre %s"
+
+msgid "correction_undo"
+msgstr "Annuler cette correction"
+
+msgid "correction_merge_final"
+msgstr "Deux fiches réunies ne peuvent plus être séparées automatiquement."
+
+msgid "correction_delete_where"
+msgstr "Elle peut être rétablie dans Maintenance → Entrées supprimées."
+
+msgid "force_scan_range_read"
+msgstr "Tout ce qui est déjà lu, pour vérifier et corriger"
+
+msgid "force_scan_corrected"
+msgstr "%d erreurs corrigées. Voir Maintenance → Corrections faites par l'IA."
+
+msgid "series_scan_mode_fix"
+msgstr "Tout relire et corriger les erreurs"
+
+msgid "fix_link_parent"
+msgstr "enfant de"
+
+msgid "fix_link_child"
+msgstr "parent de"
+
+msgid "fix_link_spouse"
+msgstr "marié(e) à"
+
+msgid "fix_link_sibling"
+msgstr "frère ou sœur de"
+
+msgid "fix_alias_add"
+msgstr "Ajouter le nom « %s »"
+
+msgid "fix_alias_remove"
+msgstr "Retirer le nom « %s »"
+
+msgid "fix_link_remove"
+msgstr "Retirer : %s"
+
+msgid "fix_title_name"
+msgstr "Autres noms"
+
+msgid "fix_title_link"
+msgstr "Relation"
+
+msgid "fix_before"
+msgstr "AVANT"
+
+msgid "fix_after"
+msgstr "APRÈS"
+
+msgid "fix_nothing"
+msgstr "rien"
+
+msgid "fix_removed"
+msgstr "retiré"
+
+msgid "fix_proof"
+msgstr "DANS LE LIVRE (tome %s, chapitre %s)"
+
+msgid "fix_from_note"
+msgstr "D'après votre note, pas d'après le livre."
+
+msgid "fix_own"
+msgstr "⚠ Vous aviez choisi vous-même la valeur actuelle."
+
+msgid "fix_refuse"
+msgstr "Refuser"
+
+msgid "fix_accept"
+msgstr "Accepter"
+
+msgid "fix_list"
+msgstr "Toute la liste"
+
+msgid "fix_apply"
+msgstr "Appliquer les %d changements cochés"
+
+msgid "fix_apply_none"
+msgstr "Tout refuser"
+
+msgid "fix_failed"
+msgstr "Les changements n'ont pas pu être enregistrés."
+
+msgid "fix_done"
+msgstr "%d changements enregistrés."
+
+msgid "fix_review_title"
+msgstr "Changements proposés : %s"
+
+msgid "fix_ai_failed"
+msgstr "L'IA n'a pas pu répondre."
+
+msgid "fix_reading"
+msgstr "L'IA lit %d passages sur %s…"
+
+msgid "fix_nothing_found"
+msgstr "L'IA a lu %d passages et n'a rien trouvé à changer que le livre prouve."
+
+msgid "fix_no_text"
+msgstr "Le texte de ce livre n'a pas pu être lu."
+
+msgid "fix_no_passage"
+msgstr "aucun passage"
+
+msgid "fix_count"
+msgstr "%d passages"
+
+msgid "fix_count_cut"
+msgstr "%d passages sur %d"
+
+msgid "fix_cost"
+msgstr "environ %s tokens"
+
+msgid "fix_scope_series"
+msgstr "La série jusqu'ici"
+
+msgid "fix_scope_book"
+msgstr "Ce livre jusqu'ici"
+
+msgid "fix_scope_chapter"
+msgstr "Ce chapitre"
+
+msgid "fix_scope_full"
+msgstr "Tout le texte de ce chapitre"
+
+msgid "fix_opening"
+msgstr "Lecture du tome %d sur %d : %s\n\nC'est lent seulement la première fois."
+
+msgid "fix_series_ready"
+msgstr "tomes 1 à %s"
+
+msgid "fix_series_open"
+msgstr "les tomes précédents seront d'abord ouverts"
+
+msgid "fix_nowhere"
+msgstr "Aucun des noms n'a été trouvé."
+
+msgid "fix_unread"
+msgstr "Impossible à lire : %s"
+
+msgid "fix_go"
+msgstr "Demander à l'IA"
+
+msgid "fix_forget"
+msgstr "Oublier les %d changements que j'ai refusés"
+
+msgid "fix_where"
+msgstr "Où l'IA doit-elle chercher ?\n\nSeuls les passages qui nomment %s sont envoyés, jusqu'à la page où vous en êtes."
+
+msgid "fix_searching"
+msgstr "Recherche de %s dans le livre…"
+
+msgid "fix_note_hint"
+msgstr "Qu'est-ce qui est faux ? Vous pouvez laisser vide."
+
+msgid "entity_label_terms"
+msgstr "termes"
+
+msgid "dup_title"
+msgstr "Doublon possible"
+
+msgid "dup_keep"
+msgstr "GARDER"
+
+msgid "dup_merge_into"
+msgstr "Y FUSIONNER"
+
+msgid "dup_swap"
+msgstr "Inverser"
+
+msgid "dup_different"
+msgstr "Pas les mêmes"
+
+msgid "dup_born"
+msgstr "né(e) %s"
+
+msgid "dup_also"
+msgstr "Aussi : %s"
+
+msgid "dup_same_name"
+msgstr "« %s » désigne les deux"
+
+msgid "dup_shared_name"
+msgstr "les deux s'appellent aussi « %s »"
+
+msgid "dup_same_page"
+msgstr "même page Wikipédia"
+
+msgid "dup_spelling"
+msgstr "presque la même orthographe"
+
+msgid "dup_part"
+msgstr "un nom est contenu dans l'autre"
+
+msgid "merge_pick_title"
+msgstr "Fusionner à la main"
+
+msgid "merge_search"
+msgstr "Chercher un nom…"
+
+msgid "merge_search_for"
+msgstr "Recherche : %s"
+
+msgid "merge_show_all"
+msgstr "Tout afficher"
+
+msgid "merge_tick_two"
+msgstr "Cochez les entrées qui n'en font qu'une"
+
+msgid "merge_ticked"
+msgstr "Fusionner les %d entrées cochées…"
+
+msgid "merge_keep_which"
+msgstr "Laquelle voulez-vous garder ? Les autres deviendront ses autres noms."
+
+msgid "merge_warn_title"
+msgstr "Il s'agit peut-être de personnes différentes :"
+
+msgid "merge_warn_number"
+msgstr "leurs numéros diffèrent (comme Edric III et Edric IV)"
+
+msgid "merge_warn_gender"
+msgstr "l'un est un homme, l'autre une femme"
+
+msgid "merge_warn_birth"
+msgstr "leurs dates de naissance diffèrent"
+
+msgid "merge_warn_relatives"
+msgstr "ils sont enregistrés comme parents l'un de l'autre"
+
+msgid "merge_warn_verified"
+msgstr "les faits vérifiés disent que ce sont deux personnes"
+
+msgid "merge_warn_final"
+msgstr "Une fusion ne peut pas être annulée automatiquement."
+
+msgid "merge_anyway"
+msgstr "Fusionner quand même"
+
+msgid "merge_done"
+msgstr "%d entrées fusionnées dans %s."

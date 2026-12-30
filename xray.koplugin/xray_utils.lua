@@ -115,7 +115,7 @@ end
 
 -- Fast UTF-8 lowercasing in pure Lua covering ASCII, Cyrillic (ru, uk, sr, bg, mk, be),
 -- Latin-1 Supplement & Extended (de, fr, es, it, pt, pl, tr, hu, nl, etc.), and Greek.
--- Books print "d’Artois" and AI answers often say "d'Artois": one name, two apostrophes.
+-- Books print "O’Brien" and AI answers often say "O'Brien": one name, two apostrophes.
 function M.foldApostrophes(text)
     if type(text) ~= "string" then return text end
     return (text:gsub("\226\128[\152\153]", "'"):gsub("\202\188", "'"))
@@ -127,13 +127,10 @@ function M.nameKey(name)
     return (M.foldApostrophes(name):lower():gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
 end
 
--- Kings and popes: "louis" and "ix" for "Louis IX de France", nil for a name without a number.
--- "Saint Louis" is Louis IX, whatever other King Louis the story is about.
-local SAINT_NUMERALS = { louis = "ix" }
+-- Kings and popes: "edric" and "iv" for "Edric IV of Northmarch", nil for a name without a number.
 local function regnal(name)
     local words = {}
     for word in M.nameKey(name):gmatch("[^%s,%(%)]+") do table.insert(words, word) end
-    if (words[1] == "saint" or words[1] == "st") and words[2] then return words[2], SAINT_NUMERALS[words[2]] end
     for i = 2, #words do
         local number = words[i] == "ier" and "i" or words[i]
         if number:match("^[ivx]+$") then return words[i - 1], number end
@@ -141,7 +138,7 @@ local function regnal(name)
     return nil
 end
 
--- True when two names cannot be one person: Louis IX and Louis X, Édouard II and Édouard III.
+-- True when two names cannot be one person: Edric III and Edric IV.
 function M.isOtherNumber(a, b)
     local given_a, number_a = regnal(a)
     local given_b, number_b = regnal(b)

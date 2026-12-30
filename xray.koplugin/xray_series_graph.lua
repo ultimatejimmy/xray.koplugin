@@ -19,6 +19,7 @@ local RelationLabels = require(plugin_path .. "xray_relation_labels")
 local utils = require(plugin_path .. "xray_utils")
 local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
 local Corrections = require(plugin_path .. "xray_correction_store")
+local Backup = require(plugin_path .. "xray_graph_backup")
 local Pins = require(plugin_path .. "xray_person_pins")
 
 local SeriesGraph = {}
@@ -189,13 +190,24 @@ function SeriesGraph:applyReferenceFacts(slug, graph)
     if not ok then logger.warn("SeriesGraph: verified family links not applied:", err) end
 end
 
+-- Older versions read the role, age and traits of the GEDCOM note back into the description,
+-- once more at each rebuild. A text written by the reader is left alone.
+function SeriesGraph:cleanDescriptions(graph)
+    for _, person in pairs(graph.people) do
+        if type(person) == "table" and not (type(person.pins) == "table" and person.pins.description ~= nil) then
+            person.description = RichFields.descriptionOfNote(person.description)
+            if person.description == "" then person.description = nil end
+        end
+    end
+end
+
 function SeriesGraph:load(slug)
     local path = self:getGraphPath(slug)
     if not path then return nil end
     local key = graphFileKey(path)
     if not key then
         if SeriesGraph._load_mem then SeriesGraph._load_mem[path] = nil end
-        return nil
+        return self:loadBackup(slug, path)
     end
     SeriesGraph._load_mem = SeriesGraph._load_mem or {}
     local mem = SeriesGraph._load_mem[path]
@@ -210,13 +222,34 @@ function SeriesGraph:load(slug)
         data.next_indi = tonumber(data.next_indi) or 1
         data.next_fam = tonumber(data.next_fam) or 1
         data.graph_version = tonumber(data.graph_version) or 1
+        self:cleanDescriptions(data)
         self:applyReferenceFacts(slug, data)
+        Backup.loaded(path, data)
         SeriesGraph._load_mem[path] = { key = key, data = data }
         return data
     end
     SeriesGraph._load_mem[path] = nil
     logger.warn("SeriesGraph: failed to load graph:", path)
-    return nil
+    return self:loadBackup(slug, path)
+end
+
+-- The graph file is missing or damaged: yesterday's copy with today's corrections, or a new
+-- graph that gets the corrections back while the volumes are fed in. nil when there is neither.
+function SeriesGraph:loadBackup(slug, path)
+    local data = utils.loadLuaTableFile and utils.loadLuaTableFile(path .. ".prev") or nil
+    if type(data) ~= "table" or type(data.people) ~= "table" then
+        if not Backup.hasMine(path) then return nil end
+        data = self:emptyGraph(slug)
+    end
+    logger.warn("SeriesGraph: using the safety copy of", path)
+    data.families, data.associations = data.families or {}, data.associations or {}
+    data.pair_labels = data.pair_labels or {}
+    data.next_indi, data.next_fam = tonumber(data.next_indi) or 1, tonumber(data.next_fam) or 1
+    self:cleanDescriptions(data)
+    data.restore_mine = Backup.hasMine(path) or nil
+    Backup.continueRestore(path, data, self)
+    self:applyReferenceFacts(slug, data)
+    return data
 end
 
 function SeriesGraph:save(slug, graph)
@@ -225,7 +258,10 @@ function SeriesGraph:save(slug, graph)
     if not path then return false end
     if not self:ensureDirectory(path) then return false end
 
+    Backup.continueRestore(path, graph, self, graph.restore_final)
+    graph.restore_final = nil
     self:applyReferenceFacts(slug, graph)
+    Backup.beforeSave(path, graph)
     graph.graph_version = self.VERSION
     graph.series_slug = slug
     graph.updated_at = os.time()
@@ -300,6 +336,8 @@ function SeriesGraph:save(slug, graph)
         if ok then
             touch_saved(path)
             if SeriesGraph._load_mem then SeriesGraph._load_mem[path] = nil end
+            local kept, why = pcall(Backup.afterSave, path, graph, self)
+            if not kept then logger.warn("SeriesGraph: corrections not backed up:", why) end
         end
         return ok and true or false
     end
@@ -367,6 +405,13 @@ function SeriesGraph:findPersonByPrimaryName(graph, name)
     local matches = self:findPeopleByPrimaryName(graph, name)
     if #matches == 1 then return matches[1] end
     return nil
+end
+
+-- The id stored on a sheet can date from a time when two people shared one record. It does
+-- not count when somebody else in the graph has exactly the sheet's name.
+function SeriesGraph:storedIdFits(graph, sheet, person)
+    local named = self:findPersonByPrimaryName(graph, sheet.name)
+    return (named == nil or named == person) and not utils.isOtherNumber(sheet.name, person.name)
 end
 
 function SeriesGraph:findPersonByName(graph, name)
@@ -478,7 +523,6 @@ function SeriesGraph:findPersonForCharacter(graph, character)
 end
 
 local GENERIC_NAME_TOKENS = {
-    france = true, angleterre = true, navarre = true, bourgogne = true,
     roi = true, reine = true, comte = true, comtesse = true, prince = true,
     princesse = true, madame = true, monsieur = true, monseigneur = true,
     saint = true, ["le"] = true, ["la"] = true, ["de"] = true, ["du"] = true, ["des"] = true,
@@ -519,7 +563,7 @@ function SeriesGraph:confirmSamePerson(graph, person_id, name)
     return true
 end
 
--- "Saint Louis" or "Louis VI" kept as another name of Louis X sends every later mention of
+-- "Edric III" kept as another name of Edric V sends every later mention of
 -- them, and their whole family, to him.
 function SeriesGraph:dropOtherNumberAliases(graph)
     for _, person in pairs(graph and graph.people or {}) do
@@ -3687,10 +3731,18 @@ function SeriesGraph:dropLink(graph, link, from, to, rela)
     elseif link == "spouse" then removed = unlink_spouses(self, graph, from, to)
     elseif link == "sibling" then removed = unlink_siblings(self, graph, from, to)
     elseif link == "other" then
-        local kept = {}
+        local kept, others = {}, { [norm(rela or "")] = true }
+        local function of_pair(asso)
+            return (asso.from == from and asso.to == to) or (asso.from == to and asso.to == from)
+        end
+        -- The same link told from the other side goes with it.
         for _, asso in ipairs(graph.associations or {}) do
-            local pair = (asso.from == from and asso.to == to) or (asso.from == to and asso.to == from)
-            if pair and (not present(rela) or norm(asso.rela) == norm(rela)
+            if of_pair(asso) and present(rela) and norm(asso.rela) == norm(rela) and present(asso.to_role) then
+                others[norm(asso.to_role)] = true
+            end
+        end
+        for _, asso in ipairs(graph.associations or {}) do
+            if of_pair(asso) and (not present(rela) or others[norm(asso.rela)]
                 or norm(asso.between_label) == norm(rela) or RelationLabels.sameRole(asso.rela, rela)) then
                 removed = true
             else

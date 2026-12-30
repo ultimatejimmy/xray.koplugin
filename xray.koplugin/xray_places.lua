@@ -500,7 +500,7 @@ function M:scheduleSilentPlaceLookup(delay)
 
         local DataStorage = require("datastorage")
         local result_file = DataStorage:getSettingsDir() .. "/xray/bg_places_" .. tostring(os.time()) .. ".json"
-        local pid = self.ai_helper:makeRequestAsync(requests, result_file)
+        local pid = self.ai_helper:makeRequestAsync(requests, result_file, { wait = true })
         if not pid then
             self:scheduleSilentPlaceLookup(4)
             return

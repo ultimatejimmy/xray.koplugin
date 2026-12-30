@@ -701,6 +701,28 @@ function M.parseNoteFields(note)
     return out
 end
 
+-- The lines gedcomNoteLines adds under the description. Each has its own field: left in the
+-- description, they would be written once more at every export.
+local ADDED_LINES = {
+    "^Traits physiques : ", "^Traits mentaux : ", "^Rôle : ", "^Opinions : ",
+    "^Actions décisives principales : ", "^Âge : ", "^Status: ",
+}
+
+-- The description alone, without those lines
+function M.descriptionOfNote(text)
+    if type(text) ~= "string" then return text end
+    local kept, removed = {}, false
+    for line in (text .. "\n"):gmatch("(.-)\r?\n") do
+        local added = false
+        for _, pattern in ipairs(ADDED_LINES) do
+            if line:find(pattern) then added = true; break end
+        end
+        if added then removed = true else table.insert(kept, line) end
+    end
+    if not removed then return text end
+    return trim(table.concat(kept, "\n"))
+end
+
 function M.gedcomNoteLines(person)
     local lines = {}
     if present(person.description) then

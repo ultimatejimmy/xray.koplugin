@@ -588,6 +588,11 @@ function M:getSubMenuItems()
                 callback = function() self:showDeletedEntries() end,
             },
             {
+                text = _t(self, "menu_corrections", "Corrections made by the AI"),
+                keep_menu_open = true,
+                callback = function() self:showCorrections() end,
+            },
+            {
                 text = _t(self, "companion_export_zip", "Export companion zip"),
                 keep_menu_open = true,
                 callback = function() self:exportCompanionZipInBackground() end,

@@ -1251,7 +1251,7 @@ custom1_model = google/gemini-2.5-flash
             AIHelper.executeUnifiedRequest = orig_exec
             AIHelper.prompts = orig_prompts
             assert.is_truthy(captured_prompt)
-            assert.is_truthy(captured_prompt:find("DISTINCT people", 1, true))
+            assert.is_truthy(captured_prompt:find("\"Nick\" and \"Nick's Dad\"", 1, true))
         end)
     end)
 

@@ -73,6 +73,9 @@ safeRequireSubModule("xray_companion")
 safeRequireSubModule("xray_companion_edits")
 safeRequireSubModule("xray_companion_progress")
 safeRequireSubModule("xray_companion_open")
+safeRequireSubModule("xray_corrections")
+safeRequireSubModule("xray_fix_ai")
+safeRequireSubModule("xray_merge_picker")
 safeRequireSubModule("xray_graph_analyze")
 safeRequireSubModule("xray_series_scan")
 safeRequireSubModule("xray_scan_dialog")
@@ -1069,6 +1072,9 @@ function M:showCharacters()
                         {
                             text = self.loc:t("later") or "Later",
                             callback = function()
+                                -- Kept for the next time the list is opened
+                                self.pending_duplicate_review = self.pending_duplicate_review or {}
+                                self.pending_duplicate_review.characters = pairs
                                 UIManager:close(prompt_dlg)
                             end,
                         },
@@ -2864,23 +2870,9 @@ function M:startFullBookPreGeneration()
     end
 
     local already_fetched_count = 0
-    local is_anthology = self.isAnthologyMode and self:isAnthologyMode()
     for _, candidate in ipairs(narrative_chapters) do
         local cand_idx = candidate.toc_index or 1
-        local cand_id = (candidate.title or ("Chapter " .. tostring(cand_idx))) .. "_" .. tostring(candidate.page)
-        local cand_already_fetched = self.chapters_fetched and self.chapters_fetched[cand_id]
-        if not cand_already_fetched and self.timeline then
-            for _, ev in ipairs(self.timeline) do
-                local story_match = not is_anthology or not candidate.story_id or (ev.story_id == candidate.story_id)
-                if story_match then
-                    if (ev.chapter_index and ev.chapter_index == cand_idx) or
-                       (ev.page and candidate.page and tonumber(ev.page) == tonumber(candidate.page)) then
-                        cand_already_fetched = true
-                        break
-                    end
-                end
-            end
-        end
+        local cand_already_fetched = self:isChapterScanned(candidate, cand_idx)
         if cand_already_fetched then
             already_fetched_count = already_fetched_count + 1
         end
@@ -3205,6 +3197,9 @@ function M:showLocations()
                         {
                             text = self.loc:t("later") or "Later",
                             callback = function()
+                                -- Kept for the next time the list is opened
+                                self.pending_duplicate_review = self.pending_duplicate_review or {}
+                                self.pending_duplicate_review.locations = pairs
                                 UIManager:close(prompt_dlg)
                             end,
                         },

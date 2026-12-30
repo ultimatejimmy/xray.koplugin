@@ -19,6 +19,7 @@ local utils = require(plugin_path .. "xray_utils")
 local Evidence = require(plugin_path .. "xray_evidence")
 local Store = require(plugin_path .. "xray_correction_store")
 local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
+local TextDialog = require(plugin_path .. "xray_text_dialog")
 
 local M = {}
 
@@ -89,15 +90,20 @@ function M:knownLinksNote(items, book_index)
     for id, person in pairs(graph.people) do
         if filled(person.name) and Evidence.names(index, person.name, person.aliases) then present[id] = person end
     end
-    local lines = {}
+    local lines, from_here = {}, {}
     local function add(link, from, to, record, rela)
         local a, b = present[from], present[to]
         local gate = type(record.visible_from) == "table" and record.visible_from or {}
         if not a or not b or is_before(book, last, gate.book_index, gate.chapter_index) then return end
-        local note = ""
+        local text = ("%s | %s | %s"):format(a.name, link == "other" and ("other: " .. tostring(rela or "?")) or link, b.name)
         local here = tonumber(gate.book_index) == book and indexes[tonumber(gate.chapter_index) or -1]
-        if here and not Evidence.hasQuote(here, record.quote) then note = " | NO PROOF FOUND in this chapter" end
-        table.insert(lines, ("- %s | %s | %s%s"):format(a.name, link == "other" and ("other: " .. tostring(rela or "?")) or link, b.name, note))
+        if not here then
+            table.insert(lines, "- " .. text)
+        elseif Evidence.hasQuote(here, record.quote) then
+            table.insert(from_here, ("- R%d | %s | proof given: \"%s\""):format(#from_here + 1, text, record.quote))
+        else
+            table.insert(from_here, ("- R%d | %s | NO PROOF FOUND in this chapter"):format(#from_here + 1, text))
+        end
     end
     for _, fam in ipairs(store:familyList(graph)) do
         if fam.husb and fam.wife then add("spouse", fam.husb, fam.wife, fam) end
@@ -110,11 +116,31 @@ function M:knownLinksNote(items, book_index)
             end
         end
     end
-    for _, asso in ipairs(graph.associations or {}) do add("other", asso.from, asso.to, asso, asso.rela) end
-    if #lines == 0 then return "" end
+    -- The same link is often stored from both sides: show it once.
+    local shown = {}
+    for _, asso in ipairs(graph.associations or {}) do
+        local back = shown[asso.to .. "|" .. asso.from]
+        if not (back and (back[key_of(asso.to_role)] or back[key_of(asso.rela)] or back["> " .. key_of(asso.rela)])) then
+            add("other", asso.from, asso.to, asso, asso.rela .. (filled(asso.to_role) and " (the second is to the first: " .. asso.to_role .. ")" or ""))
+        end
+        local key = asso.from .. "|" .. asso.to
+        shown[key] = shown[key] or {}
+        shown[key][key_of(asso.rela)] = true
+        if filled(asso.to_role) then shown[key]["> " .. key_of(asso.to_role)] = true end
+    end
+    if #lines + #from_here == 0 then return "" end
     while #lines > MAX_KNOWN_LINKS do table.remove(lines) end
-    return "KNOWN LINKS BETWEEN PEOPLE NAMED HERE (first person | link | second person; `parent` means the first is the parent):\n"
+    local note = "KNOWN LINKS BETWEEN PEOPLE NAMED HERE (first person | link | second person; `parent` means the first is the parent; for `other`, the words say what the first is to the second):\n"
         .. table.concat(lines, "\n")
+    if #from_here > 0 then
+        note = note .. "\n\nLINKS TO REVIEW (an earlier scan of this same text returned them; it made mistakes):\n"
+            .. table.concat(from_here, "\n")
+            .. "\nAdd `link_review` with one entry for EACH of them: {\"id\":\"R1\",\"right\":true} or {\"id\":\"R1\",\"right\":false}."
+            .. "\nA link is right only when the text shows exactly that degree or role, between exactly these two people, in that direction."
+            .. " A link that is only worded differently, or that the text also states elsewhere, is right."
+            .. " Every link that is not right also needs a remove_link in `corrections`, and the right link in `relations` when the text gives it."
+    end
+    return note
 end
 
 -- ── Checking an answer ──────────────────────────────────────────────────────
@@ -140,7 +166,7 @@ local function read_correction(self, raw, index, at, graph, store)
         if not link or not from or not to or from == to then return nil, "unknown link or people" end
         if link == "child" then link, from, to = "parent", to, from end
         if store:isPairEdited(graph, from.id, to.id) then return nil, "edited by the reader" end
-        local rela = link == "other" and filled(raw.rela) and raw.rela or nil
+        local rela = link == "other" and filled(raw.rela) and raw.rela:gsub("%s*%(the second is.*$", "") or nil
         local known
         for _, item in ipairs(store:linksBetween(graph, from.id, to.id)) do
             local fits = item.link == link and (link ~= "parent" or item.from == from.id)
@@ -270,11 +296,13 @@ function M:checkChapterEvidence(delta, index, chapter_index, book_index)
             if sheet then return sheet.aliases end
         end
     end
-    local function removed_here(link, from, to)
+    -- `rela`: an uncle who turns out to be a great-uncle has "other" removed and "other" added.
+    local function removed_here(link, from, to, rela)
         for _, entry in ipairs(dropped) do
             local same = entry.from_id == from and entry.to_id == to
             local flipped = entry.from_id == to and entry.to_id == from
-            if (not link or entry.link == link) and (same or (flipped and (link ~= "parent"))) then return true end
+            local same_text = link ~= "other" or not entry.rela or key_of(entry.rela) == key_of(rela)
+            if entry.link == link and same_text and (same or (flipped and link ~= "parent")) then return true end
         end
         return false
     end
@@ -292,7 +320,7 @@ function M:checkChapterEvidence(delta, index, chapter_index, book_index)
                 local kind = relation_kind(item)
                 if a and b and a ~= b then
                     if kind == "child" then a, b, kind = b, a, "parent" end
-                    if removed_here(kind, a.id, b.id) then why = "the same answer says it is wrong" end
+                    if removed_here(kind, a.id, b.id, item.from_role or item.rela) then why = "the same answer says it is wrong" end
                     if not why and (BLOOD[kind] or kind == "spouse") then
                         for _, known in ipairs(store:linksBetween(graph, a.id, b.id)) do
                             local agrees = known.link == kind and (kind ~= "parent" or known.from == a.id)
@@ -322,7 +350,9 @@ function M:checkChapterEvidence(delta, index, chapter_index, book_index)
         end
     end
     if delta.relations then delta.relations = relations end
-    if self.log and (stats.links + stats.people + stats.corrections) > 0 then
+    local stored = self.book_data and self.book_data.chapter_relations
+    self:keepEarlierProvenRelations(delta, index, type(stored) == "table" and stored[tostring(at.book_index) .. ":" .. tostring(at.chapter_index)])
+    if self.log and (stats.links + stats.people + stats.corrections + #corrections) > 0 then
         self:log(("XRayPlugin: Evidence check, chapter %s: kept %d links and %d corrections; dropped %d links, %d people, %d corrections.")
             :format(tostring(chapter_index), #relations, #corrections, stats.links, stats.people, stats.corrections))
     end
@@ -369,6 +399,27 @@ local function run(self, entry, graph, store)
     return true
 end
 
+-- The links an earlier scan of this chapter stored, plus those of this one. Each scan finds a
+-- few that another misses, so one that still has its proof here is only dropped by a correction.
+function M:keepEarlierProvenRelations(delta, index, earlier)
+    if type(delta) ~= "table" or type(delta.relations) ~= "table" or type(index) ~= "string" then return end
+    local function pair(item)
+        local a, b = key_of(item.from), key_of(item.to)
+        return a < b and a .. "|" .. b or b .. "|" .. a
+    end
+    local settled = {}
+    for _, item in ipairs(delta.relations) do settled[pair(item)] = true end
+    for _, entry in ipairs(delta.corrections or {}) do
+        if entry.kind == "link" then settled[pair(entry)] = true end
+    end
+    for _, item in ipairs(earlier or {}) do
+        if type(item) == "table" and filled(item.from) and filled(item.to) and not settled[pair(item)]
+            and Evidence.hasQuote(index, item.quote) then
+            table.insert(delta.relations, item)
+        end
+    end
+end
+
 -- `delta` went through checkChapterEvidence. Returns how many corrections were made now.
 function M:applyChapterCorrections(delta, book_index, chapter_index)
     local graph, ctx, store = graph_of(self)
@@ -396,7 +447,7 @@ function M:applyChapterCorrections(delta, book_index, chapter_index)
         if entry.kind then
             entry.pending = ahead or nil
             local known = Store.find(list, entry)
-            if not (known and known.undone) and (ahead or run(self, entry, graph, store)) and Store.add(ctx.slug, entry) then
+            if not (known and known.undone) and not Store.wasRefused(list, entry) and (ahead or run(self, entry, graph, store)) and Store.add(ctx.slug, entry) then
                 if not ahead then
                     made = made + 1
                     if self.log then self:log("XRayPlugin: Corrected: " .. self:describeCorrection(entry)) end
@@ -493,7 +544,7 @@ function M:showCorrections()
     local list = Store.load(ctx.slug)
     for i = #list, 1, -1 do
         local entry = list[i]
-        if not (entry.pending or entry.undone or entry.lifted) then
+        if not (entry.pending or entry.undone or entry.lifted or entry.kind == "refused" or entry.kind == "different") then
             table.insert(items, { text = self:describeCorrection(entry), callback = function() self:showCorrection(entry) end })
         end
     end
@@ -501,14 +552,14 @@ function M:showCorrections()
         UIManager:show(InfoMessage:new{ text = t(self, "corrections_empty", "The AI has not corrected anything yet."), timeout = 4 })
         return
     end
-    self.corrections_menu = self:newMenu("corrections_menu", {
+    self.corrections_menu = self:newMenu("corrections_menu", { modal = true,
         title = t(self, "menu_corrections", "Corrections made by the AI"), item_table = items,
     })
     UIManager:show(self.corrections_menu)
 end
 
 function M:showCorrection(entry)
-    local lines = { self:describeCorrection(entry) }
+    local lines = {}
     if entry.reason then table.insert(lines, entry.reason) end
     if entry.quote then table.insert(lines, "« " .. entry.quote .. " »") end
     table.insert(lines, t(self, "correction_where", "Volume %s, chapter %s"):format(tostring(entry.book_index or "?"), tostring(entry.chapter_index or "?")))
@@ -525,8 +576,7 @@ function M:showCorrection(entry)
             self:showCorrections()
         end })
     end
-    dialog = ButtonDialog:new{ title = table.concat(lines, "\n\n"), title_align = "left", buttons = { row } }
-    UIManager:show(dialog)
+    dialog = TextDialog.show{ title = self:describeCorrection(entry), text = table.concat(lines, "\n\n"), buttons = { row } }
 end
 
 return M

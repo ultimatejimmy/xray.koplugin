@@ -9,6 +9,7 @@ local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local conductor = require(plugin_path .. "xray_conductor")
+local Evidence = require(plugin_path .. "xray_evidence")
 local XRayLogger = require(plugin_path .. "xray_logger")
 
 local function log(msg)
@@ -2050,19 +2051,6 @@ function M:runPostFetchDuplicateCheck(title, author, reading_percent, is_silent,
         current_story = self:getCurrentStory(self.ui:getCurrentPage())
     end
 
-    -- Gather a small book text anchor for the spoiler guard.
-    -- This is done once here and shared across both list checks.
-    local dup_book_text
-    if book_text and #book_text > 0 then
-        dup_book_text = book_text:sub(-15000)
-    else
-        if not self.chapter_analyzer then
-            self.chapter_analyzer = require(plugin_path .. "xray_chapteranalyzer"):new()
-        end
-        dup_book_text = self.chapter_analyzer:getTextForAnalysis(
-            self.ui, 15000, nil, self.ui:getCurrentPage(), nil, nil, current_story)
-    end
-
     local target_characters = self.characters or {}
     local target_locations = self.locations or {}
     if is_anthology then
@@ -2090,6 +2078,11 @@ function M:runPostFetchDuplicateCheck(title, author, reading_percent, is_silent,
     local doc = self.ui and self.ui.document
     local function checkListAsync(list, list_name, entity_label, on_done)
         if not list or #list < 2 then on_done(nil); return end
+        if self.hasUncheckedEntries and not self:hasUncheckedEntries(list, list_name) then
+            self:log("XRayPlugin: Duplicate check skipped, nothing new in " .. list_name)
+            on_done(nil)
+            return
+        end
 
         local function runCheck(slot_done)
             if self.destroyed or not self.ui or self.ui.document ~= doc then
@@ -2100,7 +2093,7 @@ function M:runPostFetchDuplicateCheck(title, author, reading_percent, is_silent,
             local result_file = settings_xray_dir .. "/dupe_res_" .. list_name .. "_" .. unique_id .. ".json"
 
             self:log("XRayPlugin: Starting async duplicate check for " .. list_name)
-            local pid = self.ai_helper:findDuplicatesAsync(title, author, list, entity_label, reading_percent, result_file, dup_book_text, scope_story_id)
+            local pid = self.ai_helper:findDuplicatesAsync(title, author, list, entity_label, reading_percent, result_file, scope_story_id, self.differentPairs and self:differentPairs())
             if not pid then
                 self:log("XRayPlugin: Failed to start async duplicate check for " .. list_name)
                 slot_done()
@@ -2140,6 +2133,7 @@ function M:runPostFetchDuplicateCheck(title, author, reading_percent, is_silent,
                 else
                     self:log("XRayPlugin: Async duplicate check for " .. list_name .. " succeeded")
                     local pairs_found = data.duplicate_pairs or data.DuplicatePairs
+                    if self.markEntriesChecked then self:markEntriesChecked(list, list_name) end
                     slot_done()
                     on_done(pairs_found)
                 end
@@ -3564,7 +3558,7 @@ end
 --
 -- Character entries now include age, birth date, role, and a truncated
 -- description so the AI can disambiguate same-named or similar-named people
--- (e.g. "Saint Louis" vs "Louis X") before creating relationships or aliases.
+-- before creating relationships or aliases.
 local function manifestCharSuffix(c)
     local parts = {}
     if c.age and tostring(c.age) ~= "" then table.insert(parts, "Age: " .. tostring(c.age)) end
@@ -4117,6 +4111,22 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         return M.updateEntityDescPreservingPrior(self, existing, new_desc, key)
     end
 
+    -- A chapter that is scanned again replaces what its earlier scan said about an entry.
+    -- The first impression stays when the entry was introduced here.
+    local replaced = {}
+    local function forgetEarlierScan(existing)
+        if not chapter.rescan or replaced[existing] or existing.source == "series_prior" then return end
+        replaced[existing] = true
+        local introduced = existing.visible_from and existing.visible_from.chapter_index == chapter_idx
+        local kept = {}
+        for _, state in ipairs(existing.states or {}) do
+            local here = state.chapter_index == chapter_idx and state.evidence ~= "Initial appearance"
+            if not here or introduced then table.insert(kept, state) end
+            if here then introduced = false end
+        end
+        existing.states = kept
+    end
+
     local function mergeAliases(existing, new_aliases, gate_info)
         if not new_aliases or type(new_aliases) ~= "table" then return end
         existing.aliases = existing.aliases or {}
@@ -4187,6 +4197,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     updated_chars = updated_chars + 1
                     promotePriorEntity(existing, first_page, first_pct)
                     seedBaselineStateIfMissing(existing, false)
+                    forgetEarlierScan(existing)
                     local upd_gate = {
                         chapter_index = chapter_idx,
                         chapter_title = ch_title,
@@ -4263,6 +4274,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     updated_chars = updated_chars + 1
                     promotePriorEntity(existing, upd_page, upd_pct)
                     seedBaselineStateIfMissing(existing, false)
+                    forgetEarlierScan(existing)
                     local upd_gate = {
                         chapter_index = chapter_idx,
                         chapter_title = ch_title,
@@ -4375,6 +4387,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     updated_locs = updated_locs + 1
                     promotePriorEntity(existing, first_page, first_pct)
                     seedBaselineStateIfMissing(existing, false)
+                    forgetEarlierScan(existing)
                     existing.states = existing.states or {}
                     table.insert(existing.states, {
                         chapter_index = chapter_idx,
@@ -4431,6 +4444,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     updated_locs = updated_locs + 1
                     promotePriorEntity(existing, upd_page, upd_pct)
                     seedBaselineStateIfMissing(existing, false)
+                    forgetEarlierScan(existing)
                     existing.states = existing.states or {}
                     table.insert(existing.states, {
                         chapter_index = chapter_idx,
@@ -4506,6 +4520,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     updated_terms = updated_terms + 1
                     promotePriorEntity(existing, first_page, first_pct)
                     seedBaselineStateIfMissing(existing, true)
+                    forgetEarlierScan(existing)
                     existing.states = existing.states or {}
                     local desc = t.description or t.definition or existing.description or existing.definition
                     table.insert(existing.states, {
@@ -4579,6 +4594,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     updated_terms = updated_terms + 1
                     promotePriorEntity(existing, upd_page, upd_pct)
                     seedBaselineStateIfMissing(existing, true)
+                    forgetEarlierScan(existing)
                     existing.states = existing.states or {}
                     local desc = u.description or u.definition or existing.description or existing.definition
                     table.insert(existing.states, {
@@ -5164,6 +5180,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
             local cand_already_fetched = false
             if not force_rescan and not candidate.force_rescan then
                 cand_already_fetched = self.chapters_fetched and self.chapters_fetched[cand_id]
+                    or (self.isChapterScanned and self:isChapterScanned(candidate, cand_idx))
                 if not cand_already_fetched and self.timeline then
                     for _, ev in ipairs(self.timeline) do
                         local story_match = not is_anthology or not candidate.story_id or (ev.story_id == candidate.story_id)
@@ -5822,7 +5839,9 @@ function M:scanRangeChapters(range)
             and not (self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, i))
         if readable then
             local take
-            if range == "new" then
+            if range == "read" then
+                take = start_page <= page
+            elseif range == "new" then
                 local next_page = toc[i + 1] and tonumber(toc[i + 1].page)
                 take = start_page <= page and page > since and (not next_page or next_page > since + 1)
             else
@@ -5836,15 +5855,6 @@ function M:scanRangeChapters(range)
         end
     end
     return group
-end
-
-function M:isChapterScanned(ch, idx)
-    local id = (ch.title or ("Chapter " .. tostring(idx))) .. "_" .. tostring(ch.page)
-    if self.chapters_fetched and self.chapters_fetched[id] then return true end
-    for _, ev in ipairs(self.timeline or {}) do
-        if ev.source ~= "series_prior" and ev.page and tonumber(ev.page) == tonumber(ch.page) then return true end
-    end
-    return false
 end
 
 -- Scan a range of chapters now. `only` limits it to some of characters, terms and places.
@@ -6106,7 +6116,7 @@ local function _nameWords(text)
 end
 
 -- True when another person could also be called by this lone word: it is one of their
--- names, or a word of their name. "Madame de Bouville" does not claim "Bouville", as
+-- names, or a word of their name. "Madame de Clairval" does not claim "Clairval", as
 -- someone known by a title is not called by the bare family name.
 local function _aliasClaimedByAnother(lists, item, alias)
     local want = _nameWords(alias)
@@ -6417,141 +6427,6 @@ function M:_applyMentionCorrection(result, selected, rejected_names, current_pag
     if self.lookup_manager then
         self.lookup_manager:showResult(existing, "character", opts)
     end
-end
-
-function M:_characterSheetSummary(character)
-    character = character or {}
-    local desc = tostring(character.description or ""):sub(1, 420)
-    return string.format(
-        "name=%s | age=%s | birth=%s | birth_place=%s | death=%s | death_place=%s | role=%s | occupation=%s | first_mention=%s | aliases=%s | physical=%s | mental=%s | opinions=%s | %s",
-        tostring(character.name or ""),
-        tostring(character.age or ""),
-        tostring(character.birth_date or ""),
-        tostring(character.birth_place or ""),
-        tostring(character.death_date or ""),
-        tostring(character.death_place or ""),
-        tostring(character.role or ""),
-        tostring(character.occupation or ""),
-        tostring(character.first_mention or ""),
-        tostring(table.concat(character.aliases or {}, ", ")),
-        tostring(character.physical_traits or ""),
-        tostring(character.mental_traits or ""),
-        tostring(character.opinions or ""),
-        desc
-    )
-end
-
-function M:correctCharacterSheet(character, opts)
-    opts = opts or {}
-    if not character or not character.name then return end
-    local stored = character
-    for _, ch in ipairs(self.characters or {}) do
-        if ch.name == character.name then stored = ch; break end
-    end
-    local dialog
-    dialog = InputDialog:new{
-        title = self.loc:t("character_correction_hint_title") or "Fix this sheet",
-        input = opts.user_hint or "",
-        input_hint = self.loc:t("character_correction_hint_placeholder")
-            or "What is wrong? e.g. under 5 years old in June 1316",
-        description = self.loc:t("character_correction_hint_description")
-            or "The AI will rewrite the sheet from the passage and your note.",
-        buttons = {{
-            {
-                text = self.loc:t("cancel") or "Cancel",
-                callback = function()
-                    UIManager:close(dialog)
-                    if opts.on_cancel then opts.on_cancel() end
-                end,
-            },
-            {
-                text = self.loc:t("character_correction_analyze") or "Correct",
-                is_enter_default = true,
-                callback = function()
-                    opts.user_hint = dialog:getInputText() or ""
-                    UIManager:close(dialog)
-                    self:_runCharacterSheetCorrectionAI(stored, opts)
-                end,
-            },
-        }},
-    }
-    UIManager:show(dialog)
-    dialog:onShowKeyboard()
-end
-
-function M:_runCharacterSheetCorrectionAI(character, opts)
-    require("ui/network/manager"):runWhenOnline(function()
-        if self.destroyed or not self.ui or not self.ui.document then return end
-        local RichFields = require(plugin_path .. "xray_rich_fields")
-        local ctx = RichFields.narrativeContextForPlugin(self)
-        local current_page = _getCurrentPage(self)
-        if not self.chapter_analyzer then
-            self.chapter_analyzer = require(plugin_path .. "xray_chapteranalyzer"):new()
-        end
-        local passage = self.chapter_analyzer:getTextFromPageRange(
-            self.ui, math.max(1, current_page - 1), current_page, 12000) or ""
-        local DataStorage = require("datastorage")
-        local result_file = DataStorage:getSettingsDir() .. "/xray/sheet_fix_" .. tostring(os.time()) .. ".json"
-        local progress
-        progress = ButtonDialog:new{
-            modal = true,
-            title = self.loc:t("mention_correction_wait") or "Reading this passage again...",
-            buttons = {{{ text = self.loc:t("cancel"), callback = function() UIManager:close(progress) end }}},
-        }
-        UIManager:show(progress)
-        local pid = self.ai_helper:characterSheetCorrectionAsync(
-            character.name,
-            opts.user_hint or "",
-            passage,
-            ctx and (ctx.label or ctx.year) or "",
-            self:_characterSheetSummary(character),
-            result_file
-        )
-        if not pid then
-            UIManager:close(progress)
-            return
-        end
-        local started = os.time()
-        local function poll()
-            local data = self.ai_helper:checkAsyncResult(result_file, pid)
-            if data == nil then
-                if not self:isRequestTimedOut(started, 300) then
-                    UIManager:scheduleIn(2, poll)
-                else
-                    UIManager:close(progress)
-                end
-                return
-            end
-            UIManager:close(progress)
-            if data == false or type(data) ~= "table" or type(data.item) ~= "table" then
-                UIManager:show(InfoMessage:new{
-                    text = self.loc:t("character_correction_failed") or "Could not correct the sheet.",
-                    timeout = 5,
-                })
-                return
-            end
-            RichFields.mergeCharacterRichFields(character, data.item, {})
-            -- Merge aliases if AI provided them (even empty array means clear)
-            if type(data.item.aliases) == "table" then
-                character.aliases = data.item.aliases
-            end
-            RichFields.reconcileBirthAtStoryTime(character, self, (opts.user_hint or "") .. " " .. tostring(data.item.description or ""))
-            -- Merge corrected relations into the series graph if provided
-            if type(data.item.relations) == "table" and #data.item.relations > 0 and self.mergeChapterDeltaRelations then
-                pcall(function() self:mergeChapterDeltaRelations({ relations = data.item.relations }, {}) end)
-            end
-            self.book_data = self.book_data or {}
-            self.book_data.characters = self.characters
-            local doc_file = self.ui.document.file
-            if doc_file and self.cache_manager then
-                self.cache_manager:asyncSaveCache(doc_file, self.book_data)
-            end
-            if self.lookup_manager then
-                self.lookup_manager:showResult(character, "character", opts)
-            end
-        end
-        UIManager:scheduleIn(2, poll)
-    end)
 end
 
 return M

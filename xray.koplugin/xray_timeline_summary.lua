@@ -174,7 +174,7 @@ function M:generateTimelineSummary(length, on_done)
 
     local job = {}
     job.result_file = require("datastorage"):getSettingsDir() .. "/xray/summary_" .. tostring(os.time()) .. ".json"
-    job.pid = helper:makeRequestAsync(request, job.result_file)
+    job.pid = helper:makeRequestAsync(request, job.result_file, { wait = true })
     if not job.pid then
         notify(busy)
         return false

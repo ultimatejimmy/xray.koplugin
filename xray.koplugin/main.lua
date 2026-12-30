@@ -114,7 +114,8 @@ function XRayPlugin:init()
         end
     end
 
-    -- Clean up orphaned background fetch files from previous sessions
+    -- Answers of the AI that nobody came back for. Every one of them is named after the time
+    -- it was asked for; those of the last hour may belong to a request that is running.
     pcall(function()
         local DataStorage = require("datastorage")
         local settings_xray_dir = DataStorage:getSettingsDir() .. "/xray"
@@ -124,7 +125,9 @@ function XRayPlugin:init()
         end
         if ok and lfs and lfs.dir then
             for file in lfs.dir(settings_xray_dir) do
-                if file:find("^bg_fetch_.*%.json$") then
+                local kind = file:match("^(%a[%a_]*)_%d%d%d%d%d%d%d%d%d%d[%d_]*%.json") -- also .json.parsed and .tmp
+                local at = kind and tonumber(file:match("_(%d%d%d%d%d%d%d%d%d%d)"))
+                if file:find("^bg_fetch_.*%.json$") or (at and os.time() - at > 3600) then
                     os.remove(settings_xray_dir .. "/" .. file)
                     self:log("XRayPlugin: Cleaned up orphaned fetch file " .. file)
                 end
@@ -1376,7 +1379,7 @@ function XRayPlugin:checkPrefetchHorizon()
         local unique_id = (ch.title or ("Chapter " .. tostring(index))) .. "_" .. tostring(ch.page)
         if self._chapter_scan_failed and self._chapter_scan_failed[unique_id] then return false end
         self.chapters_fetched = self.chapters_fetched or {}
-        local already = self.chapters_fetched[unique_id]
+        local already = self.chapters_fetched[unique_id] or (self.isChapterScanned and self:isChapterScanned(ch, index)) or nil
         if not already and self.timeline then
             for _, ev in ipairs(self.timeline) do
                 local want = ch.toc_index or index

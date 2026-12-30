@@ -379,11 +379,74 @@ function M:finishSeriesGraphRebuild(graph, ctx, store)
     end
     graph.built_book = ctx.book_index
     graph.built_chapter = ctx.chapter_index
+    graph.restore_final = graph.restore_mine -- every volume is in: corrections find their people now or never
     store:save(ctx.slug, graph)
+    local adopted, why = pcall(function() M.adoptGraphPeople(self, graph, ctx) end)
+    if not adopted and self.log then self:log("XRayPlugin: entries for the people of the tree failed: " .. tostring(why)) end
     self._series_graph = graph
     self._series_graph_ctx = ctx
     if self.noteSeriesGraphView then self:noteSeriesGraphView(ctx) end
     return graph, ctx, store
+end
+
+-- Everybody in the tree needs an entry in the book's list: without one there is nothing to
+-- edit, merge or underline. An entry can be missing after the list was lost, or because a
+-- relationship brought the person in. Returns how many entries were added.
+function M:adoptGraphPeople(graph, ctx)
+    local index = tonumber(ctx and ctx.book_index)
+    local own_index = tonumber(self.book_data and self.book_data.series_index)
+    -- While another volume is being scanned, the lists are not those of the open book.
+    if not graph or not index or type(self.characters) ~= "table" or (own_index and own_index ~= index) then return 0 end
+    if self.isAnthologyMode and self:isAnthologyMode() then return 0 end
+    local listed = {}
+    for _, item in ipairs(self.characters) do
+        listed[utils.nameKey(item.name)] = true
+        for _, alias in ipairs(type(item.aliases) == "table" and item.aliases or {}) do
+            if type(alias) == "string" then listed[utils.nameKey(alias)] = true end
+        end
+    end
+    local added = 0
+    for _, person in utils.sortedPairs(graph.people or {}) do
+        local gate = type(person.visible_from) == "table" and person.visible_from or {}
+        local book = tonumber(gate.book_index) or index
+        local key = utils.nameKey(person.name)
+        -- A name that is already somebody's alias is a possible duplicate: the reader decides.
+        if key ~= "" and not listed[key] and book <= index
+            and not (self.isListedAsMerged and self:isListedAsMerged(person.name, self.characters)) then
+            local entry = M.characterFromGraphPerson(person)
+            entry.id, entry.books, entry.aliases = nil, nil, {}
+            for _, alias in ipairs(person.aliases or {}) do table.insert(entry.aliases, alias) end
+            if book == index then
+                entry.source = nil
+                entry.visible_from = { chapter_index = tonumber(gate.chapter_index) or 1, page_hint = tonumber(gate.page_hint) }
+                entry.states = {}
+                for _, state in ipairs(person.states or {}) do
+                    if (tonumber(state.book_index) or index) == index then
+                        local copy = {}
+                        for field, value in pairs(state) do if field ~= "book_index" then copy[field] = value end end
+                        table.insert(entry.states, copy)
+                    end
+                end
+                if #entry.states == 0 then entry.states = nil end
+            else
+                -- Known from an earlier volume: like the other copies of earlier volumes.
+                entry.source, entry.visible_from = "series_prior", nil
+                entry.is_series, entry.from_series, entry.source_book = true, true, book
+            end
+            if not (self.isBlockedByDeletion and self:isBlockedByDeletion("characters", entry)) then
+                table.insert(self.characters, entry)
+                listed[key] = true
+                added = added + 1
+            end
+        end
+    end
+    if added > 0 then
+        self.book_data = self.book_data or {}
+        self.book_data.characters = self.characters
+        if self.log then self:log("XRayPlugin: " .. added .. " people of the family tree had no entry in this book; added.") end
+        if self.checkpointHorizonScan then pcall(function() self:checkpointHorizonScan() end) end
+    end
+    return added
 end
 
 function M:rebuildSeriesGraphFromCaches()
@@ -550,7 +613,7 @@ function M:syncSeriesGraphFromBook()
     -- Try loading from disk before expensive rebuild
     local store = self:getSeriesGraphStore()
     local disk_graph = store:load(ctx0.slug)
-    if disk_graph then
+    if disk_graph and not (disk_graph.restore_mine and next(disk_graph.people) == nil) then
         disk_graph.built_book = ctx0.book_index
         disk_graph.built_chapter = ctx0.chapter_index
         self._series_graph = disk_graph
@@ -1123,7 +1186,7 @@ function M:showCharacterRelationships(character, opts)
                                     if self.relationship_dialog_seq ~= seq then return end
                                     if self.active_graph_menu ~= menu then return end
                                     close_menu()
-                                    self:_fixRelationshipWithAI(character, other_name, row, person, other, graph, ctx, store, opts)
+                                    self:fixWithAI(character, { other = other, on_done = function() self:showCharacterRelationships(character, opts) end })
                                 end)
                             end,
                         }})
@@ -1294,9 +1357,14 @@ function M:findBookCharacterForPerson(person)
     end
     for _, list in ipairs(lists) do
         for _, character in ipairs(list or {}) do
-            if character.graph_id and character.graph_id == person.id
-                and not utils.isOtherNumber(character.name, person.name) then return character end
             if utils.nameKey(character.name) == name then return character end
+        end
+    end
+    local graph, store = self._series_graph, self.getSeriesGraphStore and self:getSeriesGraphStore()
+    for _, list in ipairs(lists) do
+        for _, character in ipairs(list or {}) do
+            if character.graph_id and character.graph_id == person.id
+                and (not graph or not store or store:storedIdFits(graph, character, person)) then return character end
         end
     end
     -- Aliases such as "Le Roi" are shared, so they only count when they fit one character.
@@ -1313,108 +1381,6 @@ function M:findBookCharacterForPerson(person)
         if count > 1 then return nil end
     end
     return nil
-end
-
-function M:_fixRelationshipWithAI(character, other_name, row, person, other, graph, ctx, store, opts)
-    opts = opts or {}
-    local InputDialog = require("ui/widget/inputdialog")
-    local dialog
-    dialog = InputDialog:new{
-        title = t(self, "graph_fix_relation", "Fix this relationship"),
-        input = "",
-        input_hint = "What is wrong? e.g. should be 'sibling' not 'spouse'",
-        description = t(self, "graph_fix_relation_desc", "The AI will correct the relationship from the passage and your note."),
-        buttons = {{
-            {
-                text = t(self, "cancel", "Cancel"),
-                callback = function() UIManager:close(dialog) end,
-            },
-            {
-                text = t(self, "graph_fix_relation_analyze", "Fix"),
-                is_enter_default = true,
-                callback = function()
-                    local note = dialog:getInputText() or ""
-                    UIManager:close(dialog)
-                    self:_runRelationshipFixAI(character, other_name, row, person, other, graph, ctx, store, opts, note)
-                end,
-            },
-        }},
-    }
-    UIManager:show(dialog)
-    dialog:onShowKeyboard()
-end
-
-function M:_runRelationshipFixAI(character, other_name, row, person, other, graph, ctx, store, opts, note)
-    require("ui/network/manager"):runWhenOnline(function()
-        if self.destroyed or not self.ui or not self.ui.document then return end
-        local current_page = tonumber(ctx.page) or 1
-        if not self.chapter_analyzer then
-            self.chapter_analyzer = require(plugin_path .. "xray_chapteranalyzer"):new()
-        end
-        local passage = self.chapter_analyzer:getTextFromPageRange(
-            self.ui, math.max(1, current_page - 1), current_page, 12000) or ""
-        local DataStorage = require("datastorage")
-        local result_file = DataStorage:getSettingsDir() .. "/xray/rel_fix_" .. tostring(os.time()) .. ".json"
-        local progress
-        local cancelled = false
-        progress = ButtonDialog:new{
-            modal = true,
-            title = t(self, "mention_correction_wait", "Reading this passage again..."),
-            buttons = {{{ text = t(self, "cancel", "Cancel"), callback = function()
-                cancelled = true
-                UIManager:close(progress)
-            end }}},
-        }
-        UIManager:show(progress)
-        local sheet_a = ""
-        if self._characterSheetSummary then sheet_a = self:_characterSheetSummary(character) or "" end
-        local other_char = self:findBookCharacterForPerson(other)
-        local sheet_b = ""
-        if other_char and self._characterSheetSummary then sheet_b = self:_characterSheetSummary(other_char) or "" end
-        local pid = self.ai_helper:relationCorrectionAsync(
-            person.name, other_name, M.relationSentence(self, person, other, row),
-            note, passage, sheet_a, sheet_b, result_file)
-        if not pid then
-            UIManager:close(progress)
-            return
-        end
-        local started = os.time()
-        local function poll()
-            if self.destroyed then return end
-            local data = self.ai_helper:checkAsyncResult(result_file, pid)
-            if data == nil or cancelled then
-                if not cancelled and not self:isRequestTimedOut(started, 300) then
-                    UIManager:scheduleIn(2, poll)
-                    return
-                end
-                if self.ai_helper.cancelAsyncChild then self.ai_helper:cancelAsyncChild(pid) end
-                pcall(os.remove, result_file)
-                UIManager:close(progress)
-                return
-            end
-            pcall(os.remove, result_file)
-            UIManager:close(progress)
-            local relations = type(data) == "table"
-                and ((type(data.item) == "table" and data.item.relations) or data.relations) or nil
-            -- The answer replaces the wrong link; without a usable one, nothing changes.
-            local fixed = type(relations) == "table" and #relations > 0
-                and store:stateRelation(graph, person.id, row.other_id, row, function()
-                    local stats = store:mergeAnalyzedRelations(graph, { relations = relations }, ctx)
-                    return (stats.added or 0) + (stats.duplicates or 0) > 0
-                end)
-            if not fixed then
-                UIManager:show(InfoMessage:new{ text = t(self, "character_correction_failed", "Could not correct the relationship."), timeout = 5 })
-                return
-            end
-            store:save(ctx.slug, graph)
-            if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
-            UIManager:show(InfoMessage:new{ text = t(self, "graph_fix_relation_done", "Relationship updated."), timeout = 3 })
-            if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
-            self.active_graph_menu = nil
-            self:showCharacterRelationships(character, opts)
-        end
-        UIManager:scheduleIn(2, poll)
-    end)
 end
 
 function M:editRelationDialog(character, other, row, person, graph, ctx, store, opts)

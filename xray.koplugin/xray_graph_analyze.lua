@@ -13,6 +13,7 @@ local DataStorage = require("datastorage")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local SeriesGraph = require(plugin_path .. "xray_series_graph")
+local Evidence = require(plugin_path .. "xray_evidence")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local utils = require(plugin_path .. "xray_utils")
 
@@ -669,7 +670,7 @@ function M:buildGraphAnalyzePrompt(people, ctx, book_text, cache_notes, extra)
         "- Propose only links that are still missing from ALREADY KNOWN RELATIONSHIPS.",
         "- If a known pair has no pair label, or a directed pair is missing the reverse role, return that missing label or reciprocal for the existing pair. Do not invent a new relationship.",
         "- If a known role, reciprocal, or pair label is not written in the output language, return that same pair again with rela, reciprocal, and label rewritten in the output language. Keep the meaning. Do not invent a new relationship.",
-        "- Blood and family links are mandatory whenever the cached sheets state or clearly confirm them.",
+        "- Return every blood and family link the cached sheets state in so many words. Never deduce one.",
         "- Distinguish blood/family (kind=FAM) from other links (kind=ASSO).",
         "- FAM type must be one of: spouse, parent, child, sibling, grandparent, grandchild, uncle, aunt, niece, nephew, cousin.",
         "- For parent, `from` is the parent and `to` is the child.",
@@ -683,7 +684,7 @@ function M:buildGraphAnalyzePrompt(people, ctx, book_text, cache_notes, extra)
         "- For a directed pair whose two roles differ, label may stay empty.",
         "- The label and the roles must match the supplied notes. Do not invent an aspect, and do not write two directional sentences.",
         "- Attach visible_from.book_index and visible_from.chapter_index when you can.",
-        "- Attach a short quote or evidence snippet when the notes support it.",
+        "- Every new link needs a `quote`: 5 to 30 consecutive words copied exactly from the notes or the book text above. A program looks it up and throws the link away when it is not there.",
         "- Skip uncertain guesses. Other links are welcome only when they are real and evidenced.",
         "",
         "Return ONLY JSON of this shape:",
@@ -707,6 +708,26 @@ function M:parseGraphAnalyzePayload(data)
     if type(data.relations) == "table" then return data end
     if type(data.families) == "table" or type(data.associations) == "table" then return data end
     return nil
+end
+
+-- Without a passage of the notes that says so, a new link is a guess. Pairs already linked may
+-- come back to have their label rewritten.
+function M:keepProvenRelations(payload, graph, store, index)
+    if type(payload) ~= "table" or type(payload.relations) ~= "table" or not index then return end
+    local kept = {}
+    for _, item in ipairs(payload.relations) do
+        if type(item) == "table" then
+            local a = store:resolvePersonRef(graph, item.from_id or item.from)
+            local b = store:resolvePersonRef(graph, item.to_id or item.to)
+            local known = a and b and a ~= b and #store:linksBetween(graph, a.id, b.id) > 0
+            if known or Evidence.hasQuote(index, item.quote) then
+                table.insert(kept, item)
+            elseif self.log then
+                self:log("XRayPlugin: Not kept, no proof in the notes: " .. tostring(item.from) .. " — " .. tostring(item.to))
+            end
+        end
+    end
+    payload.relations = kept
 end
 
 function M:applyGraphAnalyzeResult(data, character, opts)
@@ -824,6 +845,7 @@ function M:_graphAnalyzeProcess(job)
 
     local cache_notes = self:collectGraphAnalyzeCacheNotes(batch_ctx, people)
     local existing = self:collectGraphAnalyzeExistingRelations(graph, people, batch_ctx, store)
+    job.notes_index = Evidence.index(cache_notes)
     local prompt = self:buildGraphAnalyzePrompt(people, batch_ctx, "", cache_notes, {
         title = batch.title,
         book_index = batch.book_index,
@@ -887,6 +909,7 @@ function M:_graphAnalyzeProcess(job)
 
         job.retries = 0
         local payload = self:parseGraphAnalyzePayload(data) or { relations = {} }
+        self:keepProvenRelations(payload, graph, store, job.notes_index)
         local stamped = store:stampChapterRelationGates(payload.relations or {}, {
             book_index = batch.book_index,
             chapter_index = batch.chapter_index,
@@ -1228,6 +1251,7 @@ function M:buildPairRelationPrompt(person, other, ctx, notes)
         "- Write rela, reciprocal, and label in the output language. Do not use English role words unless the output language is English.",
         "- For a directed pair whose two roles differ, label may stay empty.",
         "- If the pair has more than one real aspect, join them with \" / \".",
+        "- Every link needs a `quote`: 5 to 30 consecutive words copied exactly from the notes above. A program looks it up and throws the link away when it is not there.",
         "- If the notes do not establish a real link, return {\"relations\":[]}.",
         "- Do NOT invent a link.",
         "",
@@ -1276,7 +1300,7 @@ function M:determineRelationWithAI(character, person, other, opts)
 
     notify(t(self, "graph_determine_ai_progress", "AI is reading the cached sheets for this link…"), 4)
     local result_file = DataStorage:getSettingsDir() .. "/xray/graph_pair_" .. tostring(os.time()) .. ".json"
-    local pid, err_code, err_msg = helper:makeRequestAsync(request, result_file)
+    local pid, err_code, err_msg = helper:makeRequestAsync(request, result_file, { wait = true })
     if not pid then
         notify(t(self, "graph_determine_ai_failed", "The link could not be determined.") .. " " .. tostring(err_msg or err_code or ""))
         return false
@@ -1298,6 +1322,7 @@ function M:determineRelationWithAI(character, person, other, opts)
         end
         pcall(os.remove, result_file)
         local payload = self:parseGraphAnalyzePayload(data)
+        if payload then self:keepProvenRelations(payload, graph, store, Evidence.index(notes)) end
         local relations = payload and (payload.relations or {}) or {}
         if type(data) ~= "table" or not payload then
             notify(t(self, "graph_determine_ai_failed", "The link could not be determined."))

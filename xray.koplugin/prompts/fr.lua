@@ -30,7 +30,7 @@ RÈGLES :
 - Un doublon existe lorsque deux entrées font clairement référence à la même entité (par exemple, "La Grande Bibliothèque" et "Grande Bibliothèque", ou "Jean" et "Jean Dupont").
 - Ne signalez PAS les entrées qui sont simplement liées ou similaires mais distinctes.
 - Ne signalez les entrées que si vous êtes convaincu qu'il s'agit de la même entité.
-- Deux personnes de même prénom ne sont pas un doublon. Des souverains de numéros différents (Louis IX, dit Saint Louis, et Louis X) ne sont jamais la même personne.
+- Deux personnes de même prénom ne sont pas un doublon. Des souverains de numéros différents (Edric III, dit Edric le Vieux, et Edric V) ne sont jamais la même personne.
 - Si aucun doublon n'existe, renvoyez un tableau vide.
 - RÈGLE CONTRE LES SPOILERS : N'utilisez pas d'informations au-delà de %d%% de progression de la lecture.
 
@@ -402,11 +402,11 @@ MANIFESTE DES ENTITÉS DÉJÀ CONNUES (NE PAS réextraire sauf si leur rôle, st
 
 GUIDE DE DÉSAMBIGUATION DES PERSONNAGES (LIRE AVANT DE CRÉER UNE RELATION OU UN ALIAS) :
 - Le manifeste liste les personnages connus avec Âge, Né, Rôle, Aliases et une courte Desc. Utilisez-les pour distinguer les personnes de même nom ou nom similaire.
-- Si un nom dans le texte pourrait correspondre à plusieurs personnages du manifeste (par ex. "Louis" pourrait être Louis X ou Saint Louis), ne présumez PAS qu'il s'agit de la même personne. Vérifiez l'âge, la date de naissance, le rôle et les relations existantes par rapport au contexte du chapitre.
+- Si un nom dans le texte pourrait correspondre à plusieurs personnages du manifeste (par ex. "Edric" pourrait être Edric V ou son ancêtre Edric III), ne présumez PAS qu'il s'agit de la même personne. Vérifiez l'âge, la date de naissance, le rôle et les relations existantes par rapport au contexte du chapitre.
 - Si le texte n'établit pas clairement QUELLE personne est visée, ne créez PAS de relation, n'ajoutez PAS d'alias et ne fusionnez PAS le nom avec un personnage existant. Laissez-le non résolu plutôt que de deviner.
-- N'ajoutez jamais un alias provenant de connaissances externes (par ex. n'ajoutez pas "Saint Louis" comme alias de Louis X juste parce que vous savez qu'ils sont historiquement liés). N'ajoutez que les alias que le texte du chapitre lui-même utilise pour ce personnage.
-- Le numéro d'un souverain fait partie de son identité : Louis VI, Louis VIII, Louis IX (Saint Louis) et Louis X sont quatre personnes différentes. Aucun n'est l'alias d'un autre, et leurs parents, conjoints et enfants ne se mélangent jamais.
-- Contrôle d'âge et de logique avant tout lien FAM : un personnage né vers 1289 ne peut pas être le père d'un homme né en 1256, et l'époux de Clémence de Hongrie ne peut pas être aussi le père des enfants de Saint Louis. Si les âges, la génération ou les liens connus ne concordent pas, ne créez PAS le lien.
+- N'ajoutez jamais un alias provenant de connaissances externes (par ex. n'ajoutez pas "Edric le Vieux" comme alias d'Edric V juste parce que vous savez qu'ils sont apparentés). N'ajoutez que les alias que le texte du chapitre lui-même utilise pour ce personnage.
+- Le numéro d'un souverain fait partie de son identité : Edric III, Edric IV et Edric V sont trois personnes différentes. Aucun n'est l'alias d'un autre, et leurs parents, conjoints et enfants ne se mélangent jamais.
+- Contrôle d'âge et de logique avant tout lien FAM : un personnage d'environ 35 ans ne peut pas être le père d'un homme de 60 ans, et un homme n'est pas le père des enfants d'un autre homme qui porte le même nom. Si les âges, la génération ou les liens connus ne concordent pas, ne créez PAS le lien.
 
 RÈGLES :
 1. CONFINEMENT STRICT CONTRE LES SPOILERS : Analysez UNIQUEMENT le texte du chapitre fourni. N'utilisez AUCUNE connaissance provenant de chapitres ultérieurs ou de sources externes.
@@ -540,11 +540,11 @@ MANIFESTE DES ENTITÉS DÉJÀ CONNUES (des lots précédents - NE PAS réextrair
 
 GUIDE DE DÉSAMBIGUATION DES PERSONNAGES (LIRE AVANT DE CRÉER UNE RELATION OU UN ALIAS) :
 - Le manifeste liste les personnages connus avec Âge, Né, Rôle, Aliases et une courte Desc. Utilisez-les pour distinguer les personnes de même nom ou nom similaire.
-- Si un nom dans le texte pourrait correspondre à plusieurs personnages du manifeste (par ex. "Louis" pourrait être Louis X ou Saint Louis), ne présumez PAS qu'il s'agit de la même personne. Vérifiez l'âge, la date de naissance, le rôle et les relations existantes par rapport au contexte du chapitre.
+- Si un nom dans le texte pourrait correspondre à plusieurs personnages du manifeste (par ex. "Edric" pourrait être Edric V ou son ancêtre Edric III), ne présumez PAS qu'il s'agit de la même personne. Vérifiez l'âge, la date de naissance, le rôle et les relations existantes par rapport au contexte du chapitre.
 - Si le texte n'établit pas clairement QUELLE personne est visée, ne créez PAS de relation, n'ajoutez PAS d'alias et ne fusionnez PAS le nom avec un personnage existant. Laissez-le non résolu plutôt que de deviner.
-- N'ajoutez jamais un alias provenant de connaissances externes (par ex. n'ajoutez pas "Saint Louis" comme alias de Louis X juste parce que vous savez qu'ils sont historiquement liés). N'ajoutez que les alias que le texte du chapitre lui-même utilise pour ce personnage.
-- Le numéro d'un souverain fait partie de son identité : Louis VI, Louis VIII, Louis IX (Saint Louis) et Louis X sont quatre personnes différentes. Aucun n'est l'alias d'un autre, et leurs parents, conjoints et enfants ne se mélangent jamais.
-- Contrôle d'âge et de logique avant tout lien FAM : un personnage né vers 1289 ne peut pas être le père d'un homme né en 1256, et l'époux de Clémence de Hongrie ne peut pas être aussi le père des enfants de Saint Louis. Si les âges, la génération ou les liens connus ne concordent pas, ne créez PAS le lien.
+- N'ajoutez jamais un alias provenant de connaissances externes (par ex. n'ajoutez pas "Edric le Vieux" comme alias d'Edric V juste parce que vous savez qu'ils sont apparentés). N'ajoutez que les alias que le texte du chapitre lui-même utilise pour ce personnage.
+- Le numéro d'un souverain fait partie de son identité : Edric III, Edric IV et Edric V sont trois personnes différentes. Aucun n'est l'alias d'un autre, et leurs parents, conjoints et enfants ne se mélangent jamais.
+- Contrôle d'âge et de logique avant tout lien FAM : un personnage d'environ 35 ans ne peut pas être le père d'un homme de 60 ans, et un homme n'est pas le père des enfants d'un autre homme qui porte le même nom. Si les âges, la génération ou les liens connus ne concordent pas, ne créez PAS le lien.
 
 RÈGLES :
 1. CONFINEMENT STRICT CONTRE LES SPOILERS ET PROGRESSION SÉQUENTIELLE :

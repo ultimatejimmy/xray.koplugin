@@ -395,8 +395,10 @@ describe("xray_ui", function()
     end)
 
     describe("showMergeFlow", function()
-        it("should show primary picker dialog with modal = true and support back navigation", function()
+        it("keeps the two-step dialogs for the stories of an anthology", function()
             plugin.characters = { { name = "A" }, { name = "B" } }
+            plugin.isAnthologyMode = function() return true end
+            plugin.getCurrentStory = function() return nil end
             plugin:showMergeFlow(plugin.characters, "characters")
             local primary = _G.ui_tracker.last_shown
             assert.are.equal("ButtonDialog", primary.type)
@@ -459,6 +461,9 @@ describe("xray_ui", function()
             }
             plugin.ui.getCurrentPage = function() return 10 end
             plugin.book_data = {}
+            local store, refused = require("xray_correction_store"), {}
+            store.load = function() return refused end
+            store.save = function(_, list) refused = list; return true end
             local loc_xray = require("localization_xray")
             plugin.loc = {
                 t = function(self, key, ...)
@@ -470,19 +475,18 @@ describe("xray_ui", function()
         it("should show ButtonDialog for duplicate pairs and support Reject", function()
             plugin:showAIFindDuplicatesFlow(plugin.characters, "characters", "characters")
             local last = _G.ui_tracker.last_shown
-            assert.are.equal("ButtonDialog", last.type)
+            assert.are.equal("TextViewer", last.type)
             assert.is_true(last.args.modal)
             
-            -- Verify buttons: Merge, Skip, Reject, Stop
-            local buttons = last.args.buttons[1]
-            assert.are.equal(4, #buttons)
-            assert.are.equal("Merge", buttons[1].text)
-            assert.are.equal("Skip", buttons[2].text)
-            assert.are.equal("Reject", buttons[3].text)
-            assert.are.equal("Stop", buttons[4].text)
+            local buttons = last.args.buttons_table
+            assert.are.equal("Merge", buttons[1][1].text)
+            assert.are.equal("Swap", buttons[1][2].text)
+            assert.are.equal("Not the same", buttons[2][1].text)
+            assert.are.equal("Skip", buttons[2][2].text)
+            assert.are.equal("Stop", buttons[2][3].text)
 
             -- Tap Reject
-            local reject_cb = buttons[3].callback
+            local reject_cb = buttons[2][1].callback
             reject_cb()
 
             -- Verify it added the pair to rejected_merge_pairs in book_data
@@ -495,8 +499,8 @@ describe("xray_ui", function()
             
             -- Only Alice vs Bob should be shown
             local dialog = _G.ui_tracker.last_shown
-            assert.are.equal("ButtonDialog", dialog.type)
-            assert.truthy(dialog.args.title:find("Alice") and dialog.args.title:find("Bob"))
+            assert.are.equal("TextViewer", dialog.type)
+            assert.truthy(dialog.args.text:find("Alice") and dialog.args.text:find("Bob"))
         end)
 
         it("should walk pre-scanned duplicate pairs directly without calling AI", function()
@@ -513,8 +517,8 @@ describe("xray_ui", function()
             
             assert.is_false(called_ai)
             local last = _G.ui_tracker.last_shown
-            assert.are.equal("ButtonDialog", last.type)
-            assert.truthy(last.args.title:find("Jon") and last.args.title:find("John"))
+            assert.are.equal("TextViewer", last.type)
+            assert.truthy(last.args.text:find("Jon") and last.args.text:find("John"))
         end)
     end)
 

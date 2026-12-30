@@ -345,6 +345,68 @@ function M:narrativeChapterForTocIndex(toc_index, toc)
     return map.by_toc[toc_index]
 end
 
+-- "Title_146" is how a scan marks a chapter. The page only holds for one font size and
+-- orientation, so the title and the chapter number count too: paying the AI twice for a
+-- chapter because the tablet was turned is worse than a chapter to rescan by hand.
+local function title_of_mark(key)
+    return tostring(key):match("^(.*)_%-?%d+$") or tostring(key)
+end
+
+-- A long chapter is scanned in parts, "Title (2/3)". How many depends on the page size too.
+local function split_part(title)
+    local base, part, parts = tostring(title):match("^(.-)%s*%((%d+)/(%d+)%)$")
+    if base then return utils.nameKey(base), tonumber(part), tonumber(parts) end
+    return utils.nameKey(title)
+end
+
+function M:isChapterScanned(ch, idx, toc)
+    if not ch then return false end
+    idx = tonumber(ch.toc_index) or tonumber(idx)
+    local id = (ch.title or ("Chapter " .. tostring(idx))) .. "_" .. tostring(ch.page)
+    if self.chapters_fetched and self.chapters_fetched[id] then return true end
+
+    local title, part, parts = split_part(ch.title or "")
+    toc = toc or (self._getFlatToc and self:_getFlatToc()) or {}
+    local namesakes = 0
+    for _, entry in ipairs(toc) do
+        if split_part(entry.title or "") == title then namesakes = namesakes + 1 end
+    end
+    -- "Chapter 1" can open every part of a book: such a title says nothing.
+    if title ~= "" and namesakes <= 1 then
+        local whole, seen = false, {}
+        for key, done in pairs(self.chapters_fetched or {}) do
+            if done then
+                local other, other_part, other_parts = split_part(title_of_mark(key))
+                if other == title then
+                    if not other_part then
+                        whole = true
+                    else
+                        seen[other_parts] = seen[other_parts] or {}
+                        seen[other_parts][other_part] = true
+                    end
+                end
+            end
+        end
+        if whole or (part and seen[parts] and seen[parts][part]) then return true end
+        for count, done in pairs(seen) do
+            local all = true
+            for i = 1, count do all = all and done[i] == true end
+            if all then return true end
+        end
+    end
+
+    local number = idx and self.narrativeChapterForTocIndex and self:narrativeChapterForTocIndex(idx) or nil
+    local anthology = self.isAnthologyMode and self:isAnthologyMode()
+    for _, event in ipairs(self.timeline or {}) do
+        if event.source ~= "series_prior" and (not anthology or not ch.story_id or event.story_id == ch.story_id) then
+            if event.page and ch.page and tonumber(event.page) == tonumber(ch.page) then return true end
+            -- One part of a chapter being scanned does not mean that the others are.
+            if not part and number and number > 0 and tonumber(event.chapter_index) == number then return true end
+        end
+    end
+    return false
+end
+
 function M:pageForNarrativeChapter(chapter_number, toc)
     chapter_number = tonumber(chapter_number)
     if chapter_number == nil then return nil end

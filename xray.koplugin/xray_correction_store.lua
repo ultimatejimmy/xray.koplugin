@@ -8,11 +8,13 @@
     the data for that reason, and so that the reader can look at it and undo it.
 
     return { version = 1, list = { {
-        kind = "link" | "alias" | "fact" | "merge" | "delete",
+        kind = "link" | "alias" | "fact" | "merge" | "delete" | "refused" | "different",
         link = "parent" | "spouse" | "sibling" | "other",  from, to, from_id, to_id, rela
         name, alias, belongs_to                             -- alias of `name` that is somebody else's
         name, field, value, old                             -- a corrected fact
         name, other                                         -- merge: one person had two sheets
+        name, other                                         -- different: the reader said they are two
+        name, sign, text, field, value                      -- refused: a proposal of "Fix with AI" the reader declined
         quote, reason, book_index, chapter_index, at,
         pending = true,   -- found in a chapter the reader has not reached: not applied yet
         undone = true,    -- the reader disagreed: never applied, nor made again
@@ -85,6 +87,10 @@ function M.same(a, b)
         local af, at, bf, bt = key_of(a.from), key_of(a.to), key_of(b.from), key_of(b.to)
         return (af == bf and at == bt) or (a.link ~= "parent" and af == bt and at == bf)
     end
+    if a.kind == "different" then
+        local x, y = key_of(a.name) .. "|" .. key_of(a.other), key_of(b.name) .. "|" .. key_of(b.other)
+        return x == y or x == key_of(b.other) .. "|" .. key_of(b.name)
+    end
     if key_of(a.name) ~= key_of(b.name) then return false end
     if a.kind == "alias" then return key_of(a.alias) == key_of(b.alias) end
     if a.kind == "merge" then return key_of(a.other) == key_of(b.other) end
@@ -95,6 +101,25 @@ function M.find(list, entry)
     for i, other in ipairs(list) do
         if M.same(other, entry) then return other, i end
     end
+end
+
+-- Whether the reader declined this same change when "Fix with AI" proposed it.
+function M.wasRefused(list, entry)
+    local signs = {}
+    if entry.kind == "alias" then
+        signs[key_of(entry.name)] = "remove_alias|" .. key_of(entry.alias)
+    elseif entry.kind == "fact" then
+        signs[key_of(entry.name)] = "field|" .. entry.field .. "|" .. key_of(entry.value)
+    elseif entry.kind == "link" then
+        local parent = entry.link == "parent"
+        signs[key_of(entry.to)] = "remove_link|" .. entry.link .. "|" .. key_of(entry.from) .. "|"
+        signs[key_of(entry.from)] = "remove_link|" .. (parent and "child" or entry.link) .. "|" .. key_of(entry.to) .. "|"
+    end
+    for _, known in ipairs(list) do
+        local sign = known.kind == "refused" and signs[key_of(known.name)]
+        if sign and known.sign:sub(1, #sign) == sign then return true end
+    end
+    return false
 end
 
 -- Adds or renews an entry. Returns nil when the reader had undone the same one.

@@ -7,10 +7,10 @@
     in every volume and in the graph. Only the reader's own correction wins over it.
 
     return { people = { {
-        names = { "Saint Louis", "Louis IX" },   -- every name of this one person
+        names = { "Edric the Old", "Edric III" }, -- every name of this one person
         birth = "1215",                          -- or "1270-03-12", "ABT 1293"; false: unknown, show nothing
-        aliases = { "Louis IX" },                -- the only other names, when shared titles got mixed in
-        parents = { "Louis VIII", ... },         -- the only parents this person may have
+        aliases = { "Edric III" },               -- the only other names, when shared titles got mixed in
+        parents = { "Edric II", ... },           -- the only parents this person may have
         married = { "..." },                     -- marriages to record
         spouses = { "..." },                     -- the only marriages this person may have
         single_before_book = 5,                  -- no marriage before that volume
@@ -95,6 +95,7 @@ function M.apply(index, people)
                     end
                 end
             end
+            -- the next lines keep only the listed aliases
             if entry.aliases and not edited_by_reader(person, "aliases")
                 and table.concat(person.aliases or {}, "|") ~= table.concat(entry.aliases, "|") then
                 person.aliases = {}
@@ -103,12 +104,21 @@ function M.apply(index, people)
             end
             if changed then count = count + 1 end
         end
+        -- Another listed person's name is nobody else's alias.
+        if type(person) == "table" and person.aliases and not edited_by_reader(person, "aliases") then
+            local kept = {}
+            for _, alias in ipairs(person.aliases) do
+                local owner = type(alias) == "string" and index.by_name[utils.nameKey(alias)]
+                if not owner or owner == entry then table.insert(kept, alias) end
+            end
+            if #kept < #person.aliases then person.aliases = kept end
+        end
     end
     return count
 end
 
--- Remember every listed name of a person as theirs. A volume that uses another one ("Louis de
--- Navarre", before he became Louis X) must not add them to the graph a second time.
+-- Remember every listed name of a person as theirs. A volume that uses another one (a prince's
+-- title, before he became king) must not add them to the graph a second time.
 function M.confirmNames(index, graph, key_of)
     if not index or type(graph) ~= "table" or type(graph.people) ~= "table" then return end
     local owners, taken = {}, {}

@@ -127,19 +127,20 @@ describe("xray_fetch", function()
         end)
 
         it("continues when the reader document is available", function()
-            local analyzer_called = false
+            local checked = {}
             plugin.ui.getCurrentPage = function() return 10 end
             plugin.ai_helper.hasApiKey = function() return true end
-            plugin.chapter_analyzer = {
-                getTextForAnalysis = function(_, ui, limit, _, current_page)
-                    analyzer_called = ui == plugin.ui and limit == 15000 and current_page == 10
-                    return "text"
-                end,
-            }
+            plugin.characters = { { name = "A" }, { name = "B" } }
+            plugin.locations = {}
+            plugin.ai_helper.findDuplicatesAsync = function(_, _, _, list) table.insert(checked, #list); return nil end
 
-            plugin:runPostFetchDuplicateCheck("Title", "Author", 50, true)
+            plugin:runPostFetchDuplicateCheck("Title", "Author", 50, false)
 
-            assert.is_true(analyzer_called)
+            assert.are.equal(2, checked[1])
+            -- The same list again is not worth a request.
+            plugin.hasUncheckedEntries = function() return false end
+            plugin:runPostFetchDuplicateCheck("Title", "Author", 50, false)
+            assert.are.equal(1, #checked)
         end)
 
         it("skips safely when the plugin is destroyed", function()
@@ -2107,6 +2108,7 @@ describe("xray_fetch", function()
         it("finds the chapters of each range", function()
             local plugin = { chapters_fetched = { ["I_1"] = true }, timeline = {}, book_data = { last_fetch_page = 12 } }
             for k, v in pairs(Fetch) do plugin[k] = v end
+            plugin.isChapterScanned = require("xray_horizon").isChapterScanned
             plugin.expandedScanToc = function()
                 return { { title = "I", page = 1 }, { title = "II", page = 10 }, { title = "III", page = 20 }, { title = "IV", page = 30 } }
             end

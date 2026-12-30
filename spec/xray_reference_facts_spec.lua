@@ -60,9 +60,8 @@ describe("Verified family facts", function()
     end)
     after_each(function() Facts.forSeries = original end)
 
-    it("knows that a ruler's number and Saint Louis name different people", function()
+    it("knows that a ruler's number names different people", function()
         assert.is_true(utils.isOtherNumber("Louis IX", "Louis X de France"))
-        assert.is_true(utils.isOtherNumber("Saint Louis", "Louis X de France"))
         assert.is_true(utils.isOtherNumber("Édouard II", "Édouard III"))
         assert.is_false(utils.isOtherNumber("Saint Louis", "Louis IX"))
         assert.is_false(utils.isOtherNumber("Louis le Hutin", "Louis X"))
@@ -111,6 +110,11 @@ describe("Verified family facts", function()
         assert.are.equal(king, require("xray_graph_ui").findBookCharacterForPerson(plugin, graph.people.I1))
         assert.is_nil(require("xray_sheet").enrichCharacter(plugin, saint).occupation)
         assert.are.equal("Roi de Navarre", require("xray_sheet").enrichCharacter(plugin, king).occupation)
+        -- Under an earlier title only the stored id leads to him, never the ancestor's sheet.
+        local prince = { name = "Prince de Navarre", graph_id = "I1" }
+        plugin.characters = { saint, prince }
+        plugin._series_graph, plugin.getSeriesGraphStore = graph, function() return store end
+        assert.are.equal(prince, require("xray_graph_ui").findBookCharacterForPerson(plugin, graph.people.I1))
     end)
 
     it("does not add a person again when an earlier volume uses another of their names", function()

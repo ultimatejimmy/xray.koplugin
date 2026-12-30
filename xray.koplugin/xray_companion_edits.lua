@@ -293,23 +293,13 @@ local function failure_reason(graph, edit)
     return "refused"
 end
 
--- Returns how many edits were new to this device, and how many of those did not work.
-function M:applyCompanionEdits(edits, slug)
-    local last = self:appliedCompanionEdits(slug)
-    local fresh = {}
-    for _, edit in ipairs(type(edits) == "table" and edits or {}) do
-        if type(edit) == "table" and (tonumber(edit.id) or 0) > last then table.insert(fresh, edit) end
-    end
-    if #fresh == 0 then return 0 end
-    table.sort(fresh, function(a, b) return tonumber(a.id) < tonumber(b.id) end)
-
-    local graph, ctx, store = self:ensureCompanionGraph()
-    if not graph or not graph.people or graph.series_slug ~= slug then return nil, "no graph" end
+-- Make each change in the graph and on the sheet. The caller saves the graph.
+local function run_edits(self, edits, store, graph, ctx)
     local lang = self.loc and self.loc.getLanguage and self.loc:getLanguage() or "en"
     local at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, language = lang }
     local sheet_changed, names_changed = false, false
     local failed = {}
-    for _, edit in ipairs(fresh) do
+    for _, edit in ipairs(edits) do
         local ok, done, person, old_name, values, order = pcall(function()
             if edit.kind == "person" then return apply_person(store, graph, edit, at) end
             if edit.kind == "relation" then return apply_relation(store, graph, edit) end
@@ -331,8 +321,47 @@ function M:applyCompanionEdits(edits, slug)
             sheet_changed = (shown and changed) or sheet_changed
             names_changed = (shown and renamed) or names_changed
         end
-        last = tonumber(edit.id)
     end
+    return failed, sheet_changed, names_changed
+end
+
+local function show_changes(self, sheet_changed, names_changed)
+    if sheet_changed and self.afterEntriesChanged then
+        pcall(function() self:afterEntriesChanged("characters", not names_changed) end)
+    end
+    if self.onSeriesGraphRefreshed then pcall(self.onSeriesGraphRefreshed, self, "companion") end
+    if self.refreshSeriesGraphUI then pcall(self.refreshSeriesGraphUI, self) end
+end
+
+-- Changes the reader approved on this device, in the website's format. They count as the
+-- reader's own: no later scan replaces them. Returns how many worked, or nil.
+function M:applyApprovedEdits(edits)
+    local graph, ctx, store = self:ensureCompanionGraph()
+    if not graph or not graph.people then return nil end
+    local failed, sheet_changed, names_changed = run_edits(self, edits, store, graph, ctx)
+    if not store:save(ctx.slug, graph) then return nil end
+    self._series_graph = graph
+    show_changes(self, sheet_changed, names_changed)
+    if self.scheduleCompanionSnapshot and self.companionConfigured and self:companionConfigured() then
+        self:scheduleCompanionSnapshot(nil, { force = true })
+    end
+    return #edits - #failed
+end
+
+-- Returns how many edits were new to this device, and how many of those did not work.
+function M:applyCompanionEdits(edits, slug)
+    local last = self:appliedCompanionEdits(slug)
+    local fresh = {}
+    for _, edit in ipairs(type(edits) == "table" and edits or {}) do
+        if type(edit) == "table" and (tonumber(edit.id) or 0) > last then table.insert(fresh, edit) end
+    end
+    if #fresh == 0 then return 0 end
+    table.sort(fresh, function(a, b) return tonumber(a.id) < tonumber(b.id) end)
+
+    local graph, ctx, store = self:ensureCompanionGraph()
+    if not graph or not graph.people or graph.series_slug ~= slug then return nil, "no graph" end
+    local failed, sheet_changed, names_changed = run_edits(self, fresh, store, graph, ctx)
+    last = tonumber(fresh[#fresh].id)
 
     -- Acknowledge only what is safely on disk.
     if not store:save(slug, graph) then return nil, "cannot save graph" end
@@ -346,11 +375,7 @@ function M:applyCompanionEdits(edits, slug)
     entry.updated_at = os.time()
     state.series[slug] = entry
     self:saveLiveSyncState(state)
-    if sheet_changed and self.afterEntriesChanged then
-        pcall(function() self:afterEntriesChanged("characters", not names_changed) end)
-    end
-    if self.onSeriesGraphRefreshed then pcall(self.onSeriesGraphRefreshed, self, "companion") end
-    if self.refreshSeriesGraphUI then pcall(self.refreshSeriesGraphUI, self) end
+    show_changes(self, sheet_changed, names_changed)
     return #fresh, #failed
 end
 
