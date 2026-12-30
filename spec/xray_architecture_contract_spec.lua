@@ -267,7 +267,7 @@ describe("X-Ray Architecture Contract Spec", function()
 
             local expected_menu_methods = {
                 "getMenuCounts", "getSubMenuItems", "addToMainMenu",
-                "getThisBookMenuItems", "getSeriesMenuItems", "showScanActionsHelp"
+                "getSeriesMenuItems", "getCompanionSettingsMenuItems"
             }
             for _, m in ipairs(expected_menu_methods) do
                 assert.is_not_nil(xray_menu_builder[m], "Missing method on xray_menu_builder: " .. m)
@@ -452,7 +452,7 @@ describe("X-Ray Architecture Contract Spec", function()
                 "onMemoryReclaim", "reclaimMemory", "isXRayForegroundOpen", "cancelBackgroundWork",
                 "onReaderReady", "onPageUpdate", "onDispatcherRegisterActions",
                 "addToMainMenu", "getSubMenuItems", "getMenuCounts",
-                "getThisBookMenuItems", "getSeriesMenuItems", "showScanActionsHelp",
+                "getSeriesMenuItems", "getCompanionSettingsMenuItems",
                 "isAnthologyMode", "getCurrentStory", "resolveEntityStory", "ensureAnthologyDecision",
                 "detectBookTypeHeuristic", "getEffectiveBookType", "triggerBookTypeDetection",
                 "showUnitStyleCard", "showEntityStyleCard", "checkPrefetchHorizon",
@@ -495,7 +495,7 @@ describe("X-Ray Architecture Contract Spec", function()
                 "pullCompanionUpdates", "pullUpdates", "checkForCompanionUpdates", "pullUpdatedGedcom",
                 "companionPullUrl", "companionAutoPullEnabled", "companionPullIntervalSeconds",
                 "toggleCompanionAutoPull", "cycleCompanionPullInterval", "startCompanionPolling",
-                "stopCompanionPolling", "showCompanionSyncSettings", "applyPulledGedcom",
+                "stopCompanionPolling", "showCompanionSettings", "applyPulledGedcom",
                 "applyPulledCompanionData", "loadLiveSyncState", "saveLiveSyncState",
             }) do
                 assert.are.equal("function", type(xray_companion[m]), "Missing function xray_companion." .. m)

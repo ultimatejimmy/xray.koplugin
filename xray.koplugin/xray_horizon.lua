@@ -845,9 +845,17 @@ function M:isPositionAfter(a, b)
     return (tonumber(a.page_hint or a.page) or 0) > (tonumber(b.page_hint or b.page) or 0)
 end
 
+-- Facts that are true from the first page: a correction applies to the whole book
+local WHOLE_BOOK_FIELDS = { first_mention = true, birth_date = true, birth_place = true, quotes = true }
+
+function M:isWholeBookField(field)
+    return WHOLE_BOOK_FIELDS[field] == true
+end
+
 -- The latest of the user's edits that sets `field` and is visible at this position
 function M:getUserEdit(entity, field, current_chapter_idx, current_page, ignore_position)
     local best
+    ignore_position = ignore_position or WHOLE_BOOK_FIELDS[field]
     for _, e in ipairs(entity.user_edits or {}) do
         if e.fields and e.fields[field] ~= nil
            and (ignore_position or self:isPositionGateUnlocked(e, current_chapter_idx, current_page))

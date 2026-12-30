@@ -319,6 +319,7 @@ function M:applyPulledCompanionData(data, slug, ctx, opts)
         revision = data.revision,
         version_at = data.version_at,
         updated_at = os.time(),
+        applied_edits = type(state.series[slug]) == "table" and state.series[slug].applied_edits or nil,
     }
     state.content_hash = data.content_hash
     state.series_slug = slug
@@ -408,12 +409,19 @@ function M:pullCompanionUpdates(opts)
         return finish(ok, reason)
     end
 
-    self:httpGetJsonAsync(url, cfg.token, function(code, response)
+    -- A server that keeps a list of edits answers with that list. An older one ignores
+    -- the parameter and answers with the whole file.
+    self:httpGetJsonAsync(url .. "&edits_only=1", cfg.token, function(code, response)
         if self.destroyed then return finish(false, "destroyed") end
         if code ~= 200 then return finish(false, "http_" .. tostring(code)) end
         local ok, data = pcall(json.decode, response)
         if not ok or type(data) ~= "table" or data.ok == false then
             return finish(false, "invalid_response")
+        end
+        if type(data.edits) == "table" and self.receiveCompanionEdits then
+            local ran, taken, reason = pcall(self.receiveCompanionEdits, self, data.edits, slug, opts)
+            if not ran then return finish(false, taken) end
+            return finish(taken, reason)
         end
         if type(data.ged) ~= "string" or data.ged == "" then
             return finish(false, "missing_ged")
@@ -452,47 +460,10 @@ function M:stopCompanionPolling()
     self._companion_pull_poll_gen = (self._companion_pull_poll_gen or 0) + 1
 end
 
-function M:showCompanionSyncSettings()
-    local ButtonDialog = require("ui/widget/buttondialog")
-    local function rebuild()
-        local dialog
-        dialog = ButtonDialog:new{
-            title = t(self, "companion_sync_title", "Live sync"),
-            text = t(self, "companion_sync_desc",
-                "Pull updates made on the companion website to this device.\nAuto-pull is off by default."),
-            buttons = {{
-                {
-                    text = t(self, "companion_pull_now", "Pull updates now"),
-                    is_enter_default = true,
-                    callback = function()
-                        UIManager:close(dialog)
-                        self:pullCompanionUpdates({ feedback = true })
-                    end,
-                },
-                {
-                    text = t(self, "companion_auto_pull", "Auto-pull: ")
-                        .. (self:companionAutoPullEnabled() and t(self, "on", "On") or t(self, "off", "Off")),
-                    callback = function()
-                        self:toggleCompanionAutoPull()
-                        self:showCompanionSyncSettings()
-                    end,
-                },
-                {
-                    text = t(self, "companion_pull_interval", "Poll interval: %ds"):format(self:companionPullIntervalSeconds()),
-                    callback = function()
-                        self:cycleCompanionPullInterval()
-                        self:showCompanionSyncSettings()
-                    end,
-                },
-                {
-                    text = t(self, "close", "Close"),
-                    callback = function() UIManager:close(dialog) end,
-                },
-            }},
-        }
-        UIManager:show(dialog)
-    end
-    rebuild()
+function M:companionPullIntervalText()
+    local seconds = self:companionPullIntervalSeconds()
+    local every = seconds < 60 and (seconds .. " s") or (math.floor(seconds / 60) .. " min")
+    return t(self, "companion_check_every", "Check for updates every:") .. " " .. every
 end
 
 function M:pullUpdates(opts)
@@ -1086,6 +1057,8 @@ function M:buildCompanionSnapshotPayload(graph, ctx, store)
     payload.ged = ged
     payload.sidecar = sidecar
     payload.vis_sig = M.companionVisibilitySignature(snap)
+    -- Read together with the graph: this snapshot contains the edits up to here.
+    payload.applied_edits = self.appliedCompanionEdits and self:appliedCompanionEdits(ctx.slug) or nil
     return payload, snap
 end
 
@@ -1234,6 +1207,7 @@ function M:syncCompanionPosition(ctx, callback)
             data_sig = prev.data_sig,
             vis_sig = prev.vis_sig,
         }
+        if self.noticeCompanionEdits then self:noticeCompanionEdits(response) end
         if callback then callback(true, "position") end
     end)
     return true, "queued"
@@ -1342,6 +1316,7 @@ function M:syncCompanionNow(opts)
                 vis_sig = payload.vis_sig or vis_sig,
             }
             self:rememberCompanionPublish(ctx, data_sig, payload.vis_sig or vis_sig)
+            if self.noticeCompanionEdits then self:noticeCompanionEdits(response) end
             finish_sync(true, "snapshot")
         end)
     end)
@@ -1558,48 +1533,31 @@ function M:scheduleCompanionSync()
     end)
 end
 
-local function auto_pull_text()
-    return self:companionAutoPullEnabled() and "On" or "Off"
-end
-
+-- Address of the companion server, then its token.
 function M:showCompanionSettings()
-    local function rebuild()
-        local dialog = InputDialog:new{
-            title = t(self, "companion_settings", "Live companion server"),
-            text = t(self, "companion_sync_desc",
-                "Pull updates made on the companion website to this device.\nAuto-pull is off by default."),
-            buttons = {{
-                {
-                    text = t(self, "companion_pull_now", "Pull updates now"),
-                    is_enter_default = true,
-                    callback = function()
-                        UIManager:close(dialog)
-                        self:pullCompanionUpdates({ feedback = true })
-                    end,
-                },
-                {
-                    text = "Auto-pull: " .. (self:companionAutoPullEnabled() and "On" or "Off"),
-                    callback = function()
-                        self:toggleCompanionAutoPull()
-                        self:showCompanionSettings()
-                    end,
-                },
-                {
-                    text = t(self, "companion_pull_interval", "Poll interval: %ds"):format(self:companionPullIntervalSeconds()),
-                    callback = function()
-                        self:cycleCompanionPullInterval()
-                        self:showCompanionSettings()
-                    end,
-                },
-                {
-                    text = t(self, "close", "Close"),
-                    callback = function() UIManager:close(dialog) end,
-                },
-            }},
-        }
-        UIManager:show(dialog)
-    end
-    rebuild()
+    local dialog
+    dialog = InputDialog:new{
+        title = t(self, "companion_server_address", "Address of the X-Ray Companion server"),
+        input = self:companionSettings().url,
+        input_hint = "http://192.168.1.10:3010",
+        buttons = {{
+            {
+                text = t(self, "cancel", "Cancel"),
+                callback = function() UIManager:close(dialog) end,
+            },
+            {
+                text = t(self, "companion_next_token", "Next: token"),
+                is_enter_default = true,
+                callback = function()
+                    local url = trim(dialog:getInputText() or "")
+                    UIManager:close(dialog)
+                    self:showCompanionTokenDialog(url)
+                end,
+            },
+        }},
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
 end
 
 function M:showCompanionTokenDialog(url)

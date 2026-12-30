@@ -115,6 +115,47 @@ end
 
 -- Fast UTF-8 lowercasing in pure Lua covering ASCII, Cyrillic (ru, uk, sr, bg, mk, be),
 -- Latin-1 Supplement & Extended (de, fr, es, it, pt, pl, tr, hu, nl, etc.), and Greek.
+-- Books print "d’Artois" and AI answers often say "d'Artois": one name, two apostrophes.
+function M.foldApostrophes(text)
+    if type(text) ~= "string" then return text end
+    return (text:gsub("\226\128[\152\153]", "'"):gsub("\202\188", "'"))
+end
+
+-- Key for comparing names.
+function M.nameKey(name)
+    if type(name) ~= "string" then return "" end
+    return (M.foldApostrophes(name):lower():gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
+end
+
+-- `text` written with each apostrophe; just `text` when it has none.
+function M.apostropheVariants(text)
+    local straight = M.foldApostrophes(text)
+    if type(straight) ~= "string" or not straight:find("'", 1, true) then return { text } end
+    return { straight, (straight:gsub("'", "\226\128\153")) }
+end
+
+-- One key per meaning: AI answers use "dead", "Deceased", "masculin", "Male"...
+local STATUS_KEYS = {
+    alive = "alive", living = "alive", vivant = "alive", vivante = "alive",
+    dead = "dead", deceased = "dead", mort = "dead", morte = "dead",
+    ["décédé"] = "dead", ["décédée"] = "dead", ["Décédé"] = "dead", ["Décédée"] = "dead",
+}
+local GENDER_KEYS = {
+    f = "female", female = "female", woman = "female", femme = "female", feminin = "female", ["féminin"] = "female",
+    m = "male", male = "male", man = "male", homme = "male", masculin = "male",
+}
+
+local function fixedKey(keys, value)
+    if type(value) ~= "string" then return nil end
+    value = value:match("^%s*(.-)%s*$")
+    return keys[value:lower()] or keys[value]
+end
+
+-- "alive", "dead", or nil for anything else
+function M.statusKey(value) return fixedKey(STATUS_KEYS, value) end
+-- "female", "male", or nil for anything else
+function M.genderKey(value) return fixedKey(GENDER_KEYS, value) end
+
 function M:utf8Lower(str)
     if not str then return "" end
     local res = str:lower()

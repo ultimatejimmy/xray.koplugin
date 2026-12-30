@@ -12,6 +12,7 @@ local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local AIHelper = require(plugin_path .. "xray_aihelper")
 local utils = require(plugin_path .. "xray_utils")
 local RichFields = require(plugin_path .. "xray_rich_fields")
+local VolumeStore = require(plugin_path .. "xray_volume_store")
 
 local CURRENT_CACHE_VERSION = "6.1"
 local SUPPORTED_CACHE_VERSIONS = {
@@ -21,6 +22,8 @@ local SUPPORTED_CACHE_VERSIONS = {
 local SUPPORTED_SCHEMA_VERSIONS = {
     ["1.0"] = true,
 }
+-- Quiet time after a cache save before the book's permanent record is written
+local VOLUME_SAVE_DELAY = 4
 local MAX_JSON_CACHE_BYTES = 5 * 1024 * 1024 -- 5MB safety guard for low-RAM e-ink devices
 
 local function getJsonModule()
@@ -42,6 +45,8 @@ local CacheManager = {
     MAX_JSON_CACHE_BYTES = MAX_JSON_CACHE_BYTES,
     _active_by_file = {},
     _pending_by_file = {},
+    _volume_dirty = {},
+    _volume_timer = {},
 }
 
 local function atomicRename(temp_file, cache_file)
@@ -148,11 +153,73 @@ function CacheManager:flushAsyncSaves()
     self._active_saves = {}
 
     for _, item in pairs(to_save) do
-        local ok = self:saveCache(item.book_path, item.data)
+        -- A permanent record has no book path here: it is still marked dirty, see below.
+        local ok = item.book_path and self:saveCache(item.book_path, item.data) or false
         for _, cb in ipairs(item.callbacks) do
             pcall(cb, ok)
         end
     end
+
+    local dirty = {}
+    for book_path, data in pairs(CacheManager._volume_dirty) do dirty[book_path] = data end
+    for book_path, data in pairs(dirty) do self:saveVolume(book_path, data) end
+end
+
+-- Write the book's permanent record now. See xray_volume_store.lua.
+function CacheManager:saveVolume(book_path, data)
+    CacheManager._volume_dirty[book_path] = nil
+    local file, record, count = VolumeStore.prepare(book_path, data)
+    if not file then return false end
+    local temp_file = file .. ".tmp"
+    local f = io.open(temp_file, "w")
+    if not f then return false end
+    local ok = pcall(function()
+        f:write("-- X-Ray analysis of one book. Permanent: not a cache.\nreturn ")
+        self:serializeToFile(f, record, "")
+        f:write("\n")
+    end)
+    f:close()
+    if not ok or not atomicRename(temp_file, file) then
+        pcall(os.remove, temp_file)
+        logger.warn("CacheManager: could not save the permanent record of", book_path)
+        return false
+    end
+    return VolumeStore.commit(file, record, count)
+end
+
+-- Saves come in bursts while the reader turns pages. Write the permanent record once
+-- things are quiet, in the same small slices as the cache.
+function CacheManager:scheduleVolumeSave(book_path, data)
+    if not VolumeStore.hasAnalysis(data) then return end
+    CacheManager._volume_dirty[book_path] = data
+    if CacheManager._volume_timer[book_path] then return end
+    local ok_ui, UIManager = pcall(require, "ui/uimanager")
+    if not ok_ui or not UIManager then
+        self:saveVolume(book_path, data)
+        return
+    end
+    CacheManager._volume_timer[book_path] = true
+    UIManager:scheduleIn(VOLUME_SAVE_DELAY, function()
+        CacheManager._volume_timer[book_path] = nil
+        local latest = CacheManager._volume_dirty[book_path]
+        if not latest then return end
+        local file, record, count = VolumeStore.prepare(book_path, latest)
+        if not file then
+            CacheManager._volume_dirty[book_path] = nil
+            return
+        end
+        if CacheManager._active_by_file[file] then
+            self:scheduleVolumeSave(book_path, latest)
+            return
+        end
+        self:_startAsyncSave(file, nil, record, { function(ok)
+            if not ok then return end
+            VolumeStore.commit(file, record, count)
+            if CacheManager._volume_dirty[book_path] == latest and not CacheManager._volume_timer[book_path] then
+                CacheManager._volume_dirty[book_path] = nil
+            end
+        end })
+    end)
 end
 
 
@@ -387,7 +454,8 @@ function CacheManager:saveCache(book_path, data)
         AIHelper:log("CacheManager: Failed to save cache: " .. tostring(err or "unknown error"))
         return false
     end
-    
+
+    self:saveVolume(book_path, data)
     return success
 end
 
@@ -478,6 +546,7 @@ function CacheManager:asyncSaveCache(book_path, data, on_done_cb)
     data.cache_version = CURRENT_CACHE_VERSION
     self:writeCacheStamp(cache_file, data.cached_at)
     self:writeContentStamp(cache_file, data)
+    self:scheduleVolumeSave(book_path, data)
 
     -- Check if an active save is already in progress for this cache file
     if CacheManager._active_by_file and CacheManager._active_by_file[cache_file] then
@@ -586,6 +655,7 @@ function CacheManager:_startAsyncSave(cache_file, book_path, data, callbacks)
                     end
                 end
                 f:write(indent .. "}")
+                seen[obj] = nil -- only a table inside itself is circular, not one used twice
             elseif t == "string" then
                 f:write(string.format("%q", obj))
             elseif t == "number" or t == "boolean" then
@@ -797,8 +867,34 @@ function CacheManager:loadJsonCache(json_file)
     return data
 end
 
--- Load book data from cache (supports both native xray_cache.lua and external xray_cache.json)
+-- Load a book's data. The working copy is rebuilt from the permanent record when it is
+-- missing or unreadable, so losing it never costs an AI request.
 function CacheManager:loadCache(book_path)
+    if not book_path then return nil end
+    local data = self:readCache(book_path)
+    if data then
+        self._volume_checked = self._volume_checked or {}
+        if not self._volume_checked[book_path] and not self:isReadOnly(data) then
+            self._volume_checked[book_path] = true
+            local meta = VolumeStore.meta(book_path)
+            if not meta or meta.saved_at < (tonumber(data.cached_at) or 0) then
+                self:scheduleVolumeSave(book_path, data)
+            end
+        end
+        return data
+    end
+
+    local rebuilt = VolumeStore.rebuild(book_path)
+    if not rebuilt then return nil end
+    AIHelper:log("CacheManager: Rebuilt the working copy from the permanent record of " .. tostring(book_path)
+        .. " (" .. tostring(VolumeStore.count(rebuilt)) .. " entries, no AI)")
+    if RichFields.restoreNarrativeMoments then RichFields.restoreNarrativeMoments(rebuilt) end
+    self:saveCache(book_path, rebuilt)
+    return self:readCache(book_path) or rebuilt
+end
+
+-- Read the working copy (supports both native xray_cache.lua and external xray_cache.json)
+function CacheManager:readCache(book_path)
     if not book_path then
         return nil
     end
@@ -975,6 +1071,7 @@ function CacheManager:serializeToFile(f, obj, indent, seen)
         end
         f:write(indent)
         f:write("}")
+        seen[obj] = nil -- only a table inside itself is circular, not one used twice
 
     elseif t == "string" then
         f:write(string.format("%q", obj))
@@ -1008,6 +1105,7 @@ function CacheManager:serialize(obj, indent, seen)
                 table.insert(parts, indent .. "  " .. key .. self:serialize(v, indent .. "  ", seen) .. ",")
             end
         end
+        seen[obj] = nil
         return "{\n" .. table.concat(parts, "\n") .. "\n" .. indent .. "}"
     elseif t == "string" then
         return string.format("%q", obj)
@@ -1021,6 +1119,11 @@ end
 -- Clear cache for a book (removes both native xray_cache.lua and external xray_cache.json)
 function CacheManager:clearCache(book_path)
     self:forgetLoadedCache(book_path)
+    -- Cleared on purpose, so it must not come back by itself. The analysis moves to history/.
+    CacheManager._volume_dirty[book_path or ""] = nil
+    if not VolumeStore.retire(book_path, "cleared") then
+        logger.warn("CacheManager: could not archive the analysis, keeping it:", book_path)
+    end
     local removed_any = false
     local cache_file = self:getCachePath(book_path)
     if cache_file then

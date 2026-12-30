@@ -1746,6 +1746,22 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
 
     local text_lower = raw_text:lower()
 
+    -- Search each name with the apostrophe this text uses. The text itself must stay as
+    -- it is: match positions are mapped back to pages.
+    local function asPrinted(text)
+        for _, spelling in ipairs(xray_utils.apostropheVariants(text)) do
+            if text_lower:find(spelling:lower(), 1, true) then return spelling end
+        end
+        return text
+    end
+    local printed = { name = asPrinted(entity.name) }
+    if type(entity.aliases) == "table" then
+        printed.aliases = {}
+        for _, alias in ipairs(entity.aliases) do table.insert(printed.aliases, asPrinted(alias)) end
+    end
+    entity = setmetatable(printed, { __index = entity })
+    name, name_lower = entity.name, entity.name:lower()
+
     -- Count occurrences of a needle in text_lower (used for frequency check)
     local function countIn(needle)
         if not needle or needle == "" then return 0 end

@@ -18,6 +18,7 @@ local VerticalSpan = require("ui/widget/verticalspan")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local RichFields = require(plugin_path .. "xray_rich_fields")
+local xray_utils = require(plugin_path .. "xray_utils")
 
 local M = {}
 
@@ -116,13 +117,9 @@ end
 local function sex_of(plugin, entity)
     local raw = detail(plugin, entity, "gender") or entity.gender or entity.sex
     if not present(raw) then return nil end
-    local key = trim(raw):lower()
-    if key == "f" or key == "female" or key == "féminin" or key == "feminin" or key == "femme" then
-        return loc_t(plugin, "sex_female", "Female")
-    end
-    if key == "m" or key == "male" or key == "masculin" or key == "homme" then
-        return loc_t(plugin, "sex_male", "Male")
-    end
+    local key = xray_utils.genderKey(raw)
+    if key == "female" then return loc_t(plugin, "sex_female", "Female") end
+    if key == "male" then return loc_t(plugin, "sex_male", "Male") end
     return trim(raw)
 end
 
@@ -160,6 +157,8 @@ function M.enrichCharacter(plugin, entity)
     entity = entity or {}
     local copy = {}
     for key, value in pairs(entity) do copy[key] = value end
+    -- What the reader typed is final, an emptied field included: the graph must not refill it
+    local edited = plugin and plugin.applyDetailEdits and plugin:applyDetailEdits(copy) or {}
     if not plugin or not plugin.loadOrCreateSeriesGraph then return copy end
     local ok, graph, ctx, store = pcall(function()
         return plugin:loadOrCreateSeriesGraph()
@@ -179,12 +178,12 @@ function M.enrichCharacter(plugin, entity)
         view = store:resolvePersonAt(person, ctx) or person
     end
     for _, field in ipairs(RichFields.TEXT_FIELDS) do
-        if missing(copy[field]) and present(view[field]) then
+        if not edited[field] and missing(copy[field]) and present(view[field]) then
             copy[field] = view[field]
         end
     end
-    if missing(copy.sex) and present(view.sex) then copy.sex = view.sex end
-    if missing(copy.quotes) and type(view.quotes) == "table" then copy.quotes = view.quotes end
+    if not edited.gender and missing(copy.sex) and present(view.sex) then copy.sex = view.sex end
+    if not edited.quotes and missing(copy.quotes) and type(view.quotes) == "table" then copy.quotes = view.quotes end
     if missing(copy.events) and type(view.events) == "table" then copy.events = view.events end
     if missing(copy.opinions) then
         local opinions = RichFields.opinionsOf(view)
@@ -240,8 +239,9 @@ function M.fieldsFor(plugin, entity, kind)
     add(fields, loc_t(plugin, "label_role", "ROLE"), entity.role)
     add(fields, loc_t(plugin, "label_age", "AGE"), RichFields.ageDisplayForCharacter(plugin, entity))
     add(fields, loc_t(plugin, "label_sex", "SEX"), sex_of(plugin, entity))
-    if present(entity.status) and trim(entity.status):lower() ~= "alive" then
-        local status_key = "status_" .. trim(entity.status):lower():gsub("%s+", "_")
+    local status = xray_utils.statusKey(entity.status) or trim(entity.status):lower()
+    if present(entity.status) and status ~= "alive" then
+        local status_key = "status_" .. status:gsub("%s+", "_")
         local status_text = loc_t(plugin, status_key, entity.status)
         add(fields, loc_t(plugin, "label_status", "STATUS"), status_text)
     end

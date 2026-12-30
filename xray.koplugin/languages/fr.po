@@ -529,10 +529,6 @@ msgid "edit_field_gender"
 msgstr "Genre"
 
 # en-hash: placeholder
-msgid "edit_field_aliases"
-msgstr "Alias"
-
-# en-hash: placeholder
 msgid "edit_field_first_mention"
 msgstr "Première mention"
 
@@ -1197,6 +1193,247 @@ msgstr "cousin"
 
 msgid "graph_role_cousin_n"
 msgstr "cousin"
+
+# en-hash: 43730ab7a59cd64b02661edf1c346d10
+msgid "graph_role_ancestor_f"
+msgstr "ancêtre"
+
+# en-hash: 43730ab7a59cd64b02661edf1c346d10
+msgid "graph_role_ancestor_m"
+msgstr "ancêtre"
+
+# en-hash: 43730ab7a59cd64b02661edf1c346d10
+msgid "graph_role_ancestor_n"
+msgstr "ancêtre"
+
+# en-hash: cb476cf5c115ded260142200dfae8dbe
+msgid "graph_role_descendant_f"
+msgstr "descendante"
+
+msgid "graph_role_descendant_m"
+msgstr "descendant"
+
+msgid "graph_role_descendant_n"
+msgstr "descendant"
+
+# en-hash: 6e30a7226ca598f8ebde0046bdd92812
+msgid "graph_role_distant_cousin_f"
+msgstr "cousine éloignée"
+
+# en-hash: 6e30a7226ca598f8ebde0046bdd92812
+msgid "graph_role_distant_cousin_m"
+msgstr "cousin éloigné"
+
+# en-hash: 6e30a7226ca598f8ebde0046bdd92812
+msgid "graph_role_distant_cousin_n"
+msgstr "cousin éloigné"
+
+# en-hash: 12a21e360fc3643cb42c0b9eb1665047
+msgid "graph_role_distant_relative_f"
+msgstr "parente éloignée"
+
+# en-hash: 12a21e360fc3643cb42c0b9eb1665047
+msgid "graph_role_distant_relative_m"
+msgstr "parent éloigné"
+
+# en-hash: 12a21e360fc3643cb42c0b9eb1665047
+msgid "graph_role_distant_relative_n"
+msgstr "parent éloigné"
+
+# en-hash: cdd7859b0f297fa48aa6a3ff3d5f8283
+msgid "graph_role_great_grandchild_f"
+msgstr "arrière-petite-fille"
+
+# en-hash: 2cef06a775efe570f4187526177a5a76
+msgid "graph_role_great_grandchild_m"
+msgstr "arrière-petit-fils"
+
+# en-hash: fe606a243f0cf555fd55704a7d6b3716
+msgid "graph_role_great_grandchild_n"
+msgstr "arrière-petit-enfant"
+
+# en-hash: 9c98657a510188508414854689c72388
+msgid "graph_role_great_grandparent_f"
+msgstr "arrière-grand-mère"
+
+# en-hash: cb1920d7856ffc772590827e664020c7
+msgid "graph_role_great_grandparent_m"
+msgstr "arrière-grand-père"
+
+# en-hash: 7970392e810e7fd875f37bba3dae2527
+msgid "graph_role_great_grandparent_n"
+msgstr "arrière-grand-parent"
+
+# en-hash: b9047f8780fd5b6d68bf63f31ab33a08
+msgid "graph_role_great_niece_f"
+msgstr "petite-nièce"
+
+# en-hash: ef3588d9185f9244b2adc5cd1f9d40f5
+msgid "graph_role_great_niece_m"
+msgstr "petit-neveu"
+
+# en-hash: 0a9da00d13ff286230c4d9a45fbbc55f
+msgid "graph_role_great_niece_n"
+msgstr "petite-nièce ou petit-neveu"
+
+# en-hash: 489a2c3f0afcd74ee25ef0d5b30a3eed
+msgid "graph_role_great_uncle_f"
+msgstr "grand-tante"
+
+# en-hash: bd63708371c29fb94d9d4a7b8e2d753d
+msgid "graph_role_great_uncle_m"
+msgstr "grand-oncle"
+
+# en-hash: af27bbe0bd9ea5846efe3d6f91d1e7a2
+msgid "graph_role_great_uncle_n"
+msgstr "grand-oncle ou grand-tante"
+
+# en-hash: 3e11e8021b562242c775e1f3f07b3a7f
+msgid "graph_role_half_sibling_f"
+msgstr "demi-sœur"
+
+# en-hash: f8d5d139303bc743e66f1623f90e14a4
+msgid "graph_role_half_sibling_m"
+msgstr "demi-frère"
+
+# en-hash: 2adcf95748369d2373ad8d0ad89a2a35
+msgid "graph_role_half_sibling_n"
+msgstr "demi-frère ou demi-sœur"
+
+# en-hash: 77fd87305d0b3b9f8b7dead3351a389f
+msgid "graph_deduced_hint"
+msgstr "Ce lien est déduit des liens de parenté enregistrés (parents, frères et sœurs). Pour le modifier, modifiez ceux-ci."
+
+# en-hash: 153a0af204d537de815f47648b4c37c9
+msgid "graph_edit_type"
+msgstr "Remplacer par un lien familial…"
+
+# en-hash: 76c61876f3528a10c1ef737180d4b0dc
+msgid "graph_section_deduced"
+msgstr "Déduits de l'arbre familial"
+
+# en-hash: 98b5a0f369d77d08d9f88dad36f5566f
+msgid "graph_section_family"
+msgstr "Liens familiaux enregistrés (appui long pour modifier)"
+
+# en-hash: 475a0b0701a4604067a7b80a5e4826fe
+msgid "graph_section_other"
+msgstr "Autres liens (appui long pour modifier)"
+
+# en-hash: 0557fa923dcee4d0f86b1409f5c2167f
+msgid "back"
+msgstr "Retour"
+
+# en-hash: 1afe2547962ffd17b178fd51a7438920
+msgid "companion_check_every"
+msgstr "Vérifier les mises à jour toutes les :"
+
+# en-hash: 8f05e51423171ade9fe791d6c80c559c
+msgid "companion_server_address"
+msgstr "Adresse du serveur X-Ray Companion"
+
+# en-hash: 464c645d4f412185e908892f012615e6
+msgid "companion_server_menu"
+msgstr "Adresse du serveur et jeton…"
+
+# en-hash: a0bfb8e59e6c13fc8d990781f77694fe
+msgid "force_scan_continue"
+msgstr "Continuer"
+
+# en-hash: 6bd8ba69102cff9852dd465f33a9f0b7
+msgid "force_scan_cost"
+msgstr "%d chapitres, environ %d requêtes IA"
+
+# en-hash: 4366ede066b646d1c6350049f4461427
+msgid "force_scan_kind_characters"
+msgstr "Personnages et relations"
+
+# en-hash: 78d77a0b8ec57890944b8cfce506b113
+msgid "force_scan_kind_places"
+msgstr "Lieux"
+
+# en-hash: 6f1bf85c9ebb3c7fa26251e1e335e032
+msgid "force_scan_kind_terms"
+msgstr "Termes"
+
+# en-hash: 1ccda6f361a9cfa2c92e634889b9a05a
+msgid "force_scan_menu"
+msgstr "Forcer un scan IA…"
+
+# en-hash: 748c59cd6c702520b6c57fb7cc9f94ec
+msgid "force_scan_no_new"
+msgstr "Aucune nouvelle page depuis le dernier scan."
+
+# en-hash: 09c8ff11bd66b8b79b1fbe2a7f47884c
+msgid "force_scan_nothing"
+msgstr "rien à scanner"
+
+# en-hash: ca5b5a50ac863b7f344b59b5abfd0342
+msgid "force_scan_pick_one"
+msgstr "Choisissez au moins un élément à scanner."
+
+# en-hash: 6c79962ca51e54599ee10b43cc887f7b
+msgid "force_scan_range_current"
+msgstr "Chapitre actuel"
+
+# en-hash: 5385ce448ef72cd58249917ae9f064a4
+msgid "force_scan_range_new"
+msgstr "Pages lues depuis le dernier scan"
+
+# en-hash: 61e3abc39a71bd8a2447ab8269489a8a
+msgid "force_scan_range_next"
+msgstr "Chapitre suivant"
+
+# en-hash: 99b790a191a3622e7a836dc5afb1ebb3
+msgid "force_scan_range_remaining"
+msgstr "Tous les chapitres pas encore scannés"
+
+# en-hash: e3ce524464b223a35a4578fcf6169ada
+msgid "force_scan_what"
+msgstr "Que doit chercher l'IA ?\n\nLa chronologie est mise à jour quand tout est sélectionné."
+
+# en-hash: 545154fc717949d5709c2cf2d7869df0
+msgid "force_scan_where"
+msgstr "Quelles pages doit-elle lire ?\n\nCe que vous n'avez pas encore lu reste masqué."
+
+# en-hash: 060f0c02278590a89d7b6f9e485f3f2a
+msgid "graph_find_missing"
+msgstr "Chercher les liens manquants avec l'IA (fiches connues)"
+
+msgid "menu_companion_settings"
+msgstr "X-Ray Companion"
+
+# en-hash: 723e824baa2a18a7ef76335f06c9ce89
+msgid "menu_force_pull_companion"
+msgstr "Forcer la récupération depuis X-Ray Companion"
+
+# en-hash: 5565f2e8b28469d4d58da922e44aa383
+msgid "menu_include_volumes"
+msgstr "Afficher les tomes précédents dans ce livre"
+
+# en-hash: 3b2f5111df51230b22f3eb514dcb87d3
+msgid "menu_open_companion"
+msgstr "Ouvrir X-Ray Companion"
+
+# en-hash: e56a2ce00113192fec4e44ad2b3eb831
+msgid "menu_rebuild_series"
+msgstr "Reconstruire la série depuis ses tomes (sans IA)"
+
+# en-hash: 180886a84e0d3f911ec394e79d80490c
+msgid "menu_reimport_volumes"
+msgstr "Réimporter les tomes précédents"
+
+# en-hash: 4e21d2fb8a1d6c0f888a4b84da6830b3
+msgid "menu_scan_volumes"
+msgstr "Scanner plusieurs tomes avec l'IA…"
+
+# en-hash: b69aceac9450f85a5136653aea2955ac
+msgid "series_index_rebuilt"
+msgstr "Série reconstruite à partir de %d tomes. Aucune IA utilisée."
+
+# en-hash: 352e6979daeeb93c17b139b6a99a652d
+msgid "companion_auto_pull_menu"
+msgstr "Récupérer les mises à jour automatiquement"
 
 # en-hash: 947d8911dc3c037ce14045fe3c4f9e62
 msgid "graph_role_grandchild_f"
@@ -3388,11 +3625,14 @@ msgstr "Supprimer"
 msgid "local_scan"
 msgstr "Scan local par nom/alias"
 
-# en-hash: placeholder
+# en-hash: bd9f7c5d6ab4201b138a3e51dab7056f
 msgid "status_alive"
 msgstr "Vivant(e)"
 
-# en-hash: placeholder
+# en-hash: 42749e74b037d1780c04a8173a5d1307
 msgid "status_dead"
 msgstr "Décédé(e)"
 
+# en-hash: f46558a629bab67bc0b7c4fc0ffa0479
+msgid "edit_quotes_title"
+msgstr "Citations (une par ligne)"

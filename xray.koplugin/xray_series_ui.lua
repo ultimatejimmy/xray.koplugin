@@ -74,6 +74,49 @@ function M:toggleSeriesContextEnabled()
     UIManager:setDirty(nil, "ui")
 end
 
+-- Write the series file again from the permanent record of each volume. No AI.
+function M:rebuildSeriesIndex()
+    local info = self.getCurrentSeriesInfo and self:getCurrentSeriesInfo()
+    local slug = info and info.slug
+    local old = slug and self.series_manager:loadSeriesCache(slug) or {}
+    local records = slug and require(plugin_path .. "xray_volume_store").ofSeries(slug, old.book_paths) or {}
+    if #records == 0 then
+        UIManager:show(InfoMessage:new{
+            text = self.loc:t("no_series_to_clear") or "No series detected for this book.", timeout = 3,
+        })
+        return false
+    end
+    if self.flushSeriesSync then self:flushSeriesSync() end
+    local series = { series_slug = slug, series_name = old.series_name or info.name, books = {}, book_paths = {} }
+    -- A volume without a record of its own stays as it was.
+    local recorded = {}
+    for _, record in ipairs(records) do recorded[record.path] = true end
+    for index, book in pairs(old.books or {}) do
+        local path = (old.book_paths or {})[index]
+        if not path or not recorded[path] then
+            series.books[index], series.book_paths[index] = book, path
+        end
+    end
+    self.series_manager:saveSeriesCache(slug, series)
+    for _, record in ipairs(records) do
+        local data = {}
+        for k, v in pairs(record.data) do data[k] = v end
+        -- A timeline the AI already summarized exists only in the series file.
+        for index, book in pairs(old.books or {}) do
+            if (old.book_paths or {})[index] == record.path and book.timeline_summarized then
+                data.timeline, data.timeline_summarized = book.timeline, true
+            end
+        end
+        data.title = data.title or record.title
+        self.series_manager:syncBookToSeriesCache(slug, record.series_index, data, record.path, true)
+    end
+    UIManager:show(InfoMessage:new{
+        text = (self.loc:t("series_index_rebuilt") or "Series rebuilt from %d volumes. No AI was used."):format(#records),
+        timeout = 4,
+    })
+    return true
+end
+
 function M:manualFetchSeriesContext()
     local ButtonDialog = require("ui/widget/buttondialog")
     local cancel_ref = { cancelled = false }
@@ -224,10 +267,11 @@ function M:refreshSeriesContextFromLocalPriors(on_done)
         end
         local p_idx = prior_indices[index]
         index = index + 1
-        local check_path = cache_data.book_paths[p_idx] or doc_file
+        local tracked_path = cache_data.book_paths[p_idx]
+        local check_path = tracked_path or doc_file -- only tells the search which folder to look in
         local local_book = nil
-        if check_path and self.cache_manager and self.cache_manager.loadCache then
-            local_book = self.cache_manager:loadCache(check_path)
+        if tracked_path and tracked_path ~= doc_file and self.cache_manager and self.cache_manager.loadCache then
+            local_book = self.cache_manager:loadCache(tracked_path)
         end
         if not bookHasSheets(local_book) and self.series_manager.findLocalBookXRay then
             local_book = self.series_manager:findLocalBookXRay(series_info, p_idx, check_path, nil, self.cache_manager, false)

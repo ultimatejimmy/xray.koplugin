@@ -892,7 +892,16 @@ function M.buildSidecar(graph, ctx)
         }
     end
 
+    -- Links the reader removed. The family records can still imply some of them: two
+    -- children of one father stay brothers there, whatever the reader said.
+    local removed_links = {}
+    for key, removed in pairs(graph.deleted_relationships or {}) do
+        if removed == true then table.insert(removed_links, tostring(key)) end
+    end
+    table.sort(removed_links)
+
     return {
+        removed_links = removed_links,
         format = "xray-character-map-sidecar",
         version = 1,
         series_slug = graph.series_slug,

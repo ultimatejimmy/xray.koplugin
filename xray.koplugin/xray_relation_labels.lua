@@ -100,6 +100,24 @@ local ENTRIES = {
         hu = "Unokatestvér", ro = "Vară", uk = "Двоюрідна сестра", ja = "いとこ", zh_CN = "堂姐妹",
         ar = "ابنة العم", id = "Sepupu", ms = "Sepupu", sr = "Sestra od tetke",
     } },
+    { key = "father_in_law", gender = "m", labels = {
+        en = "Father-in-law", fr = "Beau-père", de = "Schwiegervater", es = "Suegro", it = "Suocero", pt_br = "Sogro", nl = "Schoonvader",
+    } },
+    { key = "mother_in_law", gender = "f", labels = {
+        en = "Mother-in-law", fr = "Belle-mère", de = "Schwiegermutter", es = "Suegra", it = "Suocera", pt_br = "Sogra", nl = "Schoonmoeder",
+    } },
+    { key = "son_in_law", gender = "m", labels = {
+        en = "Son-in-law", fr = "Gendre", de = "Schwiegersohn", es = "Yerno", it = "Genero", pt_br = "Genro", nl = "Schoonzoon",
+    } },
+    { key = "daughter_in_law", gender = "f", labels = {
+        en = "Daughter-in-law", fr = "Belle-fille", de = "Schwiegertochter", es = "Nuera", it = "Nuora", pt_br = "Nora", nl = "Schoondochter",
+    } },
+    { key = "brother_in_law", gender = "m", labels = {
+        en = "Brother-in-law", fr = "Beau-frère", de = "Schwager", es = "Cuñado", it = "Cognato", pt_br = "Cunhado", nl = "Zwager",
+    } },
+    { key = "sister_in_law", gender = "f", labels = {
+        en = "Sister-in-law", fr = "Belle-sœur", de = "Schwägerin", es = "Cuñada", it = "Cognata", pt_br = "Cunhada", nl = "Schoonzus",
+    } },
     { key = "grandfather", gender = "m", labels = {
         en = "Grandfather", fr = "Grand-père", de = "Großvater", es = "Abuelo", it = "Nonno", pt_br = "Avô",
         nl = "Grootvader", ru = "Дед", pl = "Dziadek", cs = "Dědeček", sk = "Dedko", tr = "Büyükbaba",
@@ -369,6 +387,45 @@ function M.kinshipLabel(kind, lang, sex)
     local source = generic[kind]
     if not source then return nil end
     return M.localizeAspect(source, lang, sex)
+end
+
+-- Relatives by marriage, by the blood relation they are often mistaken for.
+local IN_LAW_KEYS = {
+    parent = { M = "father_in_law", F = "mother_in_law" },
+    child = { M = "son_in_law", F = "daughter_in_law" },
+    sibling = { M = "brother_in_law", F = "sister_in_law" },
+}
+
+local IN_LAW_WORDS = {
+    parent = { "beaux parents", "parent in law", "parents in law" },
+    child = { "beau fils", "bru", "child in law" },
+    sibling = { "beaux freres", "belles soeurs", "brothers in law", "sisters in law", "siblings in law" },
+}
+for kind, keys in pairs(IN_LAW_KEYS) do
+    for _, key in pairs(keys) do
+        for _, label in pairs(BY_KEY[key].labels) do table.insert(IN_LAW_WORDS[kind], fold(label)) end
+    end
+end
+
+-- "parent" for a mother- or father-in-law, "child" for a son- or daughter-in-law,
+-- "sibling" for a brother- or sister-in-law; nil when `text` names no relative by marriage.
+function M.inLawKind(text)
+    if type(text) ~= "string" or trim(text) == "" then return nil end
+    local folded = " " .. fold((text:gsub("_", " "))):gsub("[^%w\128-\255]+", " ") .. " "
+    for kind, words in pairs(IN_LAW_WORDS) do
+        for _, word in ipairs(words) do
+            if folded:find(" " .. word .. " ", 1, true) then return kind end
+        end
+    end
+    return nil
+end
+
+function M.inLawLabel(kind, lang, sex)
+    local keys = IN_LAW_KEYS[kind]
+    if not keys then return nil end
+    lang = M.normalizeLang(lang)
+    if sex == "M" or sex == "F" then return label_for(keys[sex], lang) end
+    return label_for(keys.M, lang) .. " / " .. label_for(keys.F, lang)
 end
 
 function M.associatedLabel(lang)

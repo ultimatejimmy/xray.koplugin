@@ -21,6 +21,24 @@ describe("bare given names", function()
         return plugin
     end
 
+    it("drops a one-word alias only when another person could claim it", function()
+        local Fetch = require("xray_fetch")
+        local plugin = { characters = {
+            { name = "Hugues de Bouville", aliases = { "Bouville", "Messire de Bouville" } },
+            { name = "Madame de Bouville", aliases = {} },
+            { name = "Robert d'Artois", aliases = { "D'Artois" } },
+            { name = "Comtesse d’Artois" },
+            { name = "Dame Eudeline", aliases = { "Eudeline" } },
+            { name = "Eudeline la petite", aliases = { "Petite" } },
+        } }
+        for k, v in pairs(Fetch) do plugin[k] = v end
+        plugin:stripHomonymAliasesFromCharacters()
+        assert.are.equal("Bouville,Messire de Bouville", table.concat(plugin.characters[1].aliases, ","))
+        assert.are.equal(0, #plugin.characters[3].aliases)
+        assert.are.equal(0, #plugin.characters[5].aliases)
+        assert.are.equal("Petite", plugin.characters[6].aliases[1])
+    end)
+
     it("takes the given name from a particle name and from a titled alias", function()
         local from_particle = Scanner._derivePersonSubNames("Eliabel de Cressay")
         assert.are.equal("Eliabel", from_particle[1])

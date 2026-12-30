@@ -44,7 +44,7 @@ local ENTITY_LOW_MEM_MAX_RETRIES = 3    -- Max retries when deferred due to low 
 local ENTITY_LOW_MEM_RETRY_DELAY = 60   -- Seconds between low-memory retries
 local ENTITY_AUTO_RETRY_DELAY = 30      -- Seconds before single auto-scan subprocess retry
 local ENTITY_BUCKET_SLICE_SIZE = 100    -- Matches processed per slice during async bucket rebuild
-local ENTITY_CACHE_LOGIC_VERSION = "v9" -- v9: bare given names, including names with particles
+local ENTITY_CACHE_LOGIC_VERSION = "v11" -- v11: names match with either apostrophe
 local MIN_TERM_LEN = 3                  -- Minimum character length for entity terms
 local MAX_REGEX_LEN = 3000              -- SRELL regex engine safe chunk size
 
@@ -85,7 +85,8 @@ end
 local function escape_pattern(s)
     local esc = s:gsub("([%^%$%.%*%+%?%(%)%[%]%{%}|\\])", "\\%1")
     esc = esc:gsub("%s+", "\\s+")
-    return esc
+    -- Names are listed with a straight apostrophe; the book may print either.
+    return (esc:gsub("'", "(?:'|\226\128\153)"))
 end
 
 local function _normalize(s)
@@ -274,6 +275,22 @@ local function _derivePersonSubNames(phrase)
     return derived
 end
 
+-- Glossary terms are stored capitalized ("Conclave") but prose writes most of them in
+-- lower case ("le conclave"), sometimes around a proper noun ("pairs de France").
+-- The search is case-sensitive, so those spellings must be listed too.
+local function _lowerCaseTermVariants(clean)
+    if not clean:find("%l") then return {} end -- an acronym is never written in lower case
+    local first = clean:match("^[%z\1-\127\194-\244][\128-\191]*") or ""
+    local variants = {}
+    for _, variant in ipairs({
+        xray_utils:utf8Lower(first) .. clean:sub(#first + 1),
+        xray_utils:utf8Lower(clean),
+    }) do
+        if variant ~= clean and variant ~= variants[1] then table.insert(variants, variant) end
+    end
+    return variants
+end
+
 local function _collectEntityTerms(self, settings)
     local groups = {
         { list = self.characters, category = "character", enabled = settings.entity_cat_characters ~= false, is_person = true },
@@ -309,6 +326,14 @@ local function _collectEntityTerms(self, settings)
         if title ~= clean and title ~= upper then
             add_term(title)
         end
+        if info.category == "term" then
+            for _, variant in ipairs(_lowerCaseTermVariants(clean)) do
+                -- Keyed as the scan looks hits up; a person or place with that name keeps it.
+                local key = variant:lower()
+                if not lookup[key] then lookup[key] = info end
+                if lookup[key] == info then add_term(variant) end
+            end
+        end
     end
 
     -- Pass 1: Register explicit full names first, then unambiguous aliases
@@ -327,7 +352,7 @@ local function _collectEntityTerms(self, settings)
                 local names = {}
                 if entity.name and entity.name ~= "" then
                     table.insert(names, entity.name)
-                    local clean = _normalize(entity.name)
+                    local clean = xray_utils.foldApostrophes(_normalize(entity.name))
                     if #clean >= MIN_TERM_LEN then
                         local lower = clean:lower()
                         explicit_registered[lower] = true
@@ -338,7 +363,7 @@ local function _collectEntityTerms(self, settings)
                     for _, alias in ipairs(entity.aliases) do
                         if type(alias) == "string" and alias ~= "" then
                             table.insert(names, alias)
-                            local clean = _normalize(alias)
+                            local clean = xray_utils.foldApostrophes(_normalize(alias))
                             if #clean >= MIN_TERM_LEN then
                                 local lower = clean:lower()
                                 if group.is_person and isGenericPersonSingleWord(clean) then
@@ -384,7 +409,8 @@ local function _collectEntityTerms(self, settings)
         local seen_cand = {}
         for _, n in ipairs(pinfo.names) do
             local sub_names = _derivePersonSubNames(n)
-            for _, cand in ipairs(sub_names) do
+            for _, raw_cand in ipairs(sub_names) do
+                local cand = xray_utils.foldApostrophes(raw_cand)
                 local cand_low = cand:lower()
                 if not explicit_registered[cand_low] and not seen_cand[cand_low] then
                     seen_cand[cand_low] = true
@@ -625,6 +651,14 @@ local function _canonicalScannedName(self, category, name)
     return name
 end
 
+-- Page count and rendering hash of the layout that page numbers belong to.
+local function _currentLayout(self)
+    local doc = self.ui and self.ui.document
+    if not doc then return nil, nil end
+    return doc.getPageCount and doc:getPageCount() or nil,
+        doc.getDocumentRenderingHash and doc:getDocumentRenderingHash(true) or nil
+end
+
 function M:saveEntityCache(resolved_dir, matches, suffix, signature)
     local cache_file = self:_getEntityCachePath(resolved_dir)
     if not cache_file then return false end
@@ -654,6 +688,12 @@ function M:saveEntityCache(resolved_dir, matches, suffix, signature)
             return false
         end
         f:write(signature .. "\n")
+        -- Page numbers are only valid for this layout. A scan often starts while the
+        -- book still has its previous layout, so the reader of this file must know.
+        if not self._entity_pages_stale and not self._entity_pages_partial then
+            local page_count, render_hash = _currentLayout(self)
+            f:write(string.format("#layout\t%s\t%s\n", tostring(page_count), tostring(render_hash)))
+        end
         for _, m in ipairs(matches or {}) do
             local matched_clean = (m.matched_text or ""):gsub("[\r\n\t]", " ")
             local name_clean = (m.entity_name or ""):gsub("[\r\n\t]", " ")
@@ -751,8 +791,10 @@ function M:loadEntityCache(resolved_dir, expected_sig)
     local by_page = {}
     local doc = self.ui and self.ui.document
 
+    local saved_layout
     for raw_line in f:lines() do
         local line = raw_line:gsub("\r", "")
+        saved_layout = saved_layout or line:match("^#layout\t(.*)$")
         local start_xp, end_xp, matched_text, category, entity_name, page_str =
             line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t?([^\t\r\n]*)$")
         if start_xp and start_xp ~= "" then
@@ -781,8 +823,11 @@ function M:loadEntityCache(resolved_dir, expected_sig)
 
     self.entity_xp_matches = matches
     self.entity_matches_by_page = by_page
-    self._entity_bucket_page_count = doc and doc.getPageCount and doc:getPageCount()
-    self._entity_bucket_render_hash = doc and doc.getDocumentRenderingHash and doc:getDocumentRenderingHash(true)
+    self._entity_bucket_page_count, self._entity_bucket_render_hash = _currentLayout(self)
+    local layout_now = tostring(self._entity_bucket_page_count) .. "\t" .. tostring(self._entity_bucket_render_hash)
+    self._entity_pages_stale = (saved_layout ~= layout_now) or nil
+    self._entity_pages_partial = nil
+    self._entity_chapters_refreshed = nil
     self._entity_box_cache_sig = nil
     self._entity_cache_path = cache_file
     self._entity_cache_sig = signature
@@ -827,6 +872,10 @@ function M:_rebuildEntityPageBuckets(skip_recompute)
         end
     end
     self.entity_matches_by_page = by_page
+    if not skip_recompute then
+        self._entity_pages_stale = nil
+        self._entity_pages_partial = nil
+    end
     self._entity_bucket_page_count = doc.getPageCount and doc:getPageCount()
     self._entity_bucket_render_hash = doc.getDocumentRenderingHash and doc:getDocumentRenderingHash(true)
     self._entity_box_cache_sig = nil
@@ -898,7 +947,7 @@ function M:_refreshVisibleChapterEntityPages(current_page)
     current_page = tonumber(current_page) or _getCurrentPage(self)
     local page_count = doc.getPageCount and doc:getPageCount()
     local render_hash = doc.getDocumentRenderingHash and doc:getDocumentRenderingHash(true)
-    local stale = self._entity_pages_stale
+    local stale = self._entity_pages_stale or self._entity_pages_partial
         or (page_count and self._entity_bucket_page_count and page_count ~= self._entity_bucket_page_count)
         or (render_hash and self._entity_bucket_render_hash and render_hash ~= self._entity_bucket_render_hash)
     if not stale then return false end
@@ -953,6 +1002,12 @@ function M:_refreshVisibleChapterEntityPages(current_page)
         self._entity_chapter_refresh_hash = hash_key
     end
 
+    local pending = false
+    for _, chapter in ipairs(chapters) do
+        if not self._entity_chapters_refreshed[tostring(chapter.index)] then pending = true end
+    end
+    if not pending and not self._entity_pages_stale then return false end
+
     local refreshed = 0
     local used_xpointers = false
     for _, chapter in ipairs(chapters) do
@@ -986,6 +1041,8 @@ function M:_refreshVisibleChapterEntityPages(current_page)
     self._entity_bucket_page_count = page_count
     self._entity_bucket_render_hash = render_hash
     self._entity_pages_stale = nil
+    -- Other chapters still carry pages of the old layout until they are shown.
+    self._entity_pages_partial = true
     self._entity_box_cache_sig = nil
     log(string.format("visible chapter underlines refreshed: %d matches, xpointers=%s", refreshed, tostring(used_xpointers)))
     return true
@@ -996,7 +1053,8 @@ function M:_scheduleRebuildEntityPageBuckets(target_page_count, target_render_ha
     local doc = self.ui and self.ui.document
     local matches = self.entity_xp_matches
     if not doc or not matches or #matches == 0 then return end
-    if target_page_count and self._entity_bucket_page_count == target_page_count
+    if not self._entity_pages_stale and not self._entity_pages_partial
+        and target_page_count and self._entity_bucket_page_count == target_page_count
         and target_render_hash and self._entity_bucket_render_hash == target_render_hash
         and self.entity_matches_by_page and next(self.entity_matches_by_page) ~= nil then
         return
@@ -1037,6 +1095,8 @@ function M:_scheduleRebuildEntityPageBuckets(target_page_count, target_render_ha
         self._entity_bucket_render_hash = target_render_hash or (d.getDocumentRenderingHash and d:getDocumentRenderingHash(true))
         self._entity_box_cache_sig = nil
         self._entity_bucket_rebuilding = nil
+        self._entity_pages_stale = nil
+        self._entity_pages_partial = nil
         log(string.format("_scheduleRebuildEntityPageBuckets: rebuilt %d matches in %.2fs", total, os.clock() - t0))
         if self.ui.view and self.ui.view.dialog then
             UIManager:setDirty(self.ui.view.dialog, "ui")
@@ -1095,7 +1155,7 @@ function M:_computeEntityMatches(settings, opts)
                 local raw_text = hit.matched_text or hit.text
                 if start_xp and end_xp and raw_text then
                     local matched_text = _normalize(raw_text)
-                    local info = lookup[matched_text:lower()]
+                    local info = lookup[xray_utils.foldApostrophes(matched_text):lower()]
                     if info and _isWholeWordHit(hit) then
                         table.insert(hits, {
                             start_xp = start_xp,
@@ -1674,6 +1734,7 @@ end
 
 function M:_isEntityAllowedByVisibility(entity, category, matched_text)
     if not entity then return false end
+    matched_text = xray_utils.foldApostrophes(matched_text)
     -- 1. Check if category is enabled in settings
     local settings = self.ai_helper and self.ai_helper.settings or {}
     if category == "character" and settings.entity_cat_characters == false then return false end
@@ -2113,7 +2174,7 @@ function M:addEntityToUnderlines(entity, category)
     end
 
     for _, n in ipairs(names) do
-        local clean = _normalize(n)
+        local clean = xray_utils.foldApostrophes(_normalize(n))
         if #clean >= MIN_TERM_LEN then
             add_term(clean)
             local upper = clean:upper()
@@ -2125,6 +2186,9 @@ function M:addEntityToUnderlines(entity, category)
             end)
             if title ~= clean and title ~= upper then
                 add_term(title)
+            end
+            if category == "term" then
+                for _, variant in ipairs(_lowerCaseTermVariants(clean)) do add_term(variant) end
             end
         end
     end
@@ -2232,6 +2296,34 @@ function M:refreshEntityUnderlinesAfterSheet()
             self:_resolveEntityHighlightBoxes(page)
         end
     end)
+end
+
+-- Remove the underlines of one deleted entry without scanning the book again.
+-- Returns false when there is nothing loaded to filter, so the caller rescans.
+function M:dropEntityUnderlines(entity, category)
+    if not self.entity_xp_matches or #self.entity_xp_matches == 0 or self._entity_scan_in_progress then return false end
+    local kinds = { characters = "character", historical_figures = "historical_figure", locations = "location", terms = "term" }
+    local kind, name = kinds[category], tostring(entity and entity.name or ""):lower()
+    if not kind or name == "" then return false end
+    local kept = {}
+    for _, match in ipairs(self.entity_xp_matches) do
+        if match.category ~= kind or tostring(match.entity_name or ""):lower() ~= name then
+            table.insert(kept, match)
+        end
+    end
+    self.entity_xp_matches = kept
+    self._entity_underline_page_stash = nil
+    self:_rebuildEntityPageBuckets(true)
+    self.entity_boxes = nil
+    local sidecar = self.ui and self.ui.document and DocSettings:getSidecarDir(self.ui.document.file)
+    if sidecar then
+        local settings = self.ai_helper and self.ai_helper.settings or {}
+        local signature = _getEntitySettingsSignature(self, settings)
+        self:saveEntityCache(sidecar, kept, nil, signature)
+        self._entity_cache_sig = nil -- read the saved file again next time
+    end
+    UIManager:setDirty(nil, "ui")
+    return true
 end
 
 function M:clearEntityUnderlines()

@@ -9,11 +9,17 @@ local CATEGORIES = { "characters", "historical_figures", "locations", "terms" }
 
 -- The fields each type lets the reader edit
 local FIELDS = {
-    characters = { "description", "role", "status", "occupation", "gender", "aliases", "first_mention", "birth_date", "birth_place", "death_date", "death_place", "quotes" },
+    characters = { "role", "status", "occupation", "gender", "birth_date", "birth_place", "death_date", "death_place", "first_mention", "quotes", "description" },
     historical_figures = { "description", "role" },
     locations = { "description" },
     terms = { "description" },
 }
+
+-- Shown on the sheet from the entry itself or, when it has none, from the series graph
+local DETAIL_FIELDS = { "gender", "occupation", "birth_date", "birth_place", "death_date", "death_place", "first_mention", "quotes" }
+-- Fields the later AI text is written from: changing one makes that text suspect
+local STORY_FIELDS = { description = true, role = true, status = true, gender = true, occupation = true }
+local LONG_FIELDS = { description = true, first_mention = true, quotes = true }
 
 local LIST_MENUS = {
     characters = "char_menu",
@@ -29,9 +35,12 @@ local function categoryLabel(loc, category)
     return loc:t("entity_type_term") or "Term"
 end
 
+local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local xray_utils = require(plugin_path .. "xray_utils")
+
 local function norm(s)
     if type(s) ~= "string" then return "" end
-    return (s:lower():gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
+    return xray_utils.nameKey(s)
 end
 
 local function hasName(names, target)
@@ -164,8 +173,13 @@ function M:getSeriesReadyEntry(item)
     local states = {}
     for i, s in ipairs(item.states or {}) do states[i] = s end
     local final = {}
-    for _, field in ipairs({ "description", "role", "status", "gender", "occupation" }) do
+    for _, field in ipairs(FIELDS.characters) do
         local value = self:applyUserEdit(item, field, nil, nil, nil, true)
+        if value ~= nil and field == "quotes" then
+            local lines = {}
+            for line in value:gmatch("[^\n]+") do table.insert(lines, line) end
+            value = lines
+        end
         if value ~= nil then
             final[field] = value
             copy[field == "description" and desc_key or field] = value
@@ -274,18 +288,25 @@ function M:afterEntriesChanged(category, keep_underlines)
     end
 end
 
+-- A character known from the series graph that this book does not list
+local function isGraphOnly(entity)
+    return type(entity) == "table" and entity.source == "series_graph" and norm(entity.name) ~= ""
+end
+
 function M:deleteEntity(entity)
     ensureBookData(self)
     if not self:canDeleteEntries() then return false end
     local category, index = self:findEntityLocation(entity)
-    if not category then return false end
+    local graph_only = not category and isGraphOnly(entity)
+    if not category and not graph_only then return false end
+    category = category or "characters"
 
-    local item = self[category][index]
+    local item = graph_only and entity or self[category][index]
     local aliases = {}
     for _, a in ipairs(item.aliases or {}) do table.insert(aliases, a) end
     for _, a in ipairs(item.match_names or {}) do table.insert(aliases, a) end
     local story_id = storyOf(self, item)
-    table.remove(self[category], index)
+    if not graph_only then table.remove(self[category], index) end
 
     self.book_data.deleted_entities = self.book_data.deleted_entities or {}
     table.insert(self.book_data.deleted_entities, {
@@ -295,43 +316,27 @@ function M:deleteEntity(entity)
         story_id = story_id,
         story_title = item.story_title,
         entity = item,
+        graph_only = graph_only or nil,
     })
     self._entity_was_deleted = true
-    self:afterEntriesChanged(category)
+    -- Dropping the entry's own underlines is instant; a rescan of the book is not.
+    local dropped = self.dropEntityUnderlines and self:dropEntityUnderlines(item, category)
+    self:afterEntriesChanged(category, dropped)
     -- Remove deleted character from the in-memory series graph without forcing a full rebuild
-    if self._series_graph and self._series_graph.people then
-        local target = (item.name or ""):lower():gsub("%s+", " ")
-        for id, person in pairs(self._series_graph.people) do
-            local pname = (person.name or ""):lower():gsub("%s+", " ")
-            if pname == target then
-                self._series_graph.people[id] = nil
-            end
+    if category == "characters" and self.getSeriesGraphStore and self.getSeriesGraphContext then
+        local store, ctx = self:getSeriesGraphStore(), self:getSeriesGraphContext() or {}
+        local graph = self._series_graph
+        if (not graph or graph.series_slug ~= ctx.slug) and store and store.load and ctx.slug then
+            graph = store:load(ctx.slug)
         end
-        -- Remove associations referencing removed people
-        local filtered = {}
-        for _, a in ipairs(self._series_graph.associations or {}) do
-            if self._series_graph.people[a.from] and self._series_graph.people[a.to] then
-                table.insert(filtered, a)
+        if graph and graph.people and store and store.removePerson then
+            local target = norm(item.name)
+            local ids = {}
+            for id, person in pairs(graph.people) do
+                if norm(person.name) == target then table.insert(ids, id) end
             end
-        end
-        self._series_graph.associations = filtered
-        -- Remove families referencing removed people
-        local filtered_fams = {}
-        for id, fam in pairs(self._series_graph.families or {}) do
-            local ok = true
-            if fam.husb and not self._series_graph.people[fam.husb] then ok = false end
-            if fam.wife and not self._series_graph.people[fam.wife] then ok = false end
-            for _, c in ipairs(fam.children or {}) do
-                local cid = (type(c) == "table") and c.id or c
-                if cid and not self._series_graph.people[cid] then ok = false end
-            end
-            if ok then filtered_fams[id] = fam end
-        end
-        self._series_graph.families = filtered_fams
-        if self.getSeriesGraphStore and self.getSeriesGraphContext then
-            local store = self:getSeriesGraphStore()
-            local ctx = self:getSeriesGraphContext()
-            if store and ctx then store:save(ctx.slug, self._series_graph) end
+            for _, id in ipairs(ids) do store:removePerson(graph, id) end
+            if #ids > 0 then store:save(ctx.slug, graph) end
         end
     end
 
@@ -353,6 +358,16 @@ function M:restoreDeletedEntry(index)
     if #deleted == 0 then self.book_data.deleted_entities = nil end
 
     local category = tomb.category
+    if category == "characters" and self.scheduleRebuildSeriesGraphFromCaches then
+        -- The person comes back into the series graph from the book caches.
+        UIManager:nextTick(function()
+            if not self.destroyed then pcall(function() self:scheduleRebuildSeriesGraphFromCaches() end) end
+        end)
+    end
+    if tomb.graph_only then
+        self:afterEntriesChanged(category, true)
+        return true
+    end
     self[category] = self[category] or {}
     local existing
     for _, item in ipairs(self[category]) do
@@ -400,7 +415,6 @@ local function fieldLabel(loc, field, category)
     if field == "death_date" then return loc:t("edit_field_death_date") or "Death date" end
     if field == "death_place" then return loc:t("edit_field_death_place") or "Death place" end
     if field == "quotes" then return loc:t("edit_field_quotes") or "Quotes" end
-    if field == "aliases" then return loc:t("edit_field_aliases") or "Aliases" end
     return loc:t("edit_field_gender") or "Gender"
 end
 
@@ -408,30 +422,122 @@ function M:getEditableFields(category)
     return FIELDS[category] or {}
 end
 
--- The text the reader currently sees for a field
-function M:getFieldValue(entity, field)
+-- Write the reader's edits of detail fields over `target`, a copy of `entity`.
+-- Returns the set of edited fields, so an emptied one is not filled again from elsewhere.
+function M:applyDetailEdits(target, entity)
+    entity = entity or target
+    local edited = {}
+    if not entity.user_edits or not self.getUserEdit then return edited end
+    local page = self:getSpoilerPage()
+    local chapter = self:getCurrentChapterIndex(page)
+    for _, field in ipairs(DETAIL_FIELDS) do
+        local edit = self:getUserEdit(entity, field, chapter, page)
+        if edit then
+            local value = edit.fields[field]
+            if field == "quotes" then
+                local lines = {}
+                for line in (value .. "\n"):gmatch("(.-)\n") do
+                    line = line:match("^%s*(.-)%s*$")
+                    if line ~= "" then table.insert(lines, line) end
+                end
+                value = lines
+            elseif field == "birth_date" then
+                target.birth, target.birth_estimated = nil, value:upper():match("^ABT%s") ~= nil
+            elseif field == "birth_place" and type(target.birth) == "table" then
+                target.birth = { date = target.birth.date }
+            elseif field == "death_date" or field == "death_place" then
+                local other = field == "death_date" and "death_place" or "death_date"
+                if type(target.death) == "table" then
+                    target[other] = target[other] or target.death[other:sub(7)]
+                    target.death = nil
+                end
+            elseif field == "gender" then
+                target.sex = nil
+            end
+            target[field] = value
+            edited[field] = true
+        end
+    end
+    return edited
+end
+
+local function asText(value)
+    if type(value) ~= "table" then return value and tostring(value) or "" end
+    local lines = {}
+    for _, item in ipairs(value) do
+        if type(item) == "table" then item = item.text or item.quote or item.phrase end
+        if type(item) == "string" and item ~= "" then table.insert(lines, (item:gsub("%s*\n%s*", " "))) end
+    end
+    return table.concat(lines, "\n")
+end
+
+local function detailView(self, entity)
+    return require(plugin_path .. "xray_sheet").enrichCharacter(self, entity)
+end
+
+-- The text the reader currently sees for a field. `view` saves loading the graph for each field.
+function M:getFieldValue(entity, field, view)
     local value
     if field == "description" then
         value = self:resolveDescriptionForPage(entity)
+        if value == nil or value == "" then
+            -- Nothing is unlocked at this page: the popup then shows the stored text, so edit that
+            value = entity.description or entity.biography or entity.definition
+        end
     elseif field == "role" or field == "status" then
         local role, status = self:resolveEntityState(entity)
         if field == "role" then value = role or entity.role else value = status or entity.status end
     else
-        value = self:resolveEntityDetail(entity, field)
+        view = view or detailView(self, entity)
+        value = view[field]
+        if field == "birth_date" or field == "birth_place" or field == "death_date" or field == "death_place" then
+            local event = view[field:sub(1, 5)]
+            if (value == nil or value == "") and type(event) == "table" then value = event[field:sub(7)] end
+        elseif field == "gender" and (value == nil or value == "") then
+            value = view.sex
+        end
+        if field == "birth_date" and value and value ~= "" then
+            value = require(plugin_path .. "xray_rich_fields").formatBirthDateForDisplay(tostring(value), view.birth_estimated, self.loc)
+        end
     end
-    if field == "aliases" then
-        local v = entity.aliases
-        if type(v) == "table" then return table.concat(v, ", ") end
-        return v or ""
+    if field == "status" then value = xray_utils.statusKey(value) or value end
+    return (asText(value):match("^%s*(.-)%s*$"))
+end
+
+-- The fixed values of a field, as { value = saved, text = shown }, or nil when it is free text
+local function fieldChoices(loc, field)
+    if field == "status" then
+        return {
+            { key = "alive", value = "alive", text = loc:t("status_alive") or "Alive" },
+            { key = "dead", value = "dead", text = loc:t("status_dead") or "Deceased" },
+        }
+    elseif field == "gender" then
+        local female, male = loc:t("sex_female") or "Female", loc:t("sex_male") or "Male"
+        -- Saved in the reader's language, as the AI writes it
+        return {
+            { key = "female", value = female, text = female },
+            { key = "male", value = male, text = male },
+            { key = "", value = "", text = loc:t("edit_not_set") or "Not set" },
+        }
     end
-    if type(value) == "table" then
-        value = table.concat(value, ", ")
+    return nil
+end
+
+local function currentChoice(choices, field, value)
+    local key = field == "status" and xray_utils.statusKey(value) or field == "gender" and xray_utils.genderKey(value)
+    for _, choice in ipairs(choices) do
+        if choice.key == (key or value) or choice.value == value then return choice end
     end
-    if field == "description" and (value == nil or value == "") then
-        -- Nothing is unlocked at this page: the popup then shows the stored text, so edit that
-        value = entity.description or entity.biography or entity.definition
-    end
-    return value or ""
+    return nil
+end
+
+-- One line for the row of a field on the edit page
+local function rowText(self, field, value)
+    local choices = fieldChoices(self.loc, field)
+    local choice = choices and value ~= "" and currentChoice(choices, field, value)
+    if choice then return choice.text end
+    if value == "" then return "—" end
+    return (value:gsub("\n+", " · "))
 end
 
 local function currentPosition(self)
@@ -476,7 +582,18 @@ local function hideAheadData(self, item, position)
     end
 end
 
-function M:applyFieldEdit(entity, field, value)
+-- The series graph and the website keep the reader's edits of characters too
+local function pinEdit(self, category, item, field, value)
+    if category ~= "characters" or not self.pinReaderEdit then return end
+    local ok, err = pcall(self.pinReaderEdit, self, item, field, value)
+    if not ok then logger.warn("XRayPlugin: edit not copied to the series graph: " .. tostring(err)) end
+end
+
+M.FIELD_EDIT_BATCH = true
+
+-- opts.batch records the edit only: the caller saves and refreshes once with afterEntriesChanged
+function M:applyFieldEdit(entity, field, value, opts)
+    if field == "quotes" and type(value) == "table" then value = table.concat(value, "\n") end
     ensureBookData(self)
     if not self:canDeleteEntries() then return false end
     local category, index = self:findEntityLocation(entity)
@@ -489,11 +606,28 @@ function M:applyFieldEdit(entity, field, value)
 
     local item = self[category][index]
     value = value:match("^%s*(.-)%s*$")
+    if field == "status" then value = xray_utils.statusKey(value) or value end
     if value == self:getFieldValue(item, field) then return false end
-    if value == "" and field == "description" then return false end
+    if value == "" and (field == "description" or field == "status") then return false end
+    if field == "birth_date" then
+        -- "vers 1293" is how the page shows an estimated date; keep it one
+        local about = (self.loc:t("birth_about") or "c. "):match("^%s*(.-)%s*$")
+        if value:sub(1, #about):lower() == about:lower() then
+            local year = value:sub(#about + 1):match("^%s*(%d+)$")
+            if year then value = "ABT " .. year end
+        end
+    end
 
     local position = currentPosition(self)
-    hideAheadData(self, item, position)
+    if STORY_FIELDS[field] then hideAheadData(self, item, position) end
+
+    -- An older edit made further on would win over this one wherever positions do not count
+    local full_book = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book"
+    if full_book or (self.isWholeBookField and self:isWholeBookField(field)) then
+        for _, e in ipairs(item.user_edits or {}) do
+            if e.fields and self:isPositionAfter(e, position) then e.fields[field] = nil end
+        end
+    end
 
     item.user_edits = item.user_edits or {}
     local record
@@ -505,20 +639,16 @@ function M:applyFieldEdit(entity, field, value)
         record.fields = {}
         table.insert(item.user_edits, record)
     end
-    if field == "aliases" then
-        local list = {}
-        for part in (value or ""):gmatch("[^,]+") do
-            local t = part:match("^%s*(.-)%s*$")
-            if t and t ~= "" then table.insert(list, t) end
-        end
-        item.aliases = list
-        self:afterEntriesChanged(category, true)
-        if self.onEntryContentEdited then self:onEntryContentEdited(item, category) end
-        return true
-    end
     record.fields[field] = value
+    if opts and opts.batch then return true end
+    local pinned = value
+    if field == "quotes" then
+        pinned = {}
+        for line in value:gmatch("[^\n]+") do table.insert(pinned, line) end
+    end
+    pinEdit(self, category, item, field, pinned)
     self:afterEntriesChanged(category, true)
-    if self.onEntryContentEdited then self:onEntryContentEdited(item, category) end
+    if STORY_FIELDS[field] and self.onEntryContentEdited then self:onEntryContentEdited(item, category) end
     return true
 end
 
@@ -566,6 +696,7 @@ function M:resetEntityEdits(entity)
         for _, record in ipairs(item[key] or {}) do record.stale = nil end
     end
     item.user_edits, item.ai_hidden = nil, nil
+    if category == "characters" and self.unpinReaderEdits then pcall(self.unpinReaderEdits, self, item) end
     if renamed and self.restoreEntityNames then
         self:restoreEntityNames(item)
         if self.migrateStoryPresence and old_name ~= item.name then
@@ -681,12 +812,39 @@ local function showInput(self, args)
 end
 
 function M:showFieldEditor(entity, field, on_done)
-    local category = self:findEntityLocation(entity)
+    local category, index = self:findEntityLocation(entity)
     if not category then return end
+    entity = self[category][index]
+    local title = fieldLabel(self.loc, field, category)
+    local value = self:getFieldValue(entity, field)
+
+    local choices = fieldChoices(self.loc, field)
+    if choices then
+        local current = currentChoice(choices, field, value)
+        if not current and value ~= "" then
+            current = { value = value, text = value } -- a word of the AI's own
+            table.insert(choices, 1, current)
+        end
+        local close
+        close = require(plugin_path .. "xray_settings_card").show(self, {
+            modal = true,
+            title = title,
+            options = choices,
+            get_current_func = function() return current and current.value end,
+            save_func = function(chosen)
+                close()
+                if not current or chosen ~= current.value then self:applyFieldEdit(entity, field, chosen) end
+                if on_done then on_done() end
+                return true
+            end,
+        })
+        return
+    end
+
     showInput(self, {
-        title = fieldLabel(self.loc, field, category),
-        input = self:getFieldValue(entity, field),
-        long = field == "description",
+        title = field == "quotes" and (self.loc:t("edit_quotes_title") or "Quotes (one per line)") or title,
+        input = value,
+        long = LONG_FIELDS[field],
         on_save = function(value) self:applyFieldEdit(entity, field, value) end,
         on_done = on_done,
     })
@@ -748,12 +906,12 @@ function M:showEditMenu(entity, opts)
         for _, row in ipairs(self.getNameRows and self:getNameRows(entity, refresh) or {}) do
             table.insert(fields, row)
         end
+        local view = category == "characters" and detailView(self, entity) or nil
         for _, field in ipairs(self:getEditableFields(category)) do
-            local value = self:getFieldValue(entity, field)
-            if value == "" then value = self.loc:t("edit_not_set") or "Not set" end
+            local value = self:getFieldValue(entity, field, view)
             local row = {
                 label = fieldLabel(self.loc, field, category),
-                value = value,
+                value = field == "description" and value or rowText(self, field, value),
                 callback = function() self:showFieldEditor(entity, field, refresh) end,
             }
             if field == "description" then
@@ -931,7 +1089,7 @@ end
 
 -- Button for the detail cards, or nil when the entry cannot be deleted
 function M:getDeleteButton(entity)
-    if not self:canDeleteEntries() or not self:findEntityLocation(entity) then return nil end
+    if not self:canDeleteEntries() or not (self:findEntityLocation(entity) or isGraphOnly(entity)) then return nil end
     return {
         id = "xray_delete",
         text = " ", -- replaced by an icon once the dialog is built

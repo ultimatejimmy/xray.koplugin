@@ -1,0 +1,280 @@
+--[[
+    xray_volume_store.lua
+    Permanent home of the AI analysis of each book: one file per book.
+
+    xray_cache.lua (in the book's .sdr folder) is a working copy. It also holds what the
+    reader knows from earlier volumes, and it can be rebuilt from here without any AI.
+    A record belongs to a book file, never to a volume number, so renumbering a series
+    cannot move one book's analysis into another.
+
+    settings/xray/books/<book file name>.lua         current analysis
+    settings/xray/books/<book file name>.lua.prev    the same, up to a day older
+    settings/xray/books/<book file name>.lua.meta    saved_at, entry count, book path
+    settings/xray/books/history/                     analysis that was cleared or replaced
+]]
+
+local DataStorage = require("datastorage")
+local logger = require("logger")
+local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local utils = require(plugin_path .. "xray_utils")
+
+local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
+if not ok_lfs or type(lfs) ~= "table" then
+    ok_lfs, lfs = pcall(require, "lfs")
+    if not ok_lfs or type(lfs) ~= "table" then lfs = nil end
+end
+
+local VolumeStore = {}
+
+local FORMAT = 1
+local PREV_MAX_AGE = 24 * 3600
+-- A save that would drop more than half of at least this many entries keeps the old file.
+local SHRINK_MIN_ENTRIES = 10
+
+local LISTS = { "characters", "historical_figures", "locations", "terms", "timeline" }
+
+-- Derived or per-copy fields: rebuilt from other volumes, or meaningless elsewhere.
+local NOT_PERMANENT = {
+    cache_version = true,
+    cached_at = true,
+    series_prior_stamps = true,
+}
+
+function VolumeStore.dir()
+    return DataStorage:getSettingsDir() .. "/xray/books"
+end
+
+local function file_exists(path)
+    local f = path and io.open(path, "r")
+    if not f then return false end
+    f:close()
+    return true
+end
+
+local function make_dir(path)
+    if not lfs or not lfs.mkdir then return end
+    local built = path:sub(1, 1) == "/" and "" or nil
+    for part in path:gmatch("[^/]+") do
+        built = built and (built .. "/" .. part) or part
+        if not lfs.attributes(built, "mode") then pcall(lfs.mkdir, built) end
+    end
+end
+
+local function copy_file(from, to)
+    local src = io.open(from, "rb")
+    if not src then return false end
+    local content = src:read("*a")
+    src:close()
+    local dst = io.open(to, "wb")
+    if not dst then return false end
+    dst:write(content)
+    dst:close()
+    return true
+end
+
+local function read_meta(file)
+    local f = io.open(file .. ".meta", "r")
+    if not f then return nil end
+    local saved_at, count, path = f:read("*l"), f:read("*l"), f:read("*l")
+    f:close()
+    return { saved_at = tonumber(saved_at) or 0, count = tonumber(count) or 0, path = path }
+end
+
+-- The record file of a book, and its meta when it has one. Two different books may
+-- share a file name in separate folders; the second one gets a numbered record.
+function VolumeStore.locate(book_path)
+    local name = tostring(book_path or ""):match("([^/\\]+)$")
+    if not name then return nil end
+    name = name:gsub("%.[^%.]+$", ""):gsub('[%c:*?"<>|]', "_")
+    if name == "" then return nil end
+    for n = 1, 20 do
+        local file = VolumeStore.dir() .. "/" .. name .. (n > 1 and (" (" .. n .. ")") or "") .. ".lua"
+        local meta = read_meta(file)
+        if not meta then return file, nil end
+        -- Same book, or the same file name after the book was moved.
+        if meta.path == book_path or not file_exists(meta.path) then return file, meta end
+    end
+    return nil
+end
+
+function VolumeStore.meta(book_path)
+    local file, meta = VolumeStore.locate(book_path)
+    return file and meta or nil
+end
+
+-- Entries this book's own analysis produced. Copies from earlier volumes are left out,
+-- unless the reader changed them here.
+local function own_entries(list)
+    local own = {}
+    for _, item in ipairs(list or {}) do
+        if type(item) == "table" and (item.source ~= "series_prior" or item.user_edits or item.name_backup) then
+            table.insert(own, item)
+        end
+    end
+    return own
+end
+
+function VolumeStore.extract(data)
+    local own = {}
+    for key, value in pairs(data or {}) do
+        if not NOT_PERMANENT[key] and not (type(key) == "string" and key:sub(1, 1) == "_") then own[key] = value end
+    end
+    for _, key in ipairs(LISTS) do
+        if data[key] then own[key] = own_entries(data[key]) end
+    end
+    return own
+end
+
+function VolumeStore.count(data)
+    local count = 0
+    for _, key in ipairs(LISTS) do count = count + #own_entries(data and data[key]) end
+    return count
+end
+
+function VolumeStore.hasAnalysis(data)
+    if type(data) ~= "table" then return false end
+    return VolumeStore.count(data) > 0 or (type(data.chapters_fetched) == "table" and next(data.chapters_fetched) ~= nil)
+end
+
+function VolumeStore.load(book_path)
+    local file, meta = VolumeStore.locate(book_path)
+    if not file or not meta then return nil end
+    for _, candidate in ipairs({ file, file .. ".prev" }) do
+        local record = utils.loadLuaTableFile(candidate)
+        if type(record) == "table" and type(record.data) == "table" then return record end
+    end
+    logger.warn("VolumeStore: unreadable record", file)
+    return nil
+end
+
+-- Records of every book of one series, as a list of { path, series_index, data, ... }.
+-- `known_paths` (volume number -> book path) covers records that lack the series or number.
+function VolumeStore.ofSeries(slug, known_paths)
+    local known = {}
+    for index, path in pairs(known_paths or {}) do known[path] = tonumber(index) end
+    local records = {}
+    if not lfs or not lfs.dir or not slug then return records end
+    local dir = VolumeStore.dir()
+    pcall(function()
+        for name in lfs.dir(dir) do
+            if name:match("%.lua$") then
+                local record = utils.loadLuaTableFile(dir .. "/" .. name)
+                if type(record) == "table" and type(record.data) == "table" then
+                    local index = known[record.path] or (record.series_slug == slug and tonumber(record.series_index))
+                    if index then
+                        record.series_index = index
+                        table.insert(records, record)
+                    end
+                end
+            end
+        end
+    end)
+    table.sort(records, function(a, b) return tonumber(a.series_index) < tonumber(b.series_index) end)
+    return records
+end
+
+-- Keep a dated copy of the current analysis under history/.
+function VolumeStore.archive(book_path, reason)
+    local file, meta = VolumeStore.locate(book_path)
+    if not file or not meta or not file_exists(file) then return nil end
+    local history = VolumeStore.dir() .. "/history"
+    make_dir(history)
+    local name = file:match("([^/]+)%.lua$")
+    local base = history .. "/" .. name .. "." .. os.date("%Y%m%d-%H%M%S") .. "-" .. (reason or "replaced")
+    local target, n = base .. ".lua", 1
+    while file_exists(target) do
+        n = n + 1
+        target = base .. "-" .. n .. ".lua"
+    end
+    return copy_file(file, target) and target or nil
+end
+
+-- The reader cleared this book on purpose: nothing may bring it back by itself, but the
+-- analysis stays in history/. Without that copy, the record is left in place.
+function VolumeStore.retire(book_path, reason)
+    local file, meta = VolumeStore.locate(book_path)
+    if not file or not meta then return true end
+    if file_exists(file) and not VolumeStore.archive(book_path, reason or "cleared") then return false end
+    for _, suffix in ipairs({ "", ".prev", ".meta" }) do pcall(os.remove, file .. suffix) end
+    return true
+end
+
+-- What to write for `data`, or nil when it must not replace the current record.
+-- Protects the record first: a daily previous version, and a history copy when the new
+-- data lost most of the entries.
+function VolumeStore.prepare(book_path, data)
+    if not book_path or not VolumeStore.hasAnalysis(data) then return nil end
+    local file, meta = VolumeStore.locate(book_path)
+    if not file then return nil end
+    local count = VolumeStore.count(data)
+    if meta and meta.count > 0 and count == 0 then
+        logger.warn("VolumeStore: refused to replace an analysis with an empty one", file)
+        return nil
+    end
+    make_dir(VolumeStore.dir())
+    if meta and file_exists(file) then
+        if meta.count >= SHRINK_MIN_ENTRIES and count * 2 < meta.count then
+            VolumeStore.archive(book_path, "replaced")
+        end
+        local prev = file .. ".prev"
+        local attr = lfs and lfs.attributes(prev)
+        local age = attr and os.time() - (tonumber(attr.modification) or 0)
+        if not age or age > PREV_MAX_AGE then copy_file(file, prev) end
+    end
+    local record = {
+        format = FORMAT,
+        path = book_path,
+        title = data.book_title or data.title,
+        author = data.author,
+        series_slug = data.series_slug,
+        series_index = data.series_index,
+        saved_at = tonumber(data.cached_at) or os.time(),
+        data = VolumeStore.extract(data),
+    }
+    return file, record, count
+end
+
+-- Written after the record itself, so a missing meta never points to a half-written file.
+function VolumeStore.commit(file, record, count)
+    local f = io.open(file .. ".meta", "w")
+    if not f then return false end
+    f:write(string.format("%d\n%d\n%s\n", record.saved_at, count, tostring(record.path)))
+    f:close()
+    return true
+end
+
+-- A working copy rebuilt from the permanent record. Earlier volumes are missing from it:
+-- without its stamps, the series import adds them again from their own files.
+function VolumeStore.rebuild(book_path)
+    local record = VolumeStore.load(book_path)
+    if not record or not VolumeStore.hasAnalysis(record.data) then return nil end
+    local data = {}
+    for key, value in pairs(record.data) do data[key] = value end
+    for _, key in ipairs({ "characters", "locations", "terms", "timeline" }) do data[key] = data[key] or {} end
+    return data
+end
+
+-- Analysis known only from the series file, turned into this book's own record.
+function VolumeStore.fromSeriesEntry(entry, slug, index)
+    if type(entry) ~= "table" then return nil end
+    local data = {
+        book_title = entry.title, title = entry.title, author = entry.author,
+        series_slug = slug, series_index = tonumber(index),
+        characters = entry.characters, locations = entry.locations, terms = entry.terms, timeline = entry.timeline,
+        historical_figures = entry.historical_figures, deleted_entities = entry.deleted_entities,
+        timeline_summarized = entry.timeline_summarized,
+        chapters_fetched = entry.chapters_fetched,
+    }
+    if not data.chapters_fetched then
+        -- A chapter with an event has been analysed: it must not be sent to the AI again.
+        data.chapters_fetched = {}
+        for _, event in ipairs(own_entries(entry.timeline)) do
+            if type(event.chapter) == "string" and event.chapter ~= "" and tonumber(event.page) then
+                data.chapters_fetched[event.chapter .. "_" .. tostring(event.page)] = true
+            end
+        end
+    end
+    return VolumeStore.count(data) > 0 and data or nil
+end
+
+return VolumeStore

@@ -3,6 +3,7 @@
 local M = {}
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local xray_utils = require(plugin_path .. "xray_utils")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 
 local word_to_num = {
@@ -270,7 +271,7 @@ function M:canonicalNameKey(name)
     if type(name) ~= "string" or name == "" then return "", nil end
     local hit = canon_memo[name]
     if hit then return hit[1], hit[2] end
-    local s = name:lower():gsub("[%.,]", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    local s = xray_utils.nameKey(name):gsub("[%.,]", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
     local tokens = {}
     for w in s:gmatch("%S+") do tokens[#tokens + 1] = w end
     if #tokens > 1 and tokens[1] == "the" then table.remove(tokens, 1) end
@@ -297,6 +298,7 @@ end
 
 function M:isMoreCompleteName(new_name, old_name)
     if not new_name or not old_name or old_name == "" then return false end
+    new_name, old_name = xray_utils.foldApostrophes(new_name), xray_utils.foldApostrophes(old_name)
     if #new_name <= #old_name then return false end
 
     local nl = new_name:lower()
@@ -541,11 +543,11 @@ function M:deduplicateByName(list, key, caller)
                         if type(new_alias) == "string" and new_alias ~= "" then
                             local found = false
                             for _, old_alias in ipairs(existing.aliases) do
-                                if type(old_alias) == "string" and old_alias:lower() == new_alias:lower() then
+                                if type(old_alias) == "string" and xray_utils.nameKey(old_alias) == xray_utils.nameKey(new_alias) then
                                     found = true; break
                                 end
                             end
-                            if not found and new_alias:lower() ~= existing.name:lower() then
+                            if not found and xray_utils.nameKey(new_alias) ~= xray_utils.nameKey(existing.name) then
                                 table.insert(existing.aliases, new_alias)
                                 existing._norm_aliases = nil
                                 local a_core, a_title

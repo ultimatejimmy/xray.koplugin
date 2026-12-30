@@ -1,5 +1,15 @@
+The menu options should be reorganized and rethought around this functioning, since there are a lot of options that do not make much sense:
 
-- When deleting a relationship with the long press button, it seems like it doesn't get deleted right away from the list, sometimes it keeps appearing, like the deletion popup click isn't taken into account or works weirdly. We need to fix this wanky behavior for the relationships so that they actuallly get correctly deleted.
-- Deleting a character doesn't seem to immediately initate a new snapshot to the companion website, it only sends after a while 
-- The AI streating marriages weirdly, marking the family of the wife as the sons of the husbands' mother. The AI should distinguish the mother-in-law, father-in-law, son-in-law, daughter-in-law, brother-in-law and sister-in-law relationships correctly. It needs to pay special attention since in medieval times people referred sometimes to their mother-in-law as mother, or to the brother-in-law as brother or sister-in-law as sister. It must not deduce actual blood relationships when that is not the case. In-law relationships are not blood relationships but ASSO relationships.
-- I want to be able to delete terms that I don't want to see in the app anymore from the bottom sheet with a delete button. All the sheets actually should propose a delete button that does this swiftly, be it for characters, terms, places or other types.
+* Mettre à jour ce livre avec les pages nouvellement lues
+* Scanner le chapitres restants de ce livre => OK its understandaable, do we want to force a scan of the whole missing chapters of this book at once by AI?
+* Forcer le scan et les relations du chapitre actuel => OK, do we want to force a scan of only the current chapter again by AI?
+* Forcer le scan et les relations du chapitre suivant => OK, understandeablte too
+
+Maybe this should be a single option: "Force AI Scan", when clicked we choose what we want to rescan between: characters & relationships, terms, places. We choose what we wnat then it asks "For newly read pages, current chapter, for next chapter, for all the remaining chapters" this is easier to understand, an easier flow.
+
+
+* Scanner les autres livres de la série => is this really useful? I guess, when we want to scan in mass a lot of books from the same series, bt it's very expensive
+* Series > RAtrapper les relations manquantes => I've got no idea what this does today? It re scans the whole series again? Maybe this needs to be removed or rethought
+* Voir l'arbre chronologique complet => Should maybe be renamed to "Open X-Ray Companion"
+* Pull updates from companion => Should be renamed to "Force pull updates from X-Ray Companion"
+* Auto pull settings and 

@@ -97,9 +97,9 @@ function M:getSubMenuItems()
     })
 
     table.insert(items, {
-        text = self.loc:t("menu_this_book") or "This book",
+        text_func = function() return self:getForceScanMenuText() end,
         keep_menu_open = true,
-        sub_item_table_func = function() return self:getThisBookMenuItems() end,
+        callback = function() self:showForceScanDialog() end,
     })
 
     table.insert(items, {
@@ -110,9 +110,15 @@ function M:getSubMenuItems()
     })
 
     table.insert(items, {
-        text = self.loc:t("menu_scan_help") or "When to use these actions",
+        text = _t(self, "menu_open_companion", "Open X-Ray Companion"),
         keep_menu_open = true,
-        callback = function() self:showScanActionsHelp() end,
+        callback = function() self:exportAndOpenCharacterMap() end,
+    })
+
+    table.insert(items, {
+        text = _t(self, "menu_force_pull_companion", "Force pull updates from X-Ray Companion"),
+        keep_menu_open = true,
+        callback = function() self:pullCompanionUpdates({ feedback = true }) end,
         separator = true,
     })
 
@@ -253,6 +259,11 @@ function M:getSubMenuItems()
                         text = self.loc:t("menu_prefetch_horizon") or "Prefetch Horizon (Offline Readers)",
                         keep_menu_open = true,
                         callback = function() self:showPrefetchHorizonSettings() end,
+                    },
+                    {
+                        text = _t(self, "menu_companion_settings", "X-Ray Companion"),
+                        keep_menu_open = true,
+                        sub_item_table_func = function() return self:getCompanionSettingsMenuItems() end,
                     },
                 }
             },
@@ -630,202 +641,75 @@ end
 
 
 
-function M:getThisBookMenuItems()
-    local items = {}
-    local has_xray_data = self:hasXRayData()
-    table.insert(items, {
-        text = has_xray_data and (self.loc:t("menu_update_xray") or "Update this book with newly read pages")
-            or (self.loc:t("menu_fetch_xray") or "Fetch characters of this book"),
-        text_func = function()
-            if self:hasXRayData() then
-                return self.loc:t("menu_update_xray") or "Update this book with newly read pages"
-            else
-                return self.loc:t("menu_fetch_xray") or "Fetch characters of this book"
-            end
-        end,
-        keep_menu_open = true,
-        callback = function()
-            if self:hasXRayData() then
-                self:updateFromAI()
-            else
-                self:fetchFromAI()
-            end
-        end,
-    })
-
-    local function getPregenerateMenuText()
-        if self.is_sequential_scan_active then
-            local done = self.active_sequential_completed_chapters or self.active_sequential_completed or 0
-            local total = self.active_sequential_total_chapters or self.active_sequential_total or 0
-            local fmt = (self.loc and self.loc:t("pregeneration_progress")) or "Scanning this book: chapter %d of %d..."
-            return fmt:format(done, total)
-        end
-        return self.loc:t("menu_pregenerate_book") or "Scan remaining chapters of this book"
-    end
-
-    table.insert(items, {
-        text = getPregenerateMenuText(),
-        text_func = getPregenerateMenuText,
-        keep_menu_open = true,
-        callback = function()
-            self:startFullBookPreGeneration()
-        end,
-    })
-
-    table.insert(items, {
-        text = _t(self, "menu_force_scan_current", "Force scan and relations of the current chapter"),
-        keep_menu_open = true,
-        callback = function()
-            if self.forceScanChapterAndRelations then
-                self:forceScanChapterAndRelations("current")
-            end
-        end,
-    })
-    table.insert(items, {
-        text = _t(self, "menu_force_scan_next", "Force scan and relations of the next chapter"),
-        keep_menu_open = true,
-        callback = function()
-            if self.forceScanChapterAndRelations then
-                self:forceScanChapterAndRelations("next")
-            end
-        end,
-    })
-    return items
+function M:getCompanionSettingsMenuItems()
+    return {
+        {
+            text = _t(self, "companion_auto_pull_menu", "Pull updates automatically"),
+            checked_func = function() return self:companionAutoPullEnabled() end,
+            callback = function() self:toggleCompanionAutoPull() end,
+        },
+        {
+            text_func = function() return self:companionPullIntervalText() end,
+            enabled_func = function() return self:companionAutoPullEnabled() end,
+            keep_menu_open = true,
+            callback = function(touchmenu)
+                self:cycleCompanionPullInterval()
+                if touchmenu and touchmenu.updateItems then touchmenu:updateItems() end
+            end,
+        },
+        {
+            text = _t(self, "companion_server_menu", "Server address and token…"),
+            keep_menu_open = true,
+            callback = function() self:showCompanionSettings() end,
+        },
+    }
 end
 
 function M:getSeriesMenuItems()
-    return {
-        {
-            text_func = function()
-                if self.getSeriesScanProgressText then
-                    return self:getSeriesScanProgressText()
-                end
-                return self.loc:t("series_scan_menu") or "Scan the other books of the series"
-            end,
-            keep_menu_open = true,
-            callback = function()
-                if self.showSeriesScanDialog then
-                    self:showSeriesScanDialog()
-                end
-            end,
-        },
-        {
-            text_func = function()
-                if self.getGraphAnalyzeProgressText then
-                    return self:getGraphAnalyzeProgressText()
-                end
-                return self.loc:t("graph_analyze") or "Catch up missing relationships"
-            end,
-            keep_menu_open = true,
-            callback = function()
-                if self.confirmGraphAnalyze then
-                    self:confirmGraphAnalyze()
-                end
-            end,
-        },
-        {
-            text = self.loc:t("graph_export_map") or "See full chronological tree",
-            keep_menu_open = true,
-            callback = function()
-                if self.exportAndOpenCharacterMap then
-                    self:exportAndOpenCharacterMap()
-                end
-            end,
-        },
-        {
-            text = self.loc:t("companion_settings") or "Live companion server",
-            keep_menu_open = true,
-            callback = function()
-                if self.showCompanionSettings then
-                    self:showCompanionSettings()
-                end
-            end,
-        },
-        {
-            text = self.loc:t("companion_pull_updates") or "Pull updates from companion",
-            keep_menu_open = true,
-            callback = function()
-                if self.pullCompanionUpdates then
-                    self:pullCompanionUpdates({ feedback = true })
-                end
-            end,
-        },
-        {
-            text = self.loc:t("companion_auto_pull_menu") or "Auto-pull updates",
-            checked_func = function() return self:companionAutoPullEnabled() end,
-            callback = function()
-                if self.toggleCompanionAutoPull then
-                    self:toggleCompanionAutoPull()
-                end
-            end,
-        },
-        {
-            text = self.loc:t("companion_sync_settings") or "Live sync settings",
-            keep_menu_open = true,
-            callback = function()
-                if self.showCompanionSyncSettings then
-                    self:showCompanionSyncSettings()
-                end
-            end,
-        },
-        {
-            text = self.loc:t("graph_import_map") or "Import character map / GEDCOM",
-            keep_menu_open = true,
-            callback = function()
-                if self.importCharacterMapGedcom then
-                    self:importCharacterMapGedcom()
-                end
-            end,
-            separator = true,
-        },
-        {
-            text = self.loc:t("series_context_enabled_toggle") or "Enable recap of previous books",
-            checked_func = function() return self.ai_helper.settings.series_context_enabled end,
-            callback = function() self:toggleSeriesContextEnabled() end,
-        },
-        {
-            text = self.loc:t("menu_fetch_series_context") or "Refresh recap of previous books",
-            keep_menu_open = true,
-            callback = function() self:manualFetchSeriesContext() end,
-        },
+    local items = {
         {
             text = self.loc:t("menu_manage_series") or "Manage Series…",
             keep_menu_open = true,
             callback = function() self:showManageSeriesDialog() end,
         },
         {
-            text = self.loc:t("menu_clear_series_cache") or "Clear Series Cache",
+            text_func = function()
+                local active = (self.isSeriesScanActive and self:isSeriesScanActive())
+                    or (self._series_scan_job and self._series_scan_job.paused)
+                if active and self.getSeriesScanProgressText then return self:getSeriesScanProgressText() end
+                return _t(self, "menu_scan_volumes", "Scan several volumes with AI…")
+            end,
             keep_menu_open = true,
-            callback = function() self:clearSeriesCache() end,
+            callback = function() self:showSeriesScanDialog() end,
+            separator = true,
+        },
+        {
+            text = _t(self, "menu_include_volumes", "Show earlier volumes in this book"),
+            checked_func = function() return self.ai_helper.settings.series_context_enabled end,
+            callback = function() self:toggleSeriesContextEnabled() end,
+        },
+        {
+            text = _t(self, "menu_reimport_volumes", "Import earlier volumes again"),
+            enabled_func = function() return self.ai_helper.settings.series_context_enabled and true or false end,
+            keep_menu_open = true,
+            callback = function() self:manualFetchSeriesContext() end,
+        },
+        {
+            text = _t(self, "menu_rebuild_series", "Rebuild the series from its volumes (no AI)"),
+            keep_menu_open = true,
+            callback = function() self:rebuildSeriesIndex() end,
         },
     }
-end
-
-function M:showScanActionsHelp()
-    local UIManager = require("ui/uimanager")
-    local InfoMessage = require("ui/widget/infomessage")
-    local fallback = [[Use these actions for different jobs.
-
-This book
-• Fetch characters of this book: first extraction for the open book.
-• Update this book with newly read pages: add what you have read since the last fetch. Existing data is kept.
-• Scan remaining chapters of this book: background scan of this book only, up to the end or your chosen range.
-
-Series
-• Scan the other books of the series: read previous volumes in the background and fill their caches. A finished scan rebuilds the series graph.
-• Catch up missing relationships: do not reread book text. Use this only when characters are already cached but family or other links are missing.
-• See full chronological tree / Live companion: view the series graph. They do not scan.
-
-Maintenance
-• Erase and rescan this book from scratch: deletes this book's cache, then fetches it again. Do not use this to repair a series graph.]]
-    local text = fallback
-    if self.loc and self.loc.t then
-        local translated = self.loc:t("scan_actions_help")
-        if translated and translated ~= "" and translated ~= "scan_actions_help" then
-            text = translated
-        end
+    -- A relationship search started from a character sheet can only be followed from here.
+    if (self.isGraphAnalyzeActive and self:isGraphAnalyzeActive())
+        or (self._graph_analyze_job and self._graph_analyze_job.paused) then
+        table.insert(items, 3, {
+            text_func = function() return self:getGraphAnalyzeProgressText() end,
+            keep_menu_open = true,
+            callback = function() self:confirmGraphAnalyze() end,
+        })
     end
-    UIManager:show(InfoMessage:new{ text = text })
+    return items
 end
 
 function M:addToMainMenu(menu_items)

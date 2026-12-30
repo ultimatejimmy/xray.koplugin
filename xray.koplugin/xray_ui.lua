@@ -49,6 +49,11 @@ local function safeRequireSubModule(name)
         for k, v in pairs(sub_mod) do
             M[k] = v
         end
+    else
+        -- A module that fails to load silently drops all its methods, so say so.
+        local msg = "XRayPlugin: Failed to load submodule " .. name .. ": " .. tostring(sub_mod)
+        pcall(function() logger.warn(msg) end)
+        pcall(function() require(plugin_path .. "xray_logger"):log(msg) end)
     end
 end
 safeRequireSubModule("xray_duplicates")
@@ -65,8 +70,10 @@ safeRequireSubModule("xray_timeline_edit")
 safeRequireSubModule("xray_edit_page")
 safeRequireSubModule("xray_graph_ui")
 safeRequireSubModule("xray_companion")
+safeRequireSubModule("xray_companion_edits")
 safeRequireSubModule("xray_graph_analyze")
 safeRequireSubModule("xray_series_scan")
+safeRequireSubModule("xray_scan_dialog")
 safeRequireSubModule("xray_rich_fields")
 local Sheet = require(plugin_path .. "xray_sheet")
 -- Bottom-panel popup widget and imports for new UI
@@ -944,7 +951,7 @@ function M:showCharacters()
 
     local function nkey(name)
         if not name then return nil end
-        local key = tostring(name):lower():gsub("%s+", " ")
+        local key = utils.nameKey(name)
         if key == "" then return nil end
         return key
     end
@@ -1000,20 +1007,7 @@ function M:showCharacters()
             for _, p in ipairs(graph_people) do
                 if not already_listed(p) then
                     remember(p)
-                    table.insert(all_chars, {
-                        id = p.id,
-                        graph_id = p.id,
-                        name = p.name,
-                        aliases = p.aliases or {},
-                        role = p.role,
-                        gender = p.gender,
-                        sex = p.sex,
-                        occupation = p.occupation,
-                        description = p.description,
-                        books = p.books or {},
-                        visible_from = p.visible_from,
-                        source = "series_graph",
-                    })
+                    table.insert(all_chars, M.characterFromGraphPerson(p))
                     added_from_graph = added_from_graph + 1
                 end
             end
@@ -3331,52 +3325,6 @@ function M:clearCache()
         self:clearUnitUnderlines()
     end
     UIManager:show(InfoMessage:new{ text = self.loc:t("cache_cleared"), timeout = 3 })
-end
-
-function M:clearSeriesCache()
-    local props = self.ui and self.ui.document and self.ui.document.getProps and self.ui.document:getProps() or {}
-    local function sanitizeMetadata(val)
-        if type(val) == "string" then return val
-        elseif type(val) == "table" then return table.concat(val, ", ")
-        else return "Unknown" end
-    end
-    local title = sanitizeMetadata(props.title)
-    local author = sanitizeMetadata(props.authors)
-
-    if not self.series_manager then
-        self.series_manager = require(plugin_path .. "xray_seriesmanager"):new()
-    end
-    local series_info = self.series_manager.detectSeries and self.series_manager:detectSeries(props, title, author, nil)
-    local slug = (self.book_data and self.book_data.series_slug) or (series_info and series_info.slug)
-    local series_name = (series_info and series_info.name) or (self.book_data and self.book_data.series_slug)
-
-    if not slug or slug == "" then
-        UIManager:show(InfoMessage:new{
-            text = self.loc:t("no_series_to_clear") or "No series detected for this book.",
-            timeout = 3
-        })
-        return
-    end
-
-    local cache_path = self.series_manager.getSeriesCachePath and self.series_manager:getSeriesCachePath(slug)
-    if cache_path then
-        pcall(function() os.remove(cache_path) end)
-    end
-
-    self._pending_series_sync = nil
-    self.series_context_loaded = false
-    if self.book_data then
-        self.book_data.series_context_loaded = nil
-        self.book_data.series_context_dismissed = nil
-        if self.cache_manager and self.ui and self.ui.document and self.ui.document.file then
-            self.cache_manager:asyncSaveCache(self.ui.document.file, self.book_data)
-        end
-    end
-
-    UIManager:show(InfoMessage:new{
-        text = self.loc:t("series_cache_cleared", series_name or slug),
-        timeout = 3
-    })
 end
 
 -- Log viewer extracted to xray_log_viewer.lua

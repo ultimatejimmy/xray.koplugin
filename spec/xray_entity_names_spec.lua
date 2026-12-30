@@ -204,4 +204,46 @@ describe("xray_entity_names", function()
         assert.is_nil(table.concat(copy.aliases, ","):find("The Baker", 1, true))
         assert.is_not_nil(hero.name_history)
     end)
+
+    it("shows aliases once on the editor page", function()
+        local UIManager = require("ui/uimanager")
+        local old = UIManager.show
+        UIManager.show = function() end
+        local ok, err = pcall(function()
+            local count = 0
+            for _, row in ipairs(plugin:showEditMenu(hero, {}).fields) do
+                if row.value == "Johnny, The Baker" then count = count + 1 end
+            end
+            assert.are.equal(1, count)
+        end)
+        UIManager.show = old
+        if not ok then error(err) end
+    end)
+
+    it("keeps revealed names and aliases through a real save and load", function()
+        plugin:renameEntity(hero, "John Smith", "here")
+        plugin:addEntityAlias(hero, "Jack", "here")
+        plugin:removeEntityAlias(hero, "Johnny", "here")
+        local path = os.tmpname():gsub("[^/\\]*$", "") .. "xray_names_roundtrip_" .. tostring(os.time()) .. ".lua"
+        local out = io.open(path, "w")
+        out:write("return ")
+        require("xray_cachemanager"):new():serializeToFile(out, { characters = { hero } }, "")
+        out:close()
+        local loaded = dofile(path).characters[1]
+        os.remove(path)
+        assert.are.equal("table", type(loaded.name_history[2].from))
+        for alias, gate in pairs(hero.alias_visible_from) do
+            assert.are.equal(gate.page_hint, (loaded.alias_visible_from[alias] or {}).page_hint, alias)
+        end
+        assert.is_not_nil(loaded.alias_hidden_from["johnny"])
+    end)
+
+    it("passes a new name on to the series graph", function()
+        local pinned = {}
+        plugin.pinReaderEdit = function(_, _, field, value) pinned[field] = value end
+        plugin:renameEntity(hero, "John Smith", "book")
+        assert.are.equal("John Smith", pinned.name)
+        plugin:addEntityAlias(hero, "Jack", "book")
+        assert.are.equal("table", type(pinned.aliases))
+    end)
 end)

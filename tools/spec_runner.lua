@@ -173,6 +173,7 @@ _G.assert.is_truthy = _G.assert.truthy
 local specs = {
     "spec/xray_utils_spec.lua",
     "spec/xray_cachemanager_spec.lua",
+    "spec/xray_volume_store_spec.lua",
     "spec/xray_chapteranalyzer_spec.lua",
     "spec/xray_mention_pages_spec.lua",
     "spec/xray_mention_worker_spec.lua",
@@ -200,6 +201,7 @@ local specs = {
     "spec/xray_rich_fields_spec.lua",
     "spec/xray_companion_spec.lua",
     "spec/xray_live_sync_spec.lua",
+    "spec/xray_companion_edits_spec.lua",
     "spec/xray_book_picker_spec.lua",
     "spec/xray_units_spec.lua",
     "spec/xray_crypto_spec.lua",

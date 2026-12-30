@@ -192,7 +192,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
         local f = io.open("/tmp/test_entity_book.epub.sdr/xray_entity_cache.cache", "r")
         assert.is_not_nil(f)
         local sig = f:read("*l")
-        assert.is_true(sig:find("^v9|") ~= nil)
+        assert.is_true(sig:find("^v11|") ~= nil)
         f:close()
     end)
 
@@ -348,6 +348,50 @@ describe("xray_entityscanner async background scanning & overlay", function()
         -- Tap outside box (50, 50)
         local missed = plugin:_handleEntityTap({ pos = { x = 50, y = 50 } })
         assert.is_false(missed)
+    end)
+
+    it("finds names whichever apostrophe the book prints", function()
+        local scanner = require("xray_entityscanner")
+        local plugin = { characters = { { name = "Robert d'Artois", aliases = { "Sire d’Artois" } } }, ai_helper = { settings = {} } }
+        for k, v in pairs(scanner) do plugin[k] = v end
+        local patterns = {}
+        plugin.ui = { document = {
+            findAllText = function(_, pattern)
+                table.insert(patterns, pattern)
+                return #patterns > 1 and {} or {
+                    { start = "a.1", ["end"] = "a.9", matched_text = "Robert d’Artois" },
+                    { start = "b.1", ["end"] = "b.9", matched_text = "Sire d'Artois" },
+                }
+            end,
+        } }
+        local matches = plugin:_computeEntityMatches({}, {})
+        assert.are.equal(2, #matches)
+        assert.are.equal("Robert d'Artois", matches[1].entity_name)
+        assert.truthy(table.concat(patterns):find("d(?:'|’)Artois", 1, true))
+    end)
+
+    it("searches glossary terms in lower case, as prose writes them", function()
+        local scanner = require("xray_entityscanner")
+        local terms, lookup = scanner._collectEntityTerms({
+            characters = { { name = "Louis X", aliases = { "Hutin le Roi" } } },
+            terms = {
+                { name = "Conclave" }, { name = "Élixir" }, { name = "ONU" },
+                { name = "Pair de France", aliases = { "Pairs de France" } },
+                { name = "Hutin le Roi" },
+            },
+        }, {})
+        local listed = {}
+        for _, term in ipairs(terms) do listed[term] = true end
+        assert.is_true(listed["conclave"])
+        assert.is_true(listed["pairs de France"])
+        assert.is_true(listed["élixir"])
+        assert.are.equal("Élixir", lookup[("élixir"):lower()].canonical)
+        assert.are.equal("Pair de France", lookup["pairs de france"].canonical)
+        assert.is_nil(listed["onu"])
+        assert.is_nil(listed["louis X"])
+        -- A name shared with a person stays the person's, and stays capitalized.
+        assert.are.equal("character", lookup["hutin le roi"].category)
+        assert.is_nil(listed["hutin le Roi"])
     end)
 
     it("generates uppercase and titlecase search variants for entity matching (e.g. HOUSTON)", function()
@@ -802,7 +846,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
 
             local cache_dir = "/tmp/test_xray_legacy_cache_" .. tostring(os.time())
             os.execute("mkdir -p " .. cache_dir)
-            local legacy_sig = "v9|true|true|true|true|Sherlock Holmes||||1234:5678:b0"
+            local legacy_sig = "v11|true|true|true|true|Sherlock Holmes||||1234:5678:b0"
             local ok_save = plugin:saveEntityCache(cache_dir, {
                 {
                     start_xp = "xp_s1",
@@ -874,7 +918,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
             end)
 
             it("accepts an unsorted cache of the current version", function()
-                local sig = "v9|true|true|true|true|Zed,Smith, John,Amy|Cato,Brutus|York,Bath||1:2"
+                local sig = "v11|true|true|true|true|Zed,Smith, John,Amy|Cato,Brutus|York,Bath||1:2"
                 assert.is_true(plugin:saveEntityCache(cache_dir, row, "t", sig))
                 assert.is_true(plugin:loadEntityCache(cache_dir))
                 assert.is_false(plugin._entity_cache_needs_refresh)
@@ -1026,6 +1070,55 @@ describe("xray_entityscanner async background scanning & overlay", function()
             assert.are.equal(2, plugin.entity_xp_matches[1].page)
             assert.are.equal(8, plugin.entity_xp_matches[2].page)
             assert.is_nil(plugin._entity_bucket_rebuilding)
+        end)
+
+        it("remaps pages from a cache written under another layout, chapter by chapter", function()
+            local pages, hash = 10, "old"
+            local doc = plugin.ui.document
+            doc.getPageCount = function() return pages end
+            doc.getDocumentRenderingHash = function() return hash end
+            local shift = 0
+            local base = { xp_ch1 = 2, xp_ch2 = 8 }
+            doc.getPageFromXPointer = function(_, xp) return (base[xp] or 1) + shift end
+            doc.getToc = function()
+                return {
+                    { title = "Chapter 1", page = 1, xpointer = "xp_ch1_start" },
+                    { title = "Chapter 2", page = 6 + shift, xpointer = "xp_ch2_start" },
+                }
+            end
+            doc.compareXPointers = function(_, xp1, xp2)
+                local order = { xp_ch1_start = 1, xp_ch1 = 2, xp_ch2_start = 4, xp_ch2 = 5 }
+                local a, b = order[xp1] or 0, order[xp2] or 0
+                return a == b and 0 or (b > a and 1 or -1)
+            end
+            local path = "tmp_entity_layout.cache"
+            plugin._getEntityCachePath = function() return path end
+            plugin.entity_xp_matches = nil
+            plugin._entity_pages_stale, plugin._entity_pages_partial = nil, nil
+            assert.is_true(plugin:saveEntityCache("dir", {
+                { start_xp = "xp_ch1", end_xp = "e1", matched_text = "Holmes", entity_name = "Holmes", category = "character", page = 2 },
+                { start_xp = "xp_ch2", end_xp = "e2", matched_text = "Holmes", entity_name = "Holmes", category = "character", page = 8 },
+            }, "t", "sig"))
+
+            assert.is_true(plugin:loadEntityCache("dir", "sig"))
+            local loaded = #plugin.entity_xp_matches
+            local stale_same_layout = plugin._entity_pages_stale
+
+            -- The book is laid out again before the next load.
+            pages, hash, shift = 14, "new", 3
+            plugin.entity_xp_matches = nil
+            plugin:loadEntityCache("dir", "sig")
+            os.remove(path)
+            assert.are.equal(2, loaded)
+            assert.is_nil(stale_same_layout)
+            assert.is_true(plugin._entity_pages_stale)
+            plugin:_refreshVisibleChapterEntityPages(2)
+            assert.are.equal(5, plugin.entity_xp_matches[1].page)
+            assert.are.equal(8, plugin.entity_xp_matches[2].page)
+            -- Turning to the next chapter corrects that one too.
+            plugin:_refreshVisibleChapterEntityPages(12)
+            assert.are.equal(11, plugin.entity_xp_matches[2].page)
+            assert.is_false(plugin:_refreshVisibleChapterEntityPages(12))
         end)
 
         it("schedules sliced page-bucket rebuild instead of blocking _resolveEntityHighlightBoxes", function()

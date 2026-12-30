@@ -68,6 +68,65 @@ describe("xray_entity_edit", function()
             assert.are.equal(0, #plugin.locations)
         end)
 
+        local function with_graph()
+            local store = require("xray_series_graph"):new()
+            store.save = function() return true end
+            local graph = store:emptyGraph("s", "S")
+            for id, name in pairs({ I1 = "Louis X", I2 = "Father", I3 = "Mother", I4 = "Brother", I5 = "Bob" }) do
+                graph.people[id] = { id = id, name = name, aliases = id == "I1" and { "Hutin" } or {} }
+            end
+            graph.families = { F1 = { id = "F1", husb = "I2", wife = "I3", children = { "I1", { id = "I4" }, "I5" } } }
+            graph.associations = { { from = "I5", to = "I1", rela = "Ally" }, { from = "I4", to = "I1", rela = "Rival" } }
+            plugin._series_graph = graph
+            plugin.getSeriesGraphStore = function() return store end
+            plugin.getSeriesGraphContext = function() return { slug = "s" } end
+            return graph, store
+        end
+
+        it("takes a deleted character out of the graph and keeps everybody else's links", function()
+            local graph = with_graph()
+            plugin:deleteEntity(plugin.characters[2]) -- Bob
+            assert.is_nil(graph.people.I5)
+            assert.are.equal("I2", graph.families.F1.husb)
+            assert.are.equal(2, #graph.families.F1.children)
+            assert.are.equal(1, #graph.associations)
+        end)
+
+        it("never touches a person when a term with the same alias is deleted", function()
+            local graph, store = with_graph()
+            plugin.terms = { { name = "Hutin" } }
+            plugin.book_data.terms = plugin.terms
+            assert.is_true(plugin:deleteEntity(plugin.terms[1]))
+            require("xray_graph_ui").finishSeriesGraphRebuild(plugin, graph, { slug = "s" }, store)
+            assert.is_not_nil(graph.people.I1)
+        end)
+
+        it("deletes a character known only from the series graph", function()
+            local graph = with_graph()
+            assert.is_true(plugin:deleteEntity({ id = "I4", name = "Brother", source = "series_graph" }))
+            assert.is_nil(graph.people.I4)
+            assert.are.equal(2, #plugin.characters)
+            assert.is_true(plugin:restoreDeletedEntry(1))
+            assert.are.equal(2, #plugin.characters)
+        end)
+
+        it("drops the entry's underlines without scanning the book again", function()
+            for k, v in pairs(require("xray_entityscanner")) do plugin[k] = v end
+            local scans = 0
+            plugin.scanBookForEntities = function() scans = scans + 1 end
+            plugin.saveEntityCache = function() return true end
+            plugin.ui.document.getPageFromXPointer = function() return 1 end
+            plugin.ai_helper.settings = { entity_footnotes_enabled = true }
+            plugin.entity_xp_matches = {
+                { start_xp = "a", category = "character", entity_name = "Bob", matched_text = "Bob", page = 1 },
+                { start_xp = "b", category = "location", entity_name = "London", matched_text = "London", page = 1 },
+            }
+            plugin:deleteEntity(plugin.characters[2])
+            assert.are.equal(1, #plugin.entity_xp_matches)
+            assert.are.equal("London", plugin.entity_xp_matches[1].entity_name)
+            assert.are.equal(0, scans)
+        end)
+
         it("returns false for an unknown entry", function()
             assert.is_false(plugin:deleteEntity({ name = "Nobody" }))
             assert.are.equal(0, saves)

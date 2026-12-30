@@ -17,6 +17,7 @@ local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local RelationLabels = require(plugin_path .. "xray_relation_labels")
 local utils = require(plugin_path .. "xray_utils")
+local Pins = require(plugin_path .. "xray_person_pins")
 
 local SeriesGraph = {}
 
@@ -374,7 +375,9 @@ function SeriesGraph:findPersonByName(graph, name)
         end
     end
     if count == 1 then return match end
-    return nil
+    -- A person the reader renamed is still called by the old name in the books.
+    local renamed = count == 0 and graph.merged_names and graph.merged_names[key]
+    return renamed and graph.people[renamed] or nil
 end
 
 function SeriesGraph:resolvePersonRef(graph, ref)
@@ -415,6 +418,9 @@ function SeriesGraph:findPersonForCharacter(graph, character)
     if #matches == 1 then
         return matches[1]
     elseif #matches > 1 then
+        for _, person in ipairs(matches) do
+            if character.graph_id and person.id == character.graph_id then return person end
+        end
         local best, best_score = nil, -1
         for _, person in ipairs(matches) do
             local score = 0
@@ -474,6 +480,18 @@ local function names_conflict(a, b)
     return left_only and right_only
 end
 
+-- Record that `name` is this person, even though another volume lists that name on its
+-- own. Without it, the next rebuild would split them into two people again.
+function SeriesGraph:confirmSamePerson(graph, person_id, name)
+    local person = graph and graph.people[person_id]
+    if not person or not present(name) then return false end
+    person.aliases = person.aliases or {}
+    if norm(person.name) ~= norm(name) then add_unique(person.aliases, name) end
+    graph.merged_names = graph.merged_names or {}
+    graph.merged_names[norm(name)] = person_id
+    return true
+end
+
 function SeriesGraph:splitStolenPrimaryAliases(graph, characters)
     if not graph or type(characters) ~= "table" then return 0 end
     local split = 0
@@ -481,7 +499,8 @@ function SeriesGraph:splitStolenPrimaryAliases(graph, characters)
         if character and present(character.name) and not self:findPersonByPrimaryName(graph, character.name) then
             local key = norm(character.name)
             for _, person in pairs(graph.people or {}) do
-                if names_conflict(character.name, person.name) then
+                local confirmed = graph.merged_names and graph.merged_names[key] == person.id
+                if not confirmed and names_conflict(character.name, person.name) then
                     local kept, stolen = {}, false
                     for _, alias in ipairs(person.aliases or {}) do
                         if norm(alias) == key then
@@ -728,6 +747,19 @@ function SeriesGraph:mergeDuplicateSpouseRecords(graph)
     return merged
 end
 
+-- Identity of a family that only records siblings: its set of children.
+function SeriesGraph:siblingGroupKey(fam)
+    if not fam or fam.husb or fam.wife then return nil end
+    local ids = {}
+    for _, child in ipairs(fam.children or {}) do
+        local cid = self:childId(child)
+        if cid then add_unique(ids, tostring(cid)) end
+    end
+    if #ids < 2 then return nil end
+    table.sort(ids)
+    return table.concat(ids, ",")
+end
+
 function SeriesGraph:collapseDuplicateFamilies(graph)
     if not graph then return 0 end
     local groups = {}
@@ -736,6 +768,13 @@ function SeriesGraph:collapseDuplicateFamilies(graph)
             local key = tostring(fam.husb or "") .. "|" .. tostring(fam.wife or "")
             groups[key] = groups[key] or {}
             table.insert(groups[key], id)
+        else
+            local key = self:siblingGroupKey(fam)
+            if key then
+                key = "siblings:" .. key
+                groups[key] = groups[key] or {}
+                table.insert(groups[key], id)
+            end
         end
     end
     local collapsed = 0
@@ -746,6 +785,19 @@ function SeriesGraph:collapseDuplicateFamilies(graph)
             for i = 2, #fam_ids do
                 local extra = graph.families[fam_ids[i]]
                 if extra then
+                    if self:siblingGroupKey(keep) then
+                        -- Same siblings recorded again: keep the earliest point each was revealed.
+                        keep.visible_from = earlier_gate(keep.visible_from, extra.visible_from)
+                        local gates = {}
+                        for _, child in ipairs(extra.children or {}) do
+                            if type(child) == "table" and child.id then gates[child.id] = child.visible_from end
+                        end
+                        for _, child in ipairs(keep.children or {}) do
+                            if type(child) == "table" and gates[child.id] then
+                                child.visible_from = earlier_gate(child.visible_from, gates[child.id])
+                            end
+                        end
+                    end
                     for _, child in ipairs(extra.children or {}) do
                         table.insert(keep.children, child)
                     end
@@ -753,6 +805,34 @@ function SeriesGraph:collapseDuplicateFamilies(graph)
                     if not present(keep.note) and present(extra.note) then keep.note = extra.note end
                     graph.families[fam_ids[i]] = nil
                     collapsed = collapsed + 1
+                end
+            end
+        end
+    end
+    -- A sibling-only record adds nothing when a larger one already links the same people.
+    local sibling_groups = {}
+    for id, fam in pairs(graph.families or {}) do
+        if self:siblingGroupKey(fam) then table.insert(sibling_groups, { id = id, fam = fam }) end
+    end
+    table.sort(sibling_groups, function(a, b)
+        if #a.fam.children ~= #b.fam.children then return #a.fam.children < #b.fam.children end
+        return tostring(a.id) < tostring(b.id)
+    end)
+    for i, small in ipairs(sibling_groups) do
+        for k = i + 1, #sibling_groups do
+            local members, covered = {}, true
+            for _, child in ipairs(sibling_groups[k].fam.children) do members[self:childId(child)] = true end
+            for _, child in ipairs(small.fam.children) do
+                if not members[self:childId(child)] then covered = false break end
+            end
+            if covered and #sibling_groups[k].fam.children > #small.fam.children then
+                -- Keep it when it reveals the link earlier in the story.
+                local early = earlier_gate(small.fam.visible_from, sibling_groups[k].fam.visible_from)
+                local big = copy_gate(sibling_groups[k].fam.visible_from)
+                if early and big and early.book_index == big.book_index and early.chapter_index == big.chapter_index then
+                    graph.families[small.id] = nil
+                    collapsed = collapsed + 1
+                    break
                 end
             end
         end
@@ -799,17 +879,25 @@ local function remove_child_from_parents(graph, parent_id, child_id)
     return removed
 end
 
+-- "belle-fille de" and "petit-fils de" end like "fille de" and "fils de" but name
+-- another relation, so they are taken out before looking for a stated parent.
+local function without_other_kin(text)
+    return (text:gsub("%f[%a]beaux?[%- ]%a+", "allie"):gsub("%f[%a]belles?[%- ]%a+", "alliee")
+        :gsub("%f[%a]petits?%-%a+", "descendant"):gsub("%f[%a]petites?%-%a+", "descendante")
+        :gsub("%a+[%- ]in[%- ]law", "relative"):gsub("%f[%a]grand%a+", "descendant"))
+end
+
 local function person_text(person)
-    return norm(table.concat({
+    return without_other_kin(norm(table.concat({
         tostring(person and person.role or ""),
         tostring(person and person.description or ""),
-    }, " "))
+    }, " ")))
 end
 
 local function lead_text(person)
     local description = norm(person and person.description or "")
     local sentence = description:match("^[^%.]+") or description
-    return " " .. norm(person and person.role or "") .. " " .. sentence .. " "
+    return without_other_kin(" " .. norm(person and person.role or "") .. " " .. sentence .. " ")
 end
 
 local function text_says_child(person)
@@ -1045,6 +1133,7 @@ local function mapSex(gender)
 end
 
 SeriesGraph.mapSex = mapSex
+SeriesGraph.nameKey = norm
 
 local function mergeField(person, field, value)
     if present(value) and (not present(person[field]) or person[field] == "---") then
@@ -1079,7 +1168,9 @@ function SeriesGraph:upsertCharacter(graph, character, ctx)
         created = true
     end
 
-    if present(character.name) and #trim(character.name) > #(person.name or "") then
+    -- A name folded in by a confirmed merge stays an alias, however long it is.
+    local merged_name = graph.merged_names and graph.merged_names[norm(character.name)] == person.id
+    if not merged_name and #trim(character.name) > #(person.name or "") then
         add_unique(person.aliases, person.name)
         person.name = trim(character.name)
     elseif present(character.name) and norm(character.name) ~= norm(person.name) then
@@ -1142,6 +1233,7 @@ function SeriesGraph:upsertCharacter(graph, character, ctx)
         if not seen then table.insert(person.books, ctx.book_index) end
     end
 
+    Pins.apply(person)
     character.graph_id = person.id
     return person, created
 end
@@ -1495,7 +1587,7 @@ function SeriesGraph:resolvePersonAt(person, ctx)
             end
         end
     end
-    return view
+    return Pins.applyToView(view, person, function(gate) return self:isGateVisible(gate, ctx) end)
 end
 
 local function familyHasSpouse(fam, id)
@@ -1567,20 +1659,49 @@ function SeriesGraph:addParentChild(graph, parent_id, child_id, ctx)
     if not parent or not child then return nil end
     if is_ancestor(graph, child_id, parent_id) then return nil end
 
-    local fam
+    -- The text names one parent. The other one is only known when these two are already
+    -- the child's parents, or when the child's other parent is married to this one:
+    -- a spouse is not a parent just by being married to one.
+    local fam, alone, couple, single
     for _, candidate in pairs(graph.families or {}) do
         if familyHasSpouse(candidate, parent_id) then
-            fam = candidate
-            break
+            if familyHasChild(candidate, child_id) then
+                fam = candidate
+                break
+            end
+            if not (candidate.husb and candidate.wife) then alone = alone or candidate end
         end
     end
     if not fam then
         for _, candidate in pairs(graph.families or {}) do
-            if familyHasChild(candidate, child_id) and (not candidate.husb or not candidate.wife or familyHasSpouse(candidate, parent_id)) then
-                fam = candidate
-                break
+            local other = candidate.husb or candidate.wife
+            if other and not (candidate.husb and candidate.wife) and other ~= parent_id
+                and familyHasChild(candidate, child_id) then
+                for _, married in pairs(graph.families) do
+                    if familyHasSpouse(married, other) and familyHasSpouse(married, parent_id) then
+                        couple, single = married, candidate
+                    end
+                end
             end
         end
+        if couple then
+            local kept = {}
+            for _, entry in ipairs(single.children) do
+                if self:childId(entry) == child_id then
+                    couple.children = couple.children or {}
+                    table.insert(couple.children, entry)
+                else
+                    table.insert(kept, entry)
+                end
+            end
+            single.children = kept
+            if #kept == 0 then
+                for id, candidate in pairs(graph.families) do
+                    if candidate == single then graph.families[id] = nil break end
+                end
+            end
+        end
+        fam = couple or alone
     end
     if not fam then
         local id = self:nextFamId(graph)
@@ -1623,32 +1744,25 @@ function SeriesGraph:addSibling(graph, a_id, b_id, ctx)
         end
     end
 
-    local fam
     for _, candidate in pairs(graph.families or {}) do
-        if (familyHasChild(candidate, a_id) or familyHasChild(candidate, b_id))
-            and not familyHasSpouse(candidate, a_id)
-            and not familyHasSpouse(candidate, b_id) then
-            fam = candidate
-            break
-        end
+        if familyHasChild(candidate, a_id) and familyHasChild(candidate, b_id) then return candidate end
     end
-    if not fam then
-        local id = self:nextFamId(graph)
-        fam = {
-            id = id,
-            children = {},
-            visible_from = ctx and (copy_gate(ctx.visible_from) or (ctx.book_index and { book_index = ctx.book_index, chapter_index = ctx.chapter_index })) or nil,
-            quote = ctx and present(ctx.quote) and trim(ctx.quote) or nil,
-        }
-        graph.families[id] = fam
-    end
+    -- "A is B's sister" links these two and nobody else. Adding A to the family B already
+    -- belongs to would also give A that family's parents and every other sibling, so one
+    -- mix-up between two people of the same name would merge two families.
     local gate = ctx and (copy_gate(ctx.visible_from) or (ctx.book_index and { book_index = ctx.book_index, chapter_index = ctx.chapter_index })) or nil
-    if not familyHasChild(fam, a_id) then
-        table.insert(fam.children, { id = a_id, visible_from = gate, quote = ctx and present(ctx.quote) and trim(ctx.quote) or nil })
-    end
-    if not familyHasChild(fam, b_id) then
-        table.insert(fam.children, { id = b_id, visible_from = gate, quote = ctx and present(ctx.quote) and trim(ctx.quote) or nil })
-    end
+    local quote = ctx and present(ctx.quote) and trim(ctx.quote) or nil
+    local id = self:nextFamId(graph)
+    local fam = {
+        id = id,
+        children = {
+            { id = a_id, visible_from = gate, quote = quote },
+            { id = b_id, visible_from = copy_gate(gate), quote = quote },
+        },
+        visible_from = copy_gate(gate),
+        quote = quote,
+    }
+    graph.families[id] = fam
     return fam
 end
 
@@ -1716,6 +1830,27 @@ local function pair_key(a, b)
     a, b = tostring(a or ""), tostring(b or "")
     if a > b then return b .. "|" .. a end
     return a .. "|" .. b
+end
+
+-- The reader decided how these two are linked, here or on the website. The books are fed
+-- into the graph again and again: what they say up to this chapter no longer changes the
+-- pair, and the label made from the old links goes. Later chapters still can.
+function SeriesGraph:markPairEdited(graph, a, b)
+    local key = pair_key(a, b)
+    graph.edited_pairs = graph.edited_pairs or {}
+    graph.edited_pairs[key] = {
+        book_index = tonumber(graph.built_book), chapter_index = tonumber(graph.built_chapter),
+    }
+    if graph.pair_labels then graph.pair_labels[key] = nil end
+end
+
+local function pair_settled(graph, a, b, item, ctx)
+    local edit = graph.edited_pairs and graph.edited_pairs[pair_key(a, b)]
+    if not edit or graph.edited_pairs.open == pair_key(a, b) or ctx.reader_request then return false end
+    local gate = type(item.visible_from) == "table" and item.visible_from or item
+    local book, chapter = tonumber(gate.book_index) or tonumber(ctx.book_index), tonumber(gate.chapter_index)
+    if book and edit.book_index and book ~= edit.book_index then return book < edit.book_index end
+    return not (chapter and edit.chapter_index and chapter > edit.chapter_index)
 end
 
 local function split_pair_label(label)
@@ -1790,7 +1925,9 @@ end
 local function fam_type(raw)
     raw = norm(raw or "")
     if raw == "spouse" or raw == "marriage" or raw == "married" or raw == "wife" or raw == "husband"
-        or raw == "epoux" or raw == "épouse" or raw == "epouse" or raw == "conjoint" then
+        or raw == "epoux" or raw == "épouse" or raw == "epouse" or raw == "conjoint"
+        or raw == "married" or raw == "mari" or raw == "femme" or raw == "esposo" or raw == "esposa"
+        or raw == "marido" or raw == "marito" or raw == "moglie" or raw == "ehemann" or raw == "ehefrau" then
         return "spouse"
     end
     if raw == "parent" or raw == "father" or raw == "mother" or raw == "père" or raw == "pere"
@@ -1836,6 +1973,43 @@ local function kinship_asso_role(raw)
     local kind = fam_type(raw)
     if kind and KINSHIP_ASSO[kind] then return kind end
     return nil
+end
+
+local KINSHIP_INVERSE = {
+    grandparent = "grandchild",
+    grandchild = "grandparent",
+    uncle = "niece",
+    aunt = "niece",
+    niece = "uncle",
+    nephew = "uncle",
+    cousin = "cousin",
+}
+
+-- Identity of one recorded link, used in graph.deleted_relationships so that a
+-- link the reader removed is not brought back by the next rebuild.
+-- parent: a is the parent. Other family kinds read the same from both sides.
+local function family_link_key(kind, a, b)
+    a, b = tostring(a), tostring(b)
+    if kind ~= "parent" and b < a then a, b = b, a end
+    return a .. "|" .. b .. "|" .. kind
+end
+
+local function association_link_key(from_id, to_id, rela)
+    local kinship = kinship_asso_role(rela)
+    if not kinship then
+        return tostring(from_id) .. "|" .. tostring(to_id) .. "|asso:" .. norm(rela or "")
+    end
+    if kinship == "cousin" then return family_link_key("cousin", from_id, to_id) end
+    -- Always written from the elder's side: a's niece b and b's uncle a are one link.
+    if kinship == "grandchild" or kinship == "niece" or kinship == "nephew" then
+        kinship, from_id, to_id = KINSHIP_INVERSE[kinship], to_id, from_id
+    end
+    if kinship == "aunt" then kinship = "uncle" end
+    return tostring(from_id) .. "|" .. tostring(to_id) .. "|" .. kinship
+end
+
+local function link_removed(graph, key)
+    return graph.deleted_relationships ~= nil and graph.deleted_relationships[key] == true
 end
 
 local GENERIC_KINSHIP_NAMES = {
@@ -1892,13 +2066,13 @@ local function unique_given_name(person, people, alias_owner)
     end
     if count == 1 then return first end
     -- Fall back: check if person has distinctive keys that uniquely identify them
-    local person_keys = person_keys(person, alias_owner or {})
-    if #person_keys > 0 then
+    local own_keys = person_keys(person, alias_owner or {})
+    if #own_keys > 0 then
         for _, other in ipairs(people or {}) do
             if other.person.id ~= person.id then
                 local other_keys = person_keys(other.person, alias_owner or {})
                 local shared = 0
-                for _, k in ipairs(person_keys) do
+                for _, k in ipairs(own_keys) do
                     for _, ok in ipairs(other_keys) do
                         if k == ok then shared = shared + 1; break end
                     end
@@ -1956,15 +2130,10 @@ local function kinship_from_sentence(folded, self_person, other, other_keys, giv
     local text = person_mention_prefix(folded, other_keys, given_name)
     if not text or text == "" then return nil end
     text = text:gsub("%s+$", "")
-    if text:find("belle-mere", 1, true) or text:find("belle mere", 1, true)
-        or text:find("beau-pere", 1, true) or text:find("beau pere", 1, true)
-        or text:find("beau-frere", 1, true) or text:find("beau frere", 1, true)
-        or text:find("belle-soeur", 1, true) or text:find("belle soeur", 1, true)
+    if RelationLabels.inLawKind(text)
         or text:find("demi-frere", 1, true) or text:find("demi frere", 1, true)
         or text:find("demi-soeur", 1, true) or text:find("half-brother", 1, true)
-        or text:find("half-sister", 1, true)
-        or text:find("mother-in-law", 1, true) or text:find("father-in-law", 1, true)
-        or text:find("brother-in-law", 1, true) or text:find("sister-in-law", 1, true) then
+        or text:find("half-sister", 1, true) then
         return nil
     end
     if text:find("grand%-mere") or text:find("grand mere", 1, true)
@@ -2606,6 +2775,7 @@ function SeriesGraph:normalizeAssociations(graph)
                 by_way[way] = bucket
             else
                 bucket.rela = join_role_aspects(split_role_aspects(bucket.rela .. " / " .. tostring(asso.rela or "")))
+                if present(bucket.from_role) then bucket.from_role = bucket.rela end
                 if present(asso.label) and not present(bucket.label) then bucket.label = asso.label end
                 if asso.visible_from then
                     bucket.visible_from = earlier_gate(bucket.visible_from, asso.visible_from) or bucket.visible_from
@@ -2647,6 +2817,75 @@ end
 
 -- Merge AI- or user-supplied relations among people already in the graph.
 -- Unknown names are skipped; existing FAM/ASSO links are left unchanged.
+local function are_siblings(graph, a, b)
+    for _, fam in pairs(graph.families or {}) do
+        if familyHasChild(fam, a) and familyHasChild(fam, b) then return true end
+    end
+    return false
+end
+
+-- True when a link given as blood only exists through a marriage already on record:
+-- people often call a mother-in-law "mother" or a brother-in-law "brother".
+local function blood_claim_is_by_marriage(graph, kind, from_id, to_id)
+    local function parent_of_spouse(parent_id, child_id)
+        if parents_of_person(graph, child_id)[parent_id] then return false end
+        for spouse in pairs(spouse_ids(graph, child_id)) do
+            if parents_of_person(graph, spouse)[parent_id] then return true end
+        end
+        return false
+    end
+    if kind == "parent" then return parent_of_spouse(from_id, to_id) end
+    if kind == "child" then return parent_of_spouse(to_id, from_id) end
+    if kind ~= "sibling" or are_siblings(graph, from_id, to_id) then return false end
+    for _, pair in ipairs({ { from_id, to_id }, { to_id, from_id } }) do
+        for spouse in pairs(spouse_ids(graph, pair[1])) do
+            if spouse ~= pair[2] and are_siblings(graph, spouse, pair[2]) then return true end
+        end
+    end
+    return false
+end
+
+-- Relatives by marriage are not blood: store them as an association with a role each
+-- way. Returns the rewritten item, or nil when `item` is something else.
+function SeriesGraph:inLawItem(graph, from_p, to_p, item, ctx)
+    local inverse = { parent = "child", child = "parent", sibling = "sibling" }
+    local from_kind = RelationLabels.inLawKind(item.type) or RelationLabels.inLawKind(item.rela)
+        or RelationLabels.inLawKind(item.from_role)
+    if not from_kind then
+        local back = RelationLabels.inLawKind(item.to_role) or RelationLabels.inLawKind(item.reciprocal)
+        from_kind = back and inverse[back]
+    end
+    if not from_kind and (RelationLabels.inLawKind(item.between) or RelationLabels.inLawKind(item.label)) == "sibling" then
+        from_kind = "sibling"
+    end
+    if not from_kind then
+        local blood = fam_type(item.type or item.role or item.rela)
+        if blood and blood_claim_is_by_marriage(graph, blood, from_p.id, to_p.id) then from_kind = blood end
+    end
+    if not from_kind then return nil end
+    local lang = self:relationLanguage(graph, ctx) or "en"
+    local copy = {}
+    for k, v in pairs(item) do copy[k] = v end
+    copy.kind, copy.type, copy.rela, copy.role = "ASSO", "asso", nil, nil
+    copy.reciprocal, copy.to_rela, copy.between, copy.label = nil, nil, nil, nil
+    local function role(text, kind, person)
+        if RelationLabels.inLawKind(text) == kind and not tostring(text):find("_", 1, true) then return text end
+        return RelationLabels.inLawLabel(kind, lang, person.sex)
+    end
+    copy.from_role = role(item.from_role or item.rela or item.type, from_kind, from_p)
+    copy.to_role = role(item.to_role or item.reciprocal, inverse[from_kind], to_p)
+    return copy
+end
+
+-- Spouses are never siblings: drop sibling-only records that say otherwise.
+function SeriesGraph:separateSpousesFromSiblings(graph)
+    for _, fam in ipairs(self:familyList(graph)) do
+        if fam.husb and fam.wife then
+            self:unlinkSiblings(graph, fam.husb, fam.wife)
+        end
+    end
+end
+
 function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
     local stats = { added = 0, skipped = 0, duplicates = 0 }
     if not graph or type(payload) ~= "table" then return stats end
@@ -2710,16 +2949,35 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                 (from_p and not self:isPersonVisible(from_p, ctx))
                 or (to_p and not self:isPersonVisible(to_p, ctx))
             )
-            if not from_p or not to_p or from_p.id == to_p.id or hidden then
+            if not from_p or not to_p or from_p.id == to_p.id or hidden
+                or pair_settled(graph, from_p.id, to_p.id, item, ctx) then
                 stats.skipped = stats.skipped + 1
             else
+                item = self:inLawItem(graph, from_p, to_p, item, ctx) or item
                 local kind = tostring(item.kind or item.rel_kind or ""):upper()
                 local blood = fam_type(item.type or item.role or item.rela) or kinship_asso_role(item.rela)
-                if kind == "FAM" or kind == "BLOOD" or blood then
-                    local rel = blood or fam_type(item.rela) or "spouse"
+                    or fam_type(item.rela)
+                local stated = present(item.type) or present(item.rela) or present(item.from_role)
+                    or present(item.between) or present(item.label)
+                if blood == "sibling" and spouse_ids(graph, from_p.id)[to_p.id] then
+                    stats.skipped = stats.skipped + 1
+                elseif blood or ((kind == "FAM" or kind == "BLOOD") and not stated) then
+                    -- A family type we do not know is kept as an association, never as a marriage.
+                    local rel = blood or "spouse"
                     local rel_ctx = relation_ctx(ctx, item)
                     local existed = false
-                    if rel == "spouse" then
+                    local link_key
+                    if rel == "child" then
+                        link_key = family_link_key("parent", to_p.id, from_p.id)
+                    elseif rel == "spouse" or rel == "parent" or rel == "sibling" then
+                        link_key = family_link_key(rel, from_p.id, to_p.id)
+                    else
+                        link_key = association_link_key(from_p.id, to_p.id, rel)
+                    end
+                    if link_removed(graph, link_key) then
+                        rel = nil
+                        stats.skipped = stats.skipped + 1
+                    elseif rel == "spouse" then
                         existed = self:findFamilyForCouple(graph, from_p.id, to_p.id) ~= nil
                         self:addSpouse(graph, from_p.id, to_p.id, rel_ctx)
                     elseif rel == "parent" then
@@ -2774,7 +3032,7 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                     else
                         stats.skipped = stats.skipped + 1
                     end
-                    if rel == "spouse" or rel == "parent" or rel == "child" or rel == "sibling" or KINSHIP_ASSO[rel] then
+                    if rel == "spouse" or rel == "parent" or rel == "child" or rel == "sibling" or (rel and KINSHIP_ASSO[rel]) then
                         if existed then
                             stats.duplicates = stats.duplicates + 1
                         else
@@ -2797,7 +3055,8 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                         rela = RelationLabels.localize(rela, lang, from_p.sex) or rela
                     end
                     local already = false
-                    for _, asso in ipairs(graph.associations or {}) do
+                    local removed = link_removed(graph, association_link_key(from_p.id, to_p.id, rela))
+                    for _, asso in ipairs(removed and {} or graph.associations or {}) do
                         if ((asso.from == from_p.id and asso.to == to_p.id) or (asso.from == to_p.id and asso.to == from_p.id))
                             and (norm(asso.rela) == norm(rela) or RelationLabels.sameRole(asso.rela, rela)) then
                             already = true
@@ -2812,10 +3071,12 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                     end
                     local rel_ctx = relation_ctx(ctx, item)
                     rel_ctx.language = lang
-                    local asso = self:addAssociation(graph, from_p.id, to_p.id, rela, item.note, rel_ctx)
-                    if between then asso.between_label = between end
-                    if from_role then asso.from_role = from_role end
-                    if to_role then asso.to_role = to_role end
+                    if not removed then
+                        local asso = self:addAssociation(graph, from_p.id, to_p.id, rela, item.note, rel_ctx)
+                        if between then asso.between_label = between end
+                        if from_role then asso.from_role = from_role end
+                        if to_role then asso.to_role = to_role end
+                    end
                     -- Reverse direction for asymmetric relationships
                     local reverse_role = to_role or present(item.reciprocal) and trim(item.reciprocal) or (present(item.to_rela) and trim(item.to_rela) or nil)
                     if reverse_role and not between and not roles_same(rela, reverse_role) then
@@ -2824,14 +3085,17 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                         end
                         local rev_ctx = relation_ctx(ctx, item)
                         rev_ctx.language = lang
-                        local rev_asso = self:addAssociation(graph, to_p.id, from_p.id, reverse_role, item.note, rev_ctx)
+                        local rev_asso = not link_removed(graph, association_link_key(to_p.id, from_p.id, reverse_role))
+                            and self:addAssociation(graph, to_p.id, from_p.id, reverse_role, item.note, rev_ctx)
                         if rev_asso then
                             rev_asso.from_role = to_role
                             rev_asso.to_role = from_role
                             rev_asso.between_label = between
                         end
                     end
-                    if already then
+                    if removed then
+                        stats.skipped = stats.skipped + 1
+                    elseif already then
                         stats.duplicates = stats.duplicates + 1
                     else
                         stats.added = stats.added + 1
@@ -2863,6 +3127,7 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
     for _ in pairs(graph.families or {}) do after_fam = after_fam + 1 end
     stats.families = after_fam - before_fam
     stats.associations = #(graph.associations or {}) - before_asso
+    self:separateSpousesFromSiblings(graph)
     if self.repairRelationBookGates then self:repairRelationBookGates(graph) end
     self:normalizeAssociations(graph)
     return stats
@@ -2955,6 +3220,170 @@ local function relation_deleted(graph, a, b)
     return graph.deleted_relationships[key] == true or graph.deleted_relationships[flip] == true
 end
 
+local BLOOD_RANK = {}
+for i, role in ipairs({
+    "parent", "sibling", "child", "spouse", "half_sibling",
+    "grandparent", "grandchild", "uncle", "niece", "cousin",
+    "great_grandparent", "great_grandchild", "great_uncle", "great_niece",
+    "distant_cousin", "ancestor", "descendant", "distant_relative",
+}) do
+    BLOOD_RANK[role] = i * 10
+end
+
+-- How far the family tree is walked: generations up, generations down, and both together.
+local KIN_MAX_UP, KIN_MAX_DOWN, KIN_MAX_STEPS = 5, 5, 8
+
+-- Role of a relative reached by going `up` generations and then `down` again.
+local function kin_role(up, down)
+    if down == 0 then
+        return ({ "parent", "grandparent", "great_grandparent" })[up] or "ancestor"
+    end
+    if up == 0 then
+        return ({ "child", "grandchild", "great_grandchild" })[down] or "descendant"
+    end
+    if up == 1 then
+        return ({ "sibling", "niece", "great_niece" })[down] or "distant_relative"
+    end
+    if down == 1 then
+        return ({ [2] = "uncle", [3] = "great_uncle" })[up] or "distant_relative"
+    end
+    return (up == 2 and down == 2) and "cousin" or "distant_cousin"
+end
+
+-- Parent, child, sibling and spouse links the reader may already know.
+-- Each map is id -> { other_id -> fam_id }. Many families only record siblings,
+-- without parents, so sibling links are kept as steps of their own.
+function SeriesGraph:buildKinIndex(graph, ctx)
+    local index = { parents = {}, children = {}, siblings = {}, spouses = {}, sibling_records = {} }
+    local function link(map, a, b, fam_id)
+        map[a] = map[a] or {}
+        map[a][b] = map[a][b] or fam_id
+    end
+    local function known(id)
+        local p = id and graph.people[id]
+        return p and self:isPersonVisible(p, ctx)
+    end
+    for key, fam in pairs(graph.families or {}) do
+        if self:isGateVisible(fam.visible_from, ctx) then
+            local fam_id = fam.id or key
+            local parents, kids = {}, {}
+            if known(fam.husb) then table.insert(parents, fam.husb) end
+            if known(fam.wife) then table.insert(parents, fam.wife) end
+            for _, child in ipairs(fam.children or {}) do
+                local cid = self:childId(child)
+                local gate = type(child) == "table" and child.visible_from or nil
+                if known(cid) and self:isGateVisible(gate, ctx) then table.insert(kids, cid) end
+            end
+            if #parents == 2 and not link_removed(graph, family_link_key("spouse", parents[1], parents[2])) then
+                link(index.spouses, parents[1], parents[2], fam_id)
+                link(index.spouses, parents[2], parents[1], fam_id)
+            end
+            for i, kid in ipairs(kids) do
+                for _, parent in ipairs(parents) do
+                    if parent ~= kid and not relation_deleted(graph, parent, kid)
+                        and not link_removed(graph, family_link_key("parent", parent, kid)) then
+                        link(index.parents, kid, parent, fam_id)
+                        link(index.children, parent, kid, fam_id)
+                    end
+                end
+                for j = i + 1, #kids do
+                    if kids[j] ~= kid and not relation_deleted(graph, kid, kids[j])
+                        and not link_removed(graph, family_link_key("sibling", kid, kids[j])) then
+                        if #parents == 0 and not fam.husb and not fam.wife then
+                            link(index.sibling_records, kid, kids[j], fam_id)
+                            link(index.sibling_records, kids[j], kid, fam_id)
+                        end
+                        link(index.siblings, kid, kids[j], fam_id)
+                        link(index.siblings, kids[j], kid, fam_id)
+                    end
+                end
+            end
+        end
+    end
+    return index
+end
+
+-- How many parents two people share, and whether that makes them half-siblings: one
+-- shared parent while each has another, different parent on record. With an unknown
+-- parent on either side, they stay plain siblings.
+local function shared_parents(index, a, b)
+    local parents_a, parents_b = index.parents[a] or {}, index.parents[b] or {}
+    local count_a, count_b, shared = 0, 0, 0
+    for id in pairs(parents_a) do
+        count_a = count_a + 1
+        if parents_b[id] then shared = shared + 1 end
+    end
+    for _ in pairs(parents_b) do count_b = count_b + 1 end
+    return shared, shared == 1 and count_a >= 2 and count_b >= 2
+end
+
+-- Every blood relative in range, as other_id -> { role, fam_id, derived }.
+-- `derived` marks a link deduced from the tree rather than stored between the two people.
+function SeriesGraph:bloodRelatives(index, person_id)
+    local best = {}
+    local function consider(id, up, down)
+        if id == person_id then return end
+        local known = best[id]
+        if not known or up + down < known.up + known.down then
+            best[id] = { up = up, down = down }
+        end
+    end
+    -- Breadth-first, so each branch member is met at its shortest distance.
+    local function descend(from_id, up, down)
+        local seen, level = { [from_id] = true }, { from_id }
+        while #level > 0 do
+            local next_level = {}
+            for _, id in ipairs(level) do
+                consider(id, up, down)
+                if down < KIN_MAX_DOWN and up + down < KIN_MAX_STEPS then
+                    for child_id in pairs(index.children[id] or {}) do
+                        if not seen[child_id] then
+                            seen[child_id] = true
+                            table.insert(next_level, child_id)
+                        end
+                    end
+                end
+            end
+            level, down = next_level, down + 1
+        end
+    end
+
+    local seen, level = { [person_id] = true }, { person_id }
+    for up = 0, KIN_MAX_UP do
+        local next_level = {}
+        for _, id in ipairs(level) do
+            descend(id, up, 0)
+            if up < KIN_MAX_UP then
+                for sibling_id in pairs(index.siblings[id] or {}) do
+                    descend(sibling_id, up + 1, 1)
+                end
+                for parent_id in pairs(index.parents[id] or {}) do
+                    if not seen[parent_id] then
+                        seen[parent_id] = true
+                        table.insert(next_level, parent_id)
+                    end
+                end
+            end
+        end
+        level = next_level
+    end
+
+    local stored = { parent = index.parents, child = index.children, sibling = index.sibling_records }
+    local relatives = {}
+    for id, pos in pairs(best) do
+        local role = kin_role(pos.up, pos.down)
+        local fam_id = stored[role] and stored[role][person_id] and stored[role][person_id][id]
+        if role == "sibling" then
+            local shared, half = shared_parents(index, person_id, id)
+            if half then role = "half_sibling" end
+            -- With a parent in common, being siblings follows from the parent links.
+            if shared > 0 then fam_id = nil end
+        end
+        relatives[id] = { role = role, fam_id = fam_id, derived = not fam_id }
+    end
+    return relatives
+end
+
 -- Build relationship rows purely from stored graph data (families, associations,
 -- pair_labels), keyed by person id. Respects graph.deleted_relationships so a
 -- relationship the user removed never comes back on the next rebuild. This is
@@ -2976,88 +3405,30 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
         table.insert(rows, row)
     end
 
-    local function already_linked(other_id, role)
-        for _, r in ipairs(rows) do
-            if r.other_id == other_id and (not role or r.role == role) then return true end
-        end
-        return false
+    -- One row per blood relative. A link recorded by hand replaces the deduced one, so
+    -- that it can be edited; it only gets a row of its own next to a parent, child or
+    -- sibling record it contradicts.
+    local blood_rows = {}
+    local function emit_blood(row)
+        row.kind = "blood"
+        blood_rows[row.other_id] = blood_rows[row.other_id] or row
+        emit(row)
     end
-
-    -- Families (blood relations) — same model as the website .ged FAM blocks.
-    for _, fam in pairs(graph.families or {}) do
-        if self:isGateVisible(fam.visible_from, ctx) then
-            local husb, wife = fam.husb, fam.wife
-            if husb == person_id and wife and visible_person(wife) then
-                emit({ kind = "blood", role = "spouse", other_id = wife, fam_id = fam.id })
-            elseif wife == person_id and husb and visible_person(husb) then
-                emit({ kind = "blood", role = "spouse", other_id = husb, fam_id = fam.id })
-            end
-
-            local is_parent = familyHasSpouse(fam, person_id)
-            local is_child = familyHasChild(fam, person_id)
-            if is_parent then
-                for _, child in ipairs(fam.children or {}) do
-                    local cid = self:childId(child)
-                    local child_gate = type(child) == "table" and child.visible_from or fam.visible_from
-                    if cid and visible_person(cid) and self:isGateVisible(child_gate, ctx) then
-                        emit({ kind = "blood", role = "child", other_id = cid, fam_id = fam.id })
-                    end
-                end
-            end
-            if is_child then
-                if husb and husb ~= person_id and visible_person(husb) then
-                    emit({ kind = "blood", role = "parent", other_id = husb, fam_id = fam.id })
-                end
-                if wife and wife ~= person_id and visible_person(wife) then
-                    emit({ kind = "blood", role = "parent", other_id = wife, fam_id = fam.id })
-                end
-                for _, child in ipairs(fam.children or {}) do
-                    local cid = self:childId(child)
-                    if cid and cid ~= person_id and visible_person(cid) then
-                        emit({ kind = "blood", role = "sibling", other_id = cid, fam_id = fam.id })
-                    end
-                end
-            end
+    local function emit_stated(role, other_id, asso)
+        local known = blood_rows[other_id]
+        if known and known.derived then
+            known.role, known.note, known.asso, known.derived, known.fam_id = role, asso.note, asso, false, nil
+        elseif not known or known.role ~= role then
+            emit_blood({ role = role, other_id = other_id, note = asso.note, asso = asso, derived = false })
         end
     end
 
-    local function parents_of(id)
-        local parents = {}
-        for _, fam in pairs(graph.families or {}) do
-            if self:isGateVisible(fam.visible_from, ctx) and familyHasChild(fam, id) then
-                if fam.husb and visible_person(fam.husb) then parents[fam.husb] = true end
-                if fam.wife and visible_person(fam.wife) then parents[fam.wife] = true end
-            end
-        end
-        return parents
+    local index = self:buildKinIndex(graph, ctx)
+    for other_id, fam_id in pairs(index.spouses[person_id] or {}) do
+        emit({ kind = "blood", role = "spouse", other_id = other_id, fam_id = fam_id })
     end
-
-    -- Derived blood degrees (grandparent / grandchild) from stored parent chains.
-    for parent_id in pairs(parents_of(person_id)) do
-        for grand_id in pairs(parents_of(parent_id)) do
-            if grand_id ~= person_id and not already_linked(grand_id, "grandparent") then
-                emit({ kind = "blood", role = "grandparent", other_id = grand_id })
-            end
-        end
-    end
-    for _, fam in pairs(graph.families or {}) do
-        if self:isGateVisible(fam.visible_from, ctx) and familyHasSpouse(fam, person_id) then
-            for _, child in ipairs(fam.children or {}) do
-                local cid = self:childId(child)
-                if cid then
-                    for _, grandchild_fam in pairs(graph.families or {}) do
-                        if self:isGateVisible(grandchild_fam.visible_from, ctx) and familyHasSpouse(grandchild_fam, cid) then
-                            for _, grand in ipairs(grandchild_fam.children or {}) do
-                                local gid = self:childId(grand)
-                                if gid and gid ~= person_id and visible_person(gid) and not already_linked(gid, "grandchild") then
-                                    emit({ kind = "blood", role = "grandchild", other_id = gid })
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
+    for other_id, kin in pairs(self:bloodRelatives(index, person_id)) do
+        emit_blood({ role = kin.role, other_id = other_id, fam_id = kin.fam_id, derived = kin.derived })
     end
 
     -- Associations — same model as the website .ged ASSO blocks.
@@ -3071,15 +3442,13 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
 
     local mutual_pairs = {}
     for _, asso in ipairs(graph.associations or {}) do
-        if self:isGateVisible(asso.visible_from, ctx) then
+        if self:isGateVisible(asso.visible_from, ctx)
+            and not link_removed(graph, association_link_key(asso.from, asso.to, asso.rela)) then
             local kinship = kinship_asso_role(asso.rela)
             if asso.from == person_id and visible_person(asso.to) then
-                if kinship == "grandparent" then
-                    emit({ kind = "blood", role = "grandchild", other_id = asso.to, note = asso.note })
-                elseif kinship == "uncle" or kinship == "aunt" then
-                    emit({ kind = "blood", role = "niece", other_id = asso.to, note = asso.note })
-                elseif kinship == "cousin" then
-                    emit({ kind = "blood", role = "cousin", other_id = asso.to, note = asso.note })
+                if kinship then
+                    -- "from" is the uncle/cousin/… of "to", so the other person holds the inverse role.
+                    emit_stated(KINSHIP_INVERSE[kinship], asso.to, asso)
                 else
                     local reverse = reverse_map[tostring(asso.to) .. "|" .. tostring(asso.from)]
                     local mutual = (asso.between_label and present(asso.between_label)) or (reverse and reverse.between_label and present(reverse.between_label))
@@ -3092,6 +3461,7 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                         kind = "asso",
                         role = asso.from_role or asso.rela or "Associated",
                         other_id = asso.to,
+                        asso = asso,
                         note = asso.note,
                         outgoing = true,
                         mutual = mutual,
@@ -3103,12 +3473,8 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                     if mutual then mutual_pairs[tostring(asso.from) .. "|" .. tostring(asso.to)] = true end
                 end
             elseif asso.to == person_id and visible_person(asso.from) then
-                if kinship == "grandparent" then
-                    emit({ kind = "blood", role = "grandparent", other_id = asso.from, note = asso.note })
-                elseif kinship == "uncle" or kinship == "aunt" then
-                    emit({ kind = "blood", role = "uncle", other_id = asso.from, note = asso.note })
-                elseif kinship == "cousin" then
-                    emit({ kind = "blood", role = "cousin", other_id = asso.from, note = asso.note })
+                if kinship then
+                    emit_stated(KINSHIP_INVERSE[KINSHIP_INVERSE[kinship]], asso.from, asso)
                 else
                     local reverse = reverse_map[tostring(asso.to) .. "|" .. tostring(asso.from)]
                     local mutual = (asso.between_label and present(asso.between_label)) or (reverse and reverse.between_label and present(reverse.between_label))
@@ -3130,8 +3496,9 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                         end
                         emit({
                             kind = "asso",
-                            role = asso.to_role or asso.rela or "Associated",
+                            role = asso.from_role or asso.rela or "Associated",
                             other_id = asso.from,
+                            asso = asso,
                             note = asso.note,
                             outgoing = false,
                             mutual = mutual,
@@ -3147,23 +3514,10 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
         end
     end
 
-    -- Sheet order: spouses, parents, children, siblings, then closer blood degrees, then other links.
-    local blood_rank = {
-        spouse = 10,
-        parent = 20,
-        child = 30,
-        sibling = 40,
-        grandparent = 50,
-        grandchild = 60,
-        uncle = 70,
-        aunt = 70,
-        niece = 80,
-        nephew = 80,
-        cousin = 90,
-    }
+    -- Sheet order: parents, siblings, children, spouses, then wider blood degrees, then other links.
     local function relation_rank(row)
         if row.kind == "asso" then return 1000 end
-        return blood_rank[row.role] or 500
+        return BLOOD_RANK[row.role] or 500
     end
     local function other_name(row)
         local other = graph.people[row.other_id]
@@ -3183,8 +3537,310 @@ function SeriesGraph:listRelations(graph, person_id, ctx)
     return self:buildStoredRelationRows(graph, person_id, ctx)
 end
 
+-- Take `child_id` out of the families where `parent_id` is a parent, keeping the other parent.
+local function unlink_parent(self, graph, parent_id, child_id)
+    local removed = false
+    for _, fam in ipairs(self:familyList(graph)) do
+        if familyHasSpouse(fam, parent_id) and familyHasChild(fam, child_id) then
+            local kept, entry = {}, nil
+            for _, child in ipairs(fam.children) do
+                if self:childId(child) == child_id then entry = child else table.insert(kept, child) end
+            end
+            fam.children = kept
+            removed = true
+            local other = (fam.husb == parent_id) and fam.wife or fam.husb
+            if other and other ~= parent_id then
+                self:addFamilyLike(graph, fam, fam.husb == other and other or nil, fam.wife == other and other or nil, { entry })
+            end
+            if #kept == 0 and not (fam.husb and fam.wife) then graph.families[fam.id] = nil end
+        end
+    end
+    return removed
+end
+
+local function unlink_spouses(self, graph, a, b)
+    local removed = false
+    for _, fam in ipairs(self:familyList(graph)) do
+        if fam.husb ~= fam.wife and familyHasSpouse(fam, a) and familyHasSpouse(fam, b) then
+            removed = true
+            if #(fam.children or {}) > 0 then
+                -- Each of them stays a parent of the children.
+                self:addFamilyLike(graph, fam, nil, fam.wife, fam.children)
+                fam.wife = nil
+            else
+                graph.families[fam.id] = nil
+            end
+        end
+    end
+    return removed
+end
+
+-- Sibling-only records link everyone in the group. Part these two and keep the other links.
+local function unlink_siblings(self, graph, a, b)
+    local removed = false
+    for _, fam in ipairs(self:familyList(graph)) do
+        if not fam.husb and not fam.wife and familyHasChild(fam, a) and familyHasChild(fam, b) then
+            removed = true
+            local without_a, without_b = {}, {}
+            for _, child in ipairs(fam.children) do
+                local id = self:childId(child)
+                if id ~= a then table.insert(without_a, child) end
+                if id ~= b then table.insert(without_b, child) end
+            end
+            if #without_a > 1 then
+                fam.children = without_b
+                self:addFamilyLike(graph, fam, nil, nil, without_a)
+            else
+                graph.families[fam.id] = nil
+            end
+        end
+    end
+    return removed
+end
+
+function SeriesGraph:unlinkSiblings(graph, a, b)
+    return unlink_siblings(self, graph, a, b)
+end
+
+-- Take one person out of the graph. Their relatives keep their other links.
+function SeriesGraph:removePerson(graph, person_id)
+    if not graph or not graph.people or not graph.people[person_id] then return false end
+    graph.people[person_id] = nil
+    for id, fam in pairs(graph.families or {}) do
+        local touched = false
+        if fam.husb == person_id then fam.husb = nil touched = true end
+        if fam.wife == person_id then fam.wife = nil touched = true end
+        local kept = {}
+        for _, child in ipairs(fam.children or {}) do
+            if self:childId(child) == person_id then touched = true else table.insert(kept, child) end
+        end
+        fam.children = kept
+        -- One name left on a record links nobody.
+        local members = #kept + (fam.husb and 1 or 0) + (fam.wife and 1 or 0)
+        if touched and members < 2 then graph.families[id] = nil end
+    end
+    local associations = {}
+    for _, asso in ipairs(graph.associations or {}) do
+        if asso.from ~= person_id and asso.to ~= person_id then table.insert(associations, asso) end
+    end
+    graph.associations = associations
+    return true
+end
+
+function SeriesGraph:familyList(graph)
+    local list = {}
+    for id, fam in pairs(graph.families or {}) do
+        fam.id = fam.id or id
+        table.insert(list, fam)
+    end
+    return list
+end
+
+-- A new family recorded at the same point and from the same passage as `source`.
+function SeriesGraph:addFamilyLike(graph, source, husb, wife, children)
+    local copies = {}
+    for _, child in ipairs(children or {}) do
+        if type(child) == "table" then
+            local copy = {}
+            for k, v in pairs(child) do copy[k] = v end
+            copy.visible_from = copy_gate(child.visible_from)
+            child = copy
+        end
+        table.insert(copies, child)
+    end
+    local id = self:nextFamId(graph)
+    graph.families[id] = {
+        id = id, husb = husb, wife = wife, children = copies,
+        quote = source.quote, note = source.note, visible_from = copy_gate(source.visible_from),
+    }
+    return graph.families[id]
+end
+
+-- Remove the one link a recorded row stands for, and remember it so rebuilds do not
+-- bring it back. Deduced rows have no record: their parent and sibling links do.
+-- Returns whether something was removed, and the keys that were remembered.
+function SeriesGraph:removeRelation(graph, person_id, row)
+    if not graph or not person_id or not row or row.derived then return false, {} end
+    local other_id = row.other_id
+    local removed, keys = false, {}
+    if row.asso then
+        local drop = { [association_link_key(row.asso.from, row.asso.to, row.asso.rela)] = true }
+        if row.mutual then
+            -- A mutual link is shown once but may be stored in both directions.
+            for _, asso in ipairs(graph.associations or {}) do
+                if asso.from == row.asso.to and asso.to == row.asso.from and not kinship_asso_role(asso.rela)
+                    and (present(row.asso.between_label) or present(asso.between_label)) then
+                    drop[association_link_key(asso.from, asso.to, asso.rela)] = true
+                end
+            end
+        end
+        local kept = {}
+        for _, asso in ipairs(graph.associations or {}) do
+            local key = association_link_key(asso.from, asso.to, asso.rela)
+            if drop[key] then removed = true else table.insert(kept, asso) end
+        end
+        graph.associations = kept
+        for key in pairs(drop) do table.insert(keys, key) end
+        -- "Rival / Cousin" was put together from two links the books state one by one.
+        local aspects = split_role_aspects(row.asso.rela)
+        if #aspects > 1 then
+            for _, aspect in ipairs(aspects) do
+                table.insert(keys, association_link_key(row.asso.from, row.asso.to, aspect))
+            end
+        end
+    elseif row.role == "spouse" then
+        removed = unlink_spouses(self, graph, person_id, other_id)
+        keys = { family_link_key("spouse", person_id, other_id) }
+    elseif row.role == "parent" then
+        removed = unlink_parent(self, graph, other_id, person_id)
+        keys = { family_link_key("parent", other_id, person_id) }
+    elseif row.role == "child" then
+        removed = unlink_parent(self, graph, person_id, other_id)
+        keys = { family_link_key("parent", person_id, other_id) }
+    elseif row.role == "sibling" then
+        removed = unlink_siblings(self, graph, person_id, other_id)
+        keys = { family_link_key("sibling", person_id, other_id) }
+    end
+    if removed then
+        graph.deleted_relationships = graph.deleted_relationships or {}
+        for _, key in ipairs(keys) do graph.deleted_relationships[key] = true end
+        self:markPairEdited(graph, person_id, other_id)
+    end
+    return removed, keys
+end
+
+-- The reader changed one text of an association. Keeps the two texts for its role, and
+-- the same link as recorded on the other person, in step.
+function SeriesGraph:editAssociation(graph, asso, field, value)
+    local old_key = association_link_key(asso.from, asso.to, asso.rela)
+    local back
+    for _, other in ipairs(graph.associations or {}) do
+        if other.from == asso.to and other.to == asso.from
+            and (not present(asso.to_role) or norm(other.rela) == norm(asso.to_role)) then
+            back = other
+        end
+    end
+    value = present(value) and trim(value) or nil
+    if (field == "rela" or field == "from_role") and value then
+        asso.rela = value
+        if field == "from_role" or present(asso.from_role) then asso.from_role = value end
+        if back and present(back.to_role) then back.to_role = value end
+    elseif field ~= "rela" then
+        asso[field] = value
+        if back and field == "to_role" and value then
+            back.rela, back.from_role = value, value
+        elseif back and (field == "note" or field == "quote" or field == "between_label") then
+            back[field] = value
+        end
+    end
+    local new_key = association_link_key(asso.from, asso.to, asso.rela)
+    if new_key ~= old_key then
+        graph.deleted_relationships = graph.deleted_relationships or {}
+        graph.deleted_relationships[old_key] = true
+        graph.deleted_relationships[new_key] = nil
+    end
+    self:markPairEdited(graph, asso.from, asso.to)
+end
+
+-- Take every link the reader removed out of the graph again. Imports write families
+-- directly, so an older GEDCOM file or the website could otherwise put them back.
+function SeriesGraph:applyRemovals(graph)
+    if not graph or type(graph.deleted_relationships) ~= "table" or next(graph.deleted_relationships) == nil then return end
+    for key, removed in pairs(graph.deleted_relationships) do
+        local a, b, kind = tostring(key):match("^([^|]*)|([^|]*)|?(.*)$")
+        if removed == true and a and graph.people[a] and graph.people[b] then
+            -- Older versions remembered only the pair, meaning every link between them.
+            local all = kind == ""
+            if all or kind == "parent" then unlink_parent(self, graph, a, b) end
+            if all then unlink_parent(self, graph, b, a) end
+            if all or kind == "spouse" then unlink_spouses(self, graph, a, b) end
+            if all or kind == "sibling" then unlink_siblings(self, graph, a, b) end
+        end
+    end
+    local kept = {}
+    for _, asso in ipairs(graph.associations or {}) do
+        if not relation_deleted(graph, asso.from, asso.to)
+            and not link_removed(graph, association_link_key(asso.from, asso.to, asso.rela)) then
+            table.insert(kept, asso)
+        end
+    end
+    graph.associations = kept
+end
+
+-- The reader is stating a link between these two: forget earlier removals between them.
+function SeriesGraph:forgetRemovals(graph, a, b)
+    for key in pairs(graph.deleted_relationships or {}) do
+        local x, y = tostring(key):match("^([^|]*)|([^|]*)")
+        if (x == a and y == b) or (x == b and y == a) then graph.deleted_relationships[key] = nil end
+    end
+end
+
+-- Record a link between two people with `add`, in place of `row` when one is given.
+-- When `add` returns nothing, the graph is left as it was.
+function SeriesGraph:stateRelation(graph, person_id, other_id, row, add)
+    local function copy_table(value)
+        if type(value) ~= "table" then return value end
+        local out = {}
+        for k, v in pairs(value) do out[k] = copy_table(v) end
+        return out
+    end
+    local families, associations = copy_table(graph.families), copy_table(graph.associations)
+    local deleted, next_fam = copy_table(graph.deleted_relationships), graph.next_fam
+    local labels, edited = copy_table(graph.pair_labels), copy_table(graph.edited_pairs)
+    local keys = {}
+    -- Links between these two that were removed before stay removed, except the one stated now.
+    local earlier = {}
+    for key, was_removed in pairs(graph.deleted_relationships or {}) do
+        local a, b, kind = tostring(key):match("^([^|]*)|([^|]*)|(.+)$")
+        if was_removed == true and kind
+            and ((a == person_id and b == other_id) or (a == other_id and b == person_id)) then
+            table.insert(earlier, key)
+        end
+    end
+    if row then
+        local removed
+        removed, keys = self:removeRelation(graph, person_id, row)
+        if not removed then keys = {} end
+    end
+    self:forgetRemovals(graph, person_id, other_id)
+    graph.edited_pairs = graph.edited_pairs or {}
+    graph.edited_pairs.open = pair_key(person_id, other_id)
+    local ok, added = pcall(add)
+    graph.edited_pairs.open = nil
+    if not ok or not added then
+        graph.pair_labels, graph.edited_pairs = labels, edited
+        graph.families, graph.associations = families, associations
+        graph.deleted_relationships, graph.next_fam = deleted, next_fam
+        return false
+    end
+    local present_keys = {}
+    for _, asso in ipairs(graph.associations or {}) do
+        present_keys[association_link_key(asso.from, asso.to, asso.rela)] = true
+    end
+    local index = self:buildKinIndex(graph, { full_book = true })
+    for _, pair in ipairs({ { person_id, other_id }, { other_id, person_id } }) do
+        local a, b = pair[1], pair[2]
+        if (index.children[a] or {})[b] then present_keys[family_link_key("parent", a, b)] = true end
+        if (index.spouses[a] or {})[b] then present_keys[family_link_key("spouse", a, b)] = true end
+        if (index.sibling_records[a] or {})[b] then present_keys[family_link_key("sibling", a, b)] = true end
+    end
+    local shown_siblings = (index.siblings[person_id] or {})[other_id] ~= nil
+    for _, key in ipairs(earlier) do
+        if not (shown_siblings and key == family_link_key("sibling", person_id, other_id)) then table.insert(keys, key) end
+    end
+    self:markPairEdited(graph, person_id, other_id)
+    for _, key in ipairs(keys) do
+        if not present_keys[key] then
+            graph.deleted_relationships = graph.deleted_relationships or {}
+            graph.deleted_relationships[key] = true
+        end
+    end
+    return true
+end
+
 function SeriesGraph:snapshotAt(graph, ctx)
     ctx = ctx or {}
+    self:applyRemovals(graph)
     if ctx.language then graph.pair_language = ctx.language end
     self:relocalizeRelationLabels(graph, self:relationLanguage(graph, ctx))
     self:normalizeAssociations(graph)
@@ -3243,6 +3899,7 @@ function SeriesGraph:snapshotAt(graph, ctx)
             })
         end
     end
+    snap.deleted_relationships = graph.deleted_relationships
     snap.pair_labels = {}
     for _, entry in pairs(graph.pair_labels or {}) do
         if type(entry) == "table" and snap.people[entry.a] and snap.people[entry.b] then
@@ -3546,9 +4203,11 @@ function SeriesGraph:importParsedGedcom(graph, parsed, ctx)
             local chapter = (first_seen.families and first_seen.families[fid]) or default_chapter
             local gate = gate_from_ctx(ctx, chapter)
             local existing
+            local sibling_key = self:siblingGroupKey({ husb = husb, wife = wife, children = children })
             for _, fam in pairs(graph.families or {}) do
                 if fam.gedcom_id == fid then existing = fam; break end
-                if husb and wife and ((fam.husb == husb and fam.wife == wife) or (fam.husb == wife and fam.wife == husb)) then
+                if sibling_key and self:siblingGroupKey(fam) == sibling_key then existing = fam; break end
+                if (husb or wife) and ((fam.husb == husb and fam.wife == wife) or (fam.husb == wife and fam.wife == husb)) then
                     existing = fam
                     break
                 end
@@ -3622,6 +4281,7 @@ function SeriesGraph:importParsedGedcom(graph, parsed, ctx)
 
     self:normalizeAssociations(graph)
     graph.imported_gedcom = parsed.path or graph.imported_gedcom
+    self:applyRemovals(graph)
     return graph, stats
 end
 

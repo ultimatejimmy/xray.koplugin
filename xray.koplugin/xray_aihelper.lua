@@ -456,6 +456,22 @@ function AIHelper:relationLanguageInstruction()
         "- Do not write relation labels in English unless the output language is English.",
         "- Do not copy English example words such as Ally, Rival, Mentor, Servant, Uncle, Aunt, or Grandparent into the JSON.",
         "- FAM `type` stays a machine code: spouse, parent, child, sibling, grandparent, grandchild, uncle, aunt, niece, nephew, cousin.",
+        self:kinshipRulesInstruction(),
+    }, "\n")
+end
+
+-- Sent with every request that can return relations.
+function AIHelper:kinshipRulesInstruction()
+    return table.concat({
+        "BLOOD RELATIVES AND RELATIVES BY MARRIAGE (CRITICAL):",
+        "- parent, child, and sibling mean blood only. Use them only when the text shows that the person was born of that parent, or that both people were born of the same parent.",
+        "- Mother-in-law, father-in-law, son-in-law, daughter-in-law, brother-in-law, and sister-in-law are NOT blood. Always return them as kind=ASSO, type=asso, with `from_role` and `to_role` naming the exact in-law role of each person in the output language. Do the same for step-parents and stepchildren.",
+        "- Example: {\"kind\":\"ASSO\",\"type\":\"asso\",\"from\":\"Wife's mother\",\"to\":\"Husband\",\"from_role\":\"mother-in-law\",\"to_role\":\"son-in-law\"} (roles written in the output language).",
+        "- People, especially in medieval and historical settings, often call a mother-in-law 'mother', a father-in-law 'father', a brother-in-law 'brother', or a sister-in-law 'sister'. Allies, clergy, and sovereigns also say 'brother', 'father', 'son', or 'cousin' as a courtesy. A form of address is never proof of blood.",
+        "- Before returning parent, child, or sibling, check both people's known spouses. If the link exists only through a marriage, it is an in-law link.",
+        "- A marriage links only the two spouses (FAM spouse). Never make a wife's parents, brothers, or sisters the blood relatives of her husband, or a husband's those of his wife. Spouses are never siblings.",
+        "- Return only the parent the text states. Do not add that parent's spouse as the other parent unless the text says so: a child may come from another marriage or from outside marriage.",
+        "- If you cannot tell whether a link is by blood or by marriage, do not return a FAM link.",
     }, "\n")
 end
 
@@ -2735,6 +2751,7 @@ function AIHelper:mentionCorrectionPrompt(selected, rejected_name, context_text,
         "Fill the sheet from this passage: role, description, gender, occupation, age, birth if stated, and relations this passage establishes.",
         "If the passage or reader hint gives an age at the story date, birth_date must match that age at the story date (use ABT YYYY only when the year is estimated).",
         "Relations use the same shape as chapter analysis: kind FAM or ASSO, from, to, rela, reciprocal, label, note, quote.",
+        self:kinshipRulesInstruction(),
         "Known people:",
         known,
         "PASSAGE:",

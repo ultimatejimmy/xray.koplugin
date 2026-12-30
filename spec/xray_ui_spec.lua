@@ -5,6 +5,93 @@ local xray_ui = require("xray_ui")
 describe("xray_ui", function()
     local plugin
 
+    it("compiles every submodule it mixes in", function()
+        -- safeRequireSubModule tolerates a broken file, which silently drops its methods.
+        local f = io.open("xray.koplugin/xray_ui.lua", "r")
+        local source = f:read("*a")
+        f:close()
+        local count = 0
+        for name in source:gmatch('\nsafeRequireSubModule%("([%w_]+)"%)') do
+            count = count + 1
+            local chunk, err = loadfile("xray.koplugin/" .. name .. ".lua")
+            if not chunk then error(err) end
+        end
+        assert.is_true(count > 0)
+    end)
+
+    it("exposes the series graph accessors showCharacters depends on", function()
+        assert.are.equal("function", type(xray_ui.getSeriesGraphStore))
+        assert.are.equal("function", type(xray_ui.getSeriesGraphContext))
+    end)
+
+    it("opens a relative's sheet from the series graph when the book does not list them", function()
+        plugin = createMockPlugin()
+        for k, v in pairs(xray_ui) do plugin[k] = v end
+        local store = require("xray_series_graph"):new()
+        local graph = store:emptyGraph("rois", "Rois")
+        graph.people = {
+            I1 = { id = "I1", name = "Clémence" },
+            I2 = { id = "I2", name = "Louis X", description = "Roi", residence = "Paris", aliases = { "Le Roi" },
+                states = { { book_index = 5, description = "Mort" } } },
+        }
+        graph.families = { F1 = { id = "F1", husb = "I2", wife = "I1", children = {} } }
+        plugin.characters = { { name = "Clémence" }, { name = "Philippe", aliases = { "Le Roi" } }, { name = "Jean", aliases = { "Le Roi" } } }
+        plugin.ensureSeriesGraphPerson = function() return graph.people.I1, graph, { book_index = 4, slug = "rois" }, store end
+        local opened
+        plugin.showCharacterDetails = function(_, character) opened = character end
+        plugin:showCharacterRelationships(plugin.characters[1], {})
+        local items = plugin.active_graph_menu.args.item_table
+        assert.is_false(items[1].select_enabled)
+        items[2].callback()
+        assert.are.equal("Louis X", opened.name)
+        assert.are.equal("Roi", opened.description)
+        assert.are.equal("I2", opened.graph_id)
+        assert.are.equal("series_graph", opened.source)
+    end)
+
+    it("separates recorded links from deduced ones, which only explain themselves", function()
+        plugin = createMockPlugin()
+        for k, v in pairs(xray_ui) do plugin[k] = v end
+        local store = require("xray_series_graph"):new()
+        store.save = function() return true end
+        local graph = store:emptyGraph("rois", "Rois")
+        for _, id in ipairs({ "ego", "father", "grandpa", "friend" }) do graph.people[id] = { id = id, name = id } end
+        graph.families = {
+            F1 = { id = "F1", husb = "father", children = { "ego" } },
+            F2 = { id = "F2", husb = "grandpa", children = { "father" } },
+        }
+        graph.associations = { { from = "friend", to = "ego", rela = "Ally" } }
+        plugin.ensureSeriesGraphPerson = function() return graph.people.ego, graph, { full_book = true, slug = "rois" }, store end
+        plugin:showCharacterRelationships({ name = "ego" }, {})
+        local headers, links = 0, {}
+        for _, item in ipairs(plugin.active_graph_menu.args.item_table) do
+            if item.select_enabled == false then headers = headers + 1
+            elseif item.hold_callback then table.insert(links, item) end
+        end
+        assert.are.equal(3, headers)
+        assert.are.equal(3, #links)
+        links[1].hold_callback()
+        assert.are.equal("ButtonDialog", _G.ui_tracker.last_shown.type)
+        links[2].hold_callback()
+        assert.are.equal("InfoMessage", _G.ui_tracker.last_shown.type)
+    end)
+
+    it("offers Relationships on the bottom sheet of a graph-only character", function()
+        plugin = createMockPlugin()
+        for k, v in pairs(xray_ui) do plugin[k] = v end
+        plugin.characters = { { name = "Alice" } }
+        local function has_button(entity)
+            plugin:showBottomPopup(entity, { source = "menu" })
+            for _, button in ipairs(_G.ui_tracker.last_shown.active_button_defs or {}) do
+                if button.label:lower():find("relationships") then return true end
+            end
+            return false
+        end
+        assert.is_true(has_button({ id = "I1", graph_id = "I1", name = "Bob", source = "series_graph" }))
+        assert.is_true(has_button({ name = "Alice" }))
+        assert.is_false(has_button({ name = "Paris" }))
+    end)
+
     before_each(function()
         plugin = createMockPlugin()
         -- Mix in UI methods
@@ -596,7 +683,7 @@ describe("xray_ui", function()
         end)
     end)
 
-    describe("clearCache and clearSeriesCache", function()
+    describe("clearCache", function()
         it("should reset all in-memory tables and flags on clearCache", function()
             plugin.characters = { { name = "Vin" } }
             plugin.locations = { { name = "Luthadel" } }
@@ -632,28 +719,6 @@ describe("xray_ui", function()
             assert.are.same({}, plugin.book_data)
         end)
 
-        it("should clear series cache file and flags on clearSeriesCache", function()
-            plugin.series_manager = {
-                detectSeries = function()
-                    return { name = "Mistborn", index = 2, slug = "mistborn" }
-                end,
-                getSeriesCachePath = function(self_sm, slug)
-                    return "/tmp/koreader/settings/xray/series/mistborn.lua"
-                end
-            }
-            plugin.book_data = {
-                series_context_loaded = true,
-                series_context_dismissed = true,
-                series_slug = "mistborn"
-            }
-            plugin.series_context_loaded = true
-
-            plugin:clearSeriesCache()
-
-            assert.is_false(plugin.series_context_loaded)
-            assert.is_nil(plugin.book_data.series_context_loaded)
-            assert.is_nil(plugin.book_data.series_context_dismissed)
-        end)
     end)
 
     describe("scanBookForUnits", function()
@@ -2999,9 +3064,31 @@ describe("xray_ui", function()
             plugin.confirmDeleteEntry = nil
         end)
 
-        it("is not offered when opened from the page text", function()
-            local labels = openPopup("in_text")
-            assert.is_nil(labels[deleteLabel()])
+        it("is offered when opened from the page text too", function()
+            local labels, item = openPopup("in_text")
+            assert.is_not_nil(labels[deleteLabel()])
+            local asked
+            plugin.confirmDeleteEntry = function(_, entity) asked = entity end
+            labels[deleteLabel()]()
+            assert.are.equal(item, asked)
+            plugin.confirmDeleteEntry = nil
+        end)
+
+        it("is offered for places, terms and people known only from the series graph", function()
+            plugin.ai_helper = { settings = { ui_popup_intext = true, ui_popup_menu = true } }
+            plugin.characters, plugin.historical_figures = {}, {}
+            plugin.locations = { { name = "Vincennes", description = "Château" } }
+            plugin.terms = { { name = "Hutin", definition = "Querelleur" } }
+            plugin.book_data = { locations = plugin.locations, terms = plugin.terms }
+            for _, entity in ipairs({ plugin.locations[1], plugin.terms[1],
+                { id = "I1", graph_id = "I1", name = "Bob", source = "series_graph" } }) do
+                plugin:showBottomPopup(entity, { source = "in_text" })
+                local found = false
+                for _, def in ipairs(plugin.active_details_dialog.active_button_defs) do
+                    if def.label == deleteLabel() then found = true end
+                end
+                assert.is_true(found)
+            end
         end)
     end)
 

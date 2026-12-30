@@ -1044,12 +1044,48 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
 
     local changed = is_new_cache
 
+    -- A slot number says nothing about whose data it holds: books get renumbered. Only the
+    -- same book may inherit what is already in the slot.
+    local VolumeStore = require(plugin_path .. "xray_volume_store")
+    local slot, slot_path = cache_data.books[index], cache_data.book_paths[index]
+    local same_book = false
+    if slot then
+        if slot_path and book_path and book_path ~= "" then
+            same_book = slot_path == book_path
+        elseif slot.title and title then
+            same_book = slot.title:lower() == title:lower()
+        else
+            same_book = true
+        end
+        if not same_book then
+            logger.info("SeriesManager: slot " .. tostring(index) .. " held another book, not reusing its data")
+            -- Its analysis must survive losing the slot.
+            if slot_path and SeriesManager.hasBookEntities(slot) and not VolumeStore.meta(slot_path) then
+                local entry = VolumeStore.fromSeriesEntry(slot, slug, index)
+                if entry then require(plugin_path .. "xray_cachemanager"):new():saveVolume(slot_path, entry) end
+            end
+        end
+    end
+
     -- Later books need to know what was deleted here, but not the deleted text
     local deleted = {}
     for _, tomb in ipairs(book_data.deleted_entities or {}) do
         local aliases = {}
         for _, a in ipairs(tomb.aliases or {}) do table.insert(aliases, a) end
         table.insert(deleted, { category = tomb.category, name = tomb.name, aliases = aliases })
+    end
+    if not SeriesManager.hasBookEntities(book_data) and #deleted == 0 and book_path and book_path ~= "" then
+        -- Nothing in hand for this book: use its permanent record when it has one.
+        local record = VolumeStore.load(book_path)
+        if record and SeriesManager.hasBookEntities(record.data) then
+            local filled = {}
+            for k, v in pairs(book_data) do filled[k] = v end
+            for _, k in ipairs({ "characters", "locations", "terms", "timeline", "timeline_summarized" }) do
+                filled[k] = record.data[k]
+            end
+            filled.source = "local_xray"
+            book_data = filled
+        end
     end
     local has_new_entities = SeriesManager.hasBookEntities(book_data) or #deleted > 0
     local prev_matching_entry = nil
@@ -1084,7 +1120,7 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
         end
     end
 
-    local existing_entry = cache_data.books[index] or prev_matching_entry
+    local existing_entry = (same_book and cache_data.books[index]) or prev_matching_entry
     local characters = filterCurrentOnly(book_data.characters)
     local locations = filterCurrentOnly(book_data.locations)
     local terms = filterCurrentOnly(book_data.terms)
@@ -1120,7 +1156,8 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
         deleted_entities = #deleted > 0 and deleted or nil,
     }
 
-    if not existing_entry or not deepEqual(existing_entry, new_entry) then
+    -- A book that moved here is written even when its data did not change: its old slot is gone.
+    if not same_book or not deepEqual(cache_data.books[index], new_entry) then
         cache_data.books[index] = new_entry
         changed = true
     end

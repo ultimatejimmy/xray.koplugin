@@ -345,7 +345,7 @@ describe("xray_series_graph", function()
         assert.are.equal(3, n)
     end)
 
-    it("lists spouses, then children, then parents, then other blood degrees, then other links", function()
+    it("lists parents, then siblings, then children, then spouses, then other links", function()
         local graph = store:emptyGraph(slug, "Les Rois maudits")
         store:feedFromBook(graph, {
             characters = {
@@ -377,25 +377,382 @@ describe("xray_series_graph", function()
         for _, row in ipairs(rels) do
             table.insert(roles, row.role)
         end
-        assert.are.equal("spouse", roles[1])
-        assert.are.equal("child", roles[2])
-        assert.are.equal("parent", roles[3])
-        local seen_parent = false
-        local seen_sibling = false
-        local seen_asso = false
-        for _, role in ipairs(roles) do
-            if role == "parent" then seen_parent = true end
-            if role == "sibling" then
-                assert.is_true(seen_parent)
-                seen_sibling = true
+        assert.are.equal("parent,sibling,sibling,child,spouse,Rival", table.concat(roles, ","))
+    end)
+
+    describe("two people sharing a first name", function()
+        local graph
+        local function names(id, role)
+            local out = {}
+            for _, r in ipairs(store:listRelations(graph, id, { full_book = true })) do
+                if r.role == role then table.insert(out, r.other_id) end
             end
-            if role == "Rival" then
-                assert.is_true(seen_sibling)
-                seen_asso = true
-            end
+            table.sort(out)
+            return table.concat(out, ",")
         end
-        assert.is_true(seen_asso)
-        assert.are.equal("Rival", roles[#roles])
+        before_each(function()
+            graph = store:emptyGraph(slug, "Les Rois maudits")
+            for _, id in ipairs({ "charles", "clemence", "beatrice_hongrie", "beatrice_hirson", "mahaut_hirson" }) do
+                graph.people[id] = { id = id, name = id, aliases = {} }
+            end
+            store:addParentChild(graph, "charles", "clemence", {})
+            store:addParentChild(graph, "charles", "beatrice_hongrie", {})
+        end)
+
+        it("does not give a sibling's parents to someone, even after a mix-up", function()
+            -- The AI takes one Béatrice for the other once.
+            store:addSibling(graph, "mahaut_hirson", "beatrice_hongrie", {})
+            store:addSibling(graph, "mahaut_hirson", "beatrice_hirson", {})
+            assert.are.equal("", names("mahaut_hirson", "parent"))
+            assert.are.equal("", names("beatrice_hirson", "parent"))
+            assert.are.equal("beatrice_hongrie", names("clemence", "sibling"))
+            assert.are.equal("", names("beatrice_hirson", "uncle"))
+            -- Removing the one wrong link undoes the whole mix-up.
+            for _, r in ipairs(store:listRelations(graph, "mahaut_hirson", { full_book = true })) do
+                if r.other_id == "beatrice_hongrie" then assert.is_true(store:removeRelation(graph, "mahaut_hirson", r)) end
+            end
+            assert.are.equal("beatrice_hirson", names("mahaut_hirson", "sibling"))
+        end)
+
+        it("exports the same siblings as it lists", function()
+            store:addSibling(graph, "mahaut_hirson", "beatrice_hirson", {})
+            local snap = store:snapshotAt(graph, { full_book = true })
+            for _, fam in pairs(snap.families) do
+                for _, a in ipairs(fam.children) do
+                    for _, b in ipairs(fam.children) do
+                        local x, y = store:childId(a), store:childId(b)
+                        if x ~= y then assert.truthy(names(x, "sibling"):find(y, 1, true)) end
+                    end
+                end
+            end
+        end)
+
+        it("reads sheets of two people with the same first name", function()
+            graph.people.beatrice_hongrie.name, graph.people.beatrice_hirson.name = "Béatrice de Hongrie", "Béatrice d'Hirson"
+            local ok, err = pcall(function()
+                return store:harvestCacheKinship(graph, {
+                    { name = "Béatrice de Hongrie", description = "Sœur de Clémence." },
+                    { name = "Béatrice d'Hirson", description = "Nièce de Thierry." },
+                }, { full_book = true })
+            end)
+            if not ok then error(err) end
+        end)
+    end)
+
+    describe("relatives by marriage", function()
+        local graph
+        local function merge(...)
+            return store:mergeAnalyzedRelations(graph, { relations = { ... } }, { full_book = true, language = "fr" })
+        end
+        local function row(id, other)
+            local found = {}
+            for _, r in ipairs(store:listRelations(graph, id, { full_book = true })) do
+                if r.other_id == other then table.insert(found, r.kind .. ":" .. r.role) end
+            end
+            table.sort(found)
+            return table.concat(found, ",")
+        end
+        before_each(function()
+            graph = store:emptyGraph(slug, "Les Rois maudits")
+            for id, sex in pairs({ louis = "M", marguerite = "F", philippe = "M", mother = "F", eudes = "M", kid = "F" }) do
+                graph.people[id] = { id = id, name = id, sex = sex, aliases = {} }
+            end
+            merge({ kind = "FAM", type = "spouse", from = "louis", to = "marguerite" },
+                { kind = "FAM", type = "parent", from = "mother", to = "marguerite" },
+                { kind = "FAM", type = "sibling", from = "louis", to = "philippe" },
+                { kind = "FAM", type = "sibling", from = "marguerite", to = "eudes" })
+        end)
+
+        it("stores an in-law as an association, whichever field names it", function()
+            merge({ kind = "FAM", type = "mother_in_law", from = "mother", to = "louis" })
+            assert.are.equal("asso:Belle-mère,asso:Gendre", row("louis", "mother"))
+            local plugin, said = { loc = { t = function(_, key) return key end } }, {}
+            local sentence = require("xray_graph_ui").relationSentence
+            for _, r in ipairs(store:listRelations(graph, "louis", { full_book = true })) do
+                if r.other_id == "mother" then said[sentence(plugin, graph.people.louis, graph.people.mother, r)] = true end
+            end
+            assert.is_true(said["louis is gendre of mother"])
+            assert.is_true(said["mother is belle-mère of louis"])
+            merge({ kind = "FAM", type = "sibling", rela = "beau-frère", from = "eudes", to = "louis" })
+            assert.are.equal("asso:beau-frère", row("louis", "eudes"):lower())
+        end)
+
+        it("does not take 'mother' or 'brother' as blood when a marriage explains it", function()
+            merge({ kind = "FAM", type = "parent", from = "mother", to = "louis" },
+                { kind = "FAM", type = "child", from = "louis", to = "mother" },
+                { kind = "FAM", type = "sibling", from = "louis", to = "eudes" },
+                { kind = "FAM", type = "sibling", from = "philippe", to = "marguerite" })
+            assert.are.equal("asso:Belle-mère,asso:Gendre", row("louis", "mother"))
+            assert.is_nil(row("louis", "eudes"):find("blood", 1, true))
+            assert.is_nil(row("philippe", "marguerite"):find("blood", 1, true))
+            assert.are.equal("blood:parent", row("marguerite", "mother"))
+            assert.are.equal("blood:sibling", row("louis", "philippe"))
+        end)
+
+        it("never keeps spouses as siblings, in whichever order the links arrive", function()
+            merge({ kind = "FAM", type = "sibling", from = "louis", to = "marguerite" })
+            assert.are.equal("blood:spouse", row("louis", "marguerite"))
+            merge({ kind = "FAM", type = "sibling", from = "philippe", to = "kid" })
+            merge({ kind = "FAM", type = "spouse", from = "philippe", to = "kid" })
+            assert.are.equal("blood:spouse", row("philippe", "kid"))
+        end)
+
+        it("does not turn an unknown family type into a marriage", function()
+            merge({ kind = "FAM", type = "godfather", from = "eudes", to = "kid" })
+            assert.is_nil(row("kid", "eudes"):find("spouse", 1, true))
+        end)
+
+        it("gives a child only the parents the text names", function()
+            merge({ kind = "FAM", type = "parent", from = "louis", to = "kid" })
+            assert.are.equal("blood:child", row("louis", "kid"))
+            assert.are.equal("", row("marguerite", "kid"))
+            merge({ kind = "FAM", type = "parent", from = "marguerite", to = "kid" })
+            assert.are.equal("blood:child", row("marguerite", "kid"))
+            assert.are.equal("blood:parent", row("kid", "louis"))
+        end)
+
+        it("recognizes in-law words and leaves blood words alone", function()
+            local Labels = require("xray_relation_labels")
+            for text, kind in pairs({ ["Belle-sœur"] = "sibling", ["beaux-frères"] = "sibling", ["son-in-law"] = "child",
+                ["Suegra"] = "parent", ["bru"] = "child", ["Schwägerin"] = "sibling" }) do
+                assert.are.equal(kind, Labels.inLawKind(text))
+            end
+            for _, text in ipairs({ "frère", "mère", "Bruno", "belle amie", "brother", "grand-père" }) do
+                assert.is_nil(Labels.inLawKind(text))
+            end
+        end)
+    end)
+
+    it("keeps a confirmed merge when another volume lists the old name on its own", function()
+        local graph = store:emptyGraph(slug, "Les Rois maudits")
+        store:feedFromBook(graph, { characters = { { name = "Hugues de Bouville" } } }, { book_index = 3 })
+        local hugues = store:findPersonByName(graph, "Hugues de Bouville")
+        store:confirmSamePerson(graph, hugues.id, "Messire de Bouville")
+        for _ = 1, 2 do
+            store:feedFromBook(graph, { characters = { { name = "Messire de Bouville" } } }, { book_index = 2 })
+            store:feedFromBook(graph, { characters = { { name = "Hugues de Bouville" } } }, { book_index = 3 })
+        end
+        local count = 0
+        for _ in pairs(graph.people) do count = count + 1 end
+        assert.are.equal(1, count)
+        assert.are.equal("Hugues de Bouville", graph.people[hugues.id].name)
+    end)
+
+    describe("blood relatives", function()
+        local function graph_of(families, associations)
+            local graph = store:emptyGraph(slug, "Les Rois maudits")
+            graph.associations = associations or {}
+            for i, fam in ipairs(families) do
+                fam.id = "F" .. i
+                graph.families[fam.id] = fam
+                for _, id in ipairs({ fam.husb or false, fam.wife or false }) do
+                    if id then graph.people[id] = graph.people[id] or { id = id, name = id } end
+                end
+                for _, child in ipairs(fam.children or {}) do
+                    local id = store:childId(child)
+                    graph.people[id] = graph.people[id] or { id = id, name = id }
+                end
+            end
+            return graph
+        end
+        local function roles_of(graph, id, ctx)
+            local roles, count = {}, 0
+            for _, row in ipairs(store:listRelations(graph, id, ctx or { full_book = true })) do
+                assert.is_nil(roles[row.other_id])
+                roles[row.other_id] = row.role
+                count = count + 1
+            end
+            return roles, count
+        end
+
+        it("deduces the wider family from parent and sibling links", function()
+            local graph = graph_of({
+                { husb = "greatgrandpa", children = { "grandpa", "greatuncle" } },
+                { husb = "grandpa", wife = "grandma", children = { "father", "uncle" } },
+                { husb = "father", wife = "mother", children = { "ego", "sister" } },
+                { husb = "father", wife = "stepmother", children = { "half" } },
+                { husb = "uncle", children = { "cousin" } },
+                { husb = "cousin", children = { "distant" } },
+                { wife = "sister", children = { "niece" } },
+                -- Only a sibling record, with no parents.
+                { children = { "mother", "aunt" } },
+            })
+            local roles = roles_of(graph, "ego")
+            assert.are.equal("parent", roles.father)
+            assert.are.equal("sibling", roles.sister)
+            assert.are.equal("half_sibling", roles.half)
+            assert.are.equal("grandparent", roles.grandma)
+            assert.are.equal("great_grandparent", roles.greatgrandpa)
+            assert.are.equal("uncle", roles.uncle)
+            assert.are.equal("uncle", roles.aunt)
+            assert.are.equal("great_uncle", roles.greatuncle)
+            assert.are.equal("cousin", roles.cousin)
+            assert.are.equal("distant_cousin", roles.distant)
+            assert.are.equal("niece", roles.niece)
+            assert.is_nil(roles.stepmother)
+            assert.are.equal("great_grandchild", roles_of(graph, "greatgrandpa").ego)
+            assert.are.equal("great_niece", roles_of(graph, "greatuncle").ego)
+        end)
+
+        it("lists a relative once when families repeat or an association restates the link", function()
+            local graph = graph_of({
+                { husb = "father", children = { "ego" } },
+                { husb = "father", wife = "mother", children = { "ego" } },
+                { children = { "father", "uncle" } },
+            }, {
+                { from = "uncle", to = "ego", rela = "Uncle" },
+            })
+            local roles, count = roles_of(graph, "ego")
+            assert.are.equal(3, count)
+            assert.are.equal("uncle", roles.uncle)
+        end)
+
+        it("merges repeated sibling-only families and does not add them again on import", function()
+            local graph = graph_of({
+                { children = { { id = "a", visible_from = { book_index = 4 } }, "b" }, visible_from = { book_index = 4 } },
+                { children = { "b", { id = "a", visible_from = { book_index = 1 } } }, visible_from = { book_index = 1 } },
+                { children = { "a", "b", "c" } },
+            })
+            local function count()
+                local n = 0
+                for _ in pairs(graph.families) do n = n + 1 end
+                return n
+            end
+            assert.are.equal(1, store:collapseDuplicateFamilies(graph))
+            assert.are.equal(2, count())
+            assert.are.equal(1, graph.families.F1.visible_from.book_index)
+            assert.are.equal("sibling", roles_of(graph, "a", { book_index = 1 }).b)
+            store:importParsedGedcom(graph, {
+                people = { P1 = { id = "P1", name = "a" }, P2 = { id = "P2", name = "b" } },
+                families = { X9 = { id = "X9", children = { { id = "P1" }, { id = "P2" } } } },
+            }, { book_index = 4, import_chapter = 1 })
+            assert.are.equal(2, count())
+        end)
+
+        local function remove(graph, id, other_id, role)
+            for _, row in ipairs(store:listRelations(graph, id, { full_book = true })) do
+                if row.other_id == other_id and row.role == role then
+                    return store:removeRelation(graph, id, row)
+                end
+            end
+            error("no " .. role .. " row for " .. other_id)
+        end
+
+        it("removes a wrong parent for good, keeping the other parent and the marriage", function()
+            local graph = graph_of({ { husb = "louis", wife = "clemence", children = { "eudeline", "jean" } } })
+            assert.is_true(remove(graph, "clemence", "eudeline", "child"))
+            assert.is_nil(roles_of(graph, "clemence").eudeline)
+            assert.are.equal("child", roles_of(graph, "louis").eudeline)
+            assert.are.equal("child", roles_of(graph, "clemence").jean)
+            assert.are.equal("spouse", roles_of(graph, "clemence").louis)
+            -- The next rebuild merges the same relations from the book caches again.
+            store:mergeAnalyzedRelations(graph, { relations = {
+                { kind = "FAM", type = "parent", from = "clemence", to = "eudeline" },
+                { kind = "FAM", type = "child", from = "eudeline", to = "clemence" },
+                { kind = "FAM", type = "parent", from = "louis", to = "eudeline" },
+            } }, { full_book = true })
+            assert.is_nil(roles_of(graph, "clemence").eudeline)
+            assert.are.equal("child", roles_of(graph, "louis").eudeline)
+        end)
+
+        it("keeps a removed link out of the file when an older GEDCOM is imported", function()
+            local graph = graph_of({ { husb = "louis", wife = "clemence", children = { "eudeline", "jean" } } },
+                { { from = "jean", to = "louis", rela = "Rival" } })
+            assert.is_true(remove(graph, "clemence", "eudeline", "child"))
+            assert.is_true(remove(graph, "louis", "jean", "Rival"))
+            store:importParsedGedcom(graph, {
+                people = { P1 = { id = "P1", name = "louis" }, P2 = { id = "P2", name = "clemence" },
+                    P3 = { id = "P3", name = "eudeline" }, P4 = { id = "P4", name = "jean" } },
+                families = { X1 = { id = "X1", husb = "P1", wife = "P2", children = { { id = "P3" }, { id = "P4" } } } },
+                associations = { { from = "P4", to = "P1", rela = "Rival" } },
+            }, { book_index = 4, import_chapter = 1 })
+            for _, fam in pairs(graph.families) do
+                if fam.wife == "clemence" then
+                    for _, child in ipairs(fam.children) do assert.are_not.equal("eudeline", store:childId(child)) end
+                end
+            end
+            assert.are.equal(0, #graph.associations)
+            assert.are.equal("child", roles_of(graph, "louis").eudeline)
+            assert.are.equal("child", roles_of(graph, "clemence").jean)
+        end)
+
+        it("removes only the chosen marriage or sibling link", function()
+            local graph = graph_of({
+                { husb = "h", wife = "w", children = { "kid" } },
+                { children = { "a", "b", "c" } },
+            })
+            assert.is_true(remove(graph, "h", "w", "spouse"))
+            assert.is_nil(roles_of(graph, "h").w)
+            assert.are.equal("parent", roles_of(graph, "kid").h)
+            assert.are.equal("parent", roles_of(graph, "kid").w)
+            assert.is_true(remove(graph, "a", "b", "sibling"))
+            assert.is_nil(roles_of(graph, "a").b)
+            assert.are.equal("sibling", roles_of(graph, "a").c)
+            assert.are.equal("sibling", roles_of(graph, "b").c)
+        end)
+
+        it("offers a stated uncle for editing even when the tree also implies it", function()
+            local graph = graph_of({
+                { husb = "father", children = { "ego" } }, { children = { "father", "uncle" } },
+            }, { { from = "uncle", to = "ego", rela = "Oncle" } })
+            local function row()
+                for _, r in ipairs(store:listRelations(graph, "ego", { full_book = true })) do
+                    if r.other_id == "uncle" then return r end
+                end
+            end
+            assert.is_false(row().derived)
+            assert.is_true(store:removeRelation(graph, "ego", row()))
+            assert.is_true(row().derived)
+            assert.is_false((store:removeRelation(graph, "ego", row())))
+        end)
+
+        it("treats siblings with a shared parent as deduced", function()
+            local graph = graph_of({ { husb = "father", children = { "a", "b" } }, { children = { "a", "b" } } })
+            for _, r in ipairs(store:listRelations(graph, "a", { full_book = true })) do
+                if r.role == "sibling" then assert.is_true(r.derived) end
+            end
+        end)
+
+        it("replaces a link, and leaves the graph alone when the new one is impossible", function()
+            local graph = graph_of({ { husb = "a", children = { "b" } }, { husb = "b", children = { "c" } } })
+            local row
+            for _, r in ipairs(store:listRelations(graph, "b", { full_book = true })) do
+                if r.other_id == "c" then row = r end
+            end
+            assert.is_false(store:stateRelation(graph, "b", "c", row, function() return nil end))
+            assert.are.equal("child", roles_of(graph, "b").c)
+            assert.is_true(store:stateRelation(graph, "b", "c", row, function()
+                return store:addSibling(graph, "b", "c", {})
+            end))
+            assert.are.equal("sibling", roles_of(graph, "b").c)
+            -- Stating a removed link again brings it back.
+            assert.is_true(store:stateRelation(graph, "b", "c", nil, function()
+                return store:addParentChild(graph, "b", "c", {})
+            end))
+            assert.are.equal("child", roles_of(graph, "b").c)
+        end)
+
+        it("reads stated kinship from either side", function()
+            local graph = graph_of({ { children = { "a", "b" } }, { children = { "c", "d" } } }, {
+                { from = "a", to = "c", rela = "Niece" },
+                { from = "d", to = "a", rela = "Grandparent" },
+            })
+            assert.are.equal("uncle", roles_of(graph, "a").c)
+            assert.are.equal("niece", roles_of(graph, "c").a)
+            assert.are.equal("grandparent", roles_of(graph, "a").d)
+        end)
+
+        it("does not walk through links the reader has not reached or has deleted", function()
+            local graph = graph_of({
+                { husb = "father", children = { "ego" } },
+                { husb = "grandpa", children = { { id = "father", visible_from = { book_index = 3 } }, "uncle" } },
+            })
+            assert.is_nil(roles_of(graph, "ego", { book_index = 1 }).uncle)
+            assert.are.equal("uncle", roles_of(graph, "ego", { book_index = 4 }).uncle)
+            graph.deleted_relationships = { ["father|ego"] = true }
+            local _, count = roles_of(graph, "ego", { book_index = 4 })
+            assert.are.equal(0, count)
+        end)
     end)
 
     it("merges empty same-name stubs instead of cloning another generation", function()

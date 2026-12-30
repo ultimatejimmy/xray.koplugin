@@ -270,7 +270,7 @@ msgid "companion_pull_updates"
 msgstr "Pull updates from companion"
 
 msgid "companion_auto_pull_menu"
-msgstr "Auto-pull updates"
+msgstr "Pull updates automatically"
 
 msgid "companion_sync_settings"
 msgstr "Live sync settings"
@@ -913,6 +913,186 @@ msgstr "cousin"
 
 msgid "graph_role_cousin_n"
 msgstr "cousin"
+
+msgid "graph_role_ancestor_f"
+msgstr "ancestor"
+
+msgid "graph_role_ancestor_m"
+msgstr "ancestor"
+
+msgid "graph_role_ancestor_n"
+msgstr "ancestor"
+
+msgid "graph_role_descendant_f"
+msgstr "descendant"
+
+msgid "graph_role_descendant_m"
+msgstr "descendant"
+
+msgid "graph_role_descendant_n"
+msgstr "descendant"
+
+msgid "graph_role_distant_cousin_f"
+msgstr "distant cousin"
+
+msgid "graph_role_distant_cousin_m"
+msgstr "distant cousin"
+
+msgid "graph_role_distant_cousin_n"
+msgstr "distant cousin"
+
+msgid "graph_role_distant_relative_f"
+msgstr "distant relative"
+
+msgid "graph_role_distant_relative_m"
+msgstr "distant relative"
+
+msgid "graph_role_distant_relative_n"
+msgstr "distant relative"
+
+msgid "graph_role_great_grandchild_f"
+msgstr "great-granddaughter"
+
+msgid "graph_role_great_grandchild_m"
+msgstr "great-grandson"
+
+msgid "graph_role_great_grandchild_n"
+msgstr "great-grandchild"
+
+msgid "graph_role_great_grandparent_f"
+msgstr "great-grandmother"
+
+msgid "graph_role_great_grandparent_m"
+msgstr "great-grandfather"
+
+msgid "graph_role_great_grandparent_n"
+msgstr "great-grandparent"
+
+msgid "graph_role_great_niece_f"
+msgstr "great-niece"
+
+msgid "graph_role_great_niece_m"
+msgstr "great-nephew"
+
+msgid "graph_role_great_niece_n"
+msgstr "great-niece or great-nephew"
+
+msgid "graph_role_great_uncle_f"
+msgstr "great-aunt"
+
+msgid "graph_role_great_uncle_m"
+msgstr "great-uncle"
+
+msgid "graph_role_great_uncle_n"
+msgstr "great-uncle or great-aunt"
+
+msgid "graph_role_half_sibling_f"
+msgstr "half-sister"
+
+msgid "graph_role_half_sibling_m"
+msgstr "half-brother"
+
+msgid "graph_role_half_sibling_n"
+msgstr "half-sibling"
+
+msgid "graph_deduced_hint"
+msgstr "This link is deduced from recorded parent and sibling links. To change it, change those."
+
+msgid "graph_edit_type"
+msgstr "Change to a family link…"
+
+msgid "graph_section_deduced"
+msgstr "Deduced from the family tree"
+
+msgid "graph_section_family"
+msgstr "Recorded family links (hold to change)"
+
+msgid "graph_section_other"
+msgstr "Other links (hold to change)"
+
+msgid "back"
+msgstr "Back"
+
+msgid "companion_check_every"
+msgstr "Check for updates every:"
+
+msgid "companion_server_address"
+msgstr "Address of the X-Ray Companion server"
+
+msgid "companion_server_menu"
+msgstr "Server address and token…"
+
+msgid "force_scan_continue"
+msgstr "Continue"
+
+msgid "force_scan_cost"
+msgstr "%d chapters, about %d AI requests"
+
+msgid "force_scan_kind_characters"
+msgstr "Characters & relationships"
+
+msgid "force_scan_kind_places"
+msgstr "Places"
+
+msgid "force_scan_kind_terms"
+msgstr "Terms"
+
+msgid "force_scan_menu"
+msgstr "Force AI scan…"
+
+msgid "force_scan_no_new"
+msgstr "No new pages since the last scan."
+
+msgid "force_scan_nothing"
+msgstr "nothing to scan"
+
+msgid "force_scan_pick_one"
+msgstr "Choose at least one thing to scan."
+
+msgid "force_scan_range_current"
+msgstr "Current chapter"
+
+msgid "force_scan_range_new"
+msgstr "Pages read since the last scan"
+
+msgid "force_scan_range_next"
+msgstr "Next chapter"
+
+msgid "force_scan_range_remaining"
+msgstr "All chapters not scanned yet"
+
+msgid "force_scan_what"
+msgstr "What should the AI look for?\n\nThe timeline is updated when everything is selected."
+
+msgid "force_scan_where"
+msgstr "Which pages should it read?\n\nAnything you have not read yet stays hidden."
+
+msgid "graph_find_missing"
+msgstr "Look for missing links with AI (known sheets only)"
+
+msgid "menu_companion_settings"
+msgstr "X-Ray Companion"
+
+msgid "menu_force_pull_companion"
+msgstr "Force pull updates from X-Ray Companion"
+
+msgid "menu_include_volumes"
+msgstr "Show earlier volumes in this book"
+
+msgid "menu_open_companion"
+msgstr "Open X-Ray Companion"
+
+msgid "menu_rebuild_series"
+msgstr "Rebuild the series from its volumes (no AI)"
+
+msgid "menu_reimport_volumes"
+msgstr "Import earlier volumes again"
+
+msgid "menu_scan_volumes"
+msgstr "Scan several volumes with AI…"
+
+msgid "series_index_rebuilt"
+msgstr "Series rebuilt from %d volumes. No AI was used."
 
 msgid "graph_role_grandchild_f"
 msgstr "granddaughter"
@@ -2561,3 +2741,11 @@ msgstr "Relationship updated."
 msgid "graph_remove_relation"
 msgstr "Remove"
 
+msgid "status_alive"
+msgstr "Alive"
+
+msgid "status_dead"
+msgstr "Deceased"
+
+msgid "edit_quotes_title"
+msgstr "Quotes (one per line)"

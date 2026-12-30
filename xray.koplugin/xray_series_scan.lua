@@ -416,8 +416,8 @@ function M:isSeriesScanChapterComplete(chapter, cache, opts)
             local graph = opts.graph
             if not graph then
                 local ok_graph, g = pcall(function()
-                    local store = self:getSeriesGraphStore and self:getSeriesGraphStore()
-                    local gctx = self:getSeriesGraphContext and self:getSeriesGraphContext() or {}
+                    local store = self.getSeriesGraphStore and self:getSeriesGraphStore()
+                    local gctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
                     if store and gctx.slug then
                         return store:load(gctx.slug)
                     end
@@ -496,6 +496,8 @@ function M:defaultSeriesScanStart(book, chapters, cache, graph, opts)
             return ch.scan_index
         end
     end
+    return 1
+end
 
 function M:listSeriesScanBooks()
     if self._series_scan_books then

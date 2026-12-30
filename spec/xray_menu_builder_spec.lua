@@ -44,64 +44,90 @@ describe("xray_menu_builder", function()
         return false
     end
 
-    it("puts book scans, series scans, and help on the main X-Ray menu", function()
-        local items = plugin:getSubMenuItems()
-        local labels = texts(items)
-        assert.is_true(contains(labels, "menu_this_book"))
-        assert.is_true(contains(labels, "menu_series"))
-        assert.is_true(contains(labels, "menu_scan_help"))
-        assert.is_false(contains(labels, "menu_update_xray"))
-        assert.is_false(contains(labels, "menu_pregenerate_book"))
-        assert.is_false(contains(labels, "series_scan_menu"))
-        assert.is_false(contains(labels, "graph_analyze"))
+    it("offers one AI scan entry, the series and the companion on the main menu", function()
+        plugin.getForceScanMenuText = function() return "force_scan_menu" end
+        local labels = texts(plugin:getSubMenuItems())
+        for _, key in ipairs({ "force_scan_menu", "menu_series", "Open X-Ray Companion", "Force pull updates from X-Ray Companion" }) do
+            assert.is_true(contains(labels, key))
+        end
+        for _, key in ipairs({ "menu_this_book", "menu_scan_help", "menu_update_xray", "menu_pregenerate_book" }) do
+            assert.is_false(contains(labels, key))
+        end
     end)
 
-    it("keeps this-book actions separate from series actions", function()
-        local book = texts(plugin:getThisBookMenuItems())
-        assert.are.equal("menu_update_xray", book[1])
-        assert.are.equal("menu_pregenerate_book", book[2])
-
-        plugin.hasXRayData = function() return false end
-        book = texts(plugin:getThisBookMenuItems())
-        assert.are.equal("menu_fetch_xray", book[1])
-
+    it("keeps only series matters in the series menu", function()
         local series = texts(plugin:getSeriesMenuItems())
-        assert.are.equal("series_scan_menu", series[1])
-        assert.are.equal("graph_analyze", series[2])
-        assert.is_true(contains(series, "graph_export_map"))
-        assert.is_true(contains(series, "companion_settings"))
-        assert.is_true(contains(series, "series_context_enabled_toggle"))
-        assert.is_false(contains(series, "menu_update_xray"))
-        assert.is_false(contains(series, "menu_rebuild_xray"))
+        assert.are.equal("menu_manage_series", series[1])
+        assert.are.equal(5, #series)
+        for _, key in ipairs({ "graph_import_map", "graph_analyze", "companion_settings", "companion_sync_settings" }) do
+            assert.is_false(contains(series, key))
+        end
+        plugin._graph_analyze_job = { paused = true }
+        plugin.getGraphAnalyzeProgressText = function() return "paused job" end
+        assert.is_true(contains(texts(plugin:getSeriesMenuItems()), "paused job"))
     end)
 
-    it("no longer hides series scans under Content & Fetch Settings", function()
-        local items = plugin:getSubMenuItems()
-        local settings
-        for _, item in ipairs(items) do
-            if item.text == "menu_settings" then settings = item end
-        end
-        assert.is_not_nil(settings)
+    it("puts the companion settings under Content & Fetch Settings", function()
         local content
-        for _, item in ipairs(settings.sub_item_table) do
-            if item.text == "menu_content_fetch_settings" then content = item end
+        for _, item in ipairs(plugin:getSubMenuItems()) do
+            if item.text == "menu_settings" then
+                for _, sub in ipairs(item.sub_item_table) do
+                    if sub.text == "menu_content_fetch_settings" then content = sub end
+                end
+            end
         end
-        assert.is_not_nil(content)
+        local companion
         for _, item in ipairs(content.sub_item_table) do
-            assert.are_not.equal("menu_series_context", item.text)
-            assert.are_not.equal("series_scan_menu", item.text)
-            assert.are_not.equal("graph_analyze", item.text)
+            if item.text == "X-Ray Companion" then companion = item end
         end
+        assert.is_not_nil(companion)
+        for k, v in pairs(require("xray_companion")) do plugin[k] = v end
+        plugin.ai_helper.settings.companion_pull_interval = 120
+        local labels = texts(companion.sub_item_table_func())
+        assert.are.equal(3, #labels)
+        assert.truthy(labels[2]:find("2 min", 1, true))
     end)
 
-    it("explains when to use each scan action", function()
-        plugin:showScanActionsHelp()
-        local last = _G.ui_tracker.last_shown
-        assert.are.equal("InfoMessage", last.type)
-        local text = last.args and last.args.text or ""
-        assert.truthy(text:find("Fetch characters of this book", 1, true))
-        assert.truthy(text:find("Catch up missing relationships", 1, true))
-        assert.truthy(text:find("Scan the other books of the series", 1, true))
-        assert.truthy(text:find("Erase and rescan this book from scratch", 1, true))
+    describe("Force AI scan", function()
+        local scans
+        before_each(function()
+            for k, v in pairs(require("xray_scan_dialog")) do plugin[k] = v end
+            scans = {}
+            plugin.scanRangeChapters = function(_, range)
+                return ({ new = {}, current = { {} }, next = { {} }, remaining = { {}, {}, {}, {} } })[range]
+            end
+            plugin.forceScanChapterAndRelations = function(_, range, only) table.insert(scans, { range, only }) end
+            plugin.updateFromAI = function() table.insert(scans, { "update" }) end
+            plugin.startFullBookPreGeneration = function() table.insert(scans, { "book" }) end
+        end)
+        local function buttons()
+            return _G.ui_tracker.last_shown.args.buttons
+        end
+
+        it("asks what to look for, then where", function()
+            plugin:showForceScanDialog()
+            buttons()[1][1].callback() -- characters off
+            buttons()[3][1].callback() -- places off
+            buttons()[4][2].callback()
+            assert.is_false(buttons()[1][1].enabled) -- no new pages
+            assert.truthy(buttons()[4][1].text:find("about 2 AI requests", 1, true))
+            buttons()[2][1].callback()
+            assert.are.equal("current", scans[1][1])
+            assert.is_true(scans[1][2].terms)
+            assert.is_nil(scans[1][2].characters)
+        end)
+
+        it("does not continue with nothing selected", function()
+            plugin:showForceScanDialog({})
+            buttons()[4][2].callback()
+            assert.are.equal("InfoMessage", _G.ui_tracker.last_shown.type)
+        end)
+
+        it("keeps the complete scan when everything is selected", function()
+            plugin:showForceScanDialog()
+            buttons()[4][2].callback()
+            buttons()[4][1].callback()
+            assert.are.equal("book", scans[1][1])
+        end)
     end)
 end)

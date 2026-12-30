@@ -2946,15 +2946,15 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
             for _, new_char in ipairs(incoming_characters) do
                 if new_char and new_char.name and new_char.name ~= "" then
                     local found = false
-                    local lower_name = new_char.name:lower()
+                    local lower_name = utils.nameKey(new_char.name)
                     for _, existing_char in ipairs(self.characters) do
                         if existing_char and existing_char.name then
                             local matches = false
-                            if existing_char.name:lower() == lower_name then
+                            if utils.nameKey(existing_char.name) == lower_name then
                                 matches = true
                             else
                                 for _, alias in ipairs(existing_char.aliases or {}) do
-                                    if type(alias) == "string" and alias:lower() == lower_name then
+                                    if type(alias) == "string" and utils.nameKey(alias) == lower_name then
                                         matches = true
                                         break
                                     end
@@ -3000,10 +3000,10 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
             for _, new_loc in ipairs(incoming_locations) do
                 if new_loc and new_loc.name and new_loc.name ~= "" then
                     local found = false
-                    local lower_name = new_loc.name:lower()
+                    local lower_name = utils.nameKey(new_loc.name)
                     for _, existing_loc in ipairs(self.locations) do
                         if existing_loc and existing_loc.name then
-                            if existing_loc.name:lower() == lower_name then
+                            if utils.nameKey(existing_loc.name) == lower_name then
                                 found = true
                                 existing_loc.is_series = true
                                 existing_loc.from_series = true
@@ -3040,10 +3040,10 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
             for _, new_term in ipairs(incoming_terms) do
                 if new_term and new_term.name and new_term.name ~= "" then
                     local found = false
-                    local lower_name = new_term.name:lower()
+                    local lower_name = utils.nameKey(new_term.name)
                     for _, existing_term in ipairs(self.terms) do
                         if existing_term and existing_term.name then
-                            if existing_term.name:lower() == lower_name then
+                            if utils.nameKey(existing_term.name) == lower_name then
                                 found = true
                                 existing_term.is_series = true
                                 existing_term.from_series = true
@@ -3681,7 +3681,7 @@ local function sortStates(states)
     end)
 end
 
-local function sortAllEntityStates()
+local function sortAllEntityStates(self)
     for _, list in ipairs({ self.characters, self.locations, self.terms, self.historical_figures }) do
         if type(list) == "table" then
             for _, e in ipairs(list) do
@@ -3953,6 +3953,12 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         return findEntity(list, name, aliases)
     end
 
+    local function story_match_ok(e)
+        if not is_anthology or not ch_story_id then return true end
+        local ex_st = e.story_id or (self.resolveEntityStory and self:resolveEntityStory(e))
+        return ex_st == ch_story_id
+    end
+
     -- Cross-list dedup: check if a term name matches an existing character name or alias.
     -- Prevents character nicknames/aliases from being misclassified as standalone terms.
     local function findCharacterByNameOrAlias(name)
@@ -3970,16 +3976,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         return nil
     end
 
-    local function story_match_ok(e)
-        if not is_anthology or not ch_story_id then return true end
-        local ex_st = e.story_id or (self.resolveEntityStory and self:resolveEntityStory(e))
-        return ex_st == ch_story_id
-    end
-
 -- Module-level name normalization shared by the entity index and merge logic.
 local function norm(s)
     if not s then return "" end
-    return tostring(s):lower():gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    return utils.nameKey(tostring(s))
 end
 
 -- Build a name->entity hash index for O(1) lookups during batch merges.
@@ -4711,7 +4711,7 @@ end
         pcall(function() self:estimateMissingBirths({ silent = true }) end)
     end
 
-if not defer_sort then sortAllEntityStates() end
+if not defer_sort then sortAllEntityStates(self) end
 
     self:log(string.format("XRayPlugin: Merged delta for '%s' (Ch. %s) -> New: [%d chars, %d locs, %d terms], Updated states: [%d chars, %d locs, %d terms], Events: %d",
         ch_title, tostring(chapter_idx), new_chars, new_locs, new_terms, updated_chars, updated_locs, updated_terms, new_events))
@@ -4760,7 +4760,39 @@ if not defer_sort then sortAllEntityStates() end
     end
 end
 
-function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_progress, on_done, force_rescan)
+-- What each scan choice covers in the AI's answer. Anything else in the answer is dropped.
+local SCAN_SCOPE_FIELDS = {
+    characters = { "new_characters", "character_state_updates", "relations" },
+    terms = { "new_terms", "term_state_updates" },
+    places = { "new_locations", "location_state_updates" },
+}
+
+-- Keep only the chosen kinds (`only`) of one chapter's answer; nil keeps everything.
+function M.scopeChapterDelta(delta, only)
+    if not only or type(delta) ~= "table" then return delta end
+    local scoped = { chapter_index = delta.chapter_index, chapter_title = delta.chapter_title }
+    for kind, fields in pairs(SCAN_SCOPE_FIELDS) do
+        if only[kind] then
+            for _, field in ipairs(fields) do scoped[field] = delta[field] end
+        end
+    end
+    return scoped
+end
+
+function M.scanScopeInstruction(only)
+    if not only then return nil end
+    local wanted, unwanted = {}, { "timeline_event" }
+    for _, kind in ipairs({ "characters", "terms", "places" }) do
+        for _, field in ipairs(SCAN_SCOPE_FIELDS[kind]) do
+            table.insert(only[kind] and wanted or unwanted, field)
+        end
+    end
+    return "SCOPE OF THIS REQUEST (overrides the instructions above):\n"
+        .. "- Return ONLY these fields for each chapter, as completely as possible: " .. table.concat(wanted, ", ") .. ".\n"
+        .. "- Leave out or return empty: " .. table.concat(unwanted, ", ") .. ", and any other field except chapter_index and chapter_title."
+end
+
+function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_progress, on_done, force_rescan, only)
     ensure_entity_helpers(self)
     if not target_chapter_indices or #target_chapter_indices == 0 then
         self._sequential_user_requested = nil
@@ -4869,6 +4901,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
     end
 
     self.active_sequential_queue = queue
+    self.active_sequential_only = only
     self.active_sequential_is_manual = is_manual
     self.active_sequential_on_progress = on_progress
     self.active_sequential_on_done = on_done
@@ -5230,6 +5263,25 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
             return
         end
 
+        -- The choice is read once here: a new scan may replace the queue while this one waits.
+        local batch_only = not batch_items[1].companion_repair and self.active_sequential_only or nil
+        local scope_text = M.scanScopeInstruction(batch_only)
+        if scope_text then
+            prompt = prompt .. "\n\n" .. scope_text
+            if parts then parts.cache_variable = parts.cache_variable .. "\n\n" .. scope_text end
+        end
+        -- A partial scan leaves its chapters as they were: not fully scanned.
+        local fetched_before = {}
+        for _, bi in ipairs(batch_items) do
+            fetched_before[bi.unique_id] = self.chapters_fetched[bi.unique_id] or false
+        end
+        local last_page_before = self.book_data and self.book_data.last_fetch_page
+        local function restoreScanMarks()
+            if not batch_only then return end
+            for id, was in pairs(fetched_before) do self.chapters_fetched[id] = was or nil end
+            if self.book_data then self.book_data.last_fetch_page = last_page_before end
+        end
+
         local prompt_chars = #prompt
         local manifest_count = (self.characters and #self.characters or 0) + (self.locations and #self.locations or 0) + (self.terms and #self.terms or 0)
 
@@ -5343,6 +5395,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     return
                                 end
                                 self:log("XRayPlugin: Batch finish start")
+                                restoreScanMarks()
                                 local ok_ckpt, err_ckpt = pcall(function() self:checkpointHorizonScan() end)
                                 if not ok_ckpt then
                                     local tb_ckpt = "n/a"
@@ -5359,6 +5412,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     self.active_sequential_completed = self.active_sequential_completed + 1
                                     markChapterItemComplete(bi)
                                 end
+                                restoreScanMarks()
                                 self.active_sequential_status = "Batch completed. Pacing..."
                                 notifyProgress()
                                 self:log("XRayPlugin: Batch finish after notifyProgress")
@@ -5379,6 +5433,8 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     releaseSequentialSlot()
                                     return
                                 end
+                                -- Merging an empty list would replace the relations stored for the chapter.
+                                if batch_only and not batch_only.characters then pending_relations = {} end
                                 self:log("XRayPlugin: Relations merge starting for " .. tostring(#pending_relations) .. " pending deltas")
                                 for _, item in ipairs(pending_relations) do
                                     if self.mergeChapterDeltaRelations then
@@ -5433,6 +5489,15 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     resetBatch()
                                     return false
                                 end
+                                if batch_only then
+                                    if type(data.chapters) == "table" then
+                                        for i, ch_delta in ipairs(data.chapters) do
+                                            data.chapters[i] = M.scopeChapterDelta(ch_delta, batch_only)
+                                        end
+                                    else
+                                        data = M.scopeChapterDelta(data, batch_only)
+                                    end
+                                end
                                 if data.chapters and type(data.chapters) == "table" then
                                     for _, ch_delta in ipairs(data.chapters) do
                                         local target_item = nil
@@ -5472,7 +5537,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                         page_hint = batch_items[1].page,
                                     })
                                 end
-                                sortAllEntityStates()
+                                sortAllEntityStates(self)
                                 -- Rebuild index once more after the full batch so the next
                                 -- batch (and later lookups) see every entity from this batch.
                                 local rebuild_fn = self.rebuildEntityIndex or M.rebuildEntityIndex
@@ -5516,6 +5581,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     self.active_sequential_completed = self.active_sequential_completed + 1
                                     markChapterItemComplete(bi)
                                 end
+                                restoreScanMarks()
                                 notifyProgress()
                                 resetBatch()
                                 UIManager:scheduleIn(3, processNext)
@@ -5631,7 +5697,49 @@ function M:forcedScanChapterGroup(which)
     return group
 end
 
-function M:forceScanChapterAndRelations(which)
+-- Chapters of one scan range: "current", "next", "new" (read since the last scan) or
+-- "remaining" (never fully scanned). Returns copies, ready to be queued.
+function M:scanRangeChapters(range)
+    if range == "current" or range == "next" then return self:forcedScanChapterGroup(range) or {} end
+    local toc = self:expandedScanToc() or {}
+    local page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage()) or 1
+    local since = tonumber(self.book_data and self.book_data.last_fetch_page) or 0
+    local group = {}
+    for i, ch in ipairs(toc) do
+        local start_page = tonumber(ch.page)
+        local readable = start_page
+            and not (self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or ""))
+            and not (self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, i))
+        if readable then
+            local take
+            if range == "new" then
+                local next_page = toc[i + 1] and tonumber(toc[i + 1].page)
+                take = start_page <= page and page > since and (not next_page or next_page > since + 1)
+            else
+                take = not self:isChapterScanned(ch, i)
+            end
+            if take then
+                local item = copy_scan_chapter(ch)
+                item.toc_index = item.toc_index or i
+                table.insert(group, item)
+            end
+        end
+    end
+    return group
+end
+
+function M:isChapterScanned(ch, idx)
+    local id = (ch.title or ("Chapter " .. tostring(idx))) .. "_" .. tostring(ch.page)
+    if self.chapters_fetched and self.chapters_fetched[id] then return true end
+    for _, ev in ipairs(self.timeline or {}) do
+        if ev.source ~= "series_prior" and ev.page and tonumber(ev.page) == tonumber(ch.page) then return true end
+    end
+    return false
+end
+
+-- Scan a range of chapters now. `only` limits it to some of characters, terms and places.
+function M:forceScanChapterAndRelations(which, only)
     local function notify(text, timeout)
         UIManager:show(InfoMessage:new{ text = text, timeout = timeout or 4 })
     end
@@ -5647,8 +5755,14 @@ function M:forceScanChapterAndRelations(which)
         notify(self.loc and self.loc:t("force_scan_offline") or "This scan needs a connection.")
         return
     end
-    local group = self:forcedScanChapterGroup(which)
-    if not group then
+    local group = self:scanRangeChapters(which)
+    if #group == 0 then
+        if which == "new" or which == "remaining" then
+            notify(which == "new"
+                and (self.loc and self.loc:t("force_scan_no_new") or "No new pages since the last scan.")
+                or (self.loc and self.loc:t("pregeneration_already_up_to_date") or "All chapters are already up to date."))
+            return
+        end
         notify(which == "next"
             and (self.loc and self.loc:t("force_scan_no_next") or "There is no next chapter to scan.")
             or (self.loc and self.loc:t("force_scan_no_current") or "The current chapter could not be found."))
@@ -5701,33 +5815,9 @@ function M:forceScanChapterAndRelations(which)
                 end
                 announce(false)
             end
-        end, false)
+        end, false, only)
     end
 
-    if which == "next" then
-        local dialog
-        dialog = ButtonDialog:new{
-            title = self.loc and self.loc:t("force_scan_next_confirm")
-                or "Scan the next chapter in the background? Characters, places, timeline and relations stay hidden until you reach it.",
-            buttons = {
-                {
-                    {
-                        text = self.loc and self.loc:t("force_scan_next_go") or "Scan next chapter",
-                        callback = function()
-                            UIManager:close(dialog)
-                            start()
-                        end,
-                    },
-                    {
-                        text = self.loc and self.loc:t("cancel") or "Cancel",
-                        callback = function() UIManager:close(dialog) end,
-                    },
-                },
-            },
-        }
-        UIManager:show(dialog)
-        return
-    end
     start()
 end
 
@@ -5895,14 +5985,44 @@ function M:breakWrongMentionLink(selected, rejected_names, opts)
     end
 end
 
+local function _nameWords(text)
+    text = utils:utf8Lower(tostring(text or "")):gsub("’", "'"):gsub("[%s%-'%.,%(%)]+", " ")
+    return " " .. text:gsub("^ ", ""):gsub(" $", "") .. " "
+end
+
+-- True when another person could also be called by this lone word: it is one of their
+-- names, or a word of their name. "Madame de Bouville" does not claim "Bouville", as
+-- someone known by a title is not called by the bare family name.
+local function _aliasClaimedByAnother(lists, item, alias)
+    local want = _nameWords(alias)
+    local own_name = _nameWords(item.name)
+    for _, list in ipairs(lists) do
+        for _, other in ipairs(list or {}) do
+            local other_name = _nameWords(other.name)
+            if other ~= item and other_name ~= own_name then
+                if other_name == want then return true end
+                local title = other_name:match("^ (%S+)")
+                if not utils.PERSON_HONORIFICS[title or ""] and other_name:find(want, 1, true) then return true end
+                for _, other_alias in ipairs(type(other.aliases) == "table" and other.aliases or {}) do
+                    if _nameWords(other_alias) == want then return true end
+                end
+            end
+        end
+    end
+    return false
+end
+
+-- Drop one-word aliases that would send a shared name to the wrong person.
 function M:stripHomonymAliasesFromCharacters()
-    local lists = { self.characters, self.historical_figures }
+    local lists = { self.characters or {}, self.historical_figures or {} }
     for _, list in ipairs(lists) do
         for _, item in ipairs(list or {}) do
             if item.aliases and type(item.aliases) == "table" then
                 local kept = {}
                 for _, alias in ipairs(item.aliases) do
-                    if M.mentionMayUseGlobalAlias(self, alias, item.name) then
+                    local same = tostring(alias):lower() == tostring(item.name or ""):lower()
+                    if M.mentionMayUseGlobalAlias(self, alias, item.name)
+                        or (alias ~= "" and not same and not _aliasClaimedByAnother(lists, item, alias)) then
                         table.insert(kept, alias)
                     end
                 end
@@ -6254,7 +6374,8 @@ function M:_runCharacterSheetCorrectionAI(character, opts)
             self.ui, math.max(1, current_page - 1), current_page, 12000) or ""
         local DataStorage = require("datastorage")
         local result_file = DataStorage:getSettingsDir() .. "/xray/sheet_fix_" .. tostring(os.time()) .. ".json"
-        local progress = ButtonDialog:new{
+        local progress
+        progress = ButtonDialog:new{
             modal = true,
             title = self.loc:t("mention_correction_wait") or "Reading this passage again...",
             buttons = {{{ text = self.loc:t("cancel"), callback = function() UIManager:close(progress) end }}},

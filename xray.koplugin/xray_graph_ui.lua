@@ -347,49 +347,18 @@ function M:finishSeriesGraphRebuild(graph, ctx, store)
         local deleted = self:getDeletedEntries() or {}
         local deleted_names = {}
         for _, d in ipairs(deleted) do
-            if type(d.name) == "string" then
-                deleted_names[(d.name or ""):lower():gsub("%s+", " ")] = true
-            end
-            if type(d.aliases) == "table" then
-                for _, a in ipairs(d.aliases) do
-                    if type(a) == "string" then deleted_names[a:lower():gsub("%s+", " ")] = true end
-                end
+            -- Only the character's own name counts: a deleted term or a shared alias such as
+            -- "Le Roi" must not take somebody else out of the graph.
+            if d.category == "characters" and type(d.name) == "string" then
+                deleted_names[utils.nameKey(d.name)] = true
             end
         end
+        local ids = {}
         for id, person in pairs(graph.people or {}) do
-            local pname = (person.name or ""):lower():gsub("%s+", " ")
-            if deleted_names[pname] then
-                graph.people[id] = nil
-            end
-            if type(person.aliases) == "table" then
-                for _, a in ipairs(person.aliases) do
-                    if type(a) == "string" and deleted_names[a:lower():gsub("%s+", " ")] then
-                        graph.people[id] = nil
-                    end
-                end
-            end
+            local pname = utils.nameKey(person.name)
+            if deleted_names[pname] then table.insert(ids, id) end
         end
-        -- Remove associations referencing removed people
-        local filtered_assos = {}
-        for _, a in ipairs(graph.associations or {}) do
-            if graph.people[a.from] and graph.people[a.to] then
-                table.insert(filtered_assos, a)
-            end
-        end
-        graph.associations = filtered_assos
-        -- Remove families referencing removed people
-        local filtered_fams = {}
-        for id, fam in pairs(graph.families or {}) do
-            local ok = true
-            if fam.husb and not graph.people[fam.husb] then ok = false end
-            if fam.wife and not graph.people[fam.wife] then ok = false end
-            for _, c in ipairs(fam.children or {}) do
-                local cid = (type(c) == "table") and c.id or c
-                if cid and not graph.people[cid] then ok = false end
-            end
-            if ok then filtered_fams[id] = fam end
-        end
-        graph.families = filtered_fams
+        for _, id in ipairs(ids) do store:removePerson(graph, id) end
     end
     if store.sanitizePersonAliases then
         store:sanitizePersonAliases(graph)
@@ -557,6 +526,7 @@ function M:resolvedCharacterForGraph(character)
         copy.gender = self:resolveEntityDetail(character, "gender") or copy.gender
         copy.occupation = self:resolveEntityDetail(character, "occupation") or copy.occupation
     end
+    if self.applyDetailEdits then self:applyDetailEdits(copy, character) end
     return copy
 end
 
@@ -796,7 +766,7 @@ function M:addCharacterGraphButtons(action_btns, character, opts)
 end
 
 function M:rebuildCacheFromGraph()
-    local ctx = self:getSeriesGraphContext and self:getSeriesGraphContext() or {}
+    local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
     local slug = ctx.slug
     local store = self:getSeriesGraphStore()
     if not slug or not store then return 0 end
@@ -807,7 +777,7 @@ function M:rebuildCacheFromGraph()
     local cache_relations = store:exportRelationsToCache(graph, ctx)
     local total = 0
 
-    local books = self:seriesBookCaches and self:seriesBookCaches() or {}
+    local books = self.seriesBookCaches and self:seriesBookCaches() or {}
     for _, book in ipairs(books) do
         local bi = tonumber(book.index)
         if bi then
@@ -991,217 +961,27 @@ local function lower_role(role)
     return role
 end
 
-local KINSHIP_RELAS = {
-    spouse = true, parent = true, child = true, sibling = true,
-    grandparent = true, grandchild = true, uncle = true, aunt = true,
-    niece = true, nephew = true, cousin = true,
+-- Row role (the other person's) -> label for the sheet character: key, male, female, neutral.
+local KIN_SENTENCE = {
+    spouse = { "graph_role_spouse", "husband", "wife", "spouse" },
+    parent = { "graph_role_child", "son", "daughter", "child" },
+    child = { "graph_role_parent", "father", "mother", "parent" },
+    sibling = { "graph_role_sibling", "brother", "sister", "sibling" },
+    half_sibling = { "graph_role_half_sibling", "half-brother", "half-sister", "half-sibling" },
+    grandparent = { "graph_role_grandchild", "grandson", "granddaughter", "grandchild" },
+    grandchild = { "graph_role_grandparent", "grandfather", "grandmother", "grandparent" },
+    great_grandparent = { "graph_role_great_grandchild", "great-grandson", "great-granddaughter", "great-grandchild" },
+    great_grandchild = { "graph_role_great_grandparent", "great-grandfather", "great-grandmother", "great-grandparent" },
+    ancestor = { "graph_role_descendant", "descendant", "descendant", "descendant" },
+    descendant = { "graph_role_ancestor", "ancestor", "ancestor", "ancestor" },
+    uncle = { "graph_role_niece", "nephew", "niece", "niece or nephew" },
+    niece = { "graph_role_uncle", "uncle", "aunt", "uncle or aunt" },
+    great_uncle = { "graph_role_great_niece", "great-nephew", "great-niece", "great-niece or great-nephew" },
+    great_niece = { "graph_role_great_uncle", "great-uncle", "great-aunt", "great-uncle or great-aunt" },
+    cousin = { "graph_role_cousin", "cousin", "cousin", "cousin" },
+    distant_cousin = { "graph_role_distant_cousin", "distant cousin", "distant cousin", "distant cousin" },
+    distant_relative = { "graph_role_distant_relative", "distant relative", "distant relative", "distant relative" },
 }
-
-local function norm_rela(v)
-    return tostring(v or ""):lower():gsub("%s+", "")
-end
-
-local function is_kinship_rela(rela)
-    return KINSHIP_RELAS[norm_rela(rela)] == true
-end
-
-local function asso_links_pair(a, from_id, to_id)
-    return (a.from == from_id and a.to == to_id)
-        or (a.to == from_id and a.from == to_id)
-end
-
-local function asso_matches_row(a, row)
-    if not row.role then return false end
-    local role = norm_rela(row.role)
-    if norm_rela(a.rela) == role then return true end
-    if a.from_role and norm_rela(a.from_role) == role then return true end
-    if a.to_role and norm_rela(a.to_role) == role then return true end
-    return false
-end
-
-local function family_child_ids(fam)
-    local ids = {}
-    if type(fam.children) ~= "table" then return ids end
-    for _, child in ipairs(fam.children) do
-        local cid = (type(child) == "table") and child.id or child
-        if cid then table.insert(ids, cid) end
-    end
-    return ids
-end
-
-local function family_has_child(fam, cid)
-    if type(fam.children) ~= "table" then return false end
-    for _, child in ipairs(fam.children) do
-        local child_id = (type(child) == "table") and child.id or child
-        if child_id == cid then return true end
-    end
-    return false
-end
-
-local function remove_child_from_family(fam, cid)
-    if type(fam.children) ~= "table" then return false end
-    local kept, removed = {}, false
-    for _, child in ipairs(fam.children) do
-        local child_id = (type(child) == "table") and child.id or child
-        if child_id == cid then removed = true
-        else table.insert(kept, child) end
-    end
-    fam.children = kept
-    return removed
-end
-
-local function family_is_empty(fam)
-    if fam.husb or fam.wife then return false end
-    if type(fam.children) == "table" and #fam.children > 0 then return false end
-    return true
-end
-
-local function prune_family(graph, fam_id, fam)
-    if family_is_empty(fam) then graph.families[fam_id] = nil end
-end
-
-local function prune_couple_family(graph, fam_id, fam)
-    local has_children = type(fam.children) == "table" and #fam.children > 0
-    if not has_children and not (fam.husb and fam.wife) then
-        graph.families[fam_id] = nil
-    end
-end
-
-local function remove_family_relation(graph, pid, oid, role, fam_id)
-    local removed = false
-    if role == "spouse" then
-        for fid, fam in pairs(graph.families) do
-            if (fam.husb == pid and fam.wife == oid) or (fam.husb == oid and fam.wife == pid) then
-                if fam.husb == pid then fam.husb = nil else fam.wife = nil end
-                removed = true
-                prune_couple_family(graph, fid, fam)
-            end
-        end
-    elseif role == "child" then
-        for fid, fam in pairs(graph.families) do
-            if (fam.husb == pid or fam.wife == pid) and family_has_child(fam, oid) then
-                remove_child_from_family(fam, oid)
-                removed = true
-                prune_family(graph, fid, fam)
-            end
-        end
-    elseif role == "parent" then
-        for fid, fam in pairs(graph.families) do
-            if (fam.husb == oid or fam.wife == oid) and family_has_child(fam, pid) then
-                remove_child_from_family(fam, pid)
-                removed = true
-                prune_family(graph, fid, fam)
-            end
-        end
-    elseif role == "sibling" then
-        -- Prefer the row's fam_id (always set for family-based sibling rows).
-        if fam_id and graph.families[fam_id] then
-            local fam = graph.families[fam_id]
-            if family_has_child(fam, pid) and family_has_child(fam, oid) then
-                remove_child_from_family(fam, pid)
-                removed = true
-                prune_family(graph, fam_id, fam)
-            end
-        else
-            for fid, fam in pairs(graph.families) do
-                if family_has_child(fam, pid) and family_has_child(fam, oid) then
-                    local kids = family_child_ids(fam)
-                    if #kids == 2 and not fam.husb and not fam.wife then
-                        remove_child_from_family(fam, pid)
-                        removed = true
-                        prune_family(graph, fid, fam)
-                    end
-                end
-            end
-        end
-    end
-    return removed
-end
-
-local function remove_associations_for_pair(graph, pid, oid, row, is_blood)
-    local removed = false
-    local any_pair_asso = row.role == "spouse" or row.role == "child" or row.role == "parent"
-    local function links(a)
-        return asso_links_pair(a, pid, oid)
-    end
-    for i = #graph.associations, 1, -1 do
-        local a = graph.associations[i]
-        if links(a) then
-            local hit
-            if is_blood then
-                if any_pair_asso then
-                    hit = true
-                elseif row.role == "sibling" then
-                    hit = asso_matches_row(a, row) or (is_kinship_rela(a.rela) and norm_rela(a.rela) == "sibling")
-                else
-                    hit = is_kinship_rela(a.rela)
-                end
-            else
-                hit = row.role and asso_matches_row(a, row) or true
-            end
-            if hit then
-                table.remove(graph.associations, i)
-                removed = true
-            end
-        end
-    end
-    if not removed and row.kind == "asso" and row.role and row.role ~= "sibling" then
-        for i = #graph.associations, 1, -1 do
-            if links(graph.associations[i]) then
-                table.remove(graph.associations, i)
-                removed = true
-            end
-        end
-    end
-    return removed
-end
-
--- Remove the relationship represented by `row` from `graph`, across every
--- family/association that encodes that specific pair, so duplicate records do
--- not leave the relationship visible. Returns true when something was removed.
-local function remove_relationship_row(graph, person, row)
-    if not graph or not person or not row then return false end
-    local pid, oid = person.id, row.other_id
-    local role = row.role
-    local concrete = (role == "spouse" or role == "child" or role == "parent" or role == "sibling")
-    local is_blood = (row.kind ~= "asso")
-    local removed = false
-
-    graph.families = graph.families or {}
-    graph.associations = graph.associations or {}
-
-    local fam_debug = {}
-    for fid, fam in pairs(graph.families) do
-        local mh, mw = (fam.husb == pid), (fam.wife == pid)
-        local ch = family_has_child(fam, oid)
-        local cp = family_has_child(fam, pid)
-        if mh or mw or ch or cp then
-            table.insert(fam_debug, string.format("fam[id=%s husb=%s wife=%s children=%s match_pid=%s match_oid_child=%s match_oid_parent=%s]",
-                tostring(fid), tostring(fam.husb), tostring(fam.wife),
-                table.concat(family_child_ids(fam), ","), tostring(mh or mw), tostring(ch), tostring(cp)))
-        end
-    end
-    local asso_debug = {}
-    for _, a in ipairs(graph.associations) do
-        if asso_links_pair(a, pid, oid) then
-            table.insert(asso_debug, string.format("asso[from=%s to=%s rela=%s from_role=%s to_role=%s]",
-                tostring(a.from), tostring(a.to), tostring(a.rela), tostring(a.from_role), tostring(a.to_role)))
-        end
-    end
-    trace("remove rel pid=" .. tostring(pid) .. " oid=" .. tostring(oid) .. " role=" .. tostring(role)
-        .. " kind=" .. tostring(row.kind) .. " fam_id=" .. tostring(row.fam_id)
-        .. " concrete=" .. tostring(concrete) .. " blood=" .. tostring(is_blood)
-        .. " fam_cands=" .. table.concat(fam_debug, "; ")
-        .. " asso_cands=" .. table.concat(asso_debug, "; "))
-
-    if concrete then
-        removed = remove_family_relation(graph, pid, oid, role, row.fam_id) or removed
-    end
-    removed = remove_associations_for_pair(graph, pid, oid, row, is_blood) or removed
-
-    trace("remove rel result=" .. tostring(removed))
-    return removed
-end
 
 function M.relationSentence(self, person, other, row)
     local person_name = person and person.name or "?"
@@ -1213,34 +993,18 @@ function M.relationSentence(self, person, other, row)
             local pair = t(self, "graph_rel_pair", "%s and %s are %s")
             return pair:format(person_name, other_name, row.between_label)
         end
+        -- from_role is what the link's first person is to the second, whoever's sheet is open.
+        local role = row.from_role or row.role
         if row.outgoing then
-            local role = row.from_role or row.role
             return sentence:format(person_name, lower_role(role), other_name)
         end
-        local role = row.to_role or row.role
         return sentence:format(other_name, lower_role(role), person_name)
     end
+    -- The row names what the other person is; the sentence says what the sheet character is.
+    local labels = row and KIN_SENTENCE[row.role]
     local role
-    if row and row.role == "spouse" then
-        role = gendered_role(self, person, "graph_role_spouse_m", "husband", "graph_role_spouse_f", "wife", "graph_role_spouse_n", "spouse")
-    elseif row and row.role == "parent" then
-        -- The other person is the parent, so the sheet character is the child.
-        role = gendered_role(self, person, "graph_role_child_m", "son", "graph_role_child_f", "daughter", "graph_role_child_n", "child")
-    elseif row and row.role == "child" then
-        role = gendered_role(self, person, "graph_role_parent_m", "father", "graph_role_parent_f", "mother", "graph_role_parent_n", "parent")
-    elseif row and row.role == "sibling" then
-        role = gendered_role(self, person, "graph_role_sibling_m", "brother", "graph_role_sibling_f", "sister", "graph_role_sibling_n", "sibling")
-    elseif row and row.role == "grandparent" then
-        -- The other person is the grandparent, so the sheet character is the grandchild.
-        role = gendered_role(self, person, "graph_role_grandchild_m", "grandson", "graph_role_grandchild_f", "granddaughter", "graph_role_grandchild_n", "grandchild")
-    elseif row and row.role == "grandchild" then
-        role = gendered_role(self, person, "graph_role_grandparent_m", "grandfather", "graph_role_grandparent_f", "grandmother", "graph_role_grandparent_n", "grandparent")
-    elseif row and row.role == "uncle" then
-        role = gendered_role(self, person, "graph_role_niece_m", "nephew", "graph_role_niece_f", "niece", "graph_role_niece_n", "niece or nephew")
-    elseif row and row.role == "niece" then
-        role = gendered_role(self, other, "graph_role_uncle_m", "uncle", "graph_role_uncle_f", "aunt", "graph_role_uncle_n", "uncle or aunt")
-    elseif row and row.role == "cousin" then
-        role = gendered_role(self, person, "graph_role_cousin_m", "cousin", "graph_role_cousin_f", "cousin", "graph_role_cousin_n", "cousin")
+    if labels then
+        role = gendered_role(self, person, labels[1] .. "_m", labels[2], labels[1] .. "_f", labels[3], labels[1] .. "_n", labels[4])
     else
         role = lower_role(row and row.role)
     end
@@ -1274,25 +1038,53 @@ function M:showCharacterRelationships(character, opts)
             separator = true,
         })
     else
+        -- Recorded links can be changed. Deduced ones only follow from them.
+        local sections = {
+            { rows = {}, title = t(self, "graph_section_family", "Recorded family links (hold to change)") },
+            { rows = {}, title = t(self, "graph_section_deduced", "Deduced from the family tree") },
+            { rows = {}, title = t(self, "graph_section_other", "Other links (hold to change)") },
+        }
         for _, row in ipairs(rels) do
+            local section = (row.kind == "asso" and 3) or (row.derived and 2) or 1
+            table.insert(sections[section].rows, row)
+        end
+        local ordered = {}
+        for _, section in ipairs(sections) do
+            for i, row in ipairs(section.rows) do
+                table.insert(ordered, { row = row, header = i == 1 and section or nil })
+            end
+        end
+        for _, entry in ipairs(ordered) do
+            local row = entry.row
+            if entry.header then
+                if #items > 0 then items[#items].separator = true end
+                table.insert(items, {
+                    text = entry.header.title,
+                    mandatory = tostring(#entry.header.rows),
+                    bold = true,
+                    select_enabled = false,
+                })
+            end
             local other = graph.people[row.other_id]
             local other_name = other and other.name or row.other_id
             table.insert(items, {
                 text = M.relationSentence(self, person, other, row),
                 callback = function()
+                    -- A relative absent from this book's list still has a sheet in the series graph.
                     local target_char = self:findBookCharacterForPerson(other)
+                        or M.characterFromGraphPerson(store:resolvePersonAt(other, ctx))
                     if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
                     self.active_graph_menu = nil
-                    if target_char and self.showCharacterDetails then
-                        self:showCharacterDetails(target_char, opts)
-                    else
-                        UIManager:show(InfoMessage:new{
-                            text = t(self, "graph_person_not_in_book", "%s is in the series graph but not in this book's X-Ray list."):format(other_name),
-                            timeout = 3,
-                        })
-                    end
+                    if target_char then self:showCharacterDetails(target_char, opts) end
                 end,
-hold_callback = function()
+                hold_callback = function()
+                    if row.derived then
+                        UIManager:show(InfoMessage:new{
+                            text = M.relationSentence(self, person, other, row) .. "\n\n"
+                                .. t(self, "graph_deduced_hint", "This link is deduced from recorded parent and sibling links. To change it, change those."),
+                        })
+                        return
+                    end
                     local ButtonDialog = require("ui/widget/buttondialog")
                     trace("relationship hold open")
                     local menu = self.active_graph_menu
@@ -1346,11 +1138,11 @@ hold_callback = function()
                                 UIManager:nextTick(function()
                                     if self.relationship_dialog_seq ~= seq then return end
                                     trace("remove relationship start (other=" .. tostring(row.other_id) .. ")")
-                                    local ok, result = pcall(function()
-                                        local removed = remove_relationship_row(graph, person, row)
-                                        local saved = store:save(ctx.slug, graph)
+                                    local ok, result, saved = pcall(function()
+                                        local removed = store:removeRelation(graph, person.id, row)
+                                        local was_saved = store:save(ctx.slug, graph)
                                         if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
-                                        return removed, saved
+                                        return removed, was_saved
                                     end)
                                     trace("remove relationship " .. (ok and (result and "removed" or "NOTHING MATCHED") or ("FAILED: " .. tostring(result))))
                                     if ok and saved == false and self.log then
@@ -1412,7 +1204,7 @@ hold_callback = function()
         end,
     })
     table.insert(items, {
-        text = t(self, "graph_analyze", "Catch up missing relationships"),
+        text = t(self, "graph_find_missing", "Look for missing links with AI (known sheets only)"),
         callback = function()
             if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
             self.active_graph_menu = nil
@@ -1462,28 +1254,60 @@ hold_callback = function()
     trace("showCharacterRelationships menu shown person_id=" .. tostring(person.id))
 end
 
+-- A character entry built from a series-graph person, as seen at the current position
+-- (pass a view from resolvePersonAt or visiblePeople, not the stored record).
+function M.characterFromGraphPerson(person)
+    if not person then return nil end
+    return RichFields.copyPersonRichFields({
+        id = person.id,
+        graph_id = person.id,
+        name = person.name,
+        aliases = person.aliases or {},
+        role = person.role,
+        status = person.status,
+        gender = person.gender,
+        sex = person.sex,
+        occupation = person.occupation,
+        description = person.description,
+        books = person.books or {},
+        visible_from = person.visible_from,
+        source = "series_graph",
+    }, person)
+end
+
 function M:findBookCharacterForPerson(person)
     if not person then return nil end
     local lists = { self.characters, self.book_data and self.book_data.characters }
-    local names = {}
-    names[tostring(person.name or ""):lower()] = true
+    local name = utils.nameKey(person.name)
+    local names = { [name] = true }
     for _, alias in ipairs(person.aliases or {}) do
-        names[tostring(alias):lower()] = true
+        names[utils.nameKey(alias)] = true
     end
     for _, list in ipairs(lists) do
         for _, character in ipairs(list or {}) do
             if character.graph_id and character.graph_id == person.id then return character end
-            if names[tostring(character.name or ""):lower()] then return character end
-            for _, alias in ipairs(character.aliases or {}) do
-                if names[tostring(alias):lower()] then return character end
-            end
+            if utils.nameKey(character.name) == name then return character end
         end
+    end
+    -- Aliases such as "Le Roi" are shared, so they only count when they fit one character.
+    for _, list in ipairs(lists) do
+        local match, count = nil, 0
+        for _, character in ipairs(list or {}) do
+            local hit = names[utils.nameKey(character.name)]
+            for _, alias in ipairs(character.aliases or {}) do
+                hit = hit or names[utils.nameKey(alias)]
+            end
+            if hit then match, count = character, count + 1 end
+        end
+        if count == 1 then return match end
+        if count > 1 then return nil end
     end
     return nil
 end
 
 function M:_fixRelationshipWithAI(character, other_name, row, person, other, graph, ctx, store, opts)
     opts = opts or {}
+    local InputDialog = require("ui/widget/inputdialog")
     local dialog
     dialog = InputDialog:new{
         title = t(self, "graph_fix_relation", "Fix this relationship"),
@@ -1513,9 +1337,7 @@ end
 function M:_runRelationshipFixAI(character, other_name, row, person, other, graph, ctx, store, opts, note)
     require("ui/network/manager"):runWhenOnline(function()
         if self.destroyed or not self.ui or not self.ui.document then return end
-        local RichFields = require(plugin_path .. "xray_rich_fields")
-        local nctx = RichFields.narrativeContextForPlugin(self)
-        local current_page = _getCurrentPage(self)
+        local current_page = tonumber(ctx.page) or 1
         if not self.chapter_analyzer then
             self.chapter_analyzer = require(plugin_path .. "xray_chapteranalyzer"):new()
         end
@@ -1523,10 +1345,15 @@ function M:_runRelationshipFixAI(character, other_name, row, person, other, grap
             self.ui, math.max(1, current_page - 1), current_page, 12000) or ""
         local DataStorage = require("datastorage")
         local result_file = DataStorage:getSettingsDir() .. "/xray/rel_fix_" .. tostring(os.time()) .. ".json"
-        local progress = ButtonDialog:new{
+        local progress
+        local cancelled = false
+        progress = ButtonDialog:new{
             modal = true,
             title = t(self, "mention_correction_wait", "Reading this passage again..."),
-            buttons = {{{ text = t(self, "cancel", "Cancel"), callback = function() UIManager:close(progress) end }}},
+            buttons = {{{ text = t(self, "cancel", "Cancel"), callback = function()
+                cancelled = true
+                UIManager:close(progress)
+            end }}},
         }
         UIManager:show(progress)
         local sheet_a = ""
@@ -1535,7 +1362,7 @@ function M:_runRelationshipFixAI(character, other_name, row, person, other, grap
         local sheet_b = ""
         if other_char and self._characterSheetSummary then sheet_b = self:_characterSheetSummary(other_char) or "" end
         local pid = self.ai_helper:relationCorrectionAsync(
-            character.name, other_name, row.role or row.type or "",
+            person.name, other_name, M.relationSentence(self, person, other, row),
             note, passage, sheet_a, sheet_b, result_file)
         if not pid then
             UIManager:close(progress)
@@ -1543,37 +1370,37 @@ function M:_runRelationshipFixAI(character, other_name, row, person, other, grap
         end
         local started = os.time()
         local function poll()
+            if self.destroyed then return end
             local data = self.ai_helper:checkAsyncResult(result_file, pid)
-            if data == nil then
-                if not self:isRequestTimedOut(started, 300) then
+            if data == nil or cancelled then
+                if not cancelled and not self:isRequestTimedOut(started, 300) then
                     UIManager:scheduleIn(2, poll)
-                else
-                    UIManager:close(progress)
-                end
-                return
-            end
-            UIManager:close(progress)
-            if data == false or type(data) ~= "table" or type(data.item) ~= "table" then
-                if type(data) == "table" and type(data.relations) == "table" and #data.relations > 0 then
-                    -- AI returned relations at top level
-                    self:mergeChapterDeltaRelations(data, {})
-                    UIManager:show(InfoMessage:new{ text = t(self, "graph_fix_relation_done", "Relationship updated."), timeout = 3 })
-                    if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
-                    self.active_graph_menu = nil
-                    trace("showCharacterRelationships from=ai_fix_top person_id=" .. tostring(character and character.id or "?"))
-                    self:showCharacterRelationships(character, opts)
                     return
                 end
+                if self.ai_helper.cancelAsyncChild then self.ai_helper:cancelAsyncChild(pid) end
+                pcall(os.remove, result_file)
+                UIManager:close(progress)
+                return
+            end
+            pcall(os.remove, result_file)
+            UIManager:close(progress)
+            local relations = type(data) == "table"
+                and ((type(data.item) == "table" and data.item.relations) or data.relations) or nil
+            -- The answer replaces the wrong link; without a usable one, nothing changes.
+            local fixed = type(relations) == "table" and #relations > 0
+                and store:stateRelation(graph, person.id, row.other_id, row, function()
+                    local stats = store:mergeAnalyzedRelations(graph, { relations = relations }, ctx)
+                    return (stats.added or 0) + (stats.duplicates or 0) > 0
+                end)
+            if not fixed then
                 UIManager:show(InfoMessage:new{ text = t(self, "character_correction_failed", "Could not correct the relationship."), timeout = 5 })
                 return
             end
-            if type(data.item.relations) == "table" and #data.item.relations > 0 then
-                self:mergeChapterDeltaRelations({ relations = data.item.relations }, {})
-            end
+            store:save(ctx.slug, graph)
+            if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
             UIManager:show(InfoMessage:new{ text = t(self, "graph_fix_relation_done", "Relationship updated."), timeout = 3 })
             if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
             self.active_graph_menu = nil
-            trace("showCharacterRelationships from=ai_fix_item person_id=" .. tostring(character and character.id or "?"))
             self:showCharacterRelationships(character, opts)
         end
         UIManager:scheduleIn(2, poll)
@@ -1583,44 +1410,12 @@ end
 function M:editRelationDialog(character, other, row, person, graph, ctx, store, opts)
     local Menu = require("ui/widget/menu")
     local InputDialog = require("ui/widget/inputdialog")
-    -- Find the actual association object to edit
-    local asso = nil
-    if graph and graph.associations then
-        -- First try exact role match
-        for _, a in ipairs(graph.associations) do
-            if row.outgoing then
-                if a.from == person.id and a.to == row.other_id and (a.rela == row.role or a.label == row.role) then asso = a; break end
-            else
-                if a.to == person.id and a.from == row.other_id and (a.rela == row.role or a.label == row.role) then asso = a; break end
-            end
-        end
-        -- Fallback: any association between these two people
-    -- Fallback: find family relation
+    local asso = row.asso
     if not asso then
-        local fam = nil
-        if store.findFamilyForCouple then
-            fam = store:findFamilyForCouple(graph, person.id, row.other_id)
-        end
-        if fam then
-            asso = fam
-            asso._is_family = true
-        end
-    end
-    if not asso then
-            for _, a in ipairs(graph.associations) do
-                if row.outgoing then
-                    if a.from == person.id and a.to == row.other_id then asso = a; break end
-                else
-                    if a.to == person.id and a.from == row.other_id then asso = a; break end
-                end
-            end
-        end
-    end
-    if not asso then
-        UIManager:show(InfoMessage:new{ text = t(self, "graph_edit_no_relation", "No relation found to edit."), timeout = 3 })
+        -- Parent, child, sibling and spouse links have a type and nothing else to edit.
+        self:showRelationshipTypeDialog(character, person, other, graph, ctx, store, opts, row)
         return
     end
-    asso._original_kind = asso.kind or (asso._is_family and "fam" or "asso")
 
     local function openField(field, label, hint)
         local dlg
@@ -1634,7 +1429,7 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
                     local v = dlg:getInputText()
                     UIManager:close(dlg)
                     if v ~= nil then
-                        if v == "" then asso[field] = nil else asso[field] = v end
+                        store:editAssociation(graph, asso, field, v)
                     end
                     self:editRelationDialog(character, other, row, person, graph, ctx, store, opts)
                 end },
@@ -1645,15 +1440,10 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
     end
 
     local items = {}
-    table.insert(items, { text = t(self, "graph_edit_kind", "Kind: %s"):format(asso.kind or "asso"), callback = function()
-        local d
-        d = ButtonDialog:new{ title = t(self, "graph_edit_kind", "Kind"),
-            buttons = {
-                {{ text = "asso", callback = function() UIManager:close(d); asso.kind = "asso"; self:editRelationDialog(character, other, row, person, graph, ctx, store, opts) end }},
-                {{ text = "fam", callback = function() UIManager:close(d); asso.kind = "fam"; self:editRelationDialog(character, other, row, person, graph, ctx, store, opts) end }},
-                {{ text = t(self, "cancel", "Cancel"), callback = function() UIManager:close(d) end }},
-            } }
-        UIManager:show(d)
+    table.insert(items, { text = t(self, "graph_edit_type", "Change to a family link…"), callback = function()
+        if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
+        self.active_graph_menu = nil
+        self:showRelationshipTypeDialog(character, person, other, graph, ctx, store, opts, row)
     end })
     table.insert(items, { text = t(self, "graph_edit_rela", "Relation: %s"):format(asso.rela or ""), callback = function() openField("rela", t(self, "graph_edit_rela", "Relation"), "spouse, parent, child, sibling…") end })
     table.insert(items, { text = t(self, "graph_edit_from_role", "From role: %s"):format(asso.from_role or ""), callback = function() openField("from_role", t(self, "graph_edit_from_role", "From role"), "wife, son, daughter…") end })
@@ -1662,65 +1452,6 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
     table.insert(items, { text = t(self, "graph_edit_note", "Note: %s"):format(asso.note or ""), callback = function() openField("note", t(self, "graph_edit_note", "Note"), "optional note") end })
     table.insert(items, { text = t(self, "graph_edit_quote", "Quote: %s"):format(asso.quote or ""), callback = function() openField("quote", t(self, "graph_edit_quote", "Quote"), "source quote") end })
     table.insert(items, { text = t(self, "save", "Save"), callback = function()
-        -- Handle kind conversion between asso and fam per .ged spec
-        local original_kind = asso._original_kind or asso.kind or "asso"
-        local new_kind = asso.kind or "asso"
-        if original_kind ~= new_kind then
-            local from_id, to_id
-            if asso._is_family then
-                -- Family record: convert to association
-                from_id = asso.husb or asso.wife or person.id
-                to_id = asso.wife or asso.husb or row.other_id
-                -- Determine who is parent/child if it's a parent-child fam
-                local is_parent_child = false
-                if asso.husb == person.id or asso.wife == person.id then
-                    -- person is a parent, other is child (or vice versa)
-                    local parent_id = (asso.husb == person.id) and asso.husb or asso.wife
-                    local child_id = row.other_id
-                    if parent_id == person.id then
-                        from_id, to_id = person.id, row.other_id
-                    else
-                        from_id, to_id = row.other_id, person.id
-                    end
-                    is_parent_child = true
-                end
-                -- Remove family from graph
-                graph.families[asso.id or row.fam_id] = nil
-                if store.dedupeFamilyChildren then store:dedupeFamilyChildren(graph) end
-                if is_parent_child then
-                    local rela = (from_id == person.id) and "parent" or "child"
-                    store:addAssociation(graph, from_id, to_id, rela, asso.note, ctx)
-                else
-                    store:addAssociation(graph, from_id, to_id, asso.rela or "spouse", asso.note, ctx)
-                end
-            else
-                -- Association record: convert to family
-                from_id = asso.from
-                to_id = asso.to
-                -- Remove association
-                for i = #graph.associations, 1, -1 do
-                    local a = graph.associations[i]
-                    if (a.from == from_id and a.to == to_id) or (a.from == to_id and a.to == from_id) then
-                        table.remove(graph.associations, i)
-                        break
-                    end
-                end
-                local rela = asso.rela or "spouse"
-                if rela == "spouse" then
-                    store:addSpouse(graph, from_id, to_id, ctx)
-                elseif rela == "parent" then
-                    store:addParentChild(graph, from_id, to_id, ctx)
-                elseif rela == "child" then
-                    store:addParentChild(graph, to_id, from_id, ctx)
-                elseif rela == "sibling" then
-                    store:addSibling(graph, from_id, to_id, ctx)
-                else
-                    -- Keep as association for non-FEM types
-                    store:addAssociation(graph, from_id, to_id, rela, asso.note, ctx)
-                end
-                if store.dedupeFamilyChildren then store:dedupeFamilyChildren(graph) end
-            end
-        end
         store:save(ctx.slug, graph)
         if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
         trace("showCharacterRelationships from=edit_save person_id=" .. tostring(character and character.id or "?"))
@@ -1777,74 +1508,71 @@ function M:showAddRelationshipDialog(character, person, graph, ctx, store, opts)
     UIManager:show(self.active_graph_pick)
 end
 
-function M:showRelationshipTypeDialog(character, person, other, graph, ctx, store, opts)
+-- Choose how two people are linked. With `row`, the choice replaces that recorded link.
+function M:showRelationshipTypeDialog(character, person, other, graph, ctx, store, opts, row)
     local dialog
+    local function choice(text, add)
+        return {{
+            text = text,
+            callback = function()
+                UIManager:close(dialog)
+                if store:stateRelation(graph, person.id, other.id, row, add) then
+                    store:save(ctx.slug, graph)
+                    if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
+                else
+                    UIManager:show(InfoMessage:new{ text = t(self, "character_correction_failed", "Could not correct the relationship."), timeout = 5 })
+                end
+                self:showCharacterRelationships(character, opts)
+            end,
+        }}
+    end
+    local buttons = {
+        choice(t(self, "graph_role_spouse", "Spouse"), function()
+            return store:addSpouse(graph, person.id, other.id, ctx)
+        end),
+        choice(t(self, "graph_add_as_parent", "Other is parent"), function()
+            return store:addParentChild(graph, other.id, person.id, ctx)
+        end),
+        choice(t(self, "graph_add_as_child", "Other is child"), function()
+            return store:addParentChild(graph, person.id, other.id, ctx)
+        end),
+        choice(t(self, "graph_role_sibling", "Sibling"), function()
+            return store:addSibling(graph, person.id, other.id, ctx)
+        end),
+        {{
+            text = t(self, "graph_add_asso", "Other link (ally, rival…)"),
+            callback = function()
+                UIManager:close(dialog)
+                self:promptAssociationLabel(character, person, other, graph, ctx, store, opts, row)
+            end,
+        }},
+    }
+    if not row then
+        table.insert(buttons, {{
+            text = t(self, "graph_determine_ai", "Determine the link with AI"),
+            callback = function()
+                UIManager:close(dialog)
+                if self.determineRelationWithAI then
+                    self:determineRelationWithAI(character, person, other, opts)
+                end
+            end,
+        }})
+    end
+    table.insert(buttons, {{
+        text = t(self, "cancel", "Cancel"),
+        callback = function()
+            UIManager:close(dialog)
+            self:showCharacterRelationships(character, opts)
+        end,
+    }})
     dialog = ButtonDialog:new{
         title = (t(self, "graph_pick_type", "How is %s related to %s?")):format(person.name, other.name),
-        buttons = {
-            {{
-                text = t(self, "graph_role_spouse", "Spouse"),
-                callback = function()
-                    UIManager:close(dialog)
-                    store:addSpouse(graph, person.id, other.id, ctx)
-                    store:save(ctx.slug, graph)
-                    if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
-                    trace("showCharacterRelationships from=add_spouse person_id=" .. tostring(character and character.id or "?"))
-                    self:showCharacterRelationships(character, opts)
-                end,
-            }},
-            {{
-                text = t(self, "graph_add_as_parent", "Other is parent"),
-                callback = function()
-                    UIManager:close(dialog)
-                    store:addParentChild(graph, other.id, person.id, ctx)
-                    store:save(ctx.slug, graph)
-                    if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
-                    trace("showCharacterRelationships from=add_parent person_id=" .. tostring(character and character.id or "?"))
-                    self:showCharacterRelationships(character, opts)
-                end,
-            }},
-            {{
-                text = t(self, "graph_add_as_child", "Other is child"),
-                callback = function()
-                    UIManager:close(dialog)
-                    store:addParentChild(graph, person.id, other.id, ctx)
-                    store:save(ctx.slug, graph)
-                    if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
-                    trace("showCharacterRelationships from=add_child person_id=" .. tostring(character and character.id or "?"))
-                    self:showCharacterRelationships(character, opts)
-                end,
-            }},
-            {{
-                text = t(self, "graph_add_asso", "Other link (ally, rival…)"),
-                callback = function()
-                    UIManager:close(dialog)
-                    self:promptAssociationLabel(character, person, other, graph, ctx, store, opts)
-                end,
-            }},
-            {{
-                text = t(self, "graph_determine_ai", "Determine the link with AI"),
-                callback = function()
-                    UIManager:close(dialog)
-                    if self.determineRelationWithAI then
-                        self:determineRelationWithAI(character, person, other, opts)
-                    end
-                end,
-            }},
-            {{
-                text = t(self, "cancel", "Cancel"),
-                callback = function()
-                    UIManager:close(dialog)
-                    trace("showCharacterRelationships from=pick_type_cancel person_id=" .. tostring(character and character.id or "?"))
-                    self:showCharacterRelationships(character, opts)
-                end,
-            }},
-        },
+        buttons = buttons,
     }
     UIManager:show(dialog)
 end
 
-function M:promptAssociationLabel(character, person, other, graph, ctx, store, opts)
+function M:promptAssociationLabel(character, person, other, graph, ctx, store, opts, row)
     local InputDialog = require("ui/widget/inputdialog")
     local dialog
     dialog = InputDialog:new{
@@ -1867,7 +1595,9 @@ function M:promptAssociationLabel(character, person, other, graph, ctx, store, o
                     local rela = dialog:getInputText()
                     UIManager:close(dialog)
                     if rela and rela ~= "" then
-                        store:addAssociation(graph, person.id, other.id, rela, nil, ctx)
+                        store:stateRelation(graph, person.id, other.id, row, function()
+                            return store:addAssociation(graph, person.id, other.id, rela, nil, ctx)
+                        end)
                         store:save(ctx.slug, graph)
                         if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
                     end

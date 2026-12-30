@@ -602,7 +602,10 @@ function M:collectGraphAnalyzeExistingRelations(graph, people, ctx, store)
     local lines = {}
     for id, name in pairs(ids) do
         for _, row in ipairs(store:listRelations(graph, id, ctx) or {}) do
-            if ids[row.other_id] then
+            -- Deduced degrees follow from the parent links and would only bloat the prompt.
+            local stated = not row.derived or row.role == "sibling" or row.role == "half_sibling"
+                or row.role == "grandparent" or row.role == "grandchild"
+            if ids[row.other_id] and stated then
                 local role = tostring(row.pair_label or row.role or row.kind)
                 local lang = ctx and ctx.language
                 if lang and store.relationLanguage then
@@ -1305,7 +1308,10 @@ function M:determineRelationWithAI(character, person, other, opts)
             if self.showCharacterRelationships then self:showCharacterRelationships(character, opts) end
             return
         end
+        store:forgetRemovals(graph, person.id, other.id)
+        ctx.reader_request = true
         local stats = store:mergeAnalyzedRelations(graph, { relations = relations }, ctx)
+        ctx.reader_request = nil
         store:save(ctx.slug, graph)
         self._series_graph = graph
         if (tonumber(stats.added) or 0) == 0 and (tonumber(stats.duplicates) or 0) == 0 then

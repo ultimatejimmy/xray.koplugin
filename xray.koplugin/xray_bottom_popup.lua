@@ -328,16 +328,18 @@ function XRayBottomPopup:_buildContent()
         }
     end
 
-    local icon_box = math.floor(fs * 1.8)
     local icon_gap = math.max(6, math.floor(fs * 0.4))
-    -- The reading font can be small. The close cross still needs a finger-sized target.
-    local close_icon = math.max(math.floor(fs * 1.1), Screen.scaleBySize and Screen:scaleBySize(40) or 40)
-    local close_box = math.max(icon_box, Screen.scaleBySize and Screen:scaleBySize(64) or 64)
+    -- The reading font can be small. Every icon still needs a finger-sized target. The
+    -- cross fills half of its image and the others nearly all of it, so at these sizes
+    -- they look alike.
+    local icon_box = math.max(math.floor(fs * 1.8), Screen.scaleBySize and Screen:scaleBySize(64) or 64)
+    local close_glyph = math.max(math.floor(fs * 1.1), Screen.scaleBySize and Screen:scaleBySize(40) or 40)
+    local action_glyph = math.floor(close_glyph * 0.7)
     local function make_icon_btn(bdef, is_focused)
         -- No box around the icon unless it has hardware-key focus
         local border = is_focused and 3 or 0
-        local box = bdef.icon == "x.svg" and close_box or icon_box
-        local glyph = bdef.icon == "x.svg" and close_icon or math.floor(fs * 1.1)
+        local box = icon_box
+        local glyph = bdef.icon == "x.svg" and close_glyph or action_glyph
         local frame = FrameContainer:new{
             padding    = 0,
             margin     = 0,
@@ -492,11 +494,12 @@ function XRayBottomPopup:_buildContent()
 
     -- Character graph / relationships (characters only)
     if plugin and plugin.showCharacterRelationships and e and not e.is_timeline and not e.is_conversion
-        and (e.category == "character" or e.gender or e.occupation or (plugin.characters and e.name)) then
-        local is_character = e.category == "character"
+        and (e.category == "character" or e.source == "series_graph" or e.gender or e.occupation or (plugin.characters and e.name)) then
+        -- People listed from the series graph are not in this book's own character list.
+        local is_character = e.category == "character" or e.source == "series_graph"
         if not is_character and plugin.characters then
             for _, ch in ipairs(plugin.characters) do
-                if ch == e or (ch.name and e.name and ch.name == e.name) then
+                if ch == e or ch == self.source_entity or (ch.name and e.name and ch.name == e.name) then
                     is_character = true
                     break
                 end
@@ -573,15 +576,16 @@ function XRayBottomPopup:_buildContent()
         })
     end
 
-    -- Edit and Delete (list popups only) are icons beside the name
+    -- Edit (list popups only) and Delete are icons beside the name
     local edit_btn = self.list_entity and plugin and plugin.getEditButton
         and plugin:getEditButton(self.list_entity, self.list_opts)
     if edit_btn then
         table.insert(raw_button_defs, { label = edit_btn.label, cb = edit_btn.callback, icon = "edit-3.svg" })
     end
     -- The popup stays open until a deletion is confirmed
-    local delete_btn = self.list_entity and plugin and plugin.getDeleteButton
-        and plugin:getDeleteButton(self.list_entity)
+    local deletable = self.list_entity or (not e.is_timeline and not e.is_conversion and self.source_entity)
+    local delete_btn = deletable and plugin and plugin.getDeleteButton
+        and plugin:getDeleteButton(deletable)
     if delete_btn then
         table.insert(raw_button_defs, { label = delete_btn.label, cb = delete_btn.callback, icon = "trash-2.svg" })
     end
@@ -917,30 +921,21 @@ local function showBottomPopup(plugin, entity, opts)
         normalized.name = plugin:getDisplayName(entity)
     end
 
-    -- Resolve entity state ONCE (cached per entity+page to avoid repeated TOC traversal)
-    local resolved_role, resolved_status, resolved_desc = nil, nil, nil
-    local state_cache_key = tostring(plugin:getSpoilerPage())
-    if entity._resolved_state_cache and entity._resolved_state_cache.key == state_cache_key then
-        resolved_role = entity._resolved_state_cache.role
-        resolved_status = entity._resolved_state_cache.status
-        resolved_desc = entity._resolved_state_cache.desc
-    else
-        if plugin.resolveEntityState and ((entity.states and #entity.states > 0) or entity.user_edits) then
-            resolved_role, resolved_status, resolved_desc = plugin:resolveEntityState(entity)
-            entity._resolved_state_cache = { key = state_cache_key, role = resolved_role, status = resolved_status, desc = resolved_desc }
-        elseif plugin.resolveDescriptionForPage then
-            resolved_desc = plugin:resolveDescriptionForPage(entity)
-            entity._resolved_state_cache = { key = state_cache_key, role = nil, status = nil, desc = resolved_desc }
-        end
+    -- Resolved on every opening: a saved copy would still show the text an edit has just replaced
+    local resolved_role, resolved_status, resolved_desc
+    if plugin.resolveEntityState and ((entity.states and #entity.states > 0) or entity.user_edits) then
+        resolved_role, resolved_status, resolved_desc = plugin:resolveEntityState(entity)
+    elseif plugin.resolveDescriptionForPage then
+        resolved_desc = plugin:resolveDescriptionForPage(entity)
     end
     if resolved_role then normalized.role = resolved_role end
     if resolved_status then normalized.status = resolved_status end
     if resolved_desc and resolved_desc ~= '---' then normalized.description = resolved_desc end
 
-    -- user_edits: resolve gender/occupation only
+    -- Every other edited field is applied by Sheet.enrichCharacter
     if entity.user_edits and plugin.resolveEntityDetail then
-        if not normalized.gender then normalized.gender = plugin:resolveEntityDetail(entity, 'gender') end
-        if not normalized.occupation then normalized.occupation = plugin:resolveEntityDetail(entity, 'occupation') end
+        normalized.gender = plugin:resolveEntityDetail(entity, 'gender')
+        normalized.occupation = plugin:resolveEntityDetail(entity, 'occupation')
     end
     if not normalized.description and normalized.biography then
         normalized.description = normalized.biography
@@ -973,6 +968,7 @@ local function showBottomPopup(plugin, entity, opts)
     local popup = XRayBottomPopup:new{
         modal           = true,
         entity          = normalized,
+        source_entity   = entity,
         plugin          = plugin,
         font_size       = fs,
         margin_size     = pad,
