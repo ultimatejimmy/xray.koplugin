@@ -192,7 +192,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
         local f = io.open("/tmp/test_entity_book.epub.sdr/xray_entity_cache.cache", "r")
         assert.is_not_nil(f)
         local sig = f:read("*l")
-        assert.is_true(sig:find("^v11|") ~= nil)
+        assert.is_true(sig:find("^" .. require("xray_entityscanner").CACHE_LOGIC_VERSION .. "|") ~= nil)
         f:close()
     end)
 
@@ -323,7 +323,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
         plugin.isEntityVisibleAtCurrentPosition = function(self_pl, ent)
             return true -- unlocked
         end
-        plugin._entity_box_cache_sig = nil
+        plugin._entity_box_cache_sig, plugin._entity_empty_sig = nil, nil -- a new page is looked at afresh
         plugin:_resolveEntityHighlightBoxes()
         assert.are.equal(1, #plugin.entity_boxes)
     end)
@@ -340,9 +340,14 @@ describe("xray_entityscanner async background scanning & overlay", function()
             end
         }
 
+        plugin.ai_helper.settings.entity_footnotes_enabled = false
+        assert.is_false(plugin:_handleEntityTap({ pos = { x = 105, y = 205 } }))
+        plugin.ai_helper.settings.entity_footnotes_enabled = true
+
         -- Tap inside box (105, 205)
         local handled = plugin:_handleEntityTap({ pos = { x = 105, y = 205 } })
         assert.is_true(handled)
+        advance_time(1)
         assert.are.equal("Sherlock Holmes", opened)
 
         -- Tap outside box (50, 50)
@@ -846,7 +851,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
 
             local cache_dir = "/tmp/test_xray_legacy_cache_" .. tostring(os.time())
             os.execute("mkdir -p " .. cache_dir)
-            local legacy_sig = "v11|true|true|true|true|Sherlock Holmes||||1234:5678:b0"
+            local legacy_sig = require("xray_entityscanner").CACHE_LOGIC_VERSION .. "|true|true|true|true|Sherlock Holmes||||1234:5678:b0"
             local ok_save = plugin:saveEntityCache(cache_dir, {
                 {
                     start_xp = "xp_s1",
@@ -918,7 +923,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
             end)
 
             it("accepts an unsorted cache of the current version", function()
-                local sig = "v11|true|true|true|true|Zed,Smith, John,Amy|Cato,Brutus|York,Bath||1:2"
+                local sig = require("xray_entityscanner").CACHE_LOGIC_VERSION .. "|true|true|true|true|Zed,Smith, John,Amy|Cato,Brutus|York,Bath||1:2"
                 assert.is_true(plugin:saveEntityCache(cache_dir, row, "t", sig))
                 assert.is_true(plugin:loadEntityCache(cache_dir))
                 assert.is_false(plugin._entity_cache_needs_refresh)

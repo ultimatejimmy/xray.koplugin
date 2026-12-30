@@ -143,6 +143,7 @@ describe("xray_ui", function()
     describe("showCharacters", function()
         it("should show EntityListOverlay even if no characters", function()
             plugin.characters = {}
+            plugin.getSeriesGraphStore = function() return nil end -- no tree left by another test
             plugin:showCharacters()
             local last = _G.ui_tracker.last_shown
             assert.are.equal("InputContainer", last.type)
@@ -3173,7 +3174,7 @@ describe("xray_ui", function()
             }
             local log_count = 0
             plugin.log = function(self, msg)
-                log_count = log_count + 1
+                if tostring(msg):find("fail") then log_count = log_count + 1 end
             end
 
             local item = {

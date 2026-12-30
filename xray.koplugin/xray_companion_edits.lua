@@ -14,6 +14,7 @@ local logger = require("logger")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local Pins = require(plugin_path .. "xray_person_pins")
+local EditClash = require(plugin_path .. "xray_edit_clash")
 local RelationLabels = require(plugin_path .. "xray_relation_labels")
 local utils = require(plugin_path .. "xray_utils")
 
@@ -124,9 +125,21 @@ local function apply_person(store, graph, edit, ctx)
     end
     local old_name = person.name
     local values, order = person_fields(fields, ctx.language)
+    local view = store:resolvePersonAt(person, ctx)
+    local clash
+    if ctx.from_site then
+        local before = person_fields(type(edit.base) == "table" and edit.base or {}, ctx.language)
+        local keep
+        keep, clash = EditClash.find(person, view, edit, values, order, before)
+        local rest = {}
+        for _, field in ipairs(order) do
+            if keep[field] then values[field] = nil else table.insert(rest, field) end
+        end
+        order = rest
+    end
     if values.name == nil then values.name = old_name end
     -- What the website showed when the reader changed it.
-    local shown_aliases = store:resolvePersonAt(person, ctx).aliases or {}
+    local shown_aliases = view.aliases or {}
     for _, field in ipairs(order) do
         if field == "aliases" then
             Pins.setAliases(person, values.aliases, shown_aliases)
@@ -138,7 +151,7 @@ local function apply_person(store, graph, edit, ctx)
     if person.name ~= old_name then
         remember_old_name(store, graph, person, old_name, person.aliases)
     end
-    return true, person, old_name, values, order
+    return true, person, old_name, values, order, clash
 end
 
 -- —— Relations ————————————————————————————————————————————————
@@ -293,14 +306,16 @@ local function failure_reason(graph, edit)
     return "refused"
 end
 
--- Make each change in the graph and on the sheet. The caller saves the graph.
-local function run_edits(self, edits, store, graph, ctx)
+-- Make each change in the graph and on the sheet. The caller saves the graph. `origin` is
+-- "here" or "from_site".
+local function run_edits(self, edits, store, graph, ctx, origin)
     local lang = self.loc and self.loc.getLanguage and self.loc:getLanguage() or "en"
-    local at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, language = lang }
+    local at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, language = lang, [origin] = true }
+    for _, key in ipairs({ "page", "is_gate_unlocked", "full_book" }) do at[key] = ctx[key] end
     local sheet_changed, names_changed = false, false
-    local failed = {}
+    local failed, clashes = {}, 0
     for _, edit in ipairs(edits) do
-        local ok, done, person, old_name, values, order = pcall(function()
+        local ok, done, person, old_name, values, order, clash = pcall(function()
             if edit.kind == "person" then return apply_person(store, graph, edit, at) end
             if edit.kind == "relation" then return apply_relation(store, graph, edit) end
             if edit.kind == "delete" then return delete_person(self, store, graph, bare(edit.person)) end
@@ -320,9 +335,14 @@ local function run_edits(self, edits, store, graph, ctx)
             if not shown then logger.warn("XRay companion edit not shown on the sheet:", tostring(changed)) end
             sheet_changed = (shown and changed) or sheet_changed
             names_changed = (shown and renamed) or names_changed
+            if clash then
+                clash.id = tonumber(edit.id)
+                table.insert(failed, clash)
+                clashes = clashes + 1
+            end
         end
     end
-    return failed, sheet_changed, names_changed
+    return failed, sheet_changed, names_changed, clashes
 end
 
 local function show_changes(self, sheet_changed, names_changed)
@@ -338,7 +358,7 @@ end
 function M:applyApprovedEdits(edits)
     local graph, ctx, store = self:ensureCompanionGraph()
     if not graph or not graph.people then return nil end
-    local failed, sheet_changed, names_changed = run_edits(self, edits, store, graph, ctx)
+    local failed, sheet_changed, names_changed = run_edits(self, edits, store, graph, ctx, "here")
     if not store:save(ctx.slug, graph) then return nil end
     self._series_graph = graph
     show_changes(self, sheet_changed, names_changed)
@@ -348,7 +368,8 @@ function M:applyApprovedEdits(edits)
     return #edits - #failed
 end
 
--- Returns how many edits were new to this device, and how many of those did not work.
+-- Returns how many edits were new to this device, how many of those did not work, and how many
+-- met a newer change made here.
 function M:applyCompanionEdits(edits, slug)
     local last = self:appliedCompanionEdits(slug)
     local fresh = {}
@@ -360,7 +381,7 @@ function M:applyCompanionEdits(edits, slug)
 
     local graph, ctx, store = self:ensureCompanionGraph()
     if not graph or not graph.people or graph.series_slug ~= slug then return nil, "no graph" end
-    local failed, sheet_changed, names_changed = run_edits(self, fresh, store, graph, ctx)
+    local failed, sheet_changed, names_changed, clashes = run_edits(self, fresh, store, graph, ctx, "from_site")
     last = tonumber(fresh[#fresh].id)
 
     -- Acknowledge only what is safely on disk.
@@ -376,7 +397,7 @@ function M:applyCompanionEdits(edits, slug)
     state.series[slug] = entry
     self:saveLiveSyncState(state)
     show_changes(self, sheet_changed, names_changed)
-    return #fresh, #failed
+    return #fresh, #failed - clashes, clashes
 end
 
 -- Edits this device could not apply and the server has not heard about yet, nil when none.
@@ -399,9 +420,19 @@ end
 
 -- Take the edits in, then send a snapshot that contains them, which acknowledges them.
 function M:receiveCompanionEdits(edits, slug, opts)
-    local count, err = self:applyCompanionEdits(edits, slug)
+    local count, err, clashes = self:applyCompanionEdits(edits, slug)
     if not count then return self:reportPullFailure(err, opts) end
-    if opts and opts.on_edits then opts.on_edits(count, err or 0) end
+    clashes = clashes or 0
+    if opts and opts.on_edits then
+        opts.on_edits(count, err or 0, clashes)
+    elseif clashes > 0 then
+        local text = self.loc and self.loc.t and self.loc:t("companion_clash")
+        UIManager:show(InfoMessage:new{
+            text = (text and text ~= "companion_clash") and text
+                or "The same detail was changed here and on the website. This device's value was kept. To choose, press Sync on the website.",
+            timeout = 6,
+        })
+    end
     if #edits > 0 and self.scheduleCompanionSnapshot and not (opts and opts.no_snapshot) then
         self:scheduleCompanionSnapshot(nil, { force = true })
     end
@@ -450,6 +481,7 @@ function M:pinReaderEdit(item, field, value)
     local graph, ctx, store = self:ensureCompanionGraph()
     local person = find_person(store, graph, item)
     if not person then return false end
+    ctx = setmetatable({ here = true }, { __index = ctx })
     if field == "aliases" then
         -- A name from a page not reached yet must not show on the website.
         local shown = store:resolvePersonAt(person, ctx).aliases or {}

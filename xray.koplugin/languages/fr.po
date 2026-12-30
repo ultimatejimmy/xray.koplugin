@@ -1883,21 +1883,21 @@ msgstr "Analyser à nouveau"
 msgid "mention_correction_failed"
 msgstr "Le passage n'a pas pu être réattribué."
 
-# en-hash: 4c7e8d24d13e2a193df999b48ead2f80
+# en-hash: ec1718c5cd37cc2f1714d12dfec1d605
 msgid "mention_correction_hint_description"
-msgstr "Indication facultative pour l'IA. Le lien incorrect est retiré sur cette page."
+msgstr "Indication facultative pour l'IA. Rien ne change tant que vous n'avez pas accepté la réponse."
 
 # en-hash: d854b85c3990e68eb4ef2a26ea761a69
 msgid "mention_correction_hint_placeholder"
 msgstr "ex. la fille de Philippe, moins de cinq ans"
 
-# en-hash: 51dc29f0fc5109927bdee5fa23afb09f
+# en-hash: d86f2593b4270571fd87ee4192b8551f
 msgid "mention_correction_hint_title"
-msgstr "Qui est cette personne ?"
+msgstr "Que désigne ce nom ?"
 
-# en-hash: 0a3a5dc6372cf9f74e1b42c9114d6caf
+# en-hash: 6117debf68331a185c3803c42bc23a9e
 msgid "mention_correction_same"
-msgstr "Ce passage désigne toujours la même personne."
+msgstr "Ce passage désigne toujours la même entrée."
 
 # en-hash: affbd5936453d9736fc18d356fb2644a
 msgid "mention_correction_wait"
@@ -2399,13 +2399,13 @@ msgstr "Pas encore de données sur la chronologie.\n\nVeuillez d'abord 'Récupé
 msgid "no_toc_found"
 msgstr "Aucune table des matières trouvée dans ce document."
 
-# en-hash: 31b307c41b0c50bb60ac36cb17ac53e1
+# en-hash: 1b924bbbc14b974d21d136baae3e2618
 msgid "none_of_these_people"
-msgstr "Aucune de ces personnes"
+msgstr "Aucune de ces propositions"
 
-# en-hash: ff4c90baf7887ad417b4a842e543304f
+# en-hash: ab0bca78198bb884e10f873fa1c82dbd
 msgid "not_this_person"
-msgstr "Ce nom désigne quelqu'un d'autre"
+msgstr "Ce nom désigne autre chose"
 
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
@@ -3645,6 +3645,87 @@ msgstr "%d reçue(s)"
 msgid "sync_detail_failed"
 msgstr "%d impossible(s) à appliquer (voir le site)"
 
+msgid "menu_book_versions"
+msgstr "Restaurer une version antérieure de ce livre"
+
+msgid "versions_none"
+msgstr "Aucune version antérieure de ce livre n'a encore été gardée. Il s'en crée une chaque jour où l'analyse change, et dès que des entrées disparaissent."
+
+msgid "versions_line"
+msgstr "%s · %d personnages, %d lieux, %d termes"
+
+msgid "version_daily"
+msgstr "copie du jour"
+
+msgid "version_lost"
+msgstr "avant une disparition d'entrées"
+
+msgid "version_cleared"
+msgstr "avant effacement"
+
+msgid "version_before_restore"
+msgstr "avant une restauration"
+
+msgid "version_other"
+msgstr "copie gardée"
+
+msgid "version_unreadable"
+msgstr "Cette version est illisible."
+
+msgid "version_missing"
+msgstr "Cette version contient %d entrées qui ne sont plus dans le livre :"
+
+msgid "version_nothing"
+msgstr "Rien de cette version ne manque dans le livre."
+
+msgid "version_put_back"
+msgstr "Remettre ce qui manque"
+
+msgid "version_replace"
+msgstr "Tout remplacer"
+
+msgid "version_replace_confirm"
+msgstr "Remplacer toute l'analyse de ce livre par cette version ? Ce qui a été ajouté depuis disparaîtra. L'analyse actuelle est d'abord gardée comme version."
+
+msgid "version_put_back_done"
+msgstr "%d entrées remises."
+
+msgid "version_replace_done"
+msgstr "La version antérieure est de retour."
+
+msgid "version_failed"
+msgstr "Rien n'a été changé : l'analyse actuelle n'a pas pu être copiée d'abord."
+
+msgid "loss_title"
+msgstr "Des entrées ont disparu"
+
+msgid "loss_text"
+msgstr "%d entrées de « %s » ont disparu sans que vous les ayez supprimées. Une copie d'avant a été gardée."
+
+msgid "loss_details"
+msgstr "Beaucoup de détails de « %s » ont disparu (textes, citations ou relations). Une copie d'avant a été gardée."
+
+msgid "loss_other_book"
+msgstr "Pour les remettre, ouvrez ce livre, puis X-Ray → Maintenance → Restaurer une version antérieure."
+
+msgid "loss_later"
+msgstr "Plus tard"
+
+msgid "loss_see_copy"
+msgstr "Voir la copie"
+
+msgid "and_more"
+msgstr "et %d autres"
+
+msgid "kind_timeline"
+msgstr "Chronologie"
+
+msgid "sync_detail_clash"
+msgstr "%d modifié(s) aussi ici : choisissez sur le site"
+
+msgid "companion_clash"
+msgstr "Le même détail a été modifié ici et sur le site. La valeur de cet appareil est gardée. Pour choisir, appuyez sur Synchroniser sur le site."
+
 msgid "sync_done"
 msgstr "Terminé. Le site est à jour."
 
@@ -3985,3 +4066,31 @@ msgstr "X-Ray a rencontré une erreur et a continué."
 # en-hash: 3ec365dd533ddb7ef3d1c111186ce872
 msgid "crash_details"
 msgstr "Détails"
+
+# en-hash: 57652b2b7dfde7503b4d89b8fd96cc53
+msgid "person_not_met"
+msgstr "Vous n'avez pas encore rencontré cette personne à ce stade du livre."
+
+# en-hash: 8b0a44048f58988b486bdd0d245b22a8
+msgid "correction_person"
+msgstr "personne"
+
+# en-hash: ebed715e82a0a0f3e950ef6565cdc4a8
+msgid "correction_place"
+msgstr "lieu"
+
+# en-hash: b4dad0fe5fbef2c0e24d9db1cc69e5a2
+msgid "correction_term"
+msgstr "terme"
+
+# en-hash: b3f6bb2e534c0b41de5849b921779467
+msgid "correction_known"
+msgstr "déjà dans X-Ray"
+
+# en-hash: 5841eb9f420a96fc4fd16769624e67e4
+msgid "correction_new"
+msgstr "nouvelle entrée"
+
+# en-hash: c4408d335012a56ff58937d78050efad
+msgid "correction_accept"
+msgstr "Accepter"

@@ -162,8 +162,8 @@ describe("xray_cachemanager", function()
                 cb1_called = res
             end)
             assert.is_true(s1)
-            -- Coroutine is scheduled in queue, file is open
-            assert.are.equal(1, #queue)
+            -- Scheduled: the copy to the permanent record, then this save, whose file is open
+            assert.are.equal(2, #queue)
 
             -- Second async save is requested while first is active -> gets queued as pending
             local s2 = cache_manager:asyncSaveCache(test_book, data2, function(res)

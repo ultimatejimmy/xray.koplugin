@@ -285,6 +285,13 @@ describe("xray_horizon_spec", function()
             }
 
             plugin.checkpointHorizonScan = function() end
+            -- Scanned ahead: the sheet the reader sees keeps its text
+            plugin.getReadingProgressPage = function() return 60 end
+            plugin:mergeSequentialChapterDelta(delta, chapter_info, 7)
+            assert.are.equal("High Elf Ranger", plugin.characters[1].role)
+            -- Once the reader is there
+            plugin.getReadingProgressPage = function() return 130 end
+            plugin.getCurrentChapterIndex = function() return 7 end
             plugin:mergeSequentialChapterDelta(delta, chapter_info, 7)
 
             local c = plugin.characters[1]

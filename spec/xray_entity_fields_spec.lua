@@ -102,10 +102,10 @@ describe("xray_entity_edit field edits", function()
         assert.are.equal("Three", descAt(50))
     end)
 
-    it("offers the stored text when nothing is unlocked at this page", function()
+    it("offers an empty box, not a later text, when nothing is unlocked at this page", function()
         hero.states = { state(5, 90, "Future text") }
         page = 10
-        assert.are.equal("Latest text", plugin:getFieldValue(hero, "description"))
+        assert.are.equal("", plugin:getFieldValue(hero, "description"))
     end)
 
     it("works for entries that only have history", function()

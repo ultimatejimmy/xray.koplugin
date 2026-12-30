@@ -460,12 +460,7 @@ package.loaded["util"] = {
 }
 local json_lib = nil
 pcall(function() json_lib = require("dkjson") end)
-if not json_lib then
-    json_lib = {
-        encode = function(t) return "{}" end,
-        decode = function(s) return {} end
-    }
-end
+json_lib = json_lib or dofile("spec/support/json.lua")
 package.loaded["json"] = json_lib
 
 function _G.createMockPlugin()

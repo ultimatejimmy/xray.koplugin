@@ -323,6 +323,8 @@ describe("xray_series_scan", function()
         assert.are.equal(0, #hidden)
         assert.are.equal(1, #visible)
         assert.is_nil(store:findPersonByName(saved, "Unknown Queen"))
+        -- The reader is in volume 4, but these people come from volume 2
+        assert.are.equal(2, clemence.visible_from.book_index)
     end)
 
     it("persists and reloads a paused scan job", function()
@@ -627,6 +629,9 @@ describe("xray_series_scan", function()
         end
         plugin.seriesBookCaches = GraphUI.seriesBookCaches
         plugin.cacheSliceForSeriesGraph = GraphUI.cacheSliceForSeriesGraph
+        for name, fn in pairs(GraphUI) do
+            if plugin[name] == nil then plugin[name] = fn end
+        end
         plugin.rebuildSeriesGraphFromCaches = GraphUI.rebuildSeriesGraphFromCaches
         plugin.listSeriesScanBooks = function()
             return {

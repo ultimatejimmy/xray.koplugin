@@ -818,6 +818,10 @@ function M:isPositionGateUnlocked(gate, cur_chap, cur_page, opts)
     cur_page = tonumber(cur_page) or tonumber(self:getSpoilerPage())
     cur_chap = tonumber(cur_chap) or tonumber(self:getCurrentChapterIndex(cur_page)) or 1
 
+    -- A chapter number of another volume says nothing about this one
+    local g_book, book = tonumber(gate.book_index), tonumber(self.book_data and self.book_data.series_index)
+    if g_book and book and g_book ~= book then return g_book < book end
+
     local g_chap = tonumber(gate.chapter_index)
     if g_chap and cur_chap then
         if cur_chap < g_chap then
@@ -1297,6 +1301,70 @@ function M:resolveAIDescription(entity, current_page)
     end
 
     return prior or "---"
+end
+
+local function has_story(entity)
+    return (type(entity.states) == "table" and #entity.states > 0) or (type(entity.history) == "table" and #entity.history > 0)
+end
+
+local function shows_all(self)
+    return self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book"
+end
+
+-- The text of an entry at the reader's place, or nil. When everything it holds comes later there
+-- is nothing to show: the latest text must never stand in for it.
+function M:readableText(entity)
+    if not shows_all(self) and entity.source ~= "series_graph" and not self:isEntityVisibleAtCurrentPosition(entity) then return nil end
+    local text = self:resolveDescriptionForPage(entity)
+    if text and text ~= "" and text ~= "---" then return text end
+    if has_story(entity) and not shows_all(self) then return nil end
+    return entity.description or entity.definition or entity.biography
+end
+
+-- Remove from `view`, a copy of `entity`, all that the reader has not reached.
+function M:hideUnreached(view, entity)
+    if shows_all(self) or type(entity) ~= "table" then return view end
+    local met = entity.source == "series_graph" or self:isEntityVisibleAtCurrentPosition(entity)
+    if not met then
+        view.description, view.biography, view.definition, view.role, view.status = nil, nil, nil, nil, nil
+    elseif has_story(entity) then
+        local role, status, text = self:resolveEntityState(entity)
+        if not text or text == "" or text == "---" then text = self:readableText(entity) end
+        -- The copy holds the latest text: put the one of this place instead, or nothing
+        for _, field in ipairs({ "description", "biography", "definition" }) do
+            if view[field] then view[field] = text end
+        end
+        if type(entity.states) == "table" and #entity.states > 0 then
+            view.role = role
+            view.status = status
+        end
+    end
+    if entity.source ~= "series_prior" then
+        require(plugin_path .. "xray_rich_fields").dropUnreached(view, entity, function(gate)
+            return self:isPositionGateUnlocked(gate)
+        end)
+    end
+    return view
+end
+
+-- The person to show for `character`. One whose sheet only begins in a later chapter can be known
+-- already, from an earlier volume or chapter: the family tree then holds what was said there.
+-- Nil when the reader has not met them at all.
+function M:personForReading(character)
+    if type(character) ~= "table" or shows_all(self) or not self.isEntityVisibleAtCurrentPosition
+        or character.source == "series_graph" or self:isEntityVisibleAtCurrentPosition(character) then
+        return character
+    end
+    local shown
+    pcall(function()
+        local graph, ctx = self:loadOrCreateSeriesGraph()
+        local store = self:getSeriesGraphStore()
+        local person = graph and store:findPersonForCharacter(graph, character)
+        if person and store:isPersonVisible(person, ctx) then
+            shown = self.characterFromGraphPerson(store:resolvePersonAt(person, ctx))
+        end
+    end)
+    return shown
 end
 
 function M:showPastEvolution(entity, opts)

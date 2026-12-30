@@ -297,6 +297,7 @@ describe("Anthology / Short Story Collection Mode", function()
                 }
             }
 
+            plugin.getReadingProgressPage = function() return 20 end -- the reader is there
             fetch_mod.mergeSequentialChapterDelta(plugin, delta, { title = "Chapter 1", page = 20, toc_index = 1 }, 1)
 
             -- Watson in story_1 should be updated (description set)

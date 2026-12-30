@@ -10,13 +10,16 @@
     settings/xray/books/<book file name>.lua         current analysis
     settings/xray/books/<book file name>.lua.prev    the same, up to a day older
     settings/xray/books/<book file name>.lua.meta    saved_at, entry count, book path
-    settings/xray/books/history/                     analysis that was cleared or replaced
+    settings/xray/books/<book file name>.lua.names   names of its entries, to notice a loss
+    settings/xray/books/history/                     earlier versions: <name>.<date>-<why>.lua
+                                                     why: daily, lost, cleared, before-restore
 ]]
 
 local DataStorage = require("datastorage")
 local logger = require("logger")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
+local Loss = require(plugin_path .. "xray_volume_loss")
 
 local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
 if not ok_lfs or type(lfs) ~= "table" then
@@ -28,8 +31,8 @@ local VolumeStore = {}
 
 local FORMAT = 1
 local PREV_MAX_AGE = 24 * 3600
--- A save that would drop more than half of at least this many entries keeps the old file.
-local SHRINK_MIN_ENTRIES = 10
+-- How many earlier versions of a book are kept, by reason. The others are never removed.
+local KEPT_VERSIONS = { daily = 7, lost = 10, ["before-restore"] = 5 }
 
 local LISTS = { "characters", "historical_figures", "locations", "terms", "timeline" }
 
@@ -186,6 +189,92 @@ function VolumeStore.ofSeries(slug, known_paths)
     return records
 end
 
+local function record_name(file) return file:match("([^/]+)%.lua$") end
+
+-- "<name>.20261230-153000-lost.lua" -> "20261230-153000", "lost"
+local function version_parts(file_name, name)
+    if file_name:sub(1, #name + 1) ~= name .. "." then return nil end
+    return file_name:sub(#name + 2):match("^(%d%d%d%d%d%d%d%d%-%d%d%d%d%d%d)%-(.-)%.lua$")
+end
+
+local function files_in(dir)
+    local names = {}
+    if lfs and lfs.dir then pcall(function() for name in lfs.dir(dir) do names[#names + 1] = name end end) end
+    return names
+end
+
+local function prune(name, reason)
+    local keep = KEPT_VERSIONS[reason]
+    if not keep then return end
+    local history, versions = VolumeStore.dir() .. "/history", {}
+    for _, file_name in ipairs(files_in(history)) do
+        local date, why = version_parts(file_name, name)
+        if date and why:gsub("%-%d+$", "") == reason then versions[#versions + 1] = file_name end
+    end
+    table.sort(versions)
+    for i = 1, #versions - keep do
+        for _, suffix in ipairs({ "", ".info" }) do pcall(os.remove, history .. "/" .. versions[i] .. suffix) end
+    end
+end
+
+-- The numbers shown in the list of versions, kept beside each one: reading a version takes long.
+local function write_info(target, saved_at, data)
+    local f = io.open(target .. ".info", "w")
+    if not f then return nil end
+    local info = { saved_at = tonumber(saved_at) or 0 }
+    local parts = { tostring(info.saved_at) }
+    for _, key in ipairs(LISTS) do
+        info[key] = #own_entries(data[key])
+        parts[#parts + 1] = tostring(info[key])
+    end
+    f:write(table.concat(parts, "\n"), "\n")
+    f:close()
+    return info
+end
+
+local function read_info(target)
+    local f = io.open(target .. ".info", "r")
+    if not f then return nil end
+    local info = { saved_at = tonumber(f:read("*l")) or 0 }
+    for _, key in ipairs(LISTS) do info[key] = tonumber(f:read("*l")) end
+    f:close()
+    return info.timeline and info or nil
+end
+
+-- Earlier versions of a book, the newest first: { file, reason, saved_at, characters = n, ... }
+function VolumeStore.versions(book_path)
+    local file = VolumeStore.locate(book_path)
+    local list = {}
+    if not file then return list end
+    local name, history = record_name(file), VolumeStore.dir() .. "/history"
+    local function add(path, reason)
+        local info = read_info(path)
+        if not info then
+            local record = utils.loadLuaTableFile(path)
+            if type(record) ~= "table" or type(record.data) ~= "table" then return end
+            info = write_info(path, record.saved_at, record.data)
+            if not info then return end
+        end
+        info.file, info.reason = path, reason
+        list[#list + 1] = info
+    end
+    for _, file_name in ipairs(files_in(history)) do
+        local date, reason = version_parts(file_name, name)
+        if date then add(history .. "/" .. file_name, (reason:gsub("%-%d+$", ""))) end
+    end
+    if file_exists(file .. ".prev") then add(file .. ".prev", "daily") end
+    table.sort(list, function(a, b)
+        if a.saved_at ~= b.saved_at then return a.saved_at > b.saved_at end
+        return a.file > b.file
+    end)
+    return list
+end
+
+function VolumeStore.loadVersion(version)
+    local record = utils.loadLuaTableFile(version.file)
+    return type(record) == "table" and type(record.data) == "table" and record or nil
+end
+
 -- Keep a dated copy of the current analysis under history/.
 function VolumeStore.archive(book_path, reason)
     local file, meta = VolumeStore.locate(book_path)
@@ -199,7 +288,42 @@ function VolumeStore.archive(book_path, reason)
         n = n + 1
         target = base .. "-" .. n .. ".lua"
     end
-    return copy_file(file, target) and target or nil
+    if not copy_file(file, target) then return nil end
+    prune(name, reason or "replaced")
+    return target
+end
+
+-- The previous version gives way to today's, and joins the dated ones.
+local function rotate_previous(file)
+    local prev = file .. ".prev"
+    local attr = lfs and lfs.attributes(prev)
+    local made = attr and tonumber(attr.modification) or 0
+    if attr and os.time() - made <= PREV_MAX_AGE then return end
+    if attr then
+        local history, name = VolumeStore.dir() .. "/history", record_name(file)
+        make_dir(history)
+        local target = history .. "/" .. name .. "." .. os.date("%Y%m%d-%H%M%S", made) .. "-daily.lua"
+        if not file_exists(target) and copy_file(prev, target) then
+            pcall(os.rename, prev .. ".info", target .. ".info")
+            prune(name, "daily")
+        end
+        pcall(os.remove, prev .. ".info")
+    end
+    copy_file(file, prev)
+end
+
+-- Called with (book_path, title, loss) when a save lost entries the reader did not remove.
+VolumeStore.on_loss = nil
+local expected = {}
+
+-- The next save of this book replaces its analysis on purpose.
+function VolumeStore.expectChange(book_path) expected[book_path] = true end
+
+local function outline_before(book_path, file)
+    local outline = Loss.readOutline(file .. ".names")
+    if outline then return outline end
+    local record = VolumeStore.load(book_path)
+    return record and Loss.outline(record.data) or nil
 end
 
 -- The reader cleared this book on purpose: nothing may bring it back by itself, but the
@@ -208,13 +332,13 @@ function VolumeStore.retire(book_path, reason)
     local file, meta = VolumeStore.locate(book_path)
     if not file or not meta then return true end
     if file_exists(file) and not VolumeStore.archive(book_path, reason or "cleared") then return false end
-    for _, suffix in ipairs({ "", ".prev", ".meta" }) do pcall(os.remove, file .. suffix) end
+    for _, suffix in ipairs({ "", ".prev", ".prev.info", ".meta", ".names" }) do pcall(os.remove, file .. suffix) end
     return true
 end
 
 -- What to write for `data`, or nil when it must not replace the current record.
--- Protects the record first: a daily previous version, and a history copy when the new
--- data lost most of the entries.
+-- Protects the record first: a daily previous version, and a dated copy when the new data
+-- lost entries. A big loss is not saved at all when that copy cannot be made.
 function VolumeStore.prepare(book_path, data)
     if not book_path or not VolumeStore.hasAnalysis(data) then return nil end
     local file, meta = VolumeStore.locate(book_path)
@@ -226,13 +350,17 @@ function VolumeStore.prepare(book_path, data)
     end
     make_dir(VolumeStore.dir())
     if meta and file_exists(file) then
-        if meta.count >= SHRINK_MIN_ENTRIES and count * 2 < meta.count then
-            VolumeStore.archive(book_path, "replaced")
+        local before = not expected[book_path] and outline_before(book_path, file)
+        local loss = before and Loss.compare(before, data)
+        if loss then
+            local kept = VolumeStore.archive(book_path, "lost")
+            logger.warn("VolumeStore: entries lost:", loss.total, "copy:", tostring(kept))
+            if not kept and loss.tell then return nil end
+            if loss.tell and VolumeStore.on_loss then
+                pcall(VolumeStore.on_loss, book_path, data.book_title or data.title, loss)
+            end
         end
-        local prev = file .. ".prev"
-        local attr = lfs and lfs.attributes(prev)
-        local age = attr and os.time() - (tonumber(attr.modification) or 0)
-        if not age or age > PREV_MAX_AGE then copy_file(file, prev) end
+        rotate_previous(file)
     end
     local record = {
         format = FORMAT,
@@ -253,6 +381,8 @@ function VolumeStore.commit(file, record, count)
     if not f then return false end
     f:write(string.format("%d\n%d\n%s\n", record.saved_at, count, tostring(record.path)))
     f:close()
+    expected[record.path] = nil
+    if type(record.data) == "table" then Loss.writeOutline(file .. ".names", Loss.outline(record.data)) end
     return true
 end
 

@@ -301,6 +301,17 @@ function M:feedSeriesGraphPeople(graph, ctx, store, book, cache)
         RichFields.restoreNarrativeMoments(cache)
     end
     local slice = self:cacheSliceForSeriesGraph(cache, book.index, ctx, graph, store)
+    -- The open volume may hold chapters scanned ahead: the tree gets each person as known here
+    local originals
+    if not book_is_fully_readable(book.index, ctx) and tonumber(book.index) == tonumber(ctx.book_index) and self.hideUnreached then
+        originals = slice.characters
+        slice.characters = {}
+        for i, character in ipairs(originals) do
+            local known = self:resolvedCharacterForGraph(character)
+            known.source, known.id = character.source, character.id
+            slice.characters[i] = known
+        end
+    end
     if store.splitStolenPrimaryAliases then
         store:splitStolenPrimaryAliases(graph, slice.characters or {})
     end
@@ -309,6 +320,9 @@ function M:feedSeriesGraphPeople(graph, ctx, store, book, cache)
         series_name = ctx.series_name,
         book_index = book.index,
     })
+    for i, character in ipairs(originals or {}) do
+        character.graph_id = slice.characters[i] and slice.characters[i].graph_id or character.graph_id
+    end
     PersonDates.note(graph, book.index, slice.characters, cache.characters)
     if store.sanitizePersonAliases then
         store:sanitizePersonAliases(graph)
@@ -594,6 +608,7 @@ function M:resolvedCharacterForGraph(character)
         graph_id = character.graph_id,
     }
     RichFields.copyPersonRichFields(copy, character)
+    if self.hideUnreached then self:hideUnreached(copy, character) end
     if self.resolveEntityState then
         local role, status, desc = self:resolveEntityState(character)
         copy.role = role or copy.role
@@ -605,7 +620,9 @@ function M:resolvedCharacterForGraph(character)
     end
     if self.resolveEntityDetail then
         copy.gender = self:resolveEntityDetail(character, "gender") or copy.gender
-        copy.occupation = self:resolveEntityDetail(character, "occupation") or copy.occupation
+        if copy.occupation or character.user_edits then
+            copy.occupation = self:resolveEntityDetail(character, "occupation") or copy.occupation
+        end
     end
     if self.applyDetailEdits then self:applyDetailEdits(copy, character) end
     return copy
@@ -723,17 +740,22 @@ function M:mergeChapterDeltaRelations(delta, opts)
         full_book = ctx.full_book,
         is_gate_unlocked = ctx.is_gate_unlocked,
     }
+    -- The people of an earlier volume belong to that volume, and the reader knows all of it
+    local earlier = book_index and book_is_fully_readable(book_index, { book_index = ctx.book_index })
+    if earlier then
+        feed_ctx.book_index, feed_ctx.chapter_index, feed_ctx.page = book_index, nil, nil
+    end
     local characters = opts.characters or self.characters
     if type(characters) == "table" then
         local visible_chars = {}
         for _, character in ipairs(characters) do
             local visible = true
-            if self.isEntityVisibleAtCurrentPosition and not feed_ctx.full_book then
+            if self.isEntityVisibleAtCurrentPosition and not feed_ctx.full_book and not earlier then
                 visible = self:isEntityVisibleAtCurrentPosition(character, reader_chapter, reader_page)
             end
             if visible then
                 local sheet = character
-                if self.resolvedCharacterForGraph then
+                if self.resolvedCharacterForGraph and not earlier then
                     sheet = self:resolvedCharacterForGraph(character) or character
                 end
                 table.insert(visible_chars, sheet)
@@ -757,9 +779,9 @@ function M:mergeChapterDeltaRelations(delta, opts)
     local merge_ctx = {
         slug = ctx.slug,
         series_name = ctx.series_name,
-        book_index = feed_ctx.book_index,
-        chapter_index = feed_ctx.chapter_index,
-        page = feed_ctx.page,
+        book_index = tonumber(ctx.book_index) or book_index,
+        chapter_index = reader_chapter,
+        page = reader_page or ctx.page,
         require_visible = true,
         full_book = false,
         is_gate_unlocked = ctx.is_gate_unlocked,

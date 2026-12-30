@@ -488,6 +488,8 @@ function M:getFieldValue(entity, field, view)
             -- Nothing is unlocked at this page: the popup then shows the stored text, so edit that
             value = entity.description or entity.biography or entity.definition
         end
+        -- Every text is still ahead of the reader: an empty box, not the sign shown in its place
+        if value == "---" then value = "" end
     elseif field == "role" or field == "status" then
         local role, status = self:resolveEntityState(entity)
         if field == "role" then value = role or entity.role else value = status or entity.status end

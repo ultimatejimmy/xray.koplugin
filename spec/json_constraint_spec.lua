@@ -8,7 +8,7 @@ describe("OpenAI JSON Constraint", function()
     setup(function()
         AIHelper = require("xray_aihelper")
         package.loaded["datastorage"] = {
-            getSettingsDir = function() return "spec/mocks" end
+            getSettingsDir = function() return "/tmp/xray_mocks" end
         }
     end)
 

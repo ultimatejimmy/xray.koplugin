@@ -559,7 +559,10 @@ describe("AIHelper", function()
     end)
 
     describe("async child cancellation", function()
-        it("reuses the module-level FFI fallback when ffiutil is unavailable", function()
+        -- waitpid does not exist on Windows
+        local linux = package.config:sub(1, 1) == "/"
+        local run = linux and it or function(name) skip(name, "needs Linux") end
+        run("reuses the module-level FFI fallback when ffiutil is unavailable", function()
             local old_ffiutil = package.loaded["ffi/util"]
             local old_ffiutil_alias = package.loaded["ffiutil"]
             local old_preload = package.preload["ffi/util"]

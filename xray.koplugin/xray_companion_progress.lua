@@ -136,11 +136,14 @@ function M:forceCompanionSync()
     self:pullCompanionUpdates({
         silent = true,
         no_snapshot = true, -- sent below, with its own step
-        on_edits = function(count, failed)
+        on_edits = function(count, failed, clashes)
             local detail = count == 0 and t(self, "sync_detail_no_edits", "Nothing new")
                 or t(self, "sync_detail_edits", "%d received"):format(count)
             if failed > 0 then
                 detail = detail .. ", " .. t(self, "sync_detail_failed", "%d could not be applied (see the website)"):format(failed)
+            end
+            if (clashes or 0) > 0 then
+                detail = detail .. ", " .. t(self, "sync_detail_clash", "%d also changed here: choose on the website"):format(clashes)
             end
             progress.detail.edits = detail
         end,

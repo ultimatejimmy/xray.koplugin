@@ -847,9 +847,14 @@ describe("xray_fetch", function()
                 item = { name = "Napoleon", biography = "Emperor of France", role = "Emperor" }
             }, "Napoleon", "book text", 10)
 
-            assert.are.equal("historical_figure", shown_type)
-            assert.are.equal(1, #plugin.historical_figures)
-            assert.are.equal("Napoleon", plugin.historical_figures[1].name)
+            -- The family tree is built from characters, so a real person is stored as one
+            assert.are.equal("character", shown_type)
+            assert.are.equal(0, #plugin.historical_figures)
+            local napoleon
+            for _, character in ipairs(plugin.characters) do
+                if character.name == "Napoleon" then napoleon = character end
+            end
+            assert.are.equal("Emperor of France", napoleon.description)
 
             -- Test "Location"
             plugin:_processSingleWordResult({
@@ -1455,7 +1460,7 @@ describe("xray_fetch", function()
             UIManager.scheduleIn = function(self_ui, delay, cb)
                 local fn = type(delay) == "function" and delay or cb
                 local wait = type(delay) == "number" and delay or 0
-                if wait == 0 then
+                if wait < 1 then -- the text is read in short steps
                     table.insert(queued, fn)
                     return
                 end
@@ -1538,6 +1543,21 @@ describe("xray_fetch", function()
             assert.are.equal("Part One: Blood Sport (2/4)", expanded[2].title)
             assert.is_true(expanded[2].page > 1)
             assert.is_true(expanded[2].end_page >= expanded[2].page)
+        end)
+
+        it("gives an update to the entry of that name, not to one with that alias", function()
+            local Fetch = require("xray_fetch")
+            local smith = { name = "Smith", aliases = {} }
+            local lord = { name = "Lord Smith", aliases = { "Smith", "The Lord" } }
+            for _, list in ipairs({ { smith, lord }, { lord, smith } }) do
+                local host = setmetatable({ characters = list, terms = {}, locations = {} }, { __index = Fetch })
+                host:rebuildEntityIndex()
+                assert.are.equal("Smith", host:findEntityFast("characters", "Smith").name)
+                assert.are.equal("Lord Smith", host:findEntityFast("characters", "The Lord").name)
+                local new = { name = "The Lord" }
+                host:indexNewEntity("characters", new)
+                assert.are.equal(new, host:findEntityFast("characters", "The Lord"))
+            end
         end)
 
         it("does not split normal-sized TOC chapters", function()

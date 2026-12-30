@@ -323,10 +323,15 @@ function M:personLookupRules(selected, passage, correction)
         "- Work out the marriage behind an in-law link when KNOWN PEOPLE proves it. If the text calls X the brother-in-law of Y, and a sister of Y bears the feminine form of X's title or is known as his wife, return BOTH the in-law link between X and Y and the marriage between X and that sister. If several people fit, return only the in-law link.",
         "- One object per pair. Each needs a `quote` copied from the text.",
         "The `item` of a person has these fields:",
-        (correction and '{"same_person":false,"item":{"name":"",' or '{"is_valid":true,"type":"character","item":{"name":"",') ..
+        (correction and '{"same_person":false,"type":"character","item":{"name":"",' or '{"is_valid":true,"type":"character","item":{"name":"",') ..
         '"aliases":[],"role":"","gender":"","occupation":"","description":"","birth_date":"","birth_place":"","death_date":"","death_place":"","first_mention":""},'
             .. '"relations":[{"kind":"FAM","type":"spouse","from":"Name A","to":"Name B","from_role":"","to_role":"","between":"married","note":"","quote":""},'
             .. '{"kind":"ASSO","type":"asso","from":"Name A","to":"Name C","from_role":"what A is to C","to_role":"what C is to A","between":"","note":"","quote":""}]}',
+        correction and table.concat({
+            "The selected words may not name a person. Then set `type` to \"location\" for a place, or to \"term\" for an object, an office, an institution, an event, or a notion, give `item` a `name`, `aliases` and a one-sentence `description` taken from the text, and leave `relations` empty. If the reader's hint says what it is, follow the hint.",
+            "KNOWN PLACES AND TERMS OF THIS PASSAGE (use exactly these names):",
+            self.knownThingsForLookup and self:knownThingsForLookup(passage) or "None",
+        }, "\n") or "",
         kinship,
         "KNOWN PEOPLE NAMED IN THIS PASSAGE, WITH THEIR FAMILY:",
         present ~= "" and present or "None",
@@ -354,6 +359,15 @@ function M:joinSamePerson(keep, entries)
             end
             local own = text_of(keep.description) or (self:isEntityVisibleAtCurrentPosition(other) and text_of(other.description)) or nil
             local gates = keep.alias_visible_from
+            -- The tree has its own copy of the other entry: its text must not take over either
+            pcall(function()
+                local graph = self:loadOrCreateSeriesGraph()
+                local twin = self:getSeriesGraphStore():findPersonForCharacter(graph, other)
+                if twin and twin.id ~= keep.graph_id and utils.nameKey(twin.name) == utils.nameKey(other.name) then
+                    twin.description, twin.states = nil, nil
+                    for _, field in ipairs(RichFields.TEXT_FIELDS) do twin[field] = nil end
+                end
+            end)
             if self:mergeForGood(self.characters, "characters", keep, other, own, true) then
                 keep.alias_visible_from = gates
                 joined = joined + 1

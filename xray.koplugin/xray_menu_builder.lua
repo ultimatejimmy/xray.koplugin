@@ -588,6 +588,11 @@ function M:getSubMenuItems()
                 callback = function() self:showDeletedEntries() end,
             },
             {
+                text = _t(self, "menu_book_versions", "Restore an earlier version of this book"),
+                keep_menu_open = true,
+                callback = function() self:showBookVersions() end,
+            },
+            {
                 text = _t(self, "menu_corrections", "Corrections made by the AI"),
                 keep_menu_open = true,
                 callback = function() self:showCorrections() end,

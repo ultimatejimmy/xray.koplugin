@@ -71,7 +71,9 @@ safeRequireMixin("xray_fetch")
 safeRequireMixin("xray_temporal_gates")
 safeRequireMixin("xray_page_layout")
 safeRequireMixin("xray_crash_ui")
+safeRequireMixin("xray_book_versions")
 safeRequireMixin("xray_person_lookup")
+safeRequireMixin("xray_name_correction")
 safeRequireMixin("xray_mentions")
 safeRequireMixin("xray_unitscanner")
 safeRequireMixin("xray_entityscanner")
@@ -144,6 +146,7 @@ function XRayPlugin:init()
 
     XRayLogger:init(self.path)
     if self.startCrashRecorder then self:startCrashRecorder() end
+    if self.watchBookLosses then self:watchBookLosses() end
     
     local AIHelper = require(plugin_path .. "xray_aihelper")
     self.ai_helper = AIHelper

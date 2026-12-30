@@ -227,6 +227,9 @@ end
 function M.mergeCharacterRichFields(character, src, gate)
     if type(character) ~= "table" or type(src) ~= "table" then return false end
     local changed = false
+    local before = {}
+    for _, field in ipairs(M.TEXT_FIELDS) do before[field] = character[field] end
+    local quotes_before = type(character.quotes) == "table" and #character.quotes or 0
     if M.migrateOpinions(character) then changed = true end
     for _, field in ipairs(M.TEXT_FIELDS) do
         local value = src[field]
@@ -268,7 +271,44 @@ function M.mergeCharacterRichFields(character, src, gate)
     if gate and changed then
         character.rich_visible_from = character.rich_visible_from or gate
     end
+    local function learnt(field)
+        local from = type(src.rich_from) == "table" and src.rich_from[field] or gate
+        if from then
+            character.rich_from = character.rich_from or {}
+            character.rich_from[field] = { book_index = from.book_index, chapter_index = from.chapter_index,
+                page_hint = from.page_hint or from.page, chapter_pct = from.chapter_pct,
+                ch_start_page = from.ch_start_page, ch_end_page = from.ch_end_page }
+        end
+    end
+    for _, field in ipairs(M.TEXT_FIELDS) do
+        if character[field] ~= before[field] then learnt(field) end
+    end
+    if type(character.quotes) == "table" and #character.quotes > quotes_before then learnt("quotes") end
     return changed
+end
+
+-- Take out of `view` the details learnt after the reader's place. `reached` answers for a gate.
+-- Entries made before the details kept their chapter only know where the first one came from.
+function M.dropUnreached(view, entity, reached)
+    local from = type(entity.rich_from) == "table" and entity.rich_from or {}
+    local oldest = entity.rich_visible_from
+    local function hidden(field)
+        local gate = from[field] or oldest
+        return type(gate) == "table" and not reached(gate)
+    end
+    for _, field in ipairs(M.TEXT_FIELDS) do
+        if field ~= "gender" and hidden(field) then view[field] = nil end
+    end
+    if hidden("opinions") then view.political_opinions, view.opinions_politiques = nil, nil end
+    if hidden("quotes") then view.quotes = nil end
+    if type(view.events) == "table" then
+        local kept = {}
+        for _, event in ipairs(view.events) do
+            if type(event) ~= "table" or type(event.visible_from) ~= "table" or reached(event.visible_from) then table.insert(kept, event) end
+        end
+        view.events = kept
+    end
+    return view
 end
 
 local NARRATIVE_KEYS = {
@@ -672,6 +712,7 @@ function M.copyPersonRichFields(dst, src)
     if type(src.quotes) == "table" then dst.quotes = copy_list(src.quotes) end
     if type(src.events) == "table" then dst.events = src.events end
     if src.birth_estimated then dst.birth_estimated = true end
+    if type(src.rich_from) == "table" then dst.rich_from = src.rich_from end
     return dst
 end
 

@@ -280,4 +280,77 @@ describe("looking up one person", function()
         plugin.book_data.characters = plugin.characters
         assert.are.equal(142, plugin:livePage(144, 2))
     end)
+
+    describe("the answer to a wrong name", function()
+        local UIManager = require("ui/uimanager")
+        local old_show, dialog
+
+        before_each(function()
+            old_show, dialog = UIManager.show, nil
+            UIManager.show = function(_, widget) dialog = widget end
+            plugin.mergeChapterDeltaRelations = function() end
+            plugin.locations = { { name = "Viennois" } }
+            plugin.characters[1].aliases = { "la reine Clémence", "Vincennes" }
+        end)
+        after_each(function() UIManager.show = old_show end)
+
+        local function press(n)
+            local args = dialog.args or dialog
+            args.buttons[1][n].callback()
+        end
+
+        it("changes nothing when the reader cancels", function()
+            local count = #plugin.characters
+            plugin:reviewNameCorrection({ type = "location", item = { name = "Château de Vincennes" } }, "Vincennes", { "Clémence de Hongrie" }, 144, {})
+            press(1)
+            assert.are.equal(count, #plugin.characters)
+            assert.are.equal(1, #plugin.locations)
+            assert.are.equal("Vincennes", plugin.characters[1].aliases[2])
+            assert.is_nil(plugin.book_data.mention_blocks)
+            assert.is_nil(plugin.book_data.mention_bindings)
+        end)
+
+        it("asks before removing the wrong link", function()
+            local broken = false
+            plugin.breakWrongMentionLink = function() broken = true end
+            plugin:correctMentionIdentity({ name = "Viennois" }, { lookup_text = "dauphin de Viennois", page = 144 })
+            assert.is_false(broken)
+        end)
+
+        it("makes a place, not a person, when the name is a place", function()
+            local count = #plugin.characters
+            plugin:reviewNameCorrection({ type = "location", item = { name = "Château de Vincennes", description = "Résidence royale." } },
+                "Vincennes", { "Clémence de Hongrie" }, 144, { start_xp = "/p[1].1" })
+            press(2)
+            assert.are.equal(count, #plugin.characters)
+            assert.are.equal(2, #plugin.locations)
+            assert.are.equal("Château de Vincennes", sent.name)
+            assert.are.equal("Vincennes", sent.aliases[1])
+            assert.are.equal(2, sent.visible_from.chapter_index)
+            assert.are.equal(1, #plugin.characters[1].aliases)
+            assert.are.equal("location", plugin:mentionBindingFor("Vincennes", { page = 9, start_xp = "/p[1].1" }).item_type)
+        end)
+
+        it("reuses a term that exists and keeps its text", function()
+            plugin.terms = { { name = "Dauphiniet", definition = "Le fils." } }
+            plugin:reviewNameCorrection({ type = "term", item = { name = "dauphiniet", description = "Autre." } }, "petit dauphin", { "Viennois" }, 144, {})
+            press(2)
+            assert.are.equal(1, #plugin.terms)
+            assert.are.equal("Le fils.", plugin.terms[1].definition)
+            assert.are.equal("petit dauphin", plugin.terms[1].aliases[1])
+        end)
+
+        it("still finds a known person, also from their family name", function()
+            local count = #plugin.characters
+            plugin:reviewNameCorrection({ item = { name = "Clémence de Hongrie" } }, "Hongrie", { "Viennois" }, 144, {})
+            press(2)
+            assert.are.equal(count, #plugin.characters)
+            assert.are.equal("Clémence de Hongrie", sent.name)
+        end)
+
+        it("reports an answer that names the same entry", function()
+            plugin:reviewNameCorrection({ type = "location", item = { name = "viennois" } }, "Viennois", { "Viennois" }, 144, {})
+            assert.is_nil(plugin.book_data.mention_blocks)
+        end)
+    end)
 end)

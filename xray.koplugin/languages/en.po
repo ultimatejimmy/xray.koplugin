@@ -1434,16 +1434,16 @@ msgid "mention_correction_failed"
 msgstr "The passage could not be reassigned."
 
 msgid "mention_correction_hint_description"
-msgstr "Optional hint for the AI. The wrong link is removed on this page."
+msgstr "Optional hint for the AI. Nothing changes until you accept the answer."
 
 msgid "mention_correction_hint_placeholder"
 msgstr "e.g. Philip's daughter, under five years old"
 
 msgid "mention_correction_hint_title"
-msgstr "Who is this person?"
+msgstr "What does this name mean?"
 
 msgid "mention_correction_same"
-msgstr "This passage still points to the same person."
+msgstr "This passage still points to the same entry."
 
 msgid "mention_correction_wait"
 msgstr "Reading this passage again..."
@@ -1821,10 +1821,10 @@ msgid "no_toc_found"
 msgstr "No table of contents found in this document."
 
 msgid "none_of_these_people"
-msgstr "None of these people"
+msgstr "None of these"
 
 msgid "not_this_person"
-msgstr "This name means someone else"
+msgstr "This name means something else"
 
 msgid "ok"
 msgstr "OK"
@@ -2765,6 +2765,87 @@ msgstr "%d received"
 msgid "sync_detail_failed"
 msgstr "%d could not be applied (see the website)"
 
+msgid "menu_book_versions"
+msgstr "Restore an earlier version of this book"
+
+msgid "versions_none"
+msgstr "No earlier version of this book has been kept yet. One is made each day the analysis changes, and whenever entries disappear."
+
+msgid "versions_line"
+msgstr "%s · %d characters, %d places, %d terms"
+
+msgid "version_daily"
+msgstr "daily copy"
+
+msgid "version_lost"
+msgstr "before entries disappeared"
+
+msgid "version_cleared"
+msgstr "before clearing"
+
+msgid "version_before_restore"
+msgstr "before a restore"
+
+msgid "version_other"
+msgstr "kept copy"
+
+msgid "version_unreadable"
+msgstr "This version cannot be read."
+
+msgid "version_missing"
+msgstr "This version has %d entries that are no longer in the book:"
+
+msgid "version_nothing"
+msgstr "Nothing from this version is missing from the book."
+
+msgid "version_put_back"
+msgstr "Put back what is missing"
+
+msgid "version_replace"
+msgstr "Replace everything"
+
+msgid "version_replace_confirm"
+msgstr "Replace this book's whole analysis with this version? What was added since will go. The current analysis is kept as a version first."
+
+msgid "version_put_back_done"
+msgstr "%d entries put back."
+
+msgid "version_replace_done"
+msgstr "The earlier version is back."
+
+msgid "version_failed"
+msgstr "Nothing was changed: the current analysis could not be copied first."
+
+msgid "loss_title"
+msgstr "Entries have disappeared"
+
+msgid "loss_text"
+msgstr "%d entries of “%s” are gone, and you did not delete them. A copy from before was kept."
+
+msgid "loss_details"
+msgstr "Many details of “%s” are gone (texts, quotes or relationships). A copy from before was kept."
+
+msgid "loss_other_book"
+msgstr "To put them back, open that book, then X-Ray → Maintenance → Restore an earlier version."
+
+msgid "loss_later"
+msgstr "Later"
+
+msgid "loss_see_copy"
+msgstr "See the copy"
+
+msgid "and_more"
+msgstr "and %d more"
+
+msgid "kind_timeline"
+msgstr "Timeline"
+
+msgid "sync_detail_clash"
+msgstr "%d also changed here: choose on the website"
+
+msgid "companion_clash"
+msgstr "The same detail was changed here and on the website. This device's value was kept. To choose, press Sync on the website."
+
 msgid "sync_done"
 msgstr "Done. The website is up to date."
 
@@ -3100,3 +3181,24 @@ msgstr "X-Ray met an error and carried on."
 
 msgid "crash_details"
 msgstr "Details"
+
+msgid "person_not_met"
+msgstr "You have not met this person yet at this point of the book."
+
+msgid "correction_person"
+msgstr "person"
+
+msgid "correction_place"
+msgstr "place"
+
+msgid "correction_term"
+msgstr "term"
+
+msgid "correction_known"
+msgstr "already in X-Ray"
+
+msgid "correction_new"
+msgstr "new entry"
+
+msgid "correction_accept"
+msgstr "Accept"

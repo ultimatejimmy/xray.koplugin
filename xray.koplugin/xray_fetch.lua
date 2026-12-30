@@ -3608,31 +3608,80 @@ end
 
 local function clip_text(text, limit)
     text = tostring(text or "")
-    if #text > limit then return text:sub(1, limit) .. "..." end
+    if #text > limit then
+        -- Not in the middle of an accented letter
+        while limit > 0 and (text:byte(limit + 1) or 0) >= 0x80 and (text:byte(limit + 1) or 0) < 0xC0 do limit = limit - 1 end
+        return text:sub(1, limit) .. "..."
+    end
     return text
+end
+
+local NAME_PARTICLES = { de = true, du = true, des = true, da = true, di = true, of = true, van = true, von = true, the = true, le = true, la = true, les = true }
+
+-- The words of a name, and its given name: the first word that is not a title. "Count of X" has none.
+local function name_parts(name)
+    local words, given = {}, nil
+    for word in utils.nameKey(tostring(name or "")):gsub("[%s%-]+", " "):gmatch("%S+") do table.insert(words, word) end
+    for _, word in ipairs(words) do
+        if NAME_PARTICLES[word] or word:find("^[dl]'") then break end
+        if not utils:isGenericNameWord(word) then given = word; break end
+    end
+    return words, given
+end
+
+-- People somebody could take for another: same given name, a name or alias in common, or one
+-- known by the bare family name of the other. Returns a set of entries.
+function M.confusablePeople(characters)
+    local owners, clash = {}, {}
+    local function claim(kind, key, person)
+        key = kind .. key
+        local first = owners[key]
+        if first and first ~= person then clash[first], clash[person] = true, true end
+        owners[key] = first or person
+    end
+    local single = {}
+    for _, person in ipairs(characters or {}) do
+        local words, given = name_parts(person.name)
+        if given and #given >= 4 then claim("given ", given, person) end
+        local names = { person.name }
+        for _, alias in ipairs(type(person.aliases) == "table" and person.aliases or {}) do table.insert(names, alias) end
+        for _, name in ipairs(names) do
+            if type(name) == "string" and not utils:isTitleAlone(name) then
+                claim("name ", utils.nameKey(name), person)
+                local parts = name_parts(name)
+                if #parts == 1 and #parts[1] >= 4 then table.insert(single, { parts[1], person }) end
+            end
+        end
+        if #words > 1 then owners["family " .. words[#words]] = owners["family " .. words[#words]] or {} table.insert(owners["family " .. words[#words]], person) end
+    end
+    for _, item in ipairs(single) do
+        for _, other in ipairs(owners["family " .. item[1]] or {}) do
+            if other ~= item[2] then clash[other], clash[item[2]] = true, true end
+        end
+    end
+    return clash
 end
 
 -- Stable identity list: every known name and alias, without chapter descriptions.
 -- Descriptions of people, places, and terms named in the current chapter are
 -- sent separately so the shared prefix can be cached.
 --
--- Character entries now include age, birth date, role, and a truncated
--- description so the AI can disambiguate same-named or similar-named people
--- before creating relationships or aliases.
-local function manifestCharSuffix(c)
+-- Character entries include age, birth date and role. Only people who can be taken for one
+-- another also get the start of their description: sent for everybody, it was most of the list.
+local function manifestCharSuffix(c, with_description)
     local parts = {}
     if c.age and tostring(c.age) ~= "" then table.insert(parts, "Age: " .. tostring(c.age)) end
     if c.birth_date and tostring(c.birth_date) ~= "" then table.insert(parts, "Born: " .. tostring(c.birth_date)) end
     if c.role and tostring(c.role) ~= "" then table.insert(parts, "Role: " .. tostring(c.role)) end
     if c.aliases and #c.aliases > 0 then table.insert(parts, "Aliases: " .. table.concat(c.aliases, ", ")) end
     local desc = tostring(c.description or "")
-    if desc ~= "" then table.insert(parts, "Desc: " .. desc:sub(1, 160)) end
+    if with_description and desc ~= "" then table.insert(parts, "Desc: " .. clip_text(desc, 160)) end
     if #parts > 0 then return " | " .. table.concat(parts, " | ") end
     return ""
 end
 
-local function manifestCharLine(c)
-    return "- " .. (c.name or "?") .. manifestCharSuffix(c)
+local function manifestCharLine(c, with_description)
+    return "- " .. (c.name or "?") .. manifestCharSuffix(c, with_description)
 end
 
 function M:buildCompactEntityManifest(story_id)
@@ -3640,8 +3689,9 @@ function M:buildCompactEntityManifest(story_id)
     local chars = story_entities(self, self.characters, story_id)
     if #chars > 0 then
         table.insert(lines, "CHARACTERS:")
+        local alike = M.confusablePeople(chars)
         for _, c in ipairs(chars) do
-            table.insert(lines, manifestCharLine(c))
+            table.insert(lines, manifestCharLine(c, alike[c]))
         end
     end
     local locs = story_entities(self, self.locations, story_id)
@@ -3723,7 +3773,7 @@ function M:buildChapterPresenceNotes(story_id, chapter_text)
             local desc = l.description
             if self.resolveEntityState then
                 local _, _, resolved = self:resolveEntityState(l)
-                desc = resolved or desc
+                desc = resolved or (self.readableText and (self:readableText(l) or "") or desc)
             end
             table.insert(lines, "- " .. (l.name or "?") .. " | " .. clip_text(desc, 150))
         end
@@ -3734,7 +3784,7 @@ function M:buildChapterPresenceNotes(story_id, chapter_text)
             local desc = t.description or t.definition
             if self.resolveEntityState then
                 local _, _, resolved = self:resolveEntityState(t)
-                desc = resolved or desc
+                desc = resolved or (self.readableText and (self:readableText(t) or "") or desc)
             end
             table.insert(lines, "- " .. (t.name or "?") .. " | " .. clip_text(desc, 150))
         end
@@ -3797,6 +3847,21 @@ local function norm(s)
     return utils.nameKey(tostring(s))
 end
 
+-- An entry's own name always leads to it, even when another entry has that name as an alias.
+local function index_entity(index, entity, with_name, with_aliases)
+    local key = norm(entity.name)
+    if with_name and key ~= "" then
+        local held = index[key]
+        if not held or norm(held.name) ~= key then index[key] = entity end
+    end
+    if with_aliases and type(entity.aliases) == "table" then
+        for _, alias in ipairs(entity.aliases) do
+            local alias_key = norm(alias)
+            if alias_key ~= "" and not index[alias_key] then index[alias_key] = entity end
+        end
+    end
+end
+
 -- Build a name->entity hash index for O(1) lookups during batch merges.
 -- Rebuilt once at the start of each batch and kept in sync as new entities are added.
 function M:rebuildEntityIndex()
@@ -3807,16 +3872,8 @@ function M:rebuildEntityIndex()
     }
     local function indexList(list, key)
         if type(list) ~= "table" then return end
-        for _, e in ipairs(list) do
-            local nk = norm(e.name)
-            if nk ~= "" then self._entity_index[key][nk] = e end
-            if type(e.aliases) == "table" then
-                for _, a in ipairs(e.aliases) do
-                    local ak = norm(a)
-                    if ak ~= "" then self._entity_index[key][ak] = e end
-                end
-            end
-        end
+        for _, e in ipairs(list) do index_entity(self._entity_index[key], e, true, false) end
+        for _, e in ipairs(list) do index_entity(self._entity_index[key], e, false, true) end
     end
     indexList(self.characters, "characters")
     indexList(self.locations,  "locations")
@@ -3849,14 +3906,7 @@ end
 function M:indexNewEntity(list_type, entity)
     if not self._entity_index or not self._entity_index[list_type] then return end
     if not entity or not entity.name then return end
-    local nk = norm(entity.name)
-    if nk ~= "" then self._entity_index[list_type][nk] = entity end
-    if type(entity.aliases) == "table" then
-        for _, a in ipairs(entity.aliases) do
-            local ak = norm(a)
-            if ak ~= "" then self._entity_index[list_type][ak] = entity end
-        end
-    end
+    index_entity(self._entity_index[list_type], entity, true, true)
 end
 
 function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_checkpoint, defer_sort)
@@ -4113,7 +4163,8 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
     end
 
     local function findEntitySafe(list_type, name, aliases)
-        if self.findEntityFast then
+        -- The index knows names, not stories: two stories can each have their own Watson
+        if self.findEntityFast and not (is_anthology and ch_story_id) then
             return self:findEntityFast(list_type, name, aliases)
         end
         local list = self[list_type]
@@ -6040,7 +6091,7 @@ function M:saveMentionBinding(text, character, opts)
     self.book_data.mention_bindings = kept
     if self._retargetEntityMentionOnPage then
         pcall(function()
-            self:_retargetEntityMentionOnPage(text, character.name, page, { start_xp = start_xp })
+            self:_retargetEntityMentionOnPage(text, character.name, page, { start_xp = start_xp }, "character")
         end)
     end
     self._entity_box_cache_sig = nil
@@ -6062,9 +6113,11 @@ function M:mentionBindingFor(text, opts)
         local binding = bindings[i]
         if binding and tostring(binding.text or ""):lower() == want then
             if _sameOccurrence(binding, page, start_xp) then
-                for _, character in ipairs(self.characters or {}) do
-                    if character.name == binding.chosen then
-                        return { item = character, item_type = "character", score = 100 }
+                local kind = binding.category or "character"
+                local list = kind == "location" and self.locations or kind == "term" and self.terms or self.characters
+                for _, entry in ipairs(list or {}) do
+                    if entry.name == binding.chosen then
+                        return { item = entry, item_type = kind, score = 100 }
                     end
                 end
             end
@@ -6237,7 +6290,8 @@ function M:correctMentionIdentity(rejected, opts)
     for _, name in ipairs(opts.rejected_names or {}) do add_rejected(name) end
     if rejected and rejected.name then add_rejected(rejected.name) end
 
-    self:breakWrongMentionLink(selected, rejected_names, opts)
+    -- The wrong link is only removed once an answer is accepted
+    if not self.reviewNameCorrection then self:breakWrongMentionLink(selected, rejected_names, opts) end
 
     local hint_dialog
     hint_dialog = InputDialog:new{
@@ -6357,7 +6411,11 @@ function M:_runMentionCorrectionAI(selected, rejected_names, opts)
                     UIManager:show(InfoMessage:new{ text = tostring(p_err_msg or p_err_code), timeout = 5 })
                     return
                 end
-                self:_applyMentionCorrection(data, selected, rejected_names, current_page, opts)
+                if self.reviewNameCorrection then
+                    self:reviewNameCorrection(data, selected, rejected_names, current_page, opts)
+                else
+                    self:_applyMentionCorrection(data, selected, rejected_names, current_page, opts)
+                end
             end
             UIManager:scheduleIn(2, poll)
         end)
@@ -6391,7 +6449,7 @@ function M:_applyMentionCorrection(result, selected, rejected_names, current_pag
         return
     end
     local bare_selected = selected ~= "" and not selected:find("%s")
-    if bare_selected and not same_name(_mentionGivenName(chosen_name), selected) then
+    if bare_selected and not (opts and opts.accepted) and not same_name(_mentionGivenName(chosen_name), selected) then
         UIManager:show(InfoMessage:new{
             text = self.loc:t("mention_correction_failed") or "The passage could not be reassigned.",
             timeout = 6,
@@ -6506,7 +6564,7 @@ function M:_applyMentionCorrection(result, selected, rejected_names, current_pag
     local doc_file = self.ui and self.ui.document and self.ui.document.file
     if self._retargetEntityMentionOnPage then
         pcall(function()
-            self:_retargetEntityMentionOnPage(selected, existing.name, current_page, opts)
+            self:_retargetEntityMentionOnPage(selected, existing.name, current_page, opts, "character")
         end)
     end
 

@@ -10,7 +10,7 @@ describe("chapter extraction token budget", function()
         AIHelper:loadLanguage()
     end)
 
-    it("keeps names and aliases for everyone and descriptions only for this chapter", function()
+    it("keeps names for everything, and place and term descriptions only for this chapter", function()
         local fetch = require("xray_fetch")
         local plugin = {
             characters = {
@@ -33,8 +33,10 @@ describe("chapter extraction token budget", function()
         assert.truthy(manifest:find("Damoiselle de Cressay", 1, true))
         assert.truthy(manifest:find("Marie of Hungary", 1, true))
         assert.truthy(manifest:find("Aliases: Marie", 1, true))
-        assert.is_nil(manifest:find("Young noblewoman", 1, true))
-        assert.is_nil(manifest:find("Queen who does not appear", 1, true))
+        -- The start of each person's text tells namesakes apart; places and terms have names only
+        assert.truthy(manifest:find("Desc: Young noblewoman", 1, true))
+        assert.is_nil(manifest:find("castle of the Cressay", 1, true))
+        assert.is_nil(manifest:find("royal officer", 1, true))
 
         local notes = plugin:buildChapterPresenceNotes(nil, "Marie de Cressay waits at Neauphle for the bailli.")
         assert.truthy(notes:find("Young noblewoman of Neauphle.", 1, true))
@@ -43,6 +45,31 @@ describe("chapter extraction token budget", function()
         assert.is_nil(notes:find("Queen who does not appear", 1, true))
         assert.is_nil(notes:find("capital, absent", 1, true))
         assert.is_nil(notes:find("knight of the Temple", 1, true))
+    end)
+
+    it("describes only the people who can be taken for one another", function()
+        local fetch = require("xray_fetch")
+        local function alike(...)
+            local people = { ... }
+            local set, names = fetch.confusablePeople(people), {}
+            for _, person in ipairs(people) do if set[person] then table.insert(names, person.name) end end
+            return table.concat(names, ", ")
+        end
+        assert.are.equal("Princess Joan, Joan of Kent", alike({ name = "Princess Joan" }, { name = "Joan of Kent" }, { name = "Princess Anna" }))
+        assert.are.equal("Hugh of Clare, Lady of Clare", alike({ name = "Hugh of Clare", aliases = { "Clare" } }, { name = "Lady of Clare" }, { name = "Tom Hale" }))
+        assert.are.equal("Tom Hale, The Sailor", alike({ name = "Tom Hale", aliases = { "Old Salt" } }, { name = "The Sailor", aliases = { "old salt" } }))
+        -- A shared place, title or generic alias is no reason to confuse two people
+        assert.are.equal("", alike({ name = "Hugh of Clare" }, { name = "Mark of Clare" }, { name = "Count of Clare" }, { name = "Count of Kent" }))
+        assert.are.equal("", alike({ name = "Mark Cole", aliases = { "The King" } }, { name = "Paul Reed", aliases = { "The King" } }))
+
+        local host = setmetatable({ terms = {}, locations = {}, characters = {
+            { name = "Joan Reed", description = "A weaver." }, { name = "Joan Hale", description = ("é"):rep(200) }, { name = "Mark Cole", role = "Smith", description = "A quiet man." },
+        } }, { __index = fetch })
+        local manifest = host:buildCompactEntityManifest()
+        assert.truthy(manifest:find("Desc: A weaver.", 1, true))
+        assert.truthy(manifest:find("Role: Smith", 1, true))
+        assert.is_nil(manifest:find("A quiet man", 1, true))
+        assert.truthy(manifest:find("Desc: " .. ("é"):rep(80) .. "...", 1, true))
     end)
 
     it("puts stable instructions and the manifest before the chapter text", function()

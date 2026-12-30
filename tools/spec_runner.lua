@@ -1,7 +1,9 @@
 local squashfs_root = os.getenv("SQUASHFS_ROOT") or "/home/jimmy/squashfs-root"
 package.path = package.path .. ";" .. squashfs_root .. "/usr/lib/koreader/common/?.lua;" .. squashfs_root .. "/usr/lib/koreader/?.lua;xray.koplugin/?.lua;?.lua"
 
-local stats = { passed = 0, failed = 0, errors = {} }
+local windows = dofile("spec/support/windows.lua")
+
+local stats = { passed = 0, failed = 0, skipped = {}, errors = {} }
 local before_each_stack = {}
 local after_each_stack = {}
 local current_describe = {}
@@ -80,6 +82,11 @@ _G.it = function(name, fn)
         print("[FAIL] " .. full_name)
         print("       " .. tostring(test_err))
     end
+end
+
+-- A test this computer cannot run. It is listed at the end, never counted as passed.
+_G.skip = function(name, reason)
+    table.insert(stats.skipped, table.concat(current_describe, " -> ") .. " -> " .. name .. " (" .. reason .. ")")
 end
 
 _G.setup = function(fn)
@@ -213,8 +220,15 @@ local specs = {
     "spec/xray_adopt_people_spec.lua",
     "spec/xray_given_name_spec.lua",
     "spec/xray_person_dates_spec.lua",
+    "spec/xray_person_status_spec.lua",
+    "spec/xray_edit_clash_spec.lua",
+    "spec/xray_book_versions_spec.lua",
+    "spec/xray_extract_budget_spec.lua",
+    "spec/xray_places_spec.lua",
+    "spec/xray_sheet_spec.lua",
     "spec/xray_page_layout_spec.lua",
     "spec/xray_crash_recorder_spec.lua",
+    "spec/xray_later_text_spec.lua",
     "spec/xray_note_description_spec.lua",
     "spec/xray_fix_ai_spec.lua",
     "spec/xray_book_picker_spec.lua",
@@ -272,6 +286,11 @@ end
 print("\n=== Test Results ===")
 print("Passed: " .. stats.passed)
 print("Failed: " .. stats.failed)
+if #stats.skipped > 0 then
+    print("Skipped: " .. #stats.skipped)
+    for _, name in ipairs(stats.skipped) do print("  * " .. name) end
+end
+if windows then windows.finish() end
 
 if stats.failed > 0 then
     print("\nFailures:")

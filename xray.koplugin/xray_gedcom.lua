@@ -150,7 +150,7 @@ function Gedcom.write(snapshot, opts)
             if present(p.birth_date) then table.insert(lines, "2 DATE " .. ged_escape(p.birth_date)) end
             if present(p.birth_place) then table.insert(lines, "2 PLAC " .. ged_escape(p.birth_place)) end
         end
-        if present(p.death_date) or present(p.death_place) or p.deceased then
+        if present(p.death_date) or present(p.death_place) or p.deceased or utils.statusKey(p.status) == "dead" then
             table.insert(lines, "1 DEAT")
             if present(p.death_date) then table.insert(lines, "2 DATE " .. ged_escape(p.death_date)) end
             if present(p.death_place) then table.insert(lines, "2 PLAC " .. ged_escape(p.death_place)) end

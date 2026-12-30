@@ -15,6 +15,7 @@ if not ok_xl or type(XRayLogger) ~= "table" then
 end
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local RichFields = require(plugin_path .. "xray_rich_fields")
+local PersonStatus = require(plugin_path .. "xray_person_status")
 local RelationLabels = require(plugin_path .. "xray_relation_labels")
 local utils = require(plugin_path .. "xray_utils")
 local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
@@ -201,6 +202,23 @@ function SeriesGraph:cleanDescriptions(graph)
     end
 end
 
+-- An imported family tree gives "chapter 1" to whoever has no date. What the volume itself says
+-- of them, when it says something, is where the reader meets them.
+function SeriesGraph:dateImportedPeople(graph)
+    for _, person in pairs(graph.people) do
+        local gate = type(person) == "table" and person.visible_from
+        if type(gate) == "table" and not gate.page_hint and not gate.page and (tonumber(gate.chapter_index) or 0) == 1 then
+            local first
+            for _, state in ipairs(type(person.states) == "table" and person.states or {}) do
+                if tonumber(state.book_index) == tonumber(gate.book_index) and tonumber(state.chapter_index) then
+                    first = earlier_gate(first, state)
+                end
+            end
+            if first and first.chapter_index > 1 then person.visible_from = first end
+        end
+    end
+end
+
 function SeriesGraph:load(slug)
     local path = self:getGraphPath(slug)
     if not path then return nil end
@@ -223,6 +241,7 @@ function SeriesGraph:load(slug)
         data.next_fam = tonumber(data.next_fam) or 1
         data.graph_version = tonumber(data.graph_version) or 1
         self:cleanDescriptions(data)
+        self:dateImportedPeople(data)
         self:applyReferenceFacts(slug, data)
         Backup.loaded(path, data)
         SeriesGraph._load_mem[path] = { key = key, data = data }
@@ -734,6 +753,7 @@ function SeriesGraph:mergePersonInto(graph, keep_id, drop_id)
             if not seen then table.insert(keep.aliases, alias) end
         end
     end
+    PersonStatus.join(keep, drop)
     for _, book in ipairs(drop.books or {}) do
         keep.books = keep.books or {}
         local seen = false
@@ -1272,9 +1292,13 @@ function SeriesGraph:upsertCharacter(graph, character, ctx)
 
     mergeField(person, "role", character.role)
     mergeField(person, "status", character.status)
+    PersonStatus.note(person, character, ctx.book_index)
     mergeField(person, "gender", character.gender)
     mergeField(person, "occupation", character.occupation)
     mergeField(person, "description", character.description or character.biography)
+    for _, from in pairs(type(character.rich_from) == "table" and character.rich_from or {}) do
+        from.book_index = from.book_index or ctx.book_index
+    end
     RichFields.mergeCharacterRichFields(person, character)
     local sex = mapSex(character.gender or person.gender)
     if sex then person.sex = sex end
@@ -1672,6 +1696,10 @@ function SeriesGraph:resolvePersonAt(person, ctx)
                 if present(st.description) then view.description = st.description end
             end
         end
+    end
+    PersonStatus.applyTo(view, person, function(gate) return self:isGateVisible(gate, ctx) end)
+    if not ctx.full_book then
+        RichFields.dropUnreached(view, { rich_from = person.rich_from }, function(gate) return self:isGateVisible(gate, ctx) end)
     end
     return Pins.applyToView(view, person, function(gate) return self:isGateVisible(gate, ctx) end)
 end

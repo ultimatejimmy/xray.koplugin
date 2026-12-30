@@ -2833,12 +2833,12 @@ function AIHelper:mentionCorrectionPrompt(selected, rejected_name, context_text,
         hint_line = "Reader hint (trust this for identity): \"" .. user_hint .. "\""
     end
     local prompt = table.concat({
-        "The reader says the selected wording does NOT refer to the person X-Ray opened.",
+        "The reader says the selected wording does NOT refer to the entry X-Ray opened.",
         "Selected wording: \"" .. tostring(selected or "") .. "\"",
-        "Rejected person: \"" .. tostring(rejected_name or "") .. "\"",
+        "Rejected entry: \"" .. tostring(rejected_name or "") .. "\"",
         hint_line,
         "Use ONLY the passage below. Do not use later chapters or outside knowledge.",
-        "Identify the person this passage actually names.",
+        "Identify what this passage actually names: a person, a place, or something else.",
         "If that person is already in the known list under a different full name, return that full name.",
         "If this is a different person from the rejected one, return a distinguishing full name taken from the passage: parent, title, place, or role.",
         "Do not return the rejected person's name unless the passage can only mean that person. In that case set same_person to true.",

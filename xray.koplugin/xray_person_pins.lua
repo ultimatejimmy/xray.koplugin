@@ -55,7 +55,8 @@ local function pinned_value(field, pin, current)
     return copy(pin.value)
 end
 
--- `value` nil means the reader emptied the field. `at` is the reading position.
+-- `value` nil means the reader emptied the field. `at` is the reading position, with `here` for
+-- a change made on this device and `from_site` for one made on the website.
 function Pins.set(person, field, value, at)
     at = at or {}
     if value == "" then value = nil end
@@ -68,6 +69,8 @@ function Pins.set(person, field, value, at)
         before = KEPT_ON_RESET[field] and copy(before) or nil,
         book_index = tonumber(at.book_index),
         chapter_index = tonumber(at.chapter_index),
+        on_device = at.here and os.time() or nil,
+        from_site = at.from_site and true or nil,
     }
     person[field] = copy(value)
 end

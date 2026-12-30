@@ -6,7 +6,7 @@ local CacheManager = require("xray_cachemanager")
 local SeriesManager = require("xray_seriesmanager")
 
 describe("xray_volume_store", function()
-    local root = "tmp_volume_store"
+    local root = "/tmp/xray_volume_store"
     local iron, males = root .. "/Le Roi de fer.epub", root .. "/La Loi des Mâles.epub"
     local orig_dir, orig_load, orig_save, cm, sm, series
 
@@ -14,12 +14,10 @@ describe("xray_volume_store", function()
         os.execute(command)
     end
     local function make_dir(path)
-        if package.config:sub(1, 1) == "\\" then path = path:gsub("/", "\\") end
-        shell("mkdir " .. path)
+        shell("mkdir -p '" .. path .. "'")
     end
     local function remove_root()
-        if package.config:sub(1, 1) == "\\" then shell("if exist " .. root .. " rmdir /s /q " .. root)
-        else shell("rm -rf " .. root) end
+        shell("rm -rf " .. root)
     end
     local function touch(path)
         local f = io.open(path, "w")
@@ -128,7 +126,7 @@ describe("xray_volume_store", function()
         VolumeStore.archive = function(path, why) reason = why return archive(path, why) end
         cm:saveVolume(males, book("La Loi des Mâles", "c", 5))
         VolumeStore.archive = archive
-        assert.are.equal("replaced", reason)
+        assert.are.equal("lost", reason)
         assert.are.equal(5, #VolumeStore.load(males).data.characters)
     end)
 

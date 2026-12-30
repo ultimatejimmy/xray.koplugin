@@ -497,6 +497,7 @@ end
 
 M._collectEntityTerms = _collectEntityTerms
 M._derivePersonSubNames = _derivePersonSubNames
+M.CACHE_LOGIC_VERSION = ENTITY_CACHE_LOGIC_VERSION
 M._buildChunks = _buildChunks
 M._deduplicateEntityHits = _deduplicateEntityHits
 M._isWholeWordHit = _isWholeWordHit
@@ -2068,7 +2069,7 @@ function M:_clearWrongEntityMention(selected, rejected_names, page, opts)
     end
 end
 
-function M:_retargetEntityMentionOnPage(selected, entity_name, page, opts)
+function M:_retargetEntityMentionOnPage(selected, entity_name, page, opts, category)
     if not self.entity_xp_matches or selected == "" or entity_name == "" then return end
     page = tonumber(page)
     local want = tostring(selected):lower()
@@ -2080,7 +2081,7 @@ function M:_retargetEntityMentionOnPage(selected, entity_name, page, opts)
         local xp_ok = not start_xp or start_xp == "" or match.start_xp == start_xp
         if text_ok and page_ok and xp_ok then
             match.entity_name = entity_name
-            match.category = match.category or "character"
+            match.category = category or match.category or "character"
             changed = true
         end
     end
@@ -2790,7 +2791,11 @@ function M:showEntityFootnote(box)
             desc = self:resolveDescriptionForPage(entity, current_page)
         end
         if not desc or desc == "" or desc == "---" then
-            desc = entity.definition or entity.expanded or entity.description
+            if self.readableText then
+                desc = self:readableText(entity) or entity.expanded
+            else
+                desc = entity.definition or entity.expanded or entity.description
+            end
         end
     else
         if self.resolveDescriptionForPage then
@@ -2800,8 +2805,12 @@ function M:showEntityFootnote(box)
         if not desc or desc == "" or desc == "---" then
             local desc_key = (box.category == "historical_figure") and "biography" or "description"
             local first_hist = entity.history and entity.history[1]
-            desc = (first_hist and (first_hist[desc_key] or first_hist.description))
-                or entity.description or entity.biography
+            if self.readableText then
+                desc = self:readableText(entity)
+            else
+                desc = (first_hist and (first_hist[desc_key] or first_hist.description))
+                    or entity.description or entity.biography
+            end
         end
     end
     if not desc or desc == "" or desc == "---" then

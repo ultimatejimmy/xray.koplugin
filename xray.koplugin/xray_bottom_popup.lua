@@ -936,6 +936,7 @@ local function showBottomPopup(plugin, entity, opts)
 
     local normalized = {}
     for k, v in pairs(entity) do normalized[k] = v end
+    if plugin.hideUnreached and not entity.is_timeline then plugin:hideUnreached(normalized, entity) end
 
     if plugin.getUnlockedAliases and entity.aliases and #entity.aliases > 0 and (entity.alias_visible_from or entity.alias_hidden_from or entity.name_history) then
         normalized.aliases = plugin:getUnlockedAliases(entity)

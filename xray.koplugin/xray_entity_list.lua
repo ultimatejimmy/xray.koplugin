@@ -404,6 +404,7 @@ local function getEntityRole(entity, plugin)
         if not is_full_book or entity.user_edits then
             local r = plugin:resolveEntityState(entity)
             if r and r ~= "" then return r end
+            if not is_full_book and entity.states and #entity.states > 0 then return nil end
         end
     end
     if entity.role and entity.role ~= "" then return entity.role end
@@ -872,6 +873,9 @@ function EntityListOverlay:prepareItems()
             local name = ((p and p.getDisplayName and p:getDisplayName(entity, cur_page))
                 or entity.name or entity.chapter or ""):lower()
             local desc_resolved = (p and p.resolveDescriptionForPage and p:resolveDescriptionForPage(entity, cur_page))
+            if p and p.readableText and (not desc_resolved or desc_resolved == "---") then
+                desc_resolved = p:readableText(entity) or entity.event or entity.snippet or ""
+            end
             if not desc_resolved or desc_resolved == "---" then
                 desc_resolved = entity.description or entity.definition or entity.biography or entity.event or entity.snippet or ""
             end
@@ -2049,7 +2053,9 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
         if p and p.resolveDescriptionForPage then
             desc_str = p:resolveDescriptionForPage(actual_item) or ""
         end
-        if not desc_str or desc_str == "" or desc_str == "---" then
+        if p and p.readableText and (not desc_str or desc_str == "" or desc_str == "---") then
+            desc_str = p:readableText(actual_item) or ""
+        elseif not desc_str or desc_str == "" or desc_str == "---" then
             if item_type == "term" then
                 desc_str = actual_item.definition or actual_item.description or ""
             elseif item_type == "historical" then
@@ -2063,7 +2069,7 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
             desc_str = p:resolveDescriptionForPage(item) or ""
         end
         if not desc_str or desc_str == "" or desc_str == "---" then
-            desc_str = item.definition or item.description or ""
+            desc_str = p and p.readableText and (p:readableText(item) or "") or not (p and p.readableText) and (item.definition or item.description) or ""
         end
     else
         if p and p.resolveDescriptionForPage then

@@ -216,6 +216,12 @@ local function showBottomPopup(...)
     return M.showBottomPopup(...)
 end
 
+local function _notMetText(self, character)
+    local text = self.loc and self.loc.t and self.loc:t("person_not_met")
+    if not text or text == "person_not_met" then text = "You have not met this person yet at this point of the book." end
+    return tostring(character.name or "") .. "\n\n" .. text
+end
+
 local function shouldUseBottomPopup(...)
     return M.shouldUseBottomPopup(...)
 end
@@ -1842,6 +1848,14 @@ function M:showLinkedDescriptionViewer(title, text, opts)
 end
 
 function M:showCharacterDetails(character, opts)
+    if character and self.personForReading then
+        local known = self:personForReading(character)
+        if not known then
+            UIManager:show(InfoMessage:new{ text = _notMetText(self, character), timeout = 4 })
+            return
+        end
+        character = known
+    end
     if self.stashEntityUnderlineBoxes then
         pcall(function() self:stashEntityUnderlineBoxes() end)
     end
@@ -1879,6 +1893,7 @@ function M:showCharacterDetails(character, opts)
 
     local sheet_entity = {}
     for k, v in pairs(character) do sheet_entity[k] = v end
+    if self.hideUnreached then self:hideUnreached(sheet_entity, character) end
     if resolved_role then sheet_entity.role = resolved_role end
     if resolved_status then sheet_entity.status = resolved_status end
     if resolved_desc and resolved_desc ~= "" and resolved_desc ~= "---" then
@@ -2059,10 +2074,7 @@ function M:showLocationDetails(loc_item, opts)
 
     -- 2. Description (no label)
     local desc = self:resolveDescriptionForPage(loc_item)
-    if not desc or desc == "" or desc == "---" then
-        local first_hist = loc_item.history and loc_item.history[1]
-        desc = (first_hist and first_hist.description) or loc_item.description or ""
-    end
+    if not desc or desc == "" or desc == "---" then desc = self:readableText(loc_item) or "" end
     desc = SeriesManager.displaySeriesDescription(desc, self.loc)
     local sheet_location = {}
     for k, v in pairs(loc_item) do sheet_location[k] = v end
@@ -2208,9 +2220,7 @@ function M:showTermDetails(term, opts)
     })
 
     local resolved_definition = self:resolveDescriptionForPage(term)
-    if not resolved_definition or resolved_definition == "---" then
-        resolved_definition = term.definition
-    end
+    if not resolved_definition or resolved_definition == "---" then resolved_definition = self:readableText(term) end
     resolved_definition = SeriesManager.displaySeriesDescription(resolved_definition, self.loc)
     local sheet_term = {}
     for k, v in pairs(term) do sheet_term[k] = v end
@@ -3570,9 +3580,7 @@ function M:showHistoricalFigureDetails(fig, opts)
 
     local bio = self:resolveDescriptionForPage(fig)
     if not bio or bio == "" or bio == "---" then
-        local first_hist = fig.history and fig.history[1]
-        bio = (first_hist and (first_hist.biography or first_hist.description))
-            or fig.biography or fig.description
+        bio = self:readableText(fig)
             or self.loc:t("msg_no_bio") or "No biography available."
     end
     bio = SeriesManager.displaySeriesDescription(bio, self.loc)
