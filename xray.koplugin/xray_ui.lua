@@ -1005,7 +1005,8 @@ function M:showCharacters()
         end)
         if ok_people and graph_people then
             for _, p in ipairs(graph_people) do
-                if not already_listed(p) then
+                if not already_listed(p)
+                    and not (self.isListedAsMerged and self:isListedAsMerged(p.name, self.characters)) then
                     remember(p)
                     table.insert(all_chars, M.characterFromGraphPerson(p))
                     added_from_graph = added_from_graph + 1
@@ -1610,6 +1611,25 @@ function M.linkedDescriptionFontSize(opts)
     return math.floor(size)
 end
 
+-- Path of the file behind a font face, for the HTML engine. Nil when it cannot be read.
+function M.faceFile(face)
+    local name = face and face.realname
+    if type(name) ~= "string" or name:find("'", 1, true) then return nil end
+    local candidates = { name }
+    local ok, FontList = pcall(require, "fontlist")
+    if ok and type(FontList) == "table" and FontList.fontdir then
+        table.insert(candidates, FontList.fontdir .. "/" .. name)
+    end
+    for _, path in ipairs(candidates) do
+        local file = path:find("/", 1, true) and io.open(path, "rb")
+        if file then
+            file:close()
+            return path
+        end
+    end
+    return nil
+end
+
 function M:makeLinkedDescriptionWidget(text, opts)
     opts = opts or {}
     local function plain_widget()
@@ -1629,7 +1649,15 @@ function M:makeLinkedDescriptionWidget(text, opts)
     local align = opts.alignment == "justify" and "justify" or "left"
     -- Same contract as KOReader's TextViewer: the pixel size goes to MuPDF,
     -- not into a CSS font-size that the HTML engine can scale a second time.
-    local css = "html, body { margin: 0; padding: 0; line-height: 1.3; text-align: " .. align .. "; }"
+    -- Without a font of its own the HTML engine falls back to a Times lookalike, and
+    -- without @page it adds page margins. Both made this text differ from its neighbours.
+    local font_css = ""
+    local font_file = M.faceFile(opts.face)
+    if font_file then
+        font_css = "@font-face { font-family: 'XRaySheet'; src: url('" .. font_file .. "'); }"
+            .. " body { font-family: 'XRaySheet'; } "
+    end
+    local css = "@page { margin: 0; } " .. font_css .. "html, body { margin: 0; padding: 0; line-height: 1.3; text-align: " .. align .. "; }"
         .. " p, div { margin: 0; padding: 0; }"
         .. " a { text-decoration: none; color: #000000; }"
     self._sheet_link_targets = targets
@@ -1689,7 +1717,9 @@ function M:makeLinkedDescriptionWidget(text, opts)
                 end)
                 -- MuPDF can leave a blank band above the first line. Crop it so the
                 -- description sits directly under its label, and keep link taps aligned.
-                local top = math.max(0, math.floor(tonumber(y0) or 0))
+                -- Keep the space a plain text line has above its letters, so that this text
+                -- sits as far below its label as the other fields do.
+                local top = math.max(0, math.floor((tonumber(y0) or 0) - font_px * 0.25))
                 local bottom = math.ceil(tonumber(y1) or tonumber(used) or box.dimen.h)
                 if top > 2 and bottom > top then
                     local render_h = bottom + 2
@@ -1947,18 +1977,6 @@ function M:showCharacterDetails(character, opts)
                     self.active_details_dialog = nil
                 end
                 self:correctMentionIdentity(character, opts)
-            end,
-        })
-    end
-    if self.correctCharacterSheet then
-        table.insert(action_btns, {
-            text = self.loc:t("correct_this_person") or "Fix this sheet",
-            callback = function()
-                if self.active_details_dialog then
-                    UIManager:close(self.active_details_dialog)
-                    self.active_details_dialog = nil
-                end
-                self:correctCharacterSheet(character, opts or {})
             end,
         })
     end

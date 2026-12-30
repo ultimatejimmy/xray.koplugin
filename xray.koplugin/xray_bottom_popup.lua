@@ -251,6 +251,9 @@ function XRayBottomPopup:_buildContent()
     local fs  = self.font_size
     local pad = self.margin_size  -- symmetric left/right/top/bottom
 
+    local function scaled(value)
+        return Screen.scaleBySize and Screen:scaleBySize(value) or value
+    end
     -- Uniform gap between every block
     local gap = math.max(1, math.floor(fs * 0.08))
 
@@ -310,7 +313,7 @@ function XRayBottomPopup:_buildContent()
     local HorizontalGroup = require("ui/widget/horizontalgroup")
     local HorizontalSpan  = require("ui/widget/horizontalspan")
     local btn_padding_h   = (Size.padding and Size.padding.large) or 12
-    local btn_padding_v   = (Size.padding and Size.padding.small) or 4
+    local btn_padding_v   = (Size.padding and Size.padding.default) or 5
 
     local function make_btn(label, cb, is_focused, custom_fs, custom_pad_h)
         return Button:new{
@@ -404,12 +407,20 @@ function XRayBottomPopup:_buildContent()
     end
     local sheet_fields = Sheet.fieldsFor(self.plugin, e, sheet_kind)
     if #sheet_fields > 0 then
+        -- A long sheet scrolls: without room kept for the scrollbar, the text would be cut
+        -- on the right and a second bar would appear below it.
+        local bar_w = scaled(18)
+        local ok_scroll, Scrollable = pcall(require, "ui/widget/container/scrollablecontainer")
+        if ok_scroll and type(Scrollable) == "table" and Scrollable.getScrollbarWidth then
+            bar_w = Scrollable:getScrollbarWidth()
+        end
         local sheet_opts = {
-            width = inner_w,
+            width = inner_w - bar_w,
             align = align,
             label_face = face_small_normal,
             value_face = face_normal,
-            gap = math.max(gap, math.floor(fs * 0.28)),
+            gap = scaled(6),
+            flat = true,
         }
         if self.plugin and self.plugin.attachSheetLinks then
             self.plugin:attachSheetLinks(sheet_opts, e, self.list_opts)
@@ -449,6 +460,7 @@ function XRayBottomPopup:_buildContent()
     end
     local mentions_enabled = plugin and plugin.ai_helper and plugin.ai_helper.settings and plugin.ai_helper.settings.mentions_enabled ~= false
 
+    -- `secondary` actions move into the "More" menu when the row gets crowded
     local raw_button_defs = {}
 
     if wiki_action == "button" and plugin and plugin.openPlaceWikipedia then
@@ -482,6 +494,7 @@ function XRayBottomPopup:_buildContent()
     -- B. Linked Entries button
     if #related > 0 and not e.is_conversion then
         table.insert(raw_button_defs, {
+            secondary = true,
             label = get_loc_t("linked_entries", "Linked Entries"),
             cb = function()
                 UIManager:close(self)
@@ -506,7 +519,7 @@ function XRayBottomPopup:_buildContent()
             end
         end
         if is_character then
-            table.insert(raw_button_defs, {
+            table.insert(raw_button_defs, 1, {
                 label = get_loc_t("graph_relationships", "Relationships"),
                 cb = function()
                     UIManager:close(self)
@@ -516,38 +529,10 @@ function XRayBottomPopup:_buildContent()
         end
     end
 
-    if plugin and plugin.correctCharacterSheet and not e.is_timeline and not e.is_conversion then
-        table.insert(raw_button_defs, {
-            label = get_loc_t("correct_this_person", "Fix this sheet"),
-            cb = function()
-                UIManager:close(self)
-                local stored = e
-                for _, character in ipairs(plugin.characters or {}) do
-                    if character.name == e.name then stored = character; break end
-                end
-                plugin:correctCharacterSheet(stored, self.list_opts or {})
-            end,
-        })
-    end
-
-    -- Edit all fields (bottom popup character sheet)
-    if not e.is_timeline and not e.is_conversion and plugin and plugin.showEditMenu then
-        table.insert(raw_button_defs, {
-            label = get_loc_t("edit_entry", "Edit"),
-            cb = function()
-                UIManager:close(self)
-                local stored = e
-                for _, character in ipairs(plugin.characters or {}) do
-                    if character.name == e.name then stored = character; break end
-                end
-                plugin:showEditMenu(stored, self.list_opts or {})
-            end,
-        })
-    end
-
     if self.list_opts and self.list_opts.source == "in_text" and plugin and plugin.correctMentionIdentity
         and not e.is_timeline and not e.is_conversion then
         table.insert(raw_button_defs, {
+            secondary = true,
             label = get_loc_t("not_this_person", "This is not that person"),
             cb = function()
                 UIManager:close(self)
@@ -563,6 +548,7 @@ function XRayBottomPopup:_buildContent()
     -- C. Find Mentions button
     if mentions_enabled and not e.is_timeline and not e.is_conversion then
         table.insert(raw_button_defs, {
+            secondary = true,
             label = get_loc_t("find_mentions", "Find Mentions"),
             cb = function()
                 UIManager:close(self)
@@ -576,9 +562,10 @@ function XRayBottomPopup:_buildContent()
         })
     end
 
-    -- Edit (list popups only) and Delete are icons beside the name
-    local edit_btn = self.list_entity and plugin and plugin.getEditButton
-        and plugin:getEditButton(self.list_entity, self.list_opts)
+    -- Edit and Delete are icons beside the name
+    local editable = self.list_entity or (not e.is_timeline and not e.is_conversion and self.source_entity)
+    local edit_btn = editable and plugin and plugin.getEditButton
+        and plugin:getEditButton(editable, self.list_opts)
     if edit_btn then
         table.insert(raw_button_defs, { label = edit_btn.label, cb = edit_btn.callback, icon = "edit-3.svg" })
     end
@@ -617,6 +604,31 @@ function XRayBottomPopup:_buildContent()
         end,
     })
 
+    -- Four text buttons no longer fit at a readable size: keep the main ones and put the
+    -- others behind one button.
+    local text_count, more = 0, {}
+    for _, bdef in ipairs(raw_button_defs) do
+        if not bdef.icon then text_count = text_count + 1 end
+    end
+    if text_count > 3 then
+        local kept, last_text = {}, 0
+        for _, bdef in ipairs(raw_button_defs) do
+            if bdef.secondary then
+                table.insert(more, bdef)
+            else
+                table.insert(kept, bdef)
+                if not bdef.icon then last_text = #kept end
+            end
+        end
+        if #more > 1 then
+            raw_button_defs = kept
+            table.insert(raw_button_defs, last_text + 1, {
+                label = get_loc_t("more_actions", "More…"),
+                cb = function() self:showMoreActions(more) end,
+            })
+        end
+    end
+
     if #raw_button_defs > 0 then
         if self.focused_btn_index > #raw_button_defs then self.focused_btn_index = #raw_button_defs end
         if self.focused_btn_index < 1 then self.focused_btn_index = 1 end
@@ -647,16 +659,11 @@ function XRayBottomPopup:_buildContent()
     end
 
     local has_read_more = false
-    local action_count = #raw_button_defs
-    for _, bdef in ipairs(raw_button_defs) do
-        if bdef.icon then action_count = action_count - 1 end
-    end
-    local cur_fs_btn = (action_count >= 3) and math.max(12, math.min(14, fs_btn - 2)) or fs_btn
-    local cur_pad_h = (action_count >= 3) and 8 or btn_padding_h
-    local span_w = (action_count >= 3) and math.max(6, gap) or math.max(12, gap * 2)
+    local cur_fs_btn, cur_pad_h = fs_btn, btn_padding_h
+    local span_w = scaled(8)
 
     local active_btns = build_btns(cur_fs_btn, cur_pad_h)
-    local tries = { {cur_fs_btn, cur_pad_h}, {12, 6}, {11, 5}, {10, 4} }
+    local tries = { {cur_fs_btn, cur_pad_h}, {16, 10}, {14, 8}, {12, 6}, {11, 5}, {10, 4} }
     for _, t in ipairs(tries) do
         cur_fs_btn, cur_pad_h = math.min(t[1], cur_fs_btn), math.min(t[2], cur_pad_h)
         active_btns = build_btns(cur_fs_btn, cur_pad_h)
@@ -733,7 +740,7 @@ function XRayBottomPopup:_buildContent()
     local name_gap = math.max(8, math.floor(fs * 0.25))
     local btn_gap = 0
     if btn_row and #btn_row > 0 then
-        btn_gap = has_read_more and math.max(14, gap * 3) or math.max(18, gap * 4)
+        btn_gap = scaled(12)
     end
     local chrome_h = line_h + pad_top_px + pad_bottom_px + name_h + name_gap + btn_h + btn_gap
     local body_budget = math.max(math.floor(sh * 0.22), sh - chrome_h)
@@ -814,6 +821,24 @@ function XRayBottomPopup:_buildContent()
     if self.plugin and self.plugin.bindSheetLinkDialog then
         self.plugin:bindSheetLinkDialog(self, self)
     end
+end
+
+-- The less used actions, one per line. The sheet stays open below until one is chosen.
+function XRayBottomPopup:showMoreActions(actions)
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dialog
+    local rows = {}
+    for _, action in ipairs(actions) do
+        table.insert(rows, {{
+            text = action.label,
+            callback = function()
+                UIManager:close(dialog)
+                action.cb()
+            end,
+        }})
+    end
+    dialog = ButtonDialog:new{ modal = true, buttons = rows }
+    UIManager:show(dialog)
 end
 
 function XRayBottomPopup:onPrevButton()
@@ -961,7 +986,7 @@ local function showBottomPopup(plugin, entity, opts)
     end
 
     local fs  = _getPopupFontSize(plugin)
-    local pad = 28  -- default
+    local pad = math.max(28, Screen.scaleBySize and Screen:scaleBySize(16) or 28)
     if G_reader_settings then
         pad = G_reader_settings:readSetting("xray_popup_margin") or pad
     end

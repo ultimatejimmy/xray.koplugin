@@ -846,7 +846,7 @@ msgstr "L'évolution des entités suit l'évolution des personnages, lieux et te
 
 # en-hash: 8a193135a3bc4b4998dfc09f31602b3f
 msgid "evolution_title"
-msgstr "Arc narratif : %s"
+msgstr "Évolution : %s"
 
 # en-hash: bd109e1437d54acaada2eb31eebd39d2
 msgid "extracting_more_characters"
@@ -1784,6 +1784,9 @@ msgstr "CETTE HISTOIRE"
 msgid "linked_entries"
 msgstr "Entrées liées"
 
+msgid "more_actions"
+msgstr "Plus…"
+
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "linked_entries_disabled"
 msgstr "Désactivé"
@@ -2430,7 +2433,7 @@ msgstr "Aucune de ces personnes"
 
 # en-hash: ff4c90baf7887ad417b4a842e543304f
 msgid "not_this_person"
-msgstr "Ce n'est pas cette personne"
+msgstr "Ce nom désigne quelqu'un d'autre"
 
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
@@ -2442,7 +2445,7 @@ msgstr "Paire marquée comme non-dupliquée."
 
 # en-hash: 98ba558bb9ff6031db51cfb88b0b7ca2
 msgid "past_evolution"
-msgstr "Arc narratif"
+msgstr "Évolution"
 
 # en-hash: b8d4677ac13de48defd22ae1a3fe2479
 msgid "paste_clipboard_confirm"

@@ -1837,6 +1837,8 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
         self.book_data = (doc_file and self.cache_manager:loadCache(doc_file)) or {}
     end
     local updated_data = self.book_data
+    -- A full fetch lists merged entries separately again
+    if self.applyEntityMerges then self:applyEntityMerges() end
     updated_data.book_title = title
     updated_data.author = author
     updated_data.characters = self.characters
@@ -3119,6 +3121,11 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
     for _, item in ipairs(self.characters) do dedupeSeriesText(item, "description") end
     for _, item in ipairs(self.locations) do dedupeSeriesText(item, "description") end
     for _, item in ipairs(self.terms) do dedupeSeriesText(item, "definition") end
+
+    -- The import has just brought back every entry the reader merged into another
+    if self.applyEntityMerges then
+        self:applyEntityMerges(self.inheritedMerges(cache_data, prior_indices))
+    end
 
     -- Re-sort characters by frequency against current book text if provided
     local text_for_sort = book_text or self.book_text or ""
@@ -6344,7 +6351,10 @@ function M:correctCharacterSheet(character, opts)
         buttons = {{
             {
                 text = self.loc:t("cancel") or "Cancel",
-                callback = function() UIManager:close(dialog) end,
+                callback = function()
+                    UIManager:close(dialog)
+                    if opts.on_cancel then opts.on_cancel() end
+                end,
             },
             {
                 text = self.loc:t("character_correction_analyze") or "Correct",

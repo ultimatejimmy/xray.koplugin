@@ -240,6 +240,7 @@ function SeriesGraph:save(slug, graph)
             end
             table.insert(chunks, indent)
             table.insert(chunks, "}")
+            seen[obj] = nil -- only a table inside itself is circular, not one used twice
         elseif t == "string" then
             table.insert(chunks, string.format("%q", obj))
         elseif t == "number" or t == "boolean" then

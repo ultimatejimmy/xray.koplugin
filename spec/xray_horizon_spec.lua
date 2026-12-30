@@ -502,6 +502,68 @@ describe("xray_horizon_spec", function()
             assert.are.equal(evolving_char, plugin.active_evolution_menu.entity)
         end)
 
+        describe("across a series", function()
+            local function volume(title, name, text)
+                return { title = title, characters = { { name = name, states = {
+                    { page_hint = 3, role = "Role in " .. title, description = text },
+                } } } }
+            end
+            local entity, books
+
+            before_each(function()
+                entity = { name = "Clara", aliases = { "Miss Clara" }, source = "series_prior" }
+                books = {
+                    [1] = volume("One", "Miss Clara", "Orphan child raised overseas."),
+                    [2] = volume("Two", "Clara", "Married inside the village church."),
+                    [4] = volume("Four", "Clara", "Dies during the final winter."),
+                }
+                plugin.characters = { entity }
+                plugin.getCurrentSeriesInfo = function() return { slug = "saga", index = 3 } end
+                plugin.series_manager = { loadSeriesCache = function() return { books = books } end }
+                plugin.getSeriesGraphStore = nil
+            end)
+
+            it("reads the earlier volumes, by name or alias, and never a later one", function()
+                local volumes = plugin:priorVolumeSnapshots(entity)
+                assert.are.equal(2, #volumes)
+                assert.are.equal("One", volumes[1].title)
+                assert.are.equal("Two", volumes[2].title)
+                assert.is_true(plugin:hasEntityEvolution(entity))
+            end)
+
+            it("leaves an alias to the entry that owns the name", function()
+                plugin.characters = { entity, { name = "Miss Clara" } }
+                local volumes = plugin:priorVolumeSnapshots(entity)
+                assert.are.equal(1, #volumes)
+                assert.are.equal("Two", volumes[1].title)
+            end)
+
+            it("ignores graph aliases but follows a confirmed rename", function()
+                books[1] = volume("One", "Old Name", "Orphan child raised overseas.")
+                local graph = { people = { I1 = { id = "I1", name = "Clara", aliases = { "Old Name" } } }, merged_names = {} }
+                local store = require("xray_series_graph"):new()
+                store.load = function() return graph end
+                plugin.getSeriesGraphStore = function() return store end
+                assert.are.equal(1, #plugin:priorVolumeSnapshots(entity))
+                graph.merged_names[store.nameKey("Old Name")] = "I1"
+                assert.are.equal(2, #plugin:priorVolumeSnapshots(entity))
+            end)
+
+            it("shows one heading per volume and returns to the same list page", function()
+                plugin:showPastEvolution(entity)
+                local menu = plugin.active_evolution_menu
+                local headings = {}
+                for _, item in ipairs(menu.current_page_items) do
+                    if item.is_current_header then table.insert(headings, item.title) end
+                end
+                assert.are.equal(2, #headings)
+                assert.is_true(headings[2]:find("Two", 1, true) ~= nil)
+                menu:onItemSelect(menu.items[2])
+                assert.are.equal("evolution_detail", menu.mode)
+                assert.are.equal(1, menu.evolution_list_page)
+            end)
+        end)
+
         it("should accurately report hasEntityEvolution for states and history", function()
             assert.is_true(plugin:hasEntityEvolution(evolving_char))
             assert.is_false(plugin:hasEntityEvolution({ name = "Static", states = { { chapter_index = 1 } } }))

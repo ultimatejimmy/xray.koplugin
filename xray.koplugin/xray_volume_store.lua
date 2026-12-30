@@ -114,6 +114,19 @@ local function own_entries(list)
     return own
 end
 
+-- What later volumes need of this book's merges: all but the removed entries themselves
+function VolumeStore.mergesForSeries(merges)
+    local list = {}
+    for _, merge in ipairs(merges or {}) do
+        local copy = {}
+        for key, value in pairs(merge) do
+            if key ~= "entity" then copy[key] = value end
+        end
+        table.insert(list, copy)
+    end
+    return #list > 0 and list or nil
+end
+
 function VolumeStore.extract(data)
     local own = {}
     for key, value in pairs(data or {}) do
@@ -262,6 +275,7 @@ function VolumeStore.fromSeriesEntry(entry, slug, index)
         series_slug = slug, series_index = tonumber(index),
         characters = entry.characters, locations = entry.locations, terms = entry.terms, timeline = entry.timeline,
         historical_figures = entry.historical_figures, deleted_entities = entry.deleted_entities,
+        entity_merges = entry.entity_merges,
         timeline_summarized = entry.timeline_summarized,
         chapters_fetched = entry.chapters_fetched,
     }

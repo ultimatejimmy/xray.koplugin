@@ -27,7 +27,7 @@ LISTE :
 %s
 
 RÈGLES :
-- Un doublon existe lorsque deux entrées font clairement référence à la même entité (par exemple, "La Grande Bibliothèque" et "Grande Chronique", ou "Jean" et "Jean Dupont").
+- Un doublon existe lorsque deux entrées font clairement référence à la même entité (par exemple, "La Grande Bibliothèque" et "Grande Bibliothèque", ou "Jean" et "Jean Dupont").
 - Ne signalez PAS les entrées qui sont simplement liées ou similaires mais distinctes.
 - Ne signalez les entrées que si vous êtes convaincu qu'il s'agit de la même entité.
 - Si aucun doublon n'existe, renvoyez un tableau vide.

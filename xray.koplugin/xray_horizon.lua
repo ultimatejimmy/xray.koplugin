@@ -544,17 +544,113 @@ function M:migrateGraphChapterNumbering(graph, book_index)
     return true
 end
 
+local EVOLUTION_LISTS = { "characters", "historical_figures", "locations", "terms" }
+
+-- The list an entry belongs to. Sheets may work on a copy, so the name decides last.
+local function evolutionList(self, entity, key_of)
+    for _, list in ipairs(EVOLUTION_LISTS) do
+        for _, item in ipairs(self[list] or {}) do
+            if item == entity then return list end
+        end
+    end
+    local key = key_of(entity.name)
+    for _, list in ipairs(EVOLUTION_LISTS) do
+        for _, item in ipairs(self[list] or {}) do
+            if type(item) == "table" and item.name and key_of(item.name) == key then return list end
+        end
+    end
+    return "characters"
+end
+
+-- What the volumes before this one recorded about an entry, for Evolution.build.
+-- Earlier volumes only: a later one is never read, whatever the spoiler setting.
+function M:priorVolumeSnapshots(entity)
+    local volumes = {}
+    if type(entity) ~= "table" or type(entity.name) ~= "string" or entity.name == "" then return volumes end
+    if not self.getCurrentSeriesInfo then return volumes end
+    local info = self:getCurrentSeriesInfo()
+    if not info or not info.slug or not tonumber(info.index) or not self.series_manager
+        or not self.series_manager.loadSeriesCache then return volumes end
+    local cache = self.series_manager:loadSeriesCache(info.slug)
+    if not cache or not cache.books then return volumes end
+
+    local store = self.getSeriesGraphStore and self:getSeriesGraphStore()
+    local key_of = store and store.nameKey or utils.nameKey
+    local list = evolutionList(self, entity, key_of)
+    local is_person = list == "characters" or list == "historical_figures"
+
+    local names = { [key_of(entity.name)] = true }
+    if type(entity.name_backup) == "string" then names[key_of(entity.name_backup)] = true end
+    local graph, person
+    if is_person then
+        -- An alias that is another entry's own name belongs to that entry.
+        local taken = {}
+        for _, item in ipairs(self[list] or {}) do
+            if type(item) == "table" and item ~= entity and item.name then taken[key_of(item.name)] = true end
+        end
+        for _, alias in ipairs(type(entity.aliases) == "table" and entity.aliases or {}) do
+            local key = type(alias) == "string" and key_of(alias)
+            if key and key ~= "" and not taken[key] then names[key] = true end
+        end
+        -- The family graph knows people the reader renamed or merged.
+        graph = store and store.load and store:load(info.slug)
+        person = graph and graph.people and store:findPersonForCharacter(graph, entity)
+        -- Its automatic aliases are not proof: they may join two people with a similar name.
+        local own_key = key_of(entity.name)
+        if person and (key_of(person.name) == own_key or (graph.merged_names or {})[own_key] == person.id) then
+            names[key_of(person.name)] = true
+            for key, id in pairs(graph.merged_names or {}) do
+                if id == person.id then names[key] = true end
+            end
+        end
+    end
+
+    for _, index in ipairs(SeriesManager.priorIndicesIn(cache.books, info.index)) do
+        local book = cache.books[index]
+        local snapshots = {}
+        for _, source in ipairs(is_person and { "characters", "historical_figures" } or { list }) do
+            for _, item in ipairs(book and book[source] or {}) do
+                if type(item) == "table" and item.source ~= "series_prior" and item.name and names[key_of(item.name)] then
+                    local other = person and store:findPersonForCharacter(graph, item)
+                    if not other or other.id == person.id then
+                        for _, snapshot in ipairs(Evolution.volumeSnapshots(item)) do table.insert(snapshots, snapshot) end
+                    end
+                end
+            end
+        end
+        if #snapshots > 0 then
+            table.insert(volumes, { index = index, title = book.title, snapshots = snapshots })
+        end
+    end
+    return volumes
+end
+
+-- Adds the earlier volumes, and this volume's number and title, to an Evolution.build context.
+function M:addSeriesEvolution(entity, ctx)
+    local ok, volumes = pcall(self.priorVolumeSnapshots, self, entity)
+    if not ok then
+        logger.warn("XRayPlugin: earlier volumes left out of the evolution: " .. tostring(volumes))
+        return ctx
+    end
+    if #volumes > 0 then
+        ctx.prior_volumes = volumes
+        ctx.book_index = self.book_data and tonumber(self.book_data.series_index)
+        ctx.book_title = self.book_data and (self.book_data.book_title or self.book_data.title)
+    end
+    return ctx
+end
+
 function M:hasEntityEvolution(entity)
     if not entity then return false end
     local state_count = (entity.states and type(entity.states) == "table") and #entity.states or 0
     local hist_count = (entity.history and type(entity.history) == "table") and #entity.history or 0
-    if state_count == 0 and hist_count == 0 then return false end
-
-    local ok, Evolution = pcall(require, plugin_path .. "xray_evolution")
-    if not ok or not Evolution or not Evolution.build then return false end
-    local all_milestones = Evolution.build(entity, { is_full_book = true })
-    local key_milestones = Evolution.filterKey(all_milestones)
-    return #key_milestones >= 2
+    if state_count + hist_count > 0
+        and #Evolution.filterKey(Evolution.build(entity, { is_full_book = true })) >= 2 then
+        return true
+    end
+    -- Too little in this volume: the earlier ones may still tell a story.
+    local ctx = self:addSeriesEvolution(entity, { is_full_book = true })
+    return ctx.prior_volumes ~= nil and #Evolution.filterKey(Evolution.build(entity, ctx)) >= 2
 end
 
 function M:getChapterPageBounds(cur_chap)

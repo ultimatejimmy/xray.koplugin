@@ -3,6 +3,47 @@ local Evolution = require("xray_evolution")
 
 describe("Evolution Module", function()
 
+    describe("Whole series", function()
+        local current = {
+            name = "Clara", role = "Widow",
+            states = { { chapter_index = 1, page_hint = 5, role = "Widow", description = "Clara mourns her husband inside the silent palace." } },
+        }
+        local function volumes()
+            return {
+                { index = 2, title = "Second", snapshots = Evolution.volumeSnapshots({ states = {
+                    { chapter_index = 14, chapter_title = "The Portrait", page_hint = 32, role = "Princess", description = "Young princess living beside her grandmother overseas." },
+                    { chapter_index = 14, page_hint = 30, description = "Orphan raised abroad." },
+                } }) },
+                { index = 3, title = "Third", snapshots = Evolution.volumeSnapshots({ states = {
+                    { chapter_index = 30, page_hint = 288, role = "Queen", description = "Queen married during a hurried village ceremony." },
+                } }) },
+            }
+        end
+
+        it("puts earlier volumes first and never locks them", function()
+            local list = Evolution.build(current, { cur_chap = 1, cur_page = 1, prior_volumes = volumes(), book_index = 4, book_title = "Fourth" })
+            local seen = {}
+            for _, m in ipairs(list) do
+                table.insert(seen, m.book_index .. ":" .. m.page .. (m.is_locked and ":locked" or ""))
+            end
+            assert.are.equal("2:30 2:32 3:288 4:5:locked", table.concat(seen, " "))
+            assert.are.equal("The Portrait", list[1].chapter_title)
+            assert.is_nil(list[3].chapter_index)
+        end)
+
+        it("does not give the first volume today's role", function()
+            local list = Evolution.build(current, { prior_volumes = volumes(), book_index = 4 })
+            assert.are.equal("", list[1].role)
+        end)
+
+        it("keeps the opening snapshot of a volume without new facts", function()
+            local same = { name = "Clara", states = { { chapter_index = 1, page_hint = 5, description = "Queen married during a hurried village ceremony." } } }
+            local key = Evolution.filterKey(Evolution.build(same, { prior_volumes = volumes(), book_index = 4 }))
+            assert.are.equal(4, key[#key].book_index)
+            assert.are.equal("volume_start", key[#key].kind)
+        end)
+    end)
+
     describe("Type safety and edge cases", function()
         it("handles nil and non-table inputs safely", function()
             local res1 = Evolution.build(nil)

@@ -127,6 +127,56 @@ local function sort_novel_terms(orig_tokens, novel_set)
     return combined
 end
 
+-- Snapshots of one entry in an earlier volume, in story order. Chapter numbers are left
+-- out: they were counted in another book, and older volumes counted parts as chapters.
+function Evolution.volumeSnapshots(entry)
+    local states = type(entry.states) == "table" and entry.states or {}
+    local history = type(entry.history) == "table" and entry.history or {}
+    -- History repeats the states with less reliable positions: it only fills in for them.
+    local list = (#states >= 2 or #states >= #history) and states or history
+    local titles = {}
+    for _, s in ipairs(list) do
+        if type(s) == "table" and s.chapter_index and type(s.chapter_title) == "string" and s.chapter_title ~= "" then
+            titles[s.chapter_index] = s.chapter_title
+        end
+    end
+    local out = {}
+    for _, s in ipairs(list) do
+        if type(s) == "table" then
+            local title = s.chapter_title
+            if (not title or title == "") and type(s.chapter) == "string" and not tonumber(s.chapter) then title = s.chapter end
+            if not title or title == "" then title = s.chapter_index and titles[s.chapter_index] or nil end
+            local description = safe_str(s.description or s.biography or s.definition)
+            if description ~= "" and description ~= "---" then
+                table.insert(out, {
+                    source = "state",
+                    is_prior_book = true,
+                    chapter_title = title,
+                    page = tonumber(s.page_hint or s.page),
+                    role = safe_str(s.role),
+                    status = safe_str(s.status),
+                    description = description,
+                    evidence = safe_str(s.evidence),
+                    change = safe_str(s.change),
+                })
+            end
+        end
+    end
+    local paged = true
+    for i, item in ipairs(out) do
+        item.order = i
+        if not item.page then paged = false end
+    end
+    if paged then
+        table.sort(out, function(a, b)
+            if a.page ~= b.page then return a.page < b.page end
+            return a.order < b.order
+        end)
+    end
+    return out
+end
+
+-- ctx.prior_volumes: { { index, title, snapshots }, ... }, oldest volume first
 function Evolution.build(entity, ctx)
     if not entity or type(entity) ~= "table" then return {} end
     ctx = ctx or {}
@@ -210,7 +260,17 @@ function Evolution.build(entity, ctx)
         end
     end
 
-    if #raw_items == 0 then
+    local prior_items = {}
+    for _, volume in ipairs(ctx.prior_volumes or {}) do
+        for _, snapshot in ipairs(volume.snapshots) do
+            local item = {}
+            for k, v in pairs(snapshot) do item[k] = v end
+            item.book_index, item.book_title = volume.index, volume.title
+            table.insert(prior_items, item)
+        end
+    end
+
+    if #raw_items == 0 and #prior_items == 0 then
         -- Fallback: if no states or history, but entity has base fields, create a single baseline milestone
         local base_desc = safe_str(entity.description or entity.biography or entity.definition)
         if base_desc ~= "" and base_desc ~= "---" then
@@ -278,6 +338,14 @@ function Evolution.build(entity, ctx)
         return pa < pb
     end)
 
+    if #prior_items > 0 then
+        for _, it in ipairs(deduped) do
+            it.book_index, it.book_title = ctx.book_index, ctx.book_title
+            table.insert(prior_items, it)
+        end
+        deduped = prior_items
+    end
+
     -- 5. Diffing & Novelty Analysis
     local cumulative_vocab = {}
     local prev_role = nil
@@ -299,6 +367,9 @@ function Evolution.build(entity, ctx)
             chapter_pct = it.chapter_pct,
             ch_start_page = it.ch_start_page,
             ch_end_page = it.ch_end_page,
+            is_prior_book = it.is_prior_book,
+            book_index = it.book_index,
+            book_title = it.book_title,
             new_terms = {},
             new_sentences = {},
         }
@@ -307,6 +378,8 @@ function Evolution.build(entity, ctx)
         local sentences = extract_sentences(m.description)
 
         if i == 1 then
+            -- The entry's own role and status are today's, not those of an earlier volume.
+            local entity = it.is_prior_book and {} or entity
             m.kind = "first"
             for _, t in ipairs(ltokens) do
                 cumulative_vocab[t] = true
@@ -361,6 +434,9 @@ function Evolution.build(entity, ctx)
 
             if role_changed or status_changed or has_change or is_vocab_key then
                 m.kind = "key"
+            elseif it.book_index ~= deduped[i - 1].book_index then
+                -- Each volume keeps its opening snapshot, even without new facts.
+                m.kind = "volume_start"
             else
                 m.kind = "reworded"
             end
@@ -379,7 +455,7 @@ function Evolution.build(entity, ctx)
     -- 6. Spoiler lock & is_current
     local best_unlocked_idx = nil
     for idx, m in ipairs(milestones) do
-        if show_all then
+        if show_all or m.is_prior_book then
             m.is_locked = false
         elseif plugin and plugin.isPositionGateUnlocked then
             local is_upd = (idx > 1) or (entity and (entity.is_series or entity.from_series))

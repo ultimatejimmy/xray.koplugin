@@ -209,7 +209,11 @@ function M:filterSeriesItems(list, category, cache_data, indices, source_idx)
         end
     end
     local ready = {}
-    for i, item in ipairs(result) do ready[i] = self:getSeriesReadyEntry(item) end
+    for _, item in ipairs(result) do
+        if not (self.isMergedAway and self:isMergedAway(category, item.name)) then
+            table.insert(ready, self:getSeriesReadyEntry(item))
+        end
+    end
     result = ready
     if #tombs == 0 then return result end
 
@@ -922,7 +926,17 @@ function M:showEditMenu(entity, opts)
             end
         end
         local changed = entity.user_edits or entity.name_backup
-        return fields, description, changed and confirmReset or nil
+        local ask_ai = category == "characters" and self.correctCharacterSheet and {
+            text = self.loc:t("graph_fix_relation") or "Fix with AI",
+            callback = function()
+                page.close()
+                local ai_opts = {}
+                for k, v in pairs(opts or {}) do ai_opts[k] = v end
+                ai_opts.on_cancel = function() self:showEditMenu(entity, opts) end
+                self:correctCharacterSheet(entity, ai_opts)
+            end,
+        } or nil
+        return fields, description, changed and confirmReset or nil, ask_ai
     end
 
     page = self:showEditPage{

@@ -28,6 +28,7 @@ local ok_ds, DataStorage = pcall(require, "datastorage")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local theme = require(plugin_path .. "xray_theme")
+local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 
 local function sc(val)
     return (Screen and Screen.scaleBySize and Screen:scaleBySize(val)) or val
@@ -803,6 +804,7 @@ function EntityListOverlay:prepareItems()
                 resolveChapter = resolveChapter,
                 plugin = p,
             }
+            if p and p.addSeriesEvolution then p:addSeriesEvolution(self.entity, ctx) end
             local all_milestones = Evolution.build(self.entity, ctx)
             self.all_milestones = all_milestones
             if self.filter_key_only ~= false then
@@ -1296,6 +1298,7 @@ function EntityListOverlay:handleEvent(ev)
         elseif CLOSE_KEYS[key] then
             if self.mode == "evolution_detail" then
                 self.mode = "evolution"
+                self.current_page = self.evolution_list_page or 1
                 self:buildUI()
                 UIManager:setDirty(self, "ui")
                 return true
@@ -1393,7 +1396,7 @@ function EntityListOverlay:showMergeDialog()
                     text = (loc and loc:t("local_scan")) or "Local name/alias scan",
                     callback = function()
                         UIManager:close(merge_dialog)
-                        local pairs = p:findLocalDuplicates(items_to_merge)
+                        local pairs = p:findLocalDuplicates(items_to_merge, entity_type)
                         p:walkDuplicatePairs(items_to_merge, entity_type, pairs)
                     end,
                 },
@@ -1669,7 +1672,8 @@ function EntityListOverlay:toggleEvolutionRevealFuture()
     local has_any_locked = false
     if self.all_milestones then
         for _, m in ipairs(self.all_milestones) do
-            if m.chapter_index and cur_chap and m.chapter_index > cur_chap then
+            if m.is_prior_book then -- already read
+            elseif m.chapter_index and cur_chap and m.chapter_index > cur_chap then
                 has_any_locked = true
                 break
             elseif m.page and cur_page and m.page > cur_page then
@@ -2237,6 +2241,7 @@ function EntityListOverlay:onItemSelect(item)
             return
         end
         self.mode = "evolution_detail"
+        self.evolution_list_page = self.current_page
         self.current_page = item.idx or 1
         self:buildUI()
         UIManager:setDirty(self, "ui")
@@ -2353,6 +2358,8 @@ function EntityListOverlay:renderEvolutionCard(item, content_w, card_h, is_focus
         ch_label = t
     elseif idx then
         ch_label = string.format("Chapter %d", idx)
+    elseif item.is_prior_book and item.page then
+        ch_label = string.format("p. %d", item.page)
     else
         ch_label = string.format("Milestone %d", item.idx)
     end
@@ -2507,6 +2514,7 @@ function EntityListOverlay:buildEvolutionDetailUI()
     local cur_item = self.items and self.items[cur_idx]
     if not cur_item then
         self.mode = "evolution"
+        self.current_page = self.evolution_list_page or 1
         self:buildUI()
         return
     end
@@ -2522,6 +2530,7 @@ function EntityListOverlay:buildEvolutionDetailUI()
         allow_flash = false,
         callback = function()
             self.mode = "evolution"
+            self.current_page = self.evolution_list_page or 1
             self:buildUI()
             UIManager:setDirty(self, "ui")
         end,
@@ -2565,6 +2574,11 @@ function EntityListOverlay:buildEvolutionDetailUI()
         ch_info_str = string.format("p. %d", cur_item.page)
     else
         ch_info_str = string.format("Milestone %d", cur_idx)
+    end
+    if cur_item.is_prior_book then
+        -- The chapter title would crowd out the name here
+        ch_info_str = SeriesManager.displayBookChapterLabel(nil, cur_item.book_index, self.plugin and self.plugin.loc)
+            .. (cur_item.page and string.format(" · p. %d", cur_item.page) or "")
     end
 
     local ch_info_w = TextWidget:new{
@@ -2691,7 +2705,7 @@ function EntityListOverlay:buildEvolutionDetailUI()
             end
         end
         if #change_lines == 0 then
-            if cur_item.kind == "reworded" then
+            if cur_item.kind == "reworded" or cur_item.kind == "volume_start" then
                 table.insert(change_lines, "Reworded only: no new facts recorded since the previous milestone.")
             elseif cur_idx == 1 then
                 table.insert(change_lines, "Initial character introduction.")
@@ -3165,6 +3179,21 @@ function EntityListOverlay:buildUI()
     local is_anthology = p and p.isAnthologyMode and p:isAnthologyMode()
     if is_anthology and not is_mentions and not is_evolution then
         display_items = self:buildStorySections(self.items or {})
+    elseif is_evolution and self.items and self.items[1] and self.items[1].book_index then
+        -- One heading per volume
+        local last_index
+        for _, it in ipairs(self.items) do
+            if it.book_index ~= last_index then
+                last_index = it.book_index
+                local label = last_index and it.book_title
+                    and string.format("Book %s: %s", SeriesManager.formatIndex(last_index), it.book_title) or nil
+                table.insert(display_items, {
+                    is_current_header = true,
+                    title = SeriesManager.displayBookChapterLabel(label, last_index, loc),
+                })
+            end
+            table.insert(display_items, it)
+        end
     elseif is_timeline then
         local has_prior = false
         local prior_count = 0

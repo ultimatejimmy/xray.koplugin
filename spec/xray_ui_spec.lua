@@ -3036,6 +3036,54 @@ describe("xray_ui", function()
         end)
     end)
 
+    describe("XRayBottomPopup action row", function()
+        local function open(source)
+            plugin.ai_helper = { settings = { ui_popup_intext = true, ui_popup_menu = true, mentions_enabled = true, linked_entries_enabled = true } }
+            local alice = { name = "Alice", description = "Une amie.", states = { { description = "a" }, { description = "b" } } }
+            plugin.characters = { alice }
+            plugin.book_data = { characters = plugin.characters }
+            plugin.findRelatedEntities = function() return { { name = "Related" } } end
+            plugin.correctMentionIdentity = function() end
+            plugin.correctCharacterSheet = function() end
+            plugin:showCharacterDetails(alice, { source = source })
+            local popup, texts, icons = plugin.active_details_dialog, {}, {}
+            for _, def in ipairs(popup.active_button_defs) do table.insert(def.icon and icons or texts, def.icon or def.label) end
+            return popup, table.concat(texts, ","), table.concat(icons, ","), alice
+        end
+
+        it("keeps two main actions and puts the others behind More", function()
+            local popup, texts, icons = open("in_text")
+            assert.are.equal("graph_relationships,past_evolution,more_actions", texts)
+            assert.are.equal("edit-3.svg,trash-2.svg,x.svg", icons)
+            popup.active_button_defs[3].cb()
+            local menu = _G.ui_tracker.last_shown
+            assert.are.equal("ButtonDialog", menu.type)
+            local labels = {}
+            for _, row in ipairs(menu.args and menu.args.buttons or menu.buttons) do table.insert(labels, row[1].text) end
+            assert.are.equal("linked_entries,not_this_person,find_mentions", table.concat(labels, ","))
+        end)
+
+        it("opens the edit page from the pencil, with the AI fix on it", function()
+            local popup, _, _, alice = open("in_text")
+            local page
+            local original = plugin.showEditPage
+            plugin.showEditPage = function(_, args)
+                page = { args = args, close = function() page.closed = true end }
+                return page
+            end
+            for _, def in ipairs(popup.active_button_defs) do if def.icon == "edit-3.svg" then def.cb() end end
+            plugin.showEditPage = original
+            local _, _, _, footer = page.args.content()
+            assert.is_not_nil(footer)
+            local asked, options
+            plugin.correctCharacterSheet = function(_, who, opts) asked, options = who, opts end
+            footer.callback()
+            assert.is_true(page.closed)
+            assert.are.equal(alice, asked)
+            assert.are.equal("function", type(options.on_cancel))
+        end)
+    end)
+
     describe("XRayBottomPopup delete button", function()
         local function openPopup(source)
             plugin.ai_helper = { settings = { ui_popup_intext = true, ui_popup_menu = true } }
@@ -4123,6 +4171,12 @@ describe("xray_ui", function()
             assert.are.equal(48, widget.default_font_size)
             assert.is_nil(widget.css:find("font-size:", 1, true))
             assert.are.equal(40, widget.dimen.h)
+            assert.truthy(widget.css:find("@page { margin: 0; }", 1, true))
+            local file = "spec/spec_helper.lua" -- any readable file stands for the font
+            widget = plugin:makeLinkedDescriptionWidget(plugin.characters[1].description, {
+                exclude_name = "Clémence de Hongrie", face = { size = 48, realname = file }, width = 400, height = 200,
+            })
+            assert.truthy(widget.css:find("url('" .. file .. "')", 1, true))
         end)
     end)
 end)

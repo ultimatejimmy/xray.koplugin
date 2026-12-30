@@ -1074,6 +1074,7 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
         for _, a in ipairs(tomb.aliases or {}) do table.insert(aliases, a) end
         table.insert(deleted, { category = tomb.category, name = tomb.name, aliases = aliases })
     end
+    local merges = VolumeStore.mergesForSeries(book_data.entity_merges)
     if not SeriesManager.hasBookEntities(book_data) and #deleted == 0 and book_path and book_path ~= "" then
         -- Nothing in hand for this book: use its permanent record when it has one.
         local record = VolumeStore.load(book_path)
@@ -1136,6 +1137,7 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
         terms = existing_entry.terms or terms
         timeline = existing_entry.timeline or timeline
         deleted = existing_entry.deleted_entities or deleted
+        merges = merges or existing_entry.entity_merges
         source = existing_entry.source or "local_xray"
         if timeline_summarized == nil then
             timeline_summarized = existing_entry.timeline_summarized
@@ -1154,6 +1156,7 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
         source = source,
         timeline_summarized = timeline_summarized,
         deleted_entities = #deleted > 0 and deleted or nil,
+        entity_merges = merges,
     }
 
     -- A book that moved here is written even when its data did not change: its old slot is gone.

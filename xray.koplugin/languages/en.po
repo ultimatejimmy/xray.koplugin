@@ -1358,6 +1358,9 @@ msgstr "THIS STORY"
 msgid "linked_entries"
 msgstr "Linked Entries"
 
+msgid "more_actions"
+msgstr "More…"
+
 msgid "linked_entries_disabled"
 msgstr "Disabled"
 
@@ -1842,7 +1845,7 @@ msgid "none_of_these_people"
 msgstr "None of these people"
 
 msgid "not_this_person"
-msgstr "This is not that person"
+msgstr "This name means someone else"
 
 msgid "ok"
 msgstr "OK"

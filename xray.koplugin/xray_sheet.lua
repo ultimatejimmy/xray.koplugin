@@ -22,6 +22,9 @@ local xray_utils = require(plugin_path .. "xray_utils")
 
 local M = {}
 
+-- Dark enough to read on e-ink, still lighter than the value below it
+local LABEL_COLOR = Blitbuffer.Color8 and Blitbuffer.Color8(0x50) or Blitbuffer.COLOR_DARK_GRAY
+
 local function present(value)
     if value == nil then return false end
     local text = tostring(value):match("^%s*(.-)%s*$")
@@ -320,19 +323,20 @@ function M.appendHeader(components, title, opts)
     table.insert(components, VerticalSpan:new{ width = scale(8) })
 end
 
+-- opts.flat leaves out the frame, so that fields line up with the name above them
 local function card_pad(opts)
-    return opts.pad or 12
+    return opts.flat and 0 or opts.pad or 12
 end
 
 local function inner_width(opts)
     local width = opts.width or 400
     local pad = card_pad(opts)
-    return math.max(40, width - 2 * pad - 2)
+    return math.max(40, width - 2 * pad - (opts.flat and 0 or 2))
 end
 
 local function make_card(rows, opts)
     return FrameContainer:new{
-        bordersize = 1,
+        bordersize = opts.flat and 0 or 1,
         radius = 0,
         margin = 0,
         padding = card_pad(opts),
@@ -366,7 +370,7 @@ function M.appendFields(components, fields, opts)
             width = width,
             bold = true,
             alignment = align,
-            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            fgcolor = LABEL_COLOR,
         })
         table.insert(rows, VerticalSpan:new{ width = math.max(2, math.floor(gap * 0.35)) })
         local value_widget = nil
@@ -399,7 +403,7 @@ function M.appendSection(components, label, body, opts)
             width = width,
             bold = true,
             alignment = align,
-            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            fgcolor = LABEL_COLOR,
         })
         table.insert(rows, VerticalSpan:new{ width = math.max(4, math.floor(gap * 0.6)) })
     end

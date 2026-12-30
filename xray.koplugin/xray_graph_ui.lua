@@ -360,6 +360,7 @@ function M:finishSeriesGraphRebuild(graph, ctx, store)
         end
         for _, id in ipairs(ids) do store:removePerson(graph, id) end
     end
+    if self.applyMergesToGraph then self:applyMergesToGraph(graph, store) end
     if store.sanitizePersonAliases then
         store:sanitizePersonAliases(graph)
     end

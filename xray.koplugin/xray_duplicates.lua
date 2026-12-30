@@ -9,8 +9,376 @@ local ButtonDialog = require("ui/widget/buttondialog")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
+local RichFields = require(plugin_path .. "xray_rich_fields")
 
 local M = {}
+
+-- ── Permanent merges ────────────────────────────────────────────────────────
+--
+-- Entries of earlier volumes are copied in afresh on every import, and the series graph is fed
+-- again from every volume, so a merge has to be remembered and done again each time.
+--
+-- book_data.entity_merges = list, oldest first, of
+--   category     "characters" or "locations"
+--   keep         name of the kept entry before the merge
+--   removed      name of the entry merged into it
+--   name         name of the kept entry afterwards (the more complete of the two)
+--   description  text after the merge
+--   keep_sum, removed_sum   fingerprints of the two texts it was made from
+--   aliases      other names of the removed entry
+--   graph_only   the removed entry was known only from the series graph
+--   entity       the removed entry, when this book's own analysis had produced it
+-- Later volumes read them from the series file; graph.entity_merges holds those of characters.
+
+local nameKey = utils.nameKey
+
+local function textOf(item)
+    return item.description or item.biography or ""
+end
+
+local function fingerprint(text)
+    text = text:gsub("%s+", "") -- imports tidy the spacing
+    local sum = 5381
+    for i = 1, #text do sum = (sum * 33 + text:byte(i)) % 4294967296 end
+    return #text .. ":" .. string.format("%.0f", sum)
+end
+
+local function copyOf(value)
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for k, v in pairs(value) do
+        if type(k) ~= "string" or k:sub(1, 1) ~= "_" then copy[k] = copyOf(v) end
+    end
+    return copy
+end
+
+local function hasAlias(item, key)
+    for _, alias in ipairs(item.aliases or {}) do
+        if nameKey(alias) == key then return true end
+    end
+    return false
+end
+
+local function byName(list, name, except)
+    local key = nameKey(name)
+    for _, item in ipairs(list or {}) do
+        if key ~= "" and item ~= except and nameKey(item.name) == key then return item end
+    end
+    return nil
+end
+
+-- Kept on every import: this book's own entries and those the reader changed
+local function isLasting(item)
+    return item.source ~= "series_prior" or item.user_edits ~= nil or item.name_backup ~= nil
+end
+
+function M:getEntityMerges()
+    return self.book_data and self.book_data.entity_merges or {}
+end
+
+-- A lasting entry that already took in `name` must not get its text appended again
+function M:isMergedAway(category, name)
+    local key = nameKey(name)
+    for _, merge in ipairs(self:getEntityMerges()) do
+        if merge.category == category and nameKey(merge.removed) == key then
+            for _, item in ipairs(self[category] or {}) do
+                if isLasting(item) and hasAlias(item, key) then return true end
+            end
+        end
+    end
+    return false
+end
+
+-- Do the remembered merges again. `inherited` holds those made in earlier volumes.
+function M:applyEntityMerges(inherited)
+    local function apply(merge, from_earlier)
+        local list = self[merge.category]
+        if type(list) ~= "table" then return end
+        if self.getDeletedEntries and not byName(list, merge.name) then
+            for _, tomb in ipairs(self:getDeletedEntries()) do
+                if tomb.category == merge.category and nameKey(tomb.name) == nameKey(merge.name) then
+                    -- The reader deleted the merged entry: neither half may come back
+                    for i = #list, 1, -1 do
+                        local key = nameKey(list[i].name)
+                        if not isLasting(list[i]) and (key == nameKey(merge.keep) or key == nameKey(merge.removed)) then
+                            table.remove(list, i)
+                        end
+                    end
+                    return
+                end
+            end
+        end
+        local keep = byName(list, merge.keep)
+        local removed = byName(list, merge.removed, keep)
+        if not keep and nameKey(merge.name) ~= nameKey(merge.removed) then keep = byName(list, merge.name, removed) end
+        if not keep then
+            for _, item in ipairs(list) do
+                if item ~= removed and isLasting(item) and hasAlias(item, nameKey(merge.removed)) then keep = item break end
+            end
+        end
+        if not keep then
+            return
+        end
+        if not removed then
+            if not merge.graph_only or isLasting(keep) then return end
+            removed = { name = merge.removed, aliases = copyOf(merge.aliases), source = "series_prior" }
+            table.insert(list, removed)
+        end
+
+        local text
+        if isLasting(keep) then
+            text = textOf(keep)
+        elseif from_earlier then
+            text = merge.description
+        elseif merge.keep_sum == fingerprint(textOf(keep))
+            and (merge.graph_only or merge.removed_sum == fingerprint(textOf(removed))) then
+            text = merge.description
+        end -- otherwise an earlier volume was analysed again: join the new texts
+        self:mergeEntryItems(list, keep, removed, text)
+    end
+    for _, merge in ipairs(inherited or {}) do apply(merge, true) end
+    for _, merge in ipairs(self:getEntityMerges()) do apply(merge, false) end
+end
+
+-- The merges made in the volumes a series import reads from, oldest volume first
+function M.inheritedMerges(cache_data, indices)
+    local list = {}
+    for _, index in ipairs(indices or {}) do
+        local book = cache_data and cache_data.books and cache_data.books[index]
+        for _, merge in ipairs(book and book.entity_merges or {}) do table.insert(list, merge) end
+    end
+    return list
+end
+
+local function swapId(value, from, to)
+    if value == from then return to end
+    if type(value) == "table" then
+        for k, v in pairs(value) do value[k] = swapId(v, from, to) end
+    end
+    return value
+end
+
+-- Links are keyed by both ids: move those of the merged person
+local function moveLinkKeys(entries, from, to)
+    local moved = {}
+    for key, value in pairs(entries or {}) do
+        local a, b, rest = tostring(key):match("^([^|]*)|([^|]*)(.*)$")
+        if a == from or b == from then
+            table.insert(moved, { key = key, a = a == from and to or a, b = b == from and to or b, rest = rest, value = value })
+        end
+    end
+    for _, entry in ipairs(moved) do
+        entries[entry.key] = nil
+        local a, b = entry.a, entry.b
+        -- Parent links and associations read from the first person to the second
+        local directed = entry.rest:find("^|parent") or entry.rest:find("^|asso")
+        if not directed and a > b then a, b = b, a end
+        local key = a .. "|" .. b .. entry.rest
+        if a ~= b and entries[key] == nil then entries[key] = swapId(entry.value, from, to) end
+    end
+end
+
+-- Make the two names one person of the series graph. Returns that person.
+function M.mergeGraphPeople(graph, store, merge)
+    if not graph or not store or not store.findPeopleByPrimaryName then return nil end
+    local function only(name)
+        local people = store:findPeopleByPrimaryName(graph, name)
+        return #people == 1 and people[1] or nil
+    end
+    local removed = only(merge.removed)
+    local keep = only(merge.keep)
+    if not keep and nameKey(merge.name) ~= nameKey(merge.removed) then keep = only(merge.name) end
+
+    if keep and removed and keep ~= removed then
+        for field, pin in pairs(removed.pins or {}) do
+            keep.pins = keep.pins or {}
+            if keep.pins[field] == nil and field ~= "name" and field ~= "aliases" then keep.pins[field] = pin end
+        end
+        local keep_id, removed_id = keep.id, removed.id
+        if not store:mergePersonInto(graph, keep_id, removed_id) then return nil end
+        RichFields.mergeCharacterRichFields(keep, removed)
+        for _, field in ipairs({ "role", "status", "sex" }) do
+            if not keep[field] or keep[field] == "" then keep[field] = removed[field] end
+        end
+        if removed.states and #removed.states > 0 and not (keep.states and #keep.states > 0) then keep.states = removed.states end
+        local a, b = keep.visible_from, removed.visible_from
+        if a and b then
+            local a_book, b_book = tonumber(a.book_index) or 0, tonumber(b.book_index) or 0
+            if b_book < a_book or (b_book == a_book and (tonumber(b.chapter_index) or 0) < (tonumber(a.chapter_index) or 0)) then
+                keep.visible_from = b
+            end
+        end
+        moveLinkKeys(graph.deleted_relationships, removed_id, keep_id)
+        moveLinkKeys(graph.pair_labels, removed_id, keep_id)
+        moveLinkKeys(graph.edited_pairs, removed_id, keep_id)
+        for key, id in pairs(graph.merged_names or {}) do
+            if id == removed_id then graph.merged_names[key] = keep_id end
+        end
+        for _, family in pairs(graph.families or {}) do
+            if family.husb and family.husb == family.wife then family.wife = nil end
+        end
+        if store.dedupeFamilyChildren then store:dedupeFamilyChildren(graph) end
+        if store.collapseDuplicateFamilies then store:collapseDuplicateFamilies(graph) end
+        if store.applyRemovals then store:applyRemovals(graph) end
+    end
+
+    local person = keep or removed
+    if not person then return nil end
+    if not (person.pins and person.pins.name) and nameKey(person.name) ~= nameKey(merge.name) then
+        local old = person.name
+        person.name = merge.name
+        store:confirmSamePerson(graph, person.id, old)
+    end
+    for _, name in ipairs({ merge.keep, merge.removed }) do
+        if nameKey(name) ~= nameKey(person.name) then store:confirmSamePerson(graph, person.id, name) end
+    end
+    local aliases = {}
+    for _, alias in ipairs(person.aliases or {}) do
+        if nameKey(alias) ~= nameKey(person.name) then table.insert(aliases, alias) end
+    end
+    person.aliases = aliases
+    return person
+end
+
+-- After the graph was fed from the books again
+function M:applyMergesToGraph(graph, store)
+    if not graph then return end
+    local done = {}
+    for _, list in ipairs({ graph.entity_merges or {}, self:getEntityMerges() }) do
+        for _, merge in ipairs(list) do
+            local key = nameKey(merge.keep) .. "|" .. nameKey(merge.removed)
+            if (merge.category or "characters") == "characters" and not done[key] then
+                done[key] = true
+                M.mergeGraphPeople(graph, store, merge)
+            end
+        end
+    end
+end
+
+-- Whether a graph person is one half of a merge whose result is in `list`
+function M:isListedAsMerged(name, list)
+    local final, key = {}, nameKey(name)
+    for _, merge in ipairs(self:getEntityMerges()) do
+        if merge.category == "characters" then
+            for _, old in ipairs({ merge.keep, merge.removed }) do
+                if nameKey(old) ~= nameKey(merge.name) then final[nameKey(old)] = nameKey(merge.name) end
+            end
+        end
+    end
+    if not final[key] then return false end
+    local target = key
+    for _ = 1, 20 do
+        if not final[target] then break end
+        target = final[target]
+    end
+    for _, item in ipairs(list or {}) do
+        if nameKey(item.name) == target or hasAlias(item, key) then return true end
+    end
+    return false
+end
+
+local function currentGraph(self)
+    if not self.getSeriesGraphStore or not self.getSeriesGraphContext then return nil end
+    local ok, graph, store, ctx = pcall(function()
+        local store, ctx = self:getSeriesGraphStore(), self:getSeriesGraphContext() or {}
+        local graph = self._series_graph
+        if (not graph or (ctx.slug and graph.series_slug and graph.series_slug ~= ctx.slug)) and ctx.slug and store.load then
+            graph = store:load(ctx.slug)
+        end
+        return graph, store, ctx
+    end)
+    if ok and graph and graph.people then return graph, store, ctx end
+    return nil
+end
+
+-- The book's list, plus the people on the Characters screen that only the series graph knows
+function M:duplicateScanList(list, list_name)
+    if list_name ~= "characters" or (self.isAnthologyMode and self:isAnthologyMode()) then return list end
+    local graph, store, ctx = currentGraph(self)
+    if not graph or not store.visiblePeople or not self.characterFromGraphPerson then return list end
+    local all, known = {}, {}
+    for _, item in ipairs(list) do
+        table.insert(all, item)
+        known[nameKey(item.name)] = true
+    end
+    local ok, people = pcall(store.visiblePeople, store, graph, ctx)
+    for _, person in ipairs(ok and people or {}) do
+        if not known[nameKey(person.name)] and not self:isListedAsMerged(person.name, list) then
+            known[nameKey(person.name)] = true
+            table.insert(all, self.characterFromGraphPerson(person))
+        end
+    end
+    return all
+end
+
+-- Merge `secondary` into `primary` for good: here, after every import, and in the series graph.
+-- Returns whether it was done, the kept entry's earlier name, and the kept entry.
+function M:mergeForGood(list, list_name, primary, secondary, ai_text)
+    if not primary or not secondary or primary == secondary then return false end
+    local function graphOnly(item) return item.source == "series_graph" end
+    -- An entry of the book holds more than a person known only from the graph
+    if graphOnly(primary) and not graphOnly(secondary) then primary, secondary = secondary, primary end
+    local keep_is_graph_only = graphOnly(primary)
+    local removed = secondary
+    if graphOnly(secondary) then
+        -- A plain name and text: its graph position means nothing in the book's list
+        removed = copyOf(secondary)
+        removed.source, removed.visible_from, removed.graph_only = "series_prior", nil, true
+        table.insert(list, removed)
+    end
+    if keep_is_graph_only then table.insert(list, primary) end
+
+    local merge = {
+        category = list_name,
+        keep = primary.name,
+        removed = secondary.name,
+        keep_sum = fingerprint(textOf(primary)),
+        removed_sum = fingerprint(textOf(secondary)),
+        aliases = copyOf(secondary.aliases or {}),
+        graph_only = removed ~= secondary or nil,
+        story_id = primary.story_id,
+    }
+    if removed == secondary and secondary.source ~= "series_prior" then merge.entity = copyOf(secondary) end
+
+    local ok, old_name = self:mergeEntryItems(list, primary, removed, ai_text)
+    if keep_is_graph_only then
+        for i = #list, 1, -1 do
+            if list[i] == primary then table.remove(list, i) end
+        end
+    end
+    if not ok then return false end
+    merge.name, merge.description = primary.name, textOf(primary)
+
+    self.book_data = self.book_data or {}
+    self.book_data.entity_merges = self.book_data.entity_merges or {}
+    table.insert(self.book_data.entity_merges, merge)
+
+    if list_name == "characters" then
+        local done, err = pcall(function()
+            local graph, store, ctx = currentGraph(self)
+            if not graph then return end
+            graph.entity_merges = graph.entity_merges or {}
+            table.insert(graph.entity_merges, { category = "characters", keep = merge.keep, removed = merge.removed, name = merge.name })
+            local person = M.mergeGraphPeople(graph, store, merge)
+            if person and not keep_is_graph_only then primary.graph_id = person.id end
+            store:save(ctx.slug or graph.series_slug, graph)
+        end)
+        if not done then self:log("XRayPlugin: merge not copied to the series graph: " .. tostring(err)) end
+    end
+    return true, old_name, primary
+end
+
+-- Save, sync the series and website, and refresh underlines, once after one or more merges
+local function saveMerges(self, list, list_name)
+    for _, item in ipairs(list) do item._norm_name, item._norm_aliases = nil, nil end
+    self.book_data[list_name] = list
+    if self.afterEntriesChanged and self.series_manager then
+        self:afterEntriesChanged(list_name)
+        return
+    end
+    local doc_file = self.ui and self.ui.document and self.ui.document.file
+    if doc_file and self.cache_manager then self.cache_manager:asyncSaveCache(doc_file, self.book_data) end
+end
 
 -- The name to show at this page; a later reveal stays hidden
 local function shownName(plugin, item)
@@ -229,7 +597,8 @@ function M:walkDuplicatePairs(list, list_name, pairs_found)
         self.book_data = self.cache_manager:loadCache(self.ui.document.file) or {}
     end
 
-    pairs_found = self:filterValidDuplicatePairs(list, pairs_found)
+    local scan_list = self:duplicateScanList(list, list_name)
+    pairs_found = self:filterValidDuplicatePairs(scan_list, pairs_found)
 
     self:log("XRayPlugin: " .. tostring(#pairs_found) .. " pair(s) remain after filtering rejected/non-existent for " .. tostring(list_name))
 
@@ -244,30 +613,14 @@ function M:walkDuplicatePairs(list, list_name, pairs_found)
     -- Walk through pairs one at a time
     local pair_idx = 1
     local merge_count = 0
+    local merged_into = {} -- a third entry may be paired with one that is already gone
 
     local function saveAndRefresh()
         if merge_count == 0 then return end
-        local doc_file = self.ui and self.ui.document and self.ui.document.file
         if not self.cache_manager then
             self.cache_manager = require(plugin_path .. "xray_cachemanager"):new()
         end
-        if not self.book_data then
-            self.book_data = (doc_file and self.cache_manager:loadCache(doc_file)) or {}
-        end
-        local cache = self.book_data
-        if list_name == "characters" then
-            cache.characters = list
-        elseif list_name == "locations" then
-            cache.locations = list
-        end
-        if doc_file and self.cache_manager then
-            self.cache_manager:asyncSaveCache(doc_file, cache)
-        end
-        -- Clear normalized lookup caches
-        for _, it in ipairs(list) do
-            it._norm_name = nil
-            it._norm_aliases = nil
-        end
+        saveMerges(self, list, list_name)
     end
 
     local function processNextPair()
@@ -289,16 +642,18 @@ function M:walkDuplicatePairs(list, list_name, pairs_found)
         -- Validate both entries still exist in list by reference
         local primary_item = pair._p
         local secondary_item = pair._s
+        while merged_into[primary_item] do primary_item = merged_into[primary_item] end
+        while merged_into[secondary_item] do secondary_item = merged_into[secondary_item] end
         local p_found, s_found = false, false
 
-        for _, it in ipairs(list) do
+        for _, it in ipairs(scan_list) do
             if it == primary_item then p_found = true end
             if it == secondary_item then s_found = true end
         end
 
         -- Fallback to name search if references are missing (e.g. from legacy callers)
         if not p_found or not s_found then
-            for _, it in ipairs(list) do
+            for _, it in ipairs(scan_list) do
                 if it.name and it.name:lower() == (pair.primary or ""):lower() then
                     primary_item = it
                     p_found = true
@@ -444,8 +799,10 @@ function M:walkDuplicatePairs(list, list_name, pairs_found)
                                         local ai_desc = self.ai_helper:mergeDescriptionsWithAI(p_desc, s_desc)
                                         if self.ai_helper then self.ai_helper:resetTrapWidget() end
                                         UIManager:close(wait_msg)
-                                        local ok, old_p_name = self:mergeEntryItems(list, primary_item, secondary_item, ai_desc)
+                                        local ok, old_p_name, kept = self:mergeForGood(list, list_name, primary_item, secondary_item, ai_desc)
                                         if ok then
+                                            if kept ~= primary_item then primary_item, secondary_item, sec_name_before = kept, primary_item, primary_item.name end
+                                            merged_into[secondary_item] = kept
                                             merge_count = merge_count + 1
                                             if self.migrateStoryPresence then
                                                 self:migrateStoryPresence(sec_name_before, primary_item.name)
@@ -458,8 +815,10 @@ function M:walkDuplicatePairs(list, list_name, pairs_found)
                                     end)()
                                 end)
                             else
-                                local ok, old_p_name = self:mergeEntryItems(list, primary_item, secondary_item, nil)
+                                local ok, old_p_name, kept = self:mergeForGood(list, list_name, primary_item, secondary_item, nil)
                                 if ok then
+                                    if kept ~= primary_item then primary_item, secondary_item, sec_name_before = kept, primary_item, primary_item.name end
+                                    merged_into[secondary_item] = kept
                                     merge_count = merge_count + 1
                                     if self.migrateStoryPresence then
                                         self:migrateStoryPresence(sec_name_before, primary_item.name)
@@ -557,7 +916,7 @@ function M:showAIFindDuplicatesFlow(list, list_name, entity_label)
     local dup_book_text = self.chapter_analyzer:getTextForAnalysis(
         self.ui, 15000, nil, current_page, nil, nil, current_story)
 
-    local target_list = list
+    local target_list = self:duplicateScanList(list, list_name)
     if is_anthology then
         target_list = self:buildDuplicateCandidates(list, current_story)
     end
@@ -590,7 +949,8 @@ function M:showAIFindDuplicatesFlow(list, list_name, entity_label)
     end)
 end
 
-function M:findLocalDuplicates(list)
+function M:findLocalDuplicates(list, list_name)
+    list = self:duplicateScanList(list, list_name)
     local pairs = {}
     local seen = {}
     local function names_of(item)
@@ -603,18 +963,16 @@ function M:findLocalDuplicates(list)
         end
         return out
     end
-    local function norm(s)
-        return (s or ""):lower():gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
-    end
+    local norm = nameKey
     for i = 1, #list do
         for j = i + 1, #list do
             local a, b = list[i], list[j]
             if a ~= b then
-                local match = false
+                local match
                 for _, na in ipairs(names_of(a)) do
                     for _, nb in ipairs(names_of(b)) do
                         if norm(na) ~= "" and norm(na) == norm(nb) then
-                            match = true
+                            match = match or na
                         end
                     end
                 end
@@ -622,7 +980,8 @@ function M:findLocalDuplicates(list)
                     local key = tostring(i) .. "|" .. tostring(j)
                     if not seen[key] then
                         seen[key] = true
-                        table.insert(pairs, { _p = a, _s = b, primary = a.name, secondary = b.name })
+                        table.insert(pairs, { _p = a, _s = b, primary = a.name, secondary = b.name,
+                            reason = "« " .. match .. " »" })
                     end
                 end
             end
@@ -787,7 +1146,7 @@ function M:showMergeFlow(list, list_name)
                                                     UIManager:close(wait_msg)
                                                     
                                                     local sec_name_before = secondary_item.name
-                                                    local ok, old_p_name = self:mergeEntryItems(list, primary_item, secondary_item, ai_merged_desc)
+                                                    local ok, old_p_name = self:mergeForGood(list, list_name, primary_item, secondary_item, ai_merged_desc)
                                                     if ok then
                                                         if self.migrateStoryPresence then
                                                             self:migrateStoryPresence(sec_name_before, primary_item.name)
@@ -803,21 +1162,8 @@ function M:showMergeFlow(list, list_name)
                                                         if not self.book_data then
                                                             self.book_data = (doc_file and self.cache_manager:loadCache(doc_file)) or {}
                                                         end
-                                                        local cache = self.book_data
-                                                        if list_name == "characters" then
-                                                            cache.characters = list
-                                                        elseif list_name == "locations" then
-                                                            cache.locations = list
-                                                        end
-                                                        if doc_file and self.cache_manager then
-                                                            self.cache_manager:asyncSaveCache(doc_file, cache)
-                                                        end
-                                                        
-                                                        for _, it in ipairs(list) do
-                                                            it._norm_name = nil
-                                                            it._norm_aliases = nil
-                                                        end
-                                                        
+                                                        saveMerges(self, list, list_name)
+
                                                         UIManager:show(InfoMessage:new{
                                                             text = self.loc:t("merge_success") or "Entries merged successfully.",
                                                             timeout = 3
