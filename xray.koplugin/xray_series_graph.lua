@@ -16,6 +16,7 @@ end
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local PersonStatus = require(plugin_path .. "xray_person_status")
+local ChapterEvents = require(plugin_path .. "xray_chapter_events")
 local RelationLabels = require(plugin_path .. "xray_relation_labels")
 local utils = require(plugin_path .. "xray_utils")
 local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
@@ -4109,10 +4110,24 @@ function SeriesGraph:snapshotAt(graph, ctx)
             page_hint = narrative.page,
         }
         if self:isGateVisible(gate, ctx) then
-            snap.chapter_narratives[id] = narrative
+            snap.chapter_narratives[id] = ChapterEvents.asReached(narrative, graph.people, snap.people, ctx)
         end
     end
     return snap
+end
+
+-- How much of the open chapter's events the reader has reached: it grows while reading
+function SeriesGraph:eventsReached(graph, ctx)
+    local met, now = {}, {}
+    for id, person in pairs(graph.people or {}) do
+        if self:isPersonVisible(person, ctx) then met[id] = person end
+    end
+    for id, narrative in pairs(graph.chapter_narratives or {}) do
+        if tonumber(narrative.book_index) == tonumber(ctx.book_index) and tonumber(narrative.chapter_index) == tonumber(ctx.chapter_index) then
+            now[id] = ChapterEvents.asReached(narrative, graph.people, met, ctx)
+        end
+    end
+    return ChapterEvents.count(now)
 end
 
 function SeriesGraph:visiblePeople(graph, ctx)

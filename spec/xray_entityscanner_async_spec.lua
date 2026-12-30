@@ -372,7 +372,31 @@ describe("xray_entityscanner async background scanning & overlay", function()
         local matches = plugin:_computeEntityMatches({}, {})
         assert.are.equal(2, #matches)
         assert.are.equal("Robert d'Artois", matches[1].entity_name)
-        assert.truthy(table.concat(patterns):find("d(?:'|’)Artois", 1, true))
+        assert.truthy(table.concat(patterns):find("[Dd](?:'|’)Artois", 1, true))
+    end)
+
+    it("finds a name whatever the case of its small words, and no namesake of another family", function()
+        local scanner = require("xray_entityscanner")
+        local host = { characters = { { name = "Hugo de la Tour" }, { name = "Hugo de Clairval" }, { name = "Mark D'Orme" } } }
+        local terms, lookup = scanner._collectEntityTerms(host, {})
+        assert.is_true(terms.bare["Hugo"])
+        assert.is_nil(terms.bare["Hugo de Clairval"])
+        local plain = table.concat(scanner._buildChunks(terms), "\n")
+        assert.truthy(plain:find("Hugo\\s+[Dd]e\\s+[Ll]a\\s+Tour", 1, true))
+        assert.truthy(plain:find("HUGO\\s+DE\\s+LA\\s+TOUR", 1, true))
+        assert.truthy(plain:find("Mark\\s+[Dd](?:'|’)Orme", 1, true))
+        assert.is_nil(plain:find("(?!", 1, true)) -- only for a search that understands it
+        local guarded = scanner._buildChunks(terms, nil, true)
+        local checked = 0
+        for _, pattern in ipairs(guarded) do
+            if pattern:find("(?!", 1, true) then
+                checked = checked + 1
+                assert.truthy(pattern:find("Hugo", 1, true))
+                assert.is_nil(pattern:find("Clairval", 1, true))
+            end
+        end
+        assert.are.equal(1, checked)
+        assert.are.equal("Hugo de la Tour", lookup["hugo de la tour"].entity.name)
     end)
 
     it("searches glossary terms in lower case, as prose writes them", function()

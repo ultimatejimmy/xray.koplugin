@@ -20,7 +20,7 @@ local function t(self, key, fallback)
     return fallback
 end
 
--- Search and order ignore case and accents: "evreux" finds "Évreux".
+-- Search and order ignore case and accents: "elodie" finds "Élodie".
 local PLAIN = {
     ["à"] = "a", ["á"] = "a", ["â"] = "a", ["ä"] = "a", ["ã"] = "a", ["å"] = "a", ["ç"] = "c", ["è"] = "e", ["é"] = "e",
     ["ê"] = "e", ["ë"] = "e", ["ì"] = "i", ["í"] = "i", ["î"] = "i", ["ï"] = "i", ["ñ"] = "n", ["ò"] = "o", ["ó"] = "o",

@@ -55,7 +55,7 @@ describe("xray_utils", function()
             for _, w in ipairs({ "Princesse", "comte", "Évêque", "L'abbesse", "l’abbé", "La reine", "Le Régent", "the Duke", "König" }) do
                 assert.is_true(utils:isTitleAlone(w), w)
             end
-            for _, w in ipairs({ "Princesse Jeanne", "Reine d'Angleterre", "Le barbier", "Clémence", "La Rochelle", "Lancelot", "l'Italien" }) do
+            for _, w in ipairs({ "Princesse Anna", "Reine d'Angleterre", "Le barbier", "Victoria", "La Rochelle", "Lancelot", "l'Italien" }) do
                 assert.is_false(utils:isTitleAlone(w), w)
             end
         end)

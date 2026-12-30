@@ -12,6 +12,7 @@ local json = require("json")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local Zip = require(plugin_path .. "xray_zip")
 local RichFields = require(plugin_path .. "xray_rich_fields")
+local ChapterEvents = require(plugin_path .. "xray_chapter_events")
 local SeriesGraph = require(plugin_path .. "xray_series_graph")
 local Gedcom = require(plugin_path .. "xray_gedcom")
 
@@ -853,7 +854,7 @@ function M.companionVisibilitySignature(snap)
     for _ in pairs(snap.families or {}) do fam = fam + 1 end
     for _ in ipairs(snap.associations or {}) do asso = asso + 1 end
     for _ in pairs(snap.chapter_narratives or {}) do narr = narr + 1 end
-    return table.concat(ids, ",") .. "|" .. fam .. "|" .. asso .. "|" .. narr
+    return table.concat(ids, ",") .. "|" .. fam .. "|" .. asso .. "|" .. narr .. "|" .. ChapterEvents.count(snap.chapter_narratives)
 end
 
 local function companionBookCaches(self)
@@ -1060,6 +1061,7 @@ function M:buildCompanionSnapshotPayload(graph, ctx, store)
     local lang = self.loc and self.loc.getLanguage and self.loc:getLanguage() or "en"
     ctx = ctx or {}
     ctx.language = lang
+    if self.firstPagesInChapter then ctx.first_named = self:firstPagesInChapter(ctx) end
     if store.relocalizeRelationLabels then
         local rewritten = store:relocalizeRelationLabels(graph, lang)
         if rewritten and rewritten > 0 and ctx.slug then
@@ -1078,7 +1080,14 @@ function M:buildCompanionSnapshotPayload(graph, ctx, store)
         ctx.places = self:collectCompanionPlaces(ctx)
     end
     local sidecar = RichFields.buildSidecar(snap, ctx)
+    local named = false
+    if self.addNamedPeople then
+        local ok, done = pcall(function() return self:addNamedPeople(sidecar, snap.people, ctx) end)
+        if not ok then logger.warn("XRay companion: people named in the chapters:", tostring(done)) end
+        named = not ok or done -- a failure must not send the same snapshot again and again
+    end
     local payload = self:buildCompanionManifest(ctx)
+    payload.has_named = named
     payload.mode = "snapshot"
     payload.ged = ged
     payload.sidecar = sidecar
@@ -1128,6 +1137,7 @@ function M:rememberCompanionPublish(ctx, data_sig, vis_sig)
         data_sig = data_sig,
         vis_sig = vis_sig,
         met = ctx.met,
+        named = ctx.named,
     })
     local fh = io.open(path, "w")
     if not fh then return end
@@ -1155,7 +1165,7 @@ function M:restoreCompanionPublish()
         return false
     end
     self._companion_has_snapshot = true
-    self._companion_snapshot_at = { book_index = saved.book_index, chapter_index = saved.chapter_index, met = tonumber(saved.met) }
+    self._companion_snapshot_at = { book_index = saved.book_index, chapter_index = saved.chapter_index, met = tonumber(saved.met), named = saved.named }
     self._companion_last = {
         book_index = saved.book_index,
         chapter_index = saved.chapter_index,
@@ -1170,6 +1180,7 @@ function M:restoreCompanionPublish()
             chapter_index = saved.chapter_index,
             page = saved.page,
             met = saved.met,
+            named = saved.named,
         }, data_sig, saved.vis_sig)
     end
     return true
@@ -1193,12 +1204,21 @@ function M:companionNeedsSnapshot(ctx)
         or tonumber(sent.chapter_index) ~= tonumber(ctx.chapter_index) then
         return true
     end
+    -- Sent before the names in the text were known, right after the book was opened
+    if self:companionLacksNamed(sent) then return true end
     -- People also appear in the middle of a chapter
     return sent.met ~= nil and self:companionPeopleMet(ctx) > sent.met
 end
 
--- How many people of the current chapter the reader has already met
+-- Whether the website has no list of the people named in the chapters, while it can now be made
+function M:companionLacksNamed(sent)
+    return sent ~= nil and not sent.named and self.addNamedPeople ~= nil
+        and type(self.entity_xp_matches) == "table" and #self.entity_xp_matches > 0
+end
+
+-- How many people of the current chapter the reader has already met, and events reached
 function M:companionPeopleMet(ctx)
+    if ctx and self.firstPagesInChapter then ctx.first_named = self:firstPagesInChapter(ctx) end
     local chapter, met = tonumber(ctx and ctx.chapter_index), 0
     if not chapter or not self.isPositionGateUnlocked then return 0 end
     for _, character in ipairs(self.characters or {}) do
@@ -1207,6 +1227,11 @@ function M:companionPeopleMet(ctx)
             and self:isPositionGateUnlocked(gate, chapter, ctx.page) then
             met = met + 1
         end
+    end
+    local graph = self._series_graph
+    if type(graph) == "table" and graph.people and self.getSeriesGraphStore then
+        local store = self:getSeriesGraphStore()
+        if store and store.eventsReached then met = met + store:eventsReached(graph, ctx) end
     end
     return met
 end
@@ -1313,11 +1338,11 @@ function M:syncCompanionNow(opts)
             end
         end
         local data_sig = self:companionDataSignature()
+        local met = self:companionPeopleMet(ctx) -- also finds the first pages, which the snapshot uses
         local snap = store:snapshotAt(graph, ctx)
         local vis_sig = M.companionVisibilitySignature(snap)
-        local met = self:companionPeopleMet(ctx)
         local now = {
-            force = opts.force and true or false,
+            force = (opts.force or self:companionLacksNamed(self._companion_snapshot_at)) and true or false,
             has_snapshot = self._companion_has_snapshot and true or false,
             book_index = ctx.book_index,
             chapter_index = ctx.chapter_index,
@@ -1375,7 +1400,8 @@ function M:syncCompanionNow(opts)
                 vis_sig = payload.vis_sig or vis_sig,
             }
             ctx.met = met
-            self._companion_snapshot_at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, met = met }
+            ctx.named = payload.has_named or nil
+            self._companion_snapshot_at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, met = met, named = ctx.named }
             self:rememberCompanionPublish(ctx, data_sig, payload.vis_sig or vis_sig)
             if payload.failed_edits and self.forgetFailedCompanionEdits then
                 self:forgetFailedCompanionEdits(ctx.slug, payload.applied_edits)

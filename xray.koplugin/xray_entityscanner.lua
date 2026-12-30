@@ -44,7 +44,7 @@ local ENTITY_LOW_MEM_MAX_RETRIES = 3    -- Max retries when deferred due to low 
 local ENTITY_LOW_MEM_RETRY_DELAY = 60   -- Seconds between low-memory retries
 local ENTITY_AUTO_RETRY_DELAY = 30      -- Seconds before single auto-scan subprocess retry
 local ENTITY_BUCKET_SLICE_SIZE = 100    -- Matches processed per slice during async bucket rebuild
-local ENTITY_CACHE_LOGIC_VERSION = "v12" -- v12: titles alone are not names
+local ENTITY_CACHE_LOGIC_VERSION = "v13" -- v13: "de La" is "de la", and a first name followed by another family name
 local MIN_TERM_LEN = 3                  -- Minimum character length for entity terms
 local MAX_REGEX_LEN = 3000              -- SRELL regex engine safe chunk size
 
@@ -82,9 +82,28 @@ end
 
 -- SRELL ECMAScript regex escaping: escape only ^ $ . * + ? ( ) [ ] { } | \
 -- Explicitly do NOT escape '-' or '%' because SRELL returns error_escape (102).
+-- The small words inside a name: a book can print "de La Tour" where the sheet says "de la Tour".
+local SMALL_WORDS = {}
+for word in ("de du des la le les of the and van von der den di da del della y e et"):gmatch("%S+") do SMALL_WORDS[word] = true end
+
+local function either_case(s)
+    if s == s:upper() then return s end
+    return (s:gsub("(%s)([%a]+)", function(space, word)
+        local low = word:lower()
+        if (word == "d" or word == "D" or word == "l" or word == "L") then return space .. "[" .. word:upper() .. word:lower() .. "]" end
+        if not SMALL_WORDS[low] or word == word:upper() and #word > 1 then return space .. word end
+        return space .. "[" .. low:sub(1, 1):upper() .. low:sub(1, 1) .. "]" .. low:sub(2)
+    end))
+end
+
+-- After a first name alone: "<Name> de <Other>" must not lead to somebody else called <Name> when nobody
+-- of that full name is known.
+local OTHER_FAMILY_NAME = "(?!\\s+(?:(?:[Dd]e|[Dd]u|[Dd]es|[Ll]e|[Oo]f|[Vv]an|[Vv]on)(?:\\s+(?:[Ll]a|[Ll]es?|[Tt]he|[Dd]er|[Dd]en))?\\s+|[Dd]e\\s+[Ll](?:'|\226\128\153)|[Dd](?:'|\226\128\153))"
+    .. "(?:[A-Z]|\195\137|\195\128|\195\136|\195\138|\195\142|\195\148|\195\130|\195\135|\197\146))"
+
 local function escape_pattern(s)
     local esc = s:gsub("([%^%$%.%*%+%?%(%)%[%]%{%}|\\])", "\\%1")
-    esc = esc:gsub("%s+", "\\s+")
+    esc = either_case(esc):gsub("%s+", "\\s+")
     -- Names are listed with a straight apostrophe; the book may print either.
     return (esc:gsub("'", "(?:'|\226\128\153)"))
 end
@@ -242,7 +261,7 @@ local function _derivePersonSubNames(phrase)
             break
         end
     end
-    -- "Marie de Cressay" still yields the given name. The family name is often a place.
+    -- "Anna de Clairval" still yields the given name. The family name is often a place.
     if has_particle then
         local after_title = false
         for _, tok in ipairs(raw_tokens) do
@@ -314,10 +333,16 @@ local function _collectEntityTerms(self, settings)
         end
     end
 
+    terms.bare = {} -- first names and other lone words that stand for a person
+
     local function register_term_variants(clean, info)
         local lower = clean:lower()
         if not lookup[lower] then
             lookup[lower] = info
+        end
+        local person = info.category == "character" or info.category == "historical_figure"
+        if person and lookup[lower] == info and not clean:find("%s") then
+            terms.bare[clean], terms.bare[clean:upper()] = true, true
         end
         add_term(clean)
         local upper = clean:upper()
@@ -451,22 +476,29 @@ local function _collectEntityTerms(self, settings)
     return terms, lookup
 end
 
-local function _buildChunks(terms, max_regex_len)
+-- Whether KOReader's search understands the check for another family name. An unknown pattern
+-- would find nothing at all. The letters only make the pattern complete: nothing is searched.
+local function _canLookAhead(doc)
+    if not doc or type(doc.checkRegex) ~= "function" then return false end
+    local ok, problem = pcall(doc.checkRegex, doc, "\\b(a|b)\\b" .. OTHER_FAMILY_NAME)
+    return ok and problem == 0
+end
+
+local function _buildChunks(terms, max_regex_len, look_ahead)
     local limit = max_regex_len or MAX_REGEX_LEN
     table.sort(terms, function(a, b) return #a > #b end)
 
     local boundary_both = {}
     local boundary_none = {}
+    local bare_both, bare_none = {}, {} -- lone first names, which share one check
     for _, t in ipairs(terms) do
-        local esc = escape_pattern(t)
-        if t:match("^[%w]") and t:match("[%w]$") then
-            table.insert(boundary_both, esc)
-        else
-            table.insert(boundary_none, esc)
-        end
+        local bare = look_ahead and terms.bare and terms.bare[t]
+        local whole = t:match("^[%w]") and t:match("[%w]$")
+        table.insert(whole and (bare and bare_both or boundary_both) or (bare and bare_none or boundary_none), escape_pattern(t))
     end
 
-    local function chunk_list(list, wrap_both)
+    local function chunk_list(list, wrap_both, after)
+        after = after or ""
         local chunks = {}
         local current = {}
         local current_len = 0
@@ -484,7 +516,7 @@ local function _buildChunks(terms, max_regex_len)
         local patterns = {}
         for _, c in ipairs(chunks) do
             local body = table.concat(c, "|")
-            table.insert(patterns, wrap_both and ("\\b(" .. body .. ")\\b") or ("(" .. body .. ")"))
+            table.insert(patterns, wrap_both and ("\\b(" .. body .. ")\\b" .. after) or ("(" .. body .. ")" .. after))
         end
         return patterns
     end
@@ -492,6 +524,8 @@ local function _buildChunks(terms, max_regex_len)
     local patterns = {}
     for _, p in ipairs(chunk_list(boundary_both, true)) do table.insert(patterns, p) end
     for _, p in ipairs(chunk_list(boundary_none, false)) do table.insert(patterns, p) end
+    for _, p in ipairs(chunk_list(bare_both, true, OTHER_FAMILY_NAME)) do table.insert(patterns, p) end
+    for _, p in ipairs(chunk_list(bare_none, false, OTHER_FAMILY_NAME)) do table.insert(patterns, p) end
     return patterns
 end
 
@@ -1127,7 +1161,7 @@ function M:_computeEntityMatches(settings, opts)
         return {}
     end
 
-    local patterns = _buildChunks(terms, opts.max_regex_len)
+    local patterns = _buildChunks(terms, opts.max_regex_len, _canLookAhead(self.ui.document))
     local total_patterns = math.max(1, #patterns)
     log(string.format("scanBookForEntities: collected %d terms into %d regex chunk(s) in %.2fs",
         #terms, #patterns, os.clock() - t_terms))
@@ -2200,7 +2234,11 @@ function M:addEntityToUnderlines(entity, category)
 
     if #terms == 0 then return end
 
-    local patterns = _buildChunks(terms)
+    if category == "character" or category == "historical_figure" then
+        terms.bare = {}
+        for _, term in ipairs(terms) do if not term:find("%s") then terms.bare[term] = true end end
+    end
+    local patterns = _buildChunks(terms, nil, _canLookAhead(doc))
     local new_hits = {}
     for _, pattern in ipairs(patterns) do
         local ok, chunk_hits = pcall(function()

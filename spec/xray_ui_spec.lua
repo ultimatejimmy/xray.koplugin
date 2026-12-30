@@ -4161,15 +4161,15 @@ describe("xray_ui", function()
 
         it("does not link a title on its own", function()
             plugin.characters = {
-                { name = "Princesse Jeanne" }, { name = "Marie de Hongrie", aliases = { "La reine", "Reine de Hongrie" } }, { name = "Clémence Reed" },
+                { name = "Princesse Anna" }, { name = "Emma de Clairval", aliases = { "La reine", "Reine de Clairval" } }, { name = "Victoria Reed" },
             }
             plugin.locations, plugin._sheet_mention_indexes = {}, nil
-            local text = "Princesse élevée par la reine. Princesse Jeanne et Clémence voient la Reine de Hongrie."
+            local text = "Princesse élevée par la reine. Princesse Anna et Victoria voient la Reine de Clairval."
             local html, targets = plugin:buildLinkedDescriptionHtml(text, plugin:findMentionedSheetEntities(text))
             assert.are.equal("Princesse élevée par la reine. <a", html:sub(1, #"Princesse élevée par la reine. <a"))
             local names = {}
             for _, target in ipairs(targets) do table.insert(names, target.name) end
-            assert.are.same({ "Princesse Jeanne", "Clémence Reed", "Marie de Hongrie" }, names)
+            assert.are.same({ "Princesse Anna", "Victoria Reed", "Emma de Clairval" }, names)
         end)
 
         it("opens what each text links to when a sheet holds several texts", function()

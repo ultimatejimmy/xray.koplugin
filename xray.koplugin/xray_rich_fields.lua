@@ -885,6 +885,7 @@ function M.buildSidecar(graph, ctx)
                     sourceQuote = narrative.source_quote,
                     moments = M.mapMomentCharacters(narrative.moments, graph.people),
                     travels = narrative.travels or {},
+                    reached_only = narrative.reached_only,
                 },
             })
         end
