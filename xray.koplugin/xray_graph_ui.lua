@@ -14,6 +14,7 @@ local Gedcom = require(plugin_path .. "xray_gedcom")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local utils = require(plugin_path .. "xray_utils")
+local PersonDates = require(plugin_path .. "xray_person_dates")
 local XRayLogger = require(plugin_path .. "xray_logger")
 
 local M = {}
@@ -226,6 +227,9 @@ function M:cacheSliceForSeriesGraph(cache, book_index, ctx, graph, store)
                     chapter_index = gate.chapter_index,
                     page_hint = gate.page_hint or gate.page,
                     page = gate.page,
+                    chapter_pct = gate.chapter_pct,
+                    ch_start_page = gate.ch_start_page,
+                    ch_end_page = gate.ch_end_page,
                 }
                 if store:isGateVisible(check, ctx) then
                     table.insert(characters, character)
@@ -305,6 +309,7 @@ function M:feedSeriesGraphPeople(graph, ctx, store, book, cache)
         series_name = ctx.series_name,
         book_index = book.index,
     })
+    PersonDates.note(graph, book.index, slice.characters, cache.characters)
     if store.sanitizePersonAliases then
         store:sanitizePersonAliases(graph)
     end
@@ -345,6 +350,9 @@ function M:feedSeriesGraphLoadedBook(graph, ctx, store, book, cache)
 end
 
 function M:finishSeriesGraphRebuild(graph, ctx, store)
+    -- Before merges: a merged person keeps the earlier of two dates, so both must be right.
+    local moved = PersonDates.apply(graph, store)
+    if moved > 0 and self.log then self:log("XRayPlugin: first appearance corrected for " .. moved .. " people of the family tree.") end
     -- Remove deleted/tombstoned characters from the graph
     if self.getDeletedEntries then
         local deleted = self:getDeletedEntries() or {}
@@ -399,11 +407,16 @@ function M:adoptGraphPeople(graph, ctx)
     if not graph or not index or type(self.characters) ~= "table" or (own_index and own_index ~= index) then return 0 end
     if self.isAnthologyMode and self:isAnthologyMode() then return 0 end
     local listed = {}
+    local listed_ids = {}
+    local store = self.getSeriesGraphStore and self:getSeriesGraphStore() or nil
     for _, item in ipairs(self.characters) do
         listed[utils.nameKey(item.name)] = true
         for _, alias in ipairs(type(item.aliases) == "table" and item.aliases or {}) do
             if type(alias) == "string" then listed[utils.nameKey(alias)] = true end
         end
+        -- The same person can have another name in this volume
+        local person = item.graph_id and (graph.people or {})[item.graph_id]
+        if person and store and store.storedIdFits and store:storedIdFits(graph, item, person) then listed_ids[person.id] = true end
     end
     local added = 0
     for _, person in utils.sortedPairs(graph.people or {}) do
@@ -411,7 +424,7 @@ function M:adoptGraphPeople(graph, ctx)
         local book = tonumber(gate.book_index) or index
         local key = utils.nameKey(person.name)
         -- A name that is already somebody's alias is a possible duplicate: the reader decides.
-        if key ~= "" and not listed[key] and book <= index
+        if key ~= "" and not listed[key] and not listed_ids[person.id] and book <= index
             and not (self.isListedAsMerged and self:isListedAsMerged(person.name, self.characters)) then
             local entry = M.characterFromGraphPerson(person)
             entry.id, entry.books, entry.aliases = nil, nil, {}
@@ -708,6 +721,7 @@ function M:mergeChapterDeltaRelations(delta, opts)
         chapter_index = reader_chapter,
         page = reader_page or ctx.page,
         full_book = ctx.full_book,
+        is_gate_unlocked = ctx.is_gate_unlocked,
     }
     local characters = opts.characters or self.characters
     if type(characters) == "table" then
@@ -733,6 +747,12 @@ function M:mergeChapterDeltaRelations(delta, opts)
         chapter_index = chapter_index,
         page_hint = opts.page_hint,
     }
+    -- With its place in the chapter, a page of the open book keeps its meaning in another layout
+    if opts.page_hint and self._buildGateForPage and book_index == tonumber(ctx.book_index)
+        and self.getCurrentChapterIndex and self:getCurrentChapterIndex(opts.page_hint) == chapter_index then
+        gate = self:_buildGateForPage(opts.page_hint)
+        gate.book_index = book_index
+    end
     local stamped = store:stampChapterRelationGates(relations, gate)
     local merge_ctx = {
         slug = ctx.slug,
@@ -742,6 +762,7 @@ function M:mergeChapterDeltaRelations(delta, opts)
         page = feed_ctx.page,
         require_visible = true,
         full_book = false,
+        is_gate_unlocked = ctx.is_gate_unlocked,
         language = self.loc and self.loc.getLanguage and self.loc:getLanguage() or ctx.language,
     }
     local stats = store:mergeAnalyzedRelations(graph, { relations = stamped }, merge_ctx)
@@ -755,7 +776,15 @@ function M:mergeChapterDeltaRelations(delta, opts)
         cache.chapter_relations = cache.chapter_relations or {}
         local key = tostring(book_index or 0) .. ":" .. tostring(chapter_index or 0)
         -- Keep the key even when the chapter has no new link, so prefetch does not rescan it.
-        cache.chapter_relations[key] = stamped
+        -- One person looked up by the reader adds links; only a scan of the chapter replaces them.
+        if opts.append then
+            local kept = {}
+            for _, item in ipairs(cache.chapter_relations[key] or {}) do table.insert(kept, item) end
+            for _, item in ipairs(stamped) do table.insert(kept, item) end
+            cache.chapter_relations[key] = kept
+        else
+            cache.chapter_relations[key] = stamped
+        end
         local path = opts.path or opts.book_path
         if path then
             if self.saveSeriesScanCache then

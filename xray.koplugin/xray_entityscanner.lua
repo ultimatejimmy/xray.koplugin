@@ -2234,9 +2234,17 @@ function M:addEntityToUnderlines(entity, category)
 
     if #new_hits == 0 then return end
 
+    -- The same words can already belong to somebody the reader has not met: that entry is not
+    -- drawn, and would keep the new one from being drawn too.
+    local taken = {}
+    for _, m in ipairs(new_hits) do taken[tostring(m.start_xp) .. "|" .. tostring(m.end_xp)] = true end
     local combined = {}
     for _, m in ipairs(self.entity_xp_matches or {}) do
-        table.insert(combined, m)
+        local owner = taken[tostring(m.start_xp) .. "|" .. tostring(m.end_xp)] and m.entity_name ~= entity.name
+            and self._findEntityByNameAndCategory and self:_findEntityByNameAndCategory(m.entity_name, m.category)
+        if not owner or self:_isEntityAllowedByVisibility(owner, m.category, m.matched_text) then
+            table.insert(combined, m)
+        end
     end
     for _, m in ipairs(new_hits) do
         table.insert(combined, m)

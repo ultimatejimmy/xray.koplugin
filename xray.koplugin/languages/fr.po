@@ -3965,3 +3965,23 @@ msgstr "Fusionner quand même"
 
 msgid "merge_done"
 msgstr "%d entrées fusionnées dans %s."
+
+# en-hash: 4e7063ef39d06d1a465709b6324db413
+msgid "menu_view_crashes"
+msgstr "Voir les erreurs"
+
+# en-hash: 0bc73c4330afb1baaa71e393f37a2e9b
+msgid "crash_none"
+msgstr "Aucune erreur enregistrée."
+
+# en-hash: 670b15ae59307d7450a721e901f8ecf5
+msgid "crash_closed"
+msgstr "KOReader s'est fermé à cause d'une erreur."
+
+# en-hash: 11049bd7c112fb40ed446071da81ff23
+msgid "crash_survived"
+msgstr "X-Ray a rencontré une erreur et a continué."
+
+# en-hash: 3ec365dd533ddb7ef3d1c111186ce872
+msgid "crash_details"
+msgstr "Détails"

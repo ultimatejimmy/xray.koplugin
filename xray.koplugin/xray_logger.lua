@@ -71,7 +71,9 @@ function Logger:log(message, ...)
         end
         message = table.concat(parts, "\t")
     end
-    table.insert(self._buf, os.date("%Y-%m-%d %H:%M:%S") .. " " .. tostring(message) .. "\n")
+    local line = os.date("%Y-%m-%d %H:%M:%S") .. " " .. tostring(message)
+    table.insert(self._buf, line .. "\n")
+    if self.on_line then self.on_line(line) end
 
     if self._buf_count >= (self._buffer_limit or 20) then
         self:flush()

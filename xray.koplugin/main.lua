@@ -69,6 +69,9 @@ safeRequireMixin("xray_data")
 safeRequireMixin("xray_ui")
 safeRequireMixin("xray_fetch")
 safeRequireMixin("xray_temporal_gates")
+safeRequireMixin("xray_page_layout")
+safeRequireMixin("xray_crash_ui")
+safeRequireMixin("xray_person_lookup")
 safeRequireMixin("xray_mentions")
 safeRequireMixin("xray_unitscanner")
 safeRequireMixin("xray_entityscanner")
@@ -140,6 +143,7 @@ function XRayPlugin:init()
     self.loc:init(self.path)
 
     XRayLogger:init(self.path)
+    if self.startCrashRecorder then self:startCrashRecorder() end
     
     local AIHelper = require(plugin_path .. "xray_aihelper")
     self.ai_helper = AIHelper
@@ -751,6 +755,11 @@ function XRayPlugin:onReaderReady()
     self.bg_fetch_pending = false
     self:clearPendingBackgroundFetch()
     self._reader_ready = true
+    if self.offerLastCrash then
+        UIManager:scheduleIn(4, function()
+            if not self.destroyed then self:offerLastCrash() end
+        end)
+    end
     UIManager:scheduleIn(30, function()
         if not self.destroyed and self.runPendingRebuilds then self:runPendingRebuilds() end
     end)
@@ -1537,6 +1546,8 @@ end
 function XRayPlugin:onDocumentRerendered()
     if self.destroyed then return end
     self._cached_toc = nil
+    if self.acknowledgePageLayout then pcall(function() self:acknowledgePageLayout() end) end
+    self._entity_underline_page_stash = nil
     self._box_cache_sig = nil
     self._entity_box_cache_sig = nil
     self.last_pageno = self.getCurrentPage and self:getCurrentPage() or self.last_pageno

@@ -1289,7 +1289,17 @@ function M:applyPendingChapterRichFields()
                 local reached_chapter = not gate_chap or not chapter or tonumber(chapter) >= gate_chap
                 if reached_chapter and item.defer_death then
                     local end_page = tonumber(gate.chapter_end_page or gate.page_hint)
-                    local reached_end = not end_page or not page or tonumber(page) >= end_page
+                    if gate_chap and chapter and self.getChapterPageBounds then
+                        local _, live_end = self:getChapterPageBounds(gate_chap)
+                        end_page = live_end or end_page
+                    end
+                    local passed = gate_chap and chapter and tonumber(chapter) > gate_chap
+                    local reached_end = passed or not end_page or not page or tonumber(page) >= end_page
+                    -- A death the text has not told waits until the story reaches that year
+                    if item.death_year then
+                        local year = narrative_year(self)
+                        reached_end = year ~= nil and year >= item.death_year
+                    end
                     if reached_end then
                         M.mergeCharacterRichFields(character, item.src, gate)
                         changed = true
@@ -1304,6 +1314,7 @@ function M:applyPendingChapterRichFields()
                         table.insert(kept, {
                             gate = gate,
                             defer_death = true,
+                            death_year = item.death_year,
                             src = {
                                 name = item.src and item.src.name,
                                 death = item.src and item.src.death,

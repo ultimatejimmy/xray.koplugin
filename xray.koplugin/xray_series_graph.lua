@@ -191,7 +191,7 @@ function SeriesGraph:applyReferenceFacts(slug, graph)
 end
 
 -- Older versions read the role, age and traits of the GEDCOM note back into the description,
--- once more at each rebuild. A text written by the reader is left alone.
+-- once more at each import of a family tree. A text written by the reader is left alone.
 function SeriesGraph:cleanDescriptions(graph)
     for _, person in pairs(graph.people) do
         if type(person) == "table" and not (type(person.pins) == "table" and person.pins.description ~= nil) then
@@ -1663,6 +1663,8 @@ function SeriesGraph:resolvePersonAt(person, ctx)
                 chapter_index = st.chapter_index,
                 page_hint = st.page_hint,
                 chapter_pct = st.chapter_pct,
+                ch_start_page = st.ch_start_page,
+                ch_end_page = st.ch_end_page,
             }
             if self:isGateVisible(gate, ctx) then
                 if present(st.role) then view.role = st.role end

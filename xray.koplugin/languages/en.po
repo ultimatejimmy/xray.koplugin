@@ -3085,3 +3085,18 @@ msgstr "Merge anyway"
 
 msgid "merge_done"
 msgstr "%d entries merged into %s."
+
+msgid "menu_view_crashes"
+msgstr "View errors"
+
+msgid "crash_none"
+msgstr "No error has been recorded."
+
+msgid "crash_closed"
+msgstr "KOReader closed because of an error."
+
+msgid "crash_survived"
+msgstr "X-Ray met an error and carried on."
+
+msgid "crash_details"
+msgstr "Details"

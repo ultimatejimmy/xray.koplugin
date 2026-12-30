@@ -1677,7 +1677,7 @@ function EntityListOverlay:toggleEvolutionRevealFuture()
             elseif m.chapter_index and cur_chap and m.chapter_index > cur_chap then
                 has_any_locked = true
                 break
-            elseif m.page and cur_page and m.page > cur_page then
+            elseif p and p.isPositionGateUnlocked and not p:isPositionGateUnlocked(m, cur_chap, cur_page) then
                 has_any_locked = true
                 break
             end

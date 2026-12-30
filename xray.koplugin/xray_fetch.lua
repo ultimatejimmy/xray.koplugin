@@ -306,12 +306,16 @@ function M:fetchSingleWord(text, pos0, pos1)
             local book_text = raw_book_text
             -- #150: Clamp single-word lookup text so it doesn't leak remainder of the page beyond the target
             if text and text ~= "" and #raw_book_text > 0 then
-                local s_pos = raw_book_text:lower():find(text:lower(), 1, true)
-                if s_pos then
-                    local cut_pos = math.min(#raw_book_text, s_pos + #text + 200)
-                    book_text = raw_book_text:sub(1, cut_pos)
+                if self.personLookupRules then
+                    book_text = require(plugin_path .. "xray_person_lookup").clampPassage(raw_book_text, text)
+                else
+                    local s_pos = raw_book_text:lower():find(text:lower(), 1, true)
+                    if s_pos then
+                        book_text = raw_book_text:sub(1, math.min(#raw_book_text, s_pos + #text + 200))
+                    end
                 end
             end
+            local passage = book_text
             
             local context_prefix = "SEARCH TARGET: \"" .. text .. "\"\n"
                 .. "IMPORTANT: The reader highlighted exactly this text. It IS a meaningful term from this book.\n"
@@ -334,6 +338,14 @@ function M:fetchSingleWord(text, pos0, pos1)
                 reader_corrections = self.getReaderCorrections
                     and self:getReaderCorrections(current_story and current_story.story_id),
             }
+            if self.personLookupRules then
+                local ok_rules, rules = pcall(self.personLookupRules, self, text, passage)
+                if ok_rules then
+                    context.person_rules = rules
+                else
+                    self:log("XRayPlugin: person lookup rules failed: " .. tostring(rules))
+                end
+            end
 
             local DataStorage = require("datastorage")
             local settings_xray_dir = DataStorage:getSettingsDir() .. "/xray"
@@ -437,10 +449,12 @@ function M:fetchSingleWord(text, pos0, pos1)
                             if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
                             if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
                             if not is_cancelled then
+                                if type(data) == "table" then data.passage = passage end
                                 self:_processSingleWordResult(data, text, book_text, current_page)
                             end
                         end)
                     elseif not is_cancelled then
+                        if type(data) == "table" then data.passage = passage end
                         self:_processSingleWordResult(data, text, book_text, current_page)
                     end
                 end
@@ -548,8 +562,29 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                 self:restoreDeletedByLookup(item, category, item.story_id)
             end
 
+            -- Where the reader is. A page alone would mean another passage in another layout.
+            local here = self._buildGateForPage and current_page and self:_buildGateForPage(current_page)
+                or { chapter_index = self.getCurrentChapterIndex and self:getCurrentChapterIndex(current_page) or 1,
+                    page_hint = current_page, chapter_pct = 0.0 }
+            here.book_index = tonumber(self.book_data and (self.book_data.series_index or self.book_data.book_index))
+            local held_death
+            local answered_names = { item.name, text }
+            local is_looked_up_person = item_type == "character" and self.findLookedUpPerson ~= nil
+            if is_looked_up_person then
+                local PersonLookup = require(plugin_path .. "xray_person_lookup")
+                held_death = PersonLookup.tidyAnswer(item, result.passage, safe_text, PersonLookup.storyYear(self))
+                local known = self:findLookedUpPerson(item, safe_text)
+                if known then item.name = known.name end
+            end
+            local function copyGate()
+                local copy = {}
+                for k, v in pairs(here) do copy[k] = v end
+                return copy
+            end
+
             -- Check if already exists (case-insensitive)
             local found = false
+            local entry = item
             for _, existing in ipairs(target_list) do
                 local name_match = (existing.name or ""):lower() == (item.name or ""):lower()
                 local story_match = true
@@ -565,18 +600,20 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                     local preserved_states = existing.states
                     -- Update description/role while preserving states table if present
                     for k, v in pairs(item) do
-                        if k ~= "states" or not preserved_states then
+                        -- The other fields of a person are completed below, never replaced
+                        local replaces = not is_looked_up_person or k == "role" or k == "description"
+                            or k == "status" or k == "story_id" or k == "story_title"
+                        if replaces and (k ~= "states" or not preserved_states) then
                             existing[k] = v
                         end
                     end
                     existing.states = preserved_states
+                    entry = existing
 
                     if existing.states and #existing.states > 0 then
                         local has_unlocked = false
                         for _, st in ipairs(existing.states) do
-                            local st_chap = st.chapter_index or 1
-                            local st_page = st.page_hint or 0
-                            if st_chap < cur_chap or (st_chap == cur_chap and st_page <= current_page) then
+                            if self:isPositionGateUnlocked(st, cur_chap, current_page) then
                                 has_unlocked = true
                                 break
                             end
@@ -588,9 +625,9 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                                 chapter_index = cur_chap,
                                 chapter_title = chapter_title or ("Chapter " .. tostring(cur_chap)),
                                 page_hint = current_page,
-                                chapter_pct = 0.0,
-                                ch_start_page = current_page,
-                                ch_end_page = current_page,
+                                chapter_pct = here.chapter_pct,
+                                ch_start_page = here.ch_start_page,
+                                ch_end_page = here.ch_end_page,
                                 role = item.role or existing.role or "Character",
                                 status = item.status or existing.status or "alive",
                                 description = sw_desc,
@@ -599,10 +636,26 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                             table.insert(existing.states, 1, new_st)
                         end
                     end
-                    if existing.visible_from and (existing.visible_from.chapter_index > cur_chap or (existing.visible_from.chapter_index == cur_chap and (existing.visible_from.page_hint or 0) > current_page)) then
-                        existing.visible_from.chapter_index = cur_chap
-                        existing.visible_from.page_hint = current_page
-                        existing.visible_from.chapter_pct = 0.0
+                    if existing.visible_from and not self:isPositionGateUnlocked(existing.visible_from, cur_chap, current_page) then
+                        existing.visible_from = copyGate()
+                        -- A later chapter had been noted as the first mention
+                        if item.first_mention then existing.first_mention = item.first_mention end
+                    end
+                    if is_looked_up_person then
+                        existing.aliases = type(existing.aliases) == "table" and existing.aliases or {}
+                        for _, alias in ipairs(item.aliases or {}) do
+                            local key, known_alias = utils.nameKey(alias), utils.nameKey(alias) == utils.nameKey(existing.name)
+                            for _, own in ipairs(existing.aliases) do
+                                if utils.nameKey(own) == key then known_alias = true end
+                            end
+                            if not known_alias then table.insert(existing.aliases, alias) end
+                        end
+                        local gates = existing.alias_visible_from
+                        local alias_gate = type(gates) == "table" and gates[safe_text:lower()]
+                        if alias_gate and not self:isPositionGateUnlocked(alias_gate, cur_chap, current_page) then
+                            gates[safe_text:lower()] = copyGate()
+                        end
+                        require(plugin_path .. "xray_rich_fields").mergeCharacterRichFields(existing, item, copyGate())
                     end
                     
                     -- Record history for single word lookup
@@ -618,7 +671,8 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                             end
                         end
                         if not dup then
-                            local hist_entry = { page = current_page, chapter = chapter_title or "" }
+                            local hist_entry = { page = current_page, chapter = chapter_title or "",
+                                chapter_index = here.chapter_index, ch_start_page = here.ch_start_page, ch_end_page = here.ch_end_page }
                             hist_entry[desc_key] = existing[desc_key]
                             table.insert(existing.history, hist_entry)
                         end
@@ -630,27 +684,25 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
             if not found then
                 local desc_key = item_type == "historical_figure" and "biography" or "description"
                 if item[desc_key] and item[desc_key] ~= "" then
-                    local hist_entry = { page = current_page, chapter = chapter_title or "" }
+                    local hist_entry = { page = current_page, chapter = chapter_title or "",
+                        chapter_index = here.chapter_index, ch_start_page = here.ch_start_page, ch_end_page = here.ch_end_page }
                     hist_entry[desc_key] = item[desc_key]
                     item.history = { hist_entry }
                 end
                 -- Current-book characters without a gate stay off the companion graph.
                 if item_type == "character" and type(item.visible_from) ~= "table" then
-                    local chap = 1
-                    if self.getCurrentChapterIndex then
-                        chap = self:getCurrentChapterIndex(current_page) or 1
-                    end
-                    local book_index = self.book_data and (self.book_data.series_index or self.book_data.book_index)
-                    item.visible_from = {
-                        book_index = tonumber(book_index),
-                        chapter_index = chap,
-                        page_hint = current_page,
-                        chapter_pct = 0.0,
-                    }
+                    item.visible_from = copyGate()
                 end
                 table.insert(target_list, item)
             end
             
+            if is_looked_up_person then
+                self:holdDeath(entry, held_death, here)
+                self:joinSamePerson(entry)
+            end
+            -- Visibility is remembered per page, and this page has just changed
+            self._visibility_cache = nil
+
             target_list = self:deduplicateByName(target_list, "name")
             if item_type == "character" then
                 self.characters = target_list
@@ -681,12 +733,20 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
             updated.images = (self.images and #self.images > 0 and self.images) or updated.images or (self.book_data and self.book_data.images)
             updated.last_fetch_page = updated.last_fetch_page
             
+            if is_looked_up_person and self.addLookupRelations then
+                local ok_links, err_links = pcall(function()
+                    self:addLookupRelations(result.relations, entry, answered_names, here)
+                end)
+                if not ok_links then self:log("XRayPlugin: links of the looked up person not saved: " .. tostring(err_links)) end
+            end
+
             if doc_file then
                 self.cache_manager:asyncSaveCache(doc_file, updated)
             end
             if self.scheduleCompanionSync then
                 pcall(function() self:scheduleCompanionSync() end)
             end
+            item = entry
 
             -- Update entity underlines for the newly fetched entity if feature is enabled
             local settings = self.ai_helper and self.ai_helper.settings or {}
@@ -5946,6 +6006,15 @@ function M:forceScanChapterAndRelations(which, only)
     start()
 end
 
+-- The place in the text says which words were meant. The page is only used without it: it
+-- changes with the layout.
+local function _sameOccurrence(entry, page, start_xp)
+    if start_xp and start_xp ~= "" and entry.start_xp and entry.start_xp ~= "" then
+        return entry.start_xp == start_xp
+    end
+    return tonumber(entry.page) == page
+end
+
 function M:saveMentionBinding(text, character, opts)
     if not text or text == "" or type(character) ~= "table" or not character.name then return end
     opts = opts or {}
@@ -5957,9 +6026,7 @@ function M:saveMentionBinding(text, character, opts)
     local want = tostring(text):lower()
     for _, binding in ipairs(self.book_data.mention_bindings) do
         local same_text = binding and tostring(binding.text or ""):lower() == want
-        local same_page = binding and tonumber(binding.page) == page
-        local same_xp = not start_xp or not binding or not binding.start_xp or binding.start_xp == "" or binding.start_xp == start_xp
-        if not (same_text and same_page and same_xp) then
+        if not (same_text and _sameOccurrence(binding, page, start_xp)) then
             table.insert(kept, binding)
         end
     end
@@ -5993,10 +6060,8 @@ function M:mentionBindingFor(text, opts)
     local start_xp = opts.start_xp
     for i = #bindings, 1, -1 do
         local binding = bindings[i]
-        if binding and tostring(binding.text or ""):lower() == want and tonumber(binding.page) == page then
-            local xp_match = not start_xp or not binding.start_xp or binding.start_xp == ""
-                or binding.start_xp == start_xp
-            if xp_match then
+        if binding and tostring(binding.text or ""):lower() == want then
+            if _sameOccurrence(binding, page, start_xp) then
                 for _, character in ipairs(self.characters or {}) do
                     if character.name == binding.chosen then
                         return { item = character, item_type = "character", score = 100 }
@@ -6037,10 +6102,8 @@ function M:mentionBlockedNames(text, opts)
     local want = tostring(text):lower()
     local start_xp = opts.start_xp
     for _, block in ipairs(blocks) do
-        if block and tostring(block.text or ""):lower() == want and tonumber(block.page) == page then
-            local xp_match = not start_xp or not block.start_xp or block.start_xp == ""
-                or block.start_xp == start_xp
-            if xp_match then
+        if block and tostring(block.text or ""):lower() == want then
+            if _sameOccurrence(block, page, start_xp) then
                 for _, name in ipairs(block.blocked or {}) do
                     blocked[tostring(name):lower()] = true
                 end
@@ -6079,10 +6142,8 @@ function M:breakWrongMentionLink(selected, rejected_names, opts)
     if type(bindings) == "table" then
         local kept = {}
         for _, binding in ipairs(bindings) do
-            local same_occ = _mentionNameEqual(binding.text, selected) and tonumber(binding.page) == page
-            local xp_match = not opts.start_xp or not binding.start_xp or binding.start_xp == ""
-                or binding.start_xp == opts.start_xp
-            if same_occ and xp_match and is_rejected(binding.chosen) then
+            local same_occ = _mentionNameEqual(binding.text, selected) and _sameOccurrence(binding, page, opts.start_xp)
+            if same_occ and is_rejected(binding.chosen) then
             else
                 table.insert(kept, binding)
             end
@@ -6255,11 +6316,18 @@ function M:_runMentionCorrectionAI(selected, rejected_names, opts)
                 if character.name then table.insert(known, "- " .. character.name) end
                 if #known >= 80 then break end
             end
+            local rules
+            if self.personLookupRules then
+                passage = require(plugin_path .. "xray_person_lookup").clampPassage(passage, selected)
+                local ok_rules, text_rules = pcall(self.personLookupRules, self, selected, passage, true)
+                if ok_rules then rules = text_rules else self:log("XRayPlugin: person lookup rules failed: " .. tostring(text_rules)) end
+            end
+            opts.passage = passage
             local rejected_label = table.concat(rejected_names, " / ")
             local DataStorage = require("datastorage")
             result_file = DataStorage:getSettingsDir() .. "/xray/mention_fix_" .. tostring(os.time()) .. ".json"
             local pid, err_code, err_msg = self.ai_helper:mentionCorrectionAsync(
-                selected, rejected_label, passage, table.concat(known, "\n"), result_file, opts.user_hint)
+                selected, rejected_label, passage, rules and "Listed below" or table.concat(known, "\n"), result_file, opts.user_hint, rules)
             request_pid = pid
             if not request_pid then
                 cancelLookup("Mention correction failed to start")
@@ -6332,9 +6400,22 @@ function M:_applyMentionCorrection(result, selected, rejected_names, current_pag
     end
 
     self.characters = self.characters or {}
+    local PersonLookup = self.findLookedUpPerson and require(plugin_path .. "xray_person_lookup") or nil
+    local here = self._buildGateForPage and self:_buildGateForPage(current_page)
+        or { chapter_index = self.getCurrentChapterIndex and self:getCurrentChapterIndex(current_page) or 1,
+            page_hint = current_page, chapter_pct = 0.0 }
+    here.book_index = tonumber(self.book_data and (self.book_data.series_index or self.book_data.book_index))
+    local held_death
+    if PersonLookup then
+        held_death = PersonLookup.tidyAnswer(chosen, opts and opts.passage, selected, PersonLookup.storyYear(self))
+    end
     local existing
-    for _, character in ipairs(self.characters) do
-        if same_name(character.name, chosen_name) then existing = character; break end
+    if PersonLookup then
+        existing = self:findLookedUpPerson(chosen, selected, rejected_names)
+    else
+        for _, character in ipairs(self.characters) do
+            if same_name(character.name, chosen_name) then existing = character; break end
+        end
     end
     if not existing then
         chosen.aliases = type(chosen.aliases) == "table" and chosen.aliases or {}
@@ -6346,20 +6427,21 @@ function M:_applyMentionCorrection(result, selected, rejected_names, current_pag
             and self:mentionMayUseGlobalAlias(selected, chosen_name) then
             table.insert(chosen.aliases, selected)
         end
-        local chap = 1
-        if self.getCurrentChapterIndex then chap = self:getCurrentChapterIndex(current_page) or 1 end
-        chosen.visible_from = chosen.visible_from or {
-            chapter_index = chap,
-            page_hint = current_page,
-            chapter_pct = 0.0,
-        }
+        chosen.visible_from = chosen.visible_from or here
         table.insert(self.characters, chosen)
         existing = chosen
     else
-        if chosen.description and chosen.description ~= "" then
-            existing.description = chosen.description
+        -- One sentence of the book says less than a sheet that is already filled
+        for _, field in ipairs({ "description", "role" }) do
+            if type(chosen[field]) == "string" and chosen[field] ~= "" and (not existing[field] or existing[field] == "") then
+                existing[field] = chosen[field]
+            end
         end
-        if chosen.role and chosen.role ~= "" then existing.role = chosen.role end
+        if existing.visible_from and self.isPositionGateUnlocked
+            and not self:isPositionGateUnlocked(existing.visible_from, here.chapter_index, current_page) then
+            existing.visible_from = here
+            if chosen.first_mention then existing.first_mention = chosen.first_mention end
+        end
         existing.aliases = existing.aliases or {}
         local has_alias = same_name(existing.name, selected)
         for _, alias in ipairs(existing.aliases) do
@@ -6390,7 +6472,17 @@ function M:_applyMentionCorrection(result, selected, rejected_names, current_pag
         self,
         (opts.user_hint or "") .. " " .. tostring(chosen.description or "") .. " " .. tostring(chosen.age or "")
     )
-    if self.mergeChapterRichFieldsFromDelta then
+    if PersonLookup then
+        if existing ~= chosen then RichFields.mergeCharacterRichFields(existing, chosen, here) end
+        self:holdDeath(existing, held_death, here)
+        self:joinSamePerson(existing)
+        self._visibility_cache = nil
+        local ok_links, err_links = pcall(function()
+            self:addLookupRelations(result.relations, existing, { chosen_name, selected }, here)
+        end)
+        if not ok_links then self:log("XRayPlugin: links of the corrected person not saved: " .. tostring(err_links)) end
+        if self.addEntityToUnderlines then pcall(function() self:addEntityToUnderlines(existing, "character") end) end
+    elseif self.mergeChapterRichFieldsFromDelta then
         pcall(function()
             self:mergeChapterRichFieldsFromDelta({
                 new_characters = { existing },
@@ -6398,7 +6490,7 @@ function M:_applyMentionCorrection(result, selected, rejected_names, current_pag
             }, { title = "", page = current_page }, self.getCurrentChapterIndex and self:getCurrentChapterIndex(current_page) or 1, {})
         end)
     end
-    if type(result.relations) == "table" and self.mergeChapterDeltaRelations then
+    if not PersonLookup and type(result.relations) == "table" and self.mergeChapterDeltaRelations then
         pcall(function()
             self:mergeChapterDeltaRelations({
                 relations = result.relations,

@@ -497,7 +497,13 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
         all = self:lookupAll(text, opts)
     end
 
-    if #all == 1 then
+    -- "dauphin de Viennois" is not the place "Viennois": an entry that only covers a part of the
+    -- selected words is offered, with the choice to analyse the whole of them.
+    local partial = #all == 1 and not bound and (all[1].score or 100) < 95 and all[1].item_type ~= "term"
+        and self.plugin and self.plugin.fetchSingleWord
+        and not self:isAutoPopupTargetMatch(self:normalize(text), all[1])
+
+    if #all == 1 and not partial then
         -- Unambiguous — show directly
         local match = all[1]
         local match_opts = {}
@@ -511,7 +517,7 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
         end
         self:showResult(match.item, match.item_type, match_opts)
 
-    elseif #all > 1 then
+    elseif #all > 0 then
         -- Multiple candidates — let the user pick
         local ButtonDialog = require("ui/widget/buttondialog")
         local prompt = self.plugin.loc:t("multiple_matches", _truncateSafe(text, 30))

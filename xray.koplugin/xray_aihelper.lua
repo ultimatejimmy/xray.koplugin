@@ -2654,6 +2654,7 @@ function AIHelper:createPrompt(title, author, context, section_name, targeted_wo
     end
     if not success then final_prompt = string.format("Extract %s data.", section_name) end
     if #extra_context > 0 then final_prompt = final_prompt .. extra_context end
+    if context and context.person_rules then final_prompt = final_prompt .. "\n\n" .. context.person_rules end
 
     -- Inject dynamic description-length placeholders.
     -- These replace {MAX_CHAR_DESC}, {NUM_CHARS}, etc. in all prompt templates so
@@ -2825,7 +2826,7 @@ function AIHelper:lookupSingleWordAsync(text, context, result_file)
     return pid
 end
 
-function AIHelper:mentionCorrectionPrompt(selected, rejected_name, context_text, known_names, user_hint)
+function AIHelper:mentionCorrectionPrompt(selected, rejected_name, context_text, known_names, user_hint, person_rules)
     local known = known_names or "None"
     local hint_line = ""
     if type(user_hint) == "string" and user_hint:match("%S") then
@@ -2852,13 +2853,14 @@ function AIHelper:mentionCorrectionPrompt(selected, rejected_name, context_text,
         tostring(context_text or ""),
         "Return ONLY JSON:",
         '{"same_person":false,"item":{"name":"","aliases":[],"role":"","description":"","gender":"","occupation":"","age":""},"relations":[]}',
+        person_rules or "",
         self:getTargetLanguageMandate(),
     }, "\n")
     return self:sanitize_utf8(prompt)
 end
 
-function AIHelper:mentionCorrectionAsync(selected, rejected_name, context_text, known_names, result_file, user_hint)
-    local prompt = self:mentionCorrectionPrompt(selected, rejected_name, context_text, known_names, user_hint)
+function AIHelper:mentionCorrectionAsync(selected, rejected_name, context_text, known_names, result_file, user_hint, person_rules)
+    local prompt = self:mentionCorrectionPrompt(selected, rejected_name, context_text, known_names, user_hint, person_rules)
     local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt)
     if not requests then return nil, error_code, error_msg end
     return self:makeRequestAsync(requests, result_file)

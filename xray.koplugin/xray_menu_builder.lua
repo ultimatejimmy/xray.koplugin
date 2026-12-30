@@ -613,6 +613,11 @@ function M:getSubMenuItems()
                 callback = function() self:viewLog() end,
             },
             {
+                text = _t(self, "menu_view_crashes", "View errors"),
+                keep_menu_open = true,
+                callback = function() self:showCrashReports() end,
+            },
+            {
                 text = self.loc:t("menu_beta_channel") or "Beta Channel Settings",
                 keep_menu_open = true,
                 callback = function() self:showBetaChannelSettings() end,

@@ -184,6 +184,7 @@ end
 function M:syncReadingProgress(physical_page)
     local physical = tonumber(physical_page) or tonumber(self:getCurrentDocPage())
     if not physical then return end
+    if self.acknowledgePageLayout then self:acknowledgePageLayout() end
     local saved = self.book_data and tonumber(self.book_data.reading_progress_page) or nil
     if not self._reading_progress_page then
         self._reading_progress_page = saved or physical
@@ -767,6 +768,15 @@ function M:getChapterPageBounds(cur_chap)
     if cur_chap == nil then return nil, nil end
     local toc = (self._getFlatToc and self:_getFlatToc()) or (self.ui and self.ui.document and self.ui.document.getToc and utils:flattenTOC(self.ui.document:getToc()))
     if not toc or next(toc) == nil then return nil, nil end
+    -- Asked once per entry on a page turn: the limits only change with the layout
+    local cache = toc == self._cached_toc and self._chapter_bounds or nil
+    if cache and cache.toc == toc then
+        local known = cache[cur_chap]
+        if known then return known[1], known[2] end
+    elseif toc == self._cached_toc then
+        cache = { toc = toc }
+        self._chapter_bounds = cache
+    end
     local map = self.narrativeChapterMap and self:narrativeChapterMap(toc)
     local start_idx = map and map.start_toc[cur_chap] or nil
     -- Callers that still pass a TOC index keep working when that entry is the chapter start.
@@ -795,6 +805,7 @@ function M:getChapterPageBounds(cur_chap)
     if end_p and start_p and end_p < start_p then
         end_p = start_p
     end
+    if cache then cache[cur_chap] = { start_p, end_p } end
     return start_p, end_p
 end
 
@@ -819,9 +830,16 @@ function M:isPositionGateUnlocked(gate, cur_chap, cur_page, opts)
     local live_start, live_end = self:getChapterPageBounds(cur_chap)
     local p_hint = tonumber(gate.page_hint or gate.page)
 
+    local gate_start, gate_end = tonumber(gate.ch_start_page), tonumber(gate.ch_end_page)
+    local has_place = gate.chapter_pct ~= nil and gate_start and gate_end and gate_end > gate_start
+    -- A page alone says nothing about the layout it was counted in
+    if p_hint and not has_place and self.livePage then
+        p_hint = self:livePage(p_hint, g_chap or cur_chap)
+    end
+
     if gate.chapter_pct ~= nil then
         local g_pct = tonumber(gate.chapter_pct) or 0.0
-        local is_repaginated = live_start and live_end and live_end > live_start and gate.ch_start_page and gate.ch_end_page and (live_start ~= gate.ch_start_page or live_end ~= gate.ch_end_page)
+        local is_repaginated = has_place and live_start and live_end and live_end > live_start and (live_start ~= gate.ch_start_page or live_end ~= gate.ch_end_page)
         if is_repaginated and cur_page then
             local r_pct = math.max(0, math.min(1, (cur_page - live_start) / (live_end - live_start)))
             return (r_pct + 0.0005) >= g_pct
@@ -917,6 +935,12 @@ function M:getUnlockedAliases(entity, cur_chap, cur_page)
     return unlocked
 end
 
+-- The page of a history entry in the current layout
+local function historyPage(self, entry)
+    if self.livePageOfHistory then return tonumber(self:livePageOfHistory(entry)) end
+    return tonumber(entry.page_hint or entry.page)
+end
+
 function M:getUnlockedStateCount(entity, cur_chap, cur_page, is_full_book)
     if not entity then return 0 end
     local has_states = (entity.states and type(entity.states) == "table" and #entity.states > 0)
@@ -947,7 +971,7 @@ function M:getUnlockedStateCount(entity, cur_chap, cur_page, is_full_book)
         for _, h in ipairs(entity.history) do
             local applies = false
             local h_chap = tonumber(h.chapter_index or h.chapter)
-            local h_page = tonumber(h.page_hint or h.page)
+            local h_page = historyPage(self, h)
             if h_chap then
                 if h_chap < cur_chap then
                     applies = true
@@ -975,7 +999,7 @@ function M:isEntityVisibleAtCurrentPosition(entity, current_chapter_idx, current
     if not entity then return false end
     local page = current_page or (self.getSpoilerPage and self:getSpoilerPage()) or 0
     local chapter = current_chapter_idx or (self.getCurrentChapterIndex and self:getCurrentChapterIndex(page)) or 0
-    local cache_key = tostring(chapter) .. ":" .. tostring(page)
+    local cache_key = tostring(chapter) .. ":" .. tostring(page) .. ":" .. tostring(self._cached_toc_pages or "")
     if self._visibility_cache_key ~= cache_key then
         self._visibility_cache = {}
         self._visibility_cache_key = cache_key
@@ -1028,7 +1052,8 @@ function M:computeEntityVisibleAtCurrentPosition(entity, current_chapter_idx, cu
         if not any_unlocked then
             if entity.history and #entity.history > 0 then
                 for _, h in ipairs(entity.history) do
-                    if h.page and current_page and h.page <= current_page then
+                    local h_page = historyPage(self, h)
+                    if h_page and current_page and h_page <= current_page then
                         any_unlocked = true
                         break
                     end
@@ -1188,11 +1213,12 @@ function M:resolveAIEntityState(entity, current_chapter_idx, current_page)
     -- If reader is earlier than all states: do NOT return future states!
     -- Consult history first
     if entity.history and #entity.history > 0 and current_page then
-        local best_hist = nil
+        local best_hist, best_page = nil, nil
         for _, h in ipairs(entity.history) do
-            if h.page and h.page <= current_page then
-                if not best_hist or h.page > best_hist.page then
-                    best_hist = h
+            local h_page = historyPage(self, h)
+            if h_page and h_page <= current_page then
+                if not best_hist or h_page >= best_page then
+                    best_hist, best_page = h, h_page
                 end
             end
         end
@@ -1250,11 +1276,12 @@ function M:resolveAIDescription(entity, current_page)
     end
 
     -- Traverse history and find the latest entry where entry.page <= current_page
-    local best_entry = nil
+    local best_entry, best_page = nil, nil
     for _, entry in ipairs(entity.history) do
-        if entry.page and entry.page <= current_page then
-            if not best_entry or entry.page > best_entry.page then
-                best_entry = entry
+        local entry_page = historyPage(self, entry)
+        if entry_page and entry_page <= current_page then
+            if not best_entry or entry_page >= best_page then
+                best_entry, best_page = entry, entry_page
             end
         end
     end

@@ -1127,6 +1127,7 @@ function M:rememberCompanionPublish(ctx, data_sig, vis_sig)
         page = ctx.page,
         data_sig = data_sig,
         vis_sig = vis_sig,
+        met = ctx.met,
     })
     local fh = io.open(path, "w")
     if not fh then return end
@@ -1154,7 +1155,7 @@ function M:restoreCompanionPublish()
         return false
     end
     self._companion_has_snapshot = true
-    self._companion_snapshot_at = { book_index = saved.book_index, chapter_index = saved.chapter_index }
+    self._companion_snapshot_at = { book_index = saved.book_index, chapter_index = saved.chapter_index, met = tonumber(saved.met) }
     self._companion_last = {
         book_index = saved.book_index,
         chapter_index = saved.chapter_index,
@@ -1168,6 +1169,7 @@ function M:restoreCompanionPublish()
             book_index = saved.book_index,
             chapter_index = saved.chapter_index,
             page = saved.page,
+            met = saved.met,
         }, data_sig, saved.vis_sig)
     end
     return true
@@ -1187,8 +1189,26 @@ function M:companionNeedsSnapshot(ctx)
     -- back, the website needs another one, even when the graph itself did not change.
     -- _companion_last follows every page; only this says what the server really has.
     local sent = self._companion_snapshot_at or prev
-    return tonumber(sent.book_index) ~= tonumber(ctx.book_index)
-        or tonumber(sent.chapter_index) ~= tonumber(ctx.chapter_index)
+    if tonumber(sent.book_index) ~= tonumber(ctx.book_index)
+        or tonumber(sent.chapter_index) ~= tonumber(ctx.chapter_index) then
+        return true
+    end
+    -- People also appear in the middle of a chapter
+    return sent.met ~= nil and self:companionPeopleMet(ctx) > sent.met
+end
+
+-- How many people of the current chapter the reader has already met
+function M:companionPeopleMet(ctx)
+    local chapter, met = tonumber(ctx and ctx.chapter_index), 0
+    if not chapter or not self.isPositionGateUnlocked then return 0 end
+    for _, character in ipairs(self.characters or {}) do
+        local gate = character.visible_from
+        if type(gate) == "table" and tonumber(gate.chapter_index) == chapter
+            and self:isPositionGateUnlocked(gate, chapter, ctx.page) then
+            met = met + 1
+        end
+    end
+    return met
 end
 
 function M:syncCompanionPosition(ctx, callback)
@@ -1295,6 +1315,7 @@ function M:syncCompanionNow(opts)
         local data_sig = self:companionDataSignature()
         local snap = store:snapshotAt(graph, ctx)
         local vis_sig = M.companionVisibilitySignature(snap)
+        local met = self:companionPeopleMet(ctx)
         local now = {
             force = opts.force and true or false,
             has_snapshot = self._companion_has_snapshot and true or false,
@@ -1308,6 +1329,8 @@ function M:syncCompanionNow(opts)
         for k, v in pairs(self._companion_last or {}) do prev[k] = v end
         if sent then prev.book_index, prev.chapter_index = sent.book_index, sent.chapter_index end
         local plan = M.companionSyncPlan(prev, now)
+        -- Whatever the plan, these people have been considered: do not ask again at each page
+        if sent and plan ~= "snapshot" then sent.met = met end
         if plan == "skip" then
             finish_sync(true, "unchanged")
             return
@@ -1351,7 +1374,8 @@ function M:syncCompanionNow(opts)
                 data_sig = data_sig,
                 vis_sig = payload.vis_sig or vis_sig,
             }
-            self._companion_snapshot_at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index }
+            ctx.met = met
+            self._companion_snapshot_at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, met = met }
             self:rememberCompanionPublish(ctx, data_sig, payload.vis_sig or vis_sig)
             if payload.failed_edits and self.forgetFailedCompanionEdits then
                 self:forgetFailedCompanionEdits(ctx.slug, payload.applied_edits)
