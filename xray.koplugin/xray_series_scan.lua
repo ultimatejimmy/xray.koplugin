@@ -1194,6 +1194,10 @@ function M:_seriesScanProcess(job)
         local texts = {}
         for _, item in ipairs(batch) do table.insert(texts, item.text or "") end
         local context = self.buildChapterPresenceNotes and self:buildChapterPresenceNotes(nil, table.concat(texts, "\n")) or ""
+        if self.knownLinksNote then
+            local ok_links, links = pcall(function() return self:knownLinksNote(batch, book.index) end)
+            if ok_links and links ~= "" then context = context .. "\n\n" .. links end
+        end
         if #batch == 1 then
             prompt, _, parts = self.ai_helper:buildChapterDeltaPrompt(title, author, batch[1].title, manifest, batch[1].text, context)
         else
@@ -1293,6 +1297,13 @@ function M:_seriesScanProcess(job)
             end
             if type(delta) == "table" then
                 self:withSeriesScanBookState(book, book.cache, job.handle, function()
+                    if self.checkChapterEvidence and item.text then
+                        pcall(function()
+                            self:checkChapterEvidence(delta, Evidence.index(item.text),
+                                scanned.narrative_chapter or scanned.toc_index or scanned.scan_index, book.index)
+                        end)
+                    end
+                    scanned.rescan = job.force or nil
                     if self.mergeSequentialChapterDelta then
                         self:mergeSequentialChapterDelta(delta, scanned, scanned.narrative_chapter or scanned.toc_index or scanned.scan_index, true)
                     end

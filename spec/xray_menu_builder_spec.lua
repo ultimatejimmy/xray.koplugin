@@ -47,10 +47,10 @@ describe("xray_menu_builder", function()
     it("offers one AI scan entry, the series and the companion on the main menu", function()
         plugin.getForceScanMenuText = function() return "force_scan_menu" end
         local labels = texts(plugin:getSubMenuItems())
-        for _, key in ipairs({ "force_scan_menu", "menu_series", "Open X-Ray Companion", "Force pull updates from X-Ray Companion" }) do
+        for _, key in ipairs({ "force_scan_menu", "menu_series", "X-Ray Companion" }) do
             assert.is_true(contains(labels, key))
         end
-        for _, key in ipairs({ "menu_this_book", "menu_scan_help", "menu_update_xray", "menu_pregenerate_book" }) do
+        for _, key in ipairs({ "Open X-Ray Companion", "menu_this_book", "menu_scan_help", "menu_update_xray", "menu_pregenerate_book" }) do
             assert.is_false(contains(labels, key))
         end
     end)
@@ -67,25 +67,27 @@ describe("xray_menu_builder", function()
         assert.is_true(contains(texts(plugin:getSeriesMenuItems()), "paused job"))
     end)
 
-    it("puts the companion settings under Content & Fetch Settings", function()
-        local content
-        for _, item in ipairs(plugin:getSubMenuItems()) do
-            if item.text == "menu_settings" then
+    it("keeps every companion option in one submenu right under the series", function()
+        local items, companion = plugin:getSubMenuItems(), nil
+        for i, item in ipairs(items) do
+            if item.text == "X-Ray Companion" then
+                companion = item
+                assert.are.equal("menu_series", items[i - 1].text)
+                assert.is_true(items[i - 1].separator and item.separator)
+            elseif item.text == "menu_settings" then
                 for _, sub in ipairs(item.sub_item_table) do
-                    if sub.text == "menu_content_fetch_settings" then content = sub end
+                    assert.is_false(contains(texts(sub.sub_item_table or {}), "X-Ray Companion"))
                 end
             end
-        end
-        local companion
-        for _, item in ipairs(content.sub_item_table) do
-            if item.text == "X-Ray Companion" then companion = item end
         end
         assert.is_not_nil(companion)
         for k, v in pairs(require("xray_companion")) do plugin[k] = v end
         plugin.ai_helper.settings.companion_pull_interval = 120
         local labels = texts(companion.sub_item_table_func())
-        assert.are.equal(3, #labels)
-        assert.truthy(labels[2]:find("2 min", 1, true))
+        assert.are.equal(5, #labels)
+        assert.are.equal("Open X-Ray Companion", labels[1])
+        assert.are.equal("Force Sync with X-Ray Companion", labels[2])
+        assert.truthy(labels[4]:find("2 min", 1, true))
     end)
 
     describe("Force AI scan", function()

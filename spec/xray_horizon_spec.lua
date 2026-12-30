@@ -502,6 +502,56 @@ describe("xray_horizon_spec", function()
             assert.are.equal(evolving_char, plugin.active_evolution_menu.entity)
         end)
 
+        it("reads chapter pages again when the layout changes", function()
+            local offset, pages = 0, 100
+            plugin.ui.document = {
+                getPageCount = function() return pages end,
+                getToc = function() return { { title = "I One", page = 5 + offset, depth = 1 }, { title = "II Two", page = 20 + offset, depth = 1 } } end,
+            }
+            plugin._cached_toc = nil
+            assert.are.equal(20, plugin:_getFlatToc()[2].page)
+            offset, pages = 3, 110
+            assert.are.equal(23, plugin:_getFlatToc()[2].page)
+            offset = 4
+            plugin:onDocumentRerendered()
+            assert.are.equal(24, plugin:_getFlatToc()[2].page)
+        end)
+
+        it("forgets the scan marks of chapters that left no event, once", function()
+            local toc = { { title = "Prologue", page = 1 }, { title = "I One", page = 5 }, { title = "II Two", page = 20 } }
+            plugin.book_data = {}
+            plugin.narrativeChapterForTocIndex = function(_, index) return index - 1 end
+            plugin.isTocChapterContainer = nil
+            plugin.timeline = { { chapter_index = 0 }, { chapter_index = 1 } }
+            plugin.chapters_fetched = { ["Prologue_1"] = true, ["I One_5"] = true, ["II Two_18"] = true, ["[Book 1: X]_-999"] = true }
+            assert.are.equal(1, plugin:repairScanMarks(toc))
+            assert.is_nil(plugin.chapters_fetched["II Two_18"])
+            assert.is_true(plugin.chapters_fetched["I One_5"])
+            assert.is_true(plugin.chapters_fetched["[Book 1: X]_-999"])
+            plugin.chapters_fetched["II Two_20"] = true
+            assert.are.equal(0, plugin:repairScanMarks(toc))
+        end)
+
+        it("moves relation gates back to their own chapter, once", function()
+            plugin.narrativeChapterMap = function() return { by_toc = { [1] = 0, [2] = 0, [3] = 1, [4] = 2, [5] = 3 } } end
+            plugin.getSeriesGraphStore = nil
+            local graph = {
+                chapter_narratives = { ["4:1"] = { page = 10 }, ["4:2"] = { page = 20 }, ["4:3"] = { page = 30 } },
+                families = {
+                    late = { visible_from = { book_index = 4, chapter_index = 3, page_hint = 10 } },
+                    right = { visible_from = { book_index = 4, chapter_index = 3, page_hint = 30 } },
+                    unknown = { visible_from = { book_index = 4, chapter_index = 5, page_hint = 77 } },
+                    earlier = { visible_from = { book_index = 3, chapter_index = 3, page_hint = 10 } },
+                },
+            }
+            assert.are.equal(1, plugin:repairGraphChapterGates(graph, 4))
+            assert.are.equal(1, graph.families.late.visible_from.chapter_index)
+            assert.are.equal(3, graph.families.right.visible_from.chapter_index)
+            assert.are.equal(5, graph.families.unknown.visible_from.chapter_index)
+            assert.are.equal(3, graph.families.earlier.visible_from.chapter_index)
+            assert.are.equal(0, plugin:repairGraphChapterGates(graph, 4))
+        end)
+
         describe("across a series", function()
             local function volume(title, name, text)
                 return { title = title, characters = { { name = name, states = {
@@ -849,6 +899,31 @@ describe("xray_horizon_spec", function()
             assert.are.equal("Cormoran Strike", overlay.items[1].name)
             assert.are.equal("Robin Ellacott", overlay.items[2].name)
             assert.are.equal("Emma Daniels", overlay.items[3].name)
+        end)
+
+        it("prepares the chapter after a part title, and nothing further", function()
+            local utils = require("xray_utils")
+            local orig_net = utils.isSilentNetworkAvailable
+            utils.isSilentNetworkAvailable = function() return true end
+            plugin.ai_helper = { settings = {}, hasApiKey = function() return true end }
+            plugin.isCacheOverwriteProtected = nil
+            plugin.getReadingProgressPage = function() return 12 end
+            plugin.book_data, plugin.timeline, plugin.chapters_fetched = {}, {}, {}
+            plugin.ui.document.getPageCount = function() return 60 end
+            plugin.ui.document.getToc = function() return {
+                { title = "XI Eleven", page = 10, depth = 1 },
+                { title = "DEUXIÈME PARTIE", page = 20, depth = 1 },
+                { title = "I One", page = 21, depth = 2 },
+                { title = "II Two", page = 40, depth = 2 },
+            } end
+            plugin._cached_toc = nil
+            local queued
+            plugin.queueSequentialChapterScan = function(_, chapters) queued = chapters end
+            plugin:checkPrefetchHorizon()
+            utils.isSilentNetworkAvailable = orig_net
+            assert.is_not_nil(queued)
+            assert.are.equal(1, #queued)
+            assert.are.equal("I One", queued[1].title)
         end)
 
         it("checkPrefetchHorizon halts early when silent network route is unavailable", function()

@@ -248,15 +248,6 @@ msgstr "Export companion zip"
 msgid "companion_next_token"
 msgstr "Next: token"
 
-msgid "companion_open_live"
-msgstr "Open the live companion on this device, or on a phone/computer with the same token URL.\n\nZip saved to:\n%s"
-
-msgid "companion_open_live_btn"
-msgstr "Open live companion"
-
-msgid "companion_open_zip"
-msgstr "A companion zip was saved to:\n%s\n\nOpen the site, then choose that zip or the KOReader series folder. The timeline will open at your current chapter."
-
 msgid "companion_saved"
 msgstr "Companion server saved. Live updates are on."
 
@@ -268,9 +259,6 @@ msgstr "Enter the companion server URL hosted on your Mac or home server."
 
 msgid "companion_pull_updates"
 msgstr "Pull updates from companion"
-
-msgid "companion_auto_pull_menu"
-msgstr "Pull updates automatically"
 
 msgid "companion_sync_settings"
 msgstr "Live sync settings"
@@ -298,9 +286,6 @@ msgstr "Already up to date."
 
 msgid "companion_pull_failed"
 msgstr "Could not update from companion: %s"
-
-msgid "companion_share_zip"
-msgstr "This device cannot open a browser from KOReader.\n\nCopy this zip to a phone or computer:\n%s\n\nThen open:\n%s\nand load the zip."
 
 msgid "companion_token"
 msgstr "Companion token"
@@ -869,9 +854,6 @@ msgstr "No relationships recorded at this point."
 msgid "graph_open_instructions"
 msgstr "A GEDCOM snapshot of the series at your current reading position was saved to:\n%s\n\nThe character-map website cannot load a file from this e-reader automatically. After the site opens, use the file picker and choose that .ged file."
 
-msgid "graph_open_site"
-msgstr "Open character map site"
-
 msgid "graph_person_not_in_book"
 msgstr "%s is in the series graph but not in this book's X-Ray list."
 
@@ -1072,9 +1054,6 @@ msgstr "Look for missing links with AI (known sheets only)"
 
 msgid "menu_companion_settings"
 msgstr "X-Ray Companion"
-
-msgid "menu_force_pull_companion"
-msgstr "Force pull updates from X-Ray Companion"
 
 msgid "menu_include_volumes"
 msgstr "Show earlier volumes in this book"
@@ -2752,3 +2731,81 @@ msgstr "Deceased"
 
 msgid "edit_quotes_title"
 msgstr "Quotes (one per line)"
+
+msgid "menu_force_sync_companion"
+msgstr "Force Sync with X-Ray Companion"
+
+msgid "companion_auto_sync_menu"
+msgstr "X-Ray Companion Automatic Sync"
+
+msgid "sync_title"
+msgstr "Sync with X-Ray Companion"
+
+msgid "sync_step_edits"
+msgstr "Get the changes made on the website"
+
+msgid "sync_step_graph"
+msgstr "Bring the family graph up to date"
+
+msgid "sync_step_prepare"
+msgstr "Prepare what you can see at this page"
+
+msgid "sync_step_send"
+msgstr "Send it to X-Ray Companion"
+
+msgid "sync_detail_send"
+msgstr "%d people, up to chapter %s"
+
+msgid "sync_detail_no_edits"
+msgstr "Nothing new"
+
+msgid "sync_detail_edits"
+msgstr "%d received"
+
+msgid "sync_detail_failed"
+msgstr "%d could not be applied (see the website)"
+
+msgid "sync_done"
+msgstr "Done. The website is up to date."
+
+msgid "sync_hide"
+msgstr "Continue in the background"
+
+msgid "sync_error_token"
+msgstr "The server refused the token. Check it in X-Ray → X-Ray Companion."
+
+msgid "sync_error_server"
+msgstr "The server answered with an error (%s)."
+
+msgid "sync_error_series"
+msgstr "This book is not part of a series X-Ray knows, so there is nothing to sync."
+
+msgid "sync_error_unreachable"
+msgstr "The server did not answer. Check the Wi-Fi and that X-Ray Companion is running."
+
+msgid "companion_scan"
+msgstr "Scan this code with your phone, or open the address on any device on the same network.\n\nIt contains your private key: share it only with people you trust."
+
+msgid "companion_scan_no_server"
+msgstr "No companion server is set up. Scan this code to open the public website, then load the file made by Maintenance → Export companion zip."
+
+msgid "companion_copy_address"
+msgstr "Copy the address"
+
+msgid "companion_address_copied"
+msgstr "Address copied."
+
+msgid "companion_address_not_copied"
+msgstr "This device could not copy the address."
+
+msgid "companion_open_site"
+msgstr "Open the website on this device"
+
+msgid "companion_no_browser"
+msgstr "No app on this device can open the website. Scan the QR code with your phone, or copy the address."
+
+msgid "companion_zip_about"
+msgstr "This file lets you open your series on the website without a server. It holds, up to the page you have reached:\n\n• the family tree (.ged)\n• the characters, places and chapter timelines (.xray.json)\n• the series, volume and page it was made at (manifest.json)"
+
+msgid "companion_zip_running"
+msgstr "Preparing the file… You can keep reading meanwhile."

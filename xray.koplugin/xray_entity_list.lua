@@ -2728,6 +2728,9 @@ function EntityListOverlay:buildEvolutionDetailUI()
             text = table.concat(change_lines, "\n"),
             face = Font:getFace("cfont", change_fs),
             width = inner_w,
+            height = math.floor(sh * 0.45),
+            height_adjust = true,
+            height_overflow_show_ellipsis = true,
             alignment = "left",
             fgcolor = Blitbuffer.COLOR_BLACK,
         }
@@ -2757,13 +2760,43 @@ function EntityListOverlay:buildEvolutionDetailUI()
         end
 
         local desc_fs = (#desc_text > 550) and math.max(16, book_fs - 2) or body_fs
-        local desc_box = TextBoxWidget:new{
-            text = desc_text,
-            face = Font:getFace("cfont", desc_fs),
-            width = inner_w,
-            alignment = "left",
-            fgcolor = Blitbuffer.COLOR_BLACK,
-        }
+        local function descriptionBox(height)
+            return TextBoxWidget:new{
+                text = desc_text,
+                face = Font:getFace("cfont", desc_fs),
+                width = inner_w,
+                height = height,
+                height_adjust = height and true or nil,
+                height_overflow_show_ellipsis = height and true or nil,
+                alignment = "left",
+                fgcolor = Blitbuffer.COLOR_BLACK,
+            }
+        end
+        local desc_box = descriptionBox()
+        -- What does not fit above the footer is read through the full-text button.
+        local used_h = header_frame:getSize().h + sc(8) + sc(48) + sc(8)
+        for _, widget in ipairs(content_items) do
+            used_h = used_h + ((widget.getSize and widget:getSize() or {}).h or 0)
+        end
+        local free_h = sh - used_h
+        local desc_h = (desc_box.getSize and desc_box:getSize() or {}).h or 0
+        local ev_box
+        if cur_item.evidence and cur_item.evidence ~= "" and cur_item.evidence ~= "---" then
+            local ev_clean = cur_item.evidence:gsub('^"(.*)"$', '%1')
+            ev_box = TextBoxWidget:new{
+                text = "“" .. ev_clean .. "”",
+                face = Font:getFace("cfont", ev_fs),
+                width = inner_w,
+                alignment = "left",
+                fgcolor = Blitbuffer.Color8(60),
+            }
+        end
+        local ev_h = ev_box and (((ev_box.getSize and ev_box:getSize() or {}).h or 0) + sc(48)) or 0
+        if desc_h + ev_h > free_h then is_truncated = true end
+        if is_truncated and desc_h > free_h - sc(48) then
+            if desc_box.free then desc_box:free() end
+            desc_box = descriptionBox(math.max(sc(30), free_h - sc(48)))
+        end
         table.insert(content_items, desc_box)
 
         if is_truncated then
@@ -2788,14 +2821,16 @@ function EntityListOverlay:buildEvolutionDetailUI()
                 UIManager:show(TextViewer:new{
                     modal = true,
                     title = name_str .. " - " .. ch_info_str,
-                    text = cur_item.description or "",
+                    text = (cur_item.description or "")
+                        .. ((cur_item.evidence and cur_item.evidence ~= "" and cur_item.evidence ~= "---")
+                            and ("\n\n" .. cur_item.evidence) or ""),
                 })
             end)
             table.insert(content_items, read_more_btn)
         end
 
         -- 3. EVIDENCE Section (if present)
-        if cur_item.evidence and cur_item.evidence ~= "" and cur_item.evidence ~= "---" then
+        if ev_box and not is_truncated then
             table.insert(content_items, VerticalSpan:new{ width = sc(12) })
             table.insert(content_items, TextWidget:new{
                 text = "EVIDENCE",
@@ -2809,14 +2844,6 @@ function EntityListOverlay:buildEvolutionDetailUI()
                 dimen = Geom:new{ w = inner_w, h = sc(1) },
             })
             table.insert(content_items, VerticalSpan:new{ width = sc(4) })
-            local ev_clean = cur_item.evidence:gsub('^"(.*)"$', '%1')
-            local ev_box = TextBoxWidget:new{
-                text = "“" .. ev_clean .. "”",
-                face = Font:getFace("cfont", ev_fs),
-                width = inner_w,
-                alignment = "left",
-                fgcolor = Blitbuffer.Color8(60),
-            }
             table.insert(content_items, ev_box)
         end
     end

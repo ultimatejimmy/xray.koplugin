@@ -169,6 +169,8 @@ function M.enrichCharacter(plugin, entity)
     if not ok or type(graph) ~= "table" or not store then return copy end
     local person = nil
     if copy.graph_id and graph.people then person = graph.people[copy.graph_id] end
+    -- The stored id can date from a time when two rulers shared one record.
+    if person and xray_utils.isOtherNumber(copy.name, person.name) then person = nil end
     if not person and store.findPersonByName then
         person = store:findPersonByName(graph, copy.name)
     end

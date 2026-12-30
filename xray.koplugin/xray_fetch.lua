@@ -3610,6 +3610,43 @@ function M:buildCompactEntityManifest(story_id)
     return table.concat(lines, "\n")
 end
 
+-- People who share a given name used in this chapter, with what tells them apart.
+function M.sameGivenNameNote(characters, chapter_text)
+    local text = " " .. utils.nameKey(chapter_text or ""):gsub("[%s%p]+", " ") .. " "
+    local groups, order = {}, {}
+    for _, c in ipairs(characters or {}) do
+        local words = {}
+        for word in utils.nameKey(c.name or ""):gmatch("%S+") do table.insert(words, word) end
+        local given = (words[1] == "saint" or words[1] == "sainte") and words[2] or words[1]
+        if given and #given >= 4 then
+            if not groups[given] then
+                groups[given] = {}
+                table.insert(order, given)
+            end
+            table.insert(groups[given], c)
+        end
+    end
+    local lines = {}
+    for _, given in ipairs(order) do
+        if #groups[given] > 1 and text:find(" " .. given .. " ", 1, true) then
+            local people = {}
+            for _, c in ipairs(groups[given]) do
+                if #people < 14 then
+                    local facts = {}
+                    if type(c.birth_date) == "string" and c.birth_date ~= "" then table.insert(facts, "born " .. c.birth_date) end
+                    if utils.statusKey(c.status) == "dead" then table.insert(facts, "dead") end
+                    if type(c.role) == "string" and c.role ~= "" then table.insert(facts, clip_text(c.role, 60)) end
+                    table.insert(people, c.name .. (#facts > 0 and " (" .. table.concat(facts, ", ") .. ")" or ""))
+                end
+            end
+            table.insert(lines, "- " .. table.concat(people, " | "))
+        end
+    end
+    if #lines == 0 then return "" end
+    return "SAME GIVEN NAME, DIFFERENT PEOPLE (decide which one the sentence means; never mix their families):\n"
+        .. table.concat(lines, "\n")
+end
+
 function M:buildChapterPresenceNotes(story_id, chapter_text)
     local RichFields = require(plugin_path .. "xray_rich_fields")
     local lines = { "PRESENT IN THIS CHAPTER:" }
@@ -3649,6 +3686,8 @@ function M:buildChapterPresenceNotes(story_id, chapter_text)
         end
     end
     if #lines == 1 then table.insert(lines, "- None of the known entities are named in this text.") end
+    local alike = M.sameGivenNameNote(chars, chapter_text)
+    if alike ~= "" then table.insert(lines, "\n" .. alike) end
     table.insert(lines, "")
     table.insert(lines, RichFields.missingSheetFieldsNote(self, chapter_text))
     return table.concat(lines, "\n")
@@ -3694,6 +3733,74 @@ local function sortAllEntityStates(self)
             for _, e in ipairs(list) do
                 if e and e.states then sortStates(e.states) end
             end
+        end
+    end
+end
+
+-- Module-level name normalization shared by the entity index and merge logic.
+local function norm(s)
+    if not s then return "" end
+    return utils.nameKey(tostring(s))
+end
+
+-- Build a name->entity hash index for O(1) lookups during batch merges.
+-- Rebuilt once at the start of each batch and kept in sync as new entities are added.
+function M:rebuildEntityIndex()
+    self._entity_index = {
+        characters = {},
+        locations  = {},
+        terms      = {},
+    }
+    local function indexList(list, key)
+        if type(list) ~= "table" then return end
+        for _, e in ipairs(list) do
+            local nk = norm(e.name)
+            if nk ~= "" then self._entity_index[key][nk] = e end
+            if type(e.aliases) == "table" then
+                for _, a in ipairs(e.aliases) do
+                    local ak = norm(a)
+                    if ak ~= "" then self._entity_index[key][ak] = e end
+                end
+            end
+        end
+    end
+    indexList(self.characters, "characters")
+    indexList(self.locations,  "locations")
+    indexList(self.terms,      "terms")
+end
+
+-- O(1) same-story entity lookup using the hash index.
+-- Falls back to nil; callers handle anthology cross-story via the original findEntity.
+function M:findEntityFast(list_type, name, aliases)
+    if not self._entity_index or not self._entity_index[list_type] then return nil end
+    if not name or name == "" then return nil end
+    local nk = norm(name)
+    if nk ~= "" then
+        local e = self._entity_index[list_type][nk]
+        if e then return e end
+    end
+    if type(aliases) == "table" then
+        for _, a in ipairs(aliases) do
+            local ak = norm(a)
+            if ak ~= "" then
+                local e = self._entity_index[list_type][ak]
+                if e then return e end
+            end
+        end
+    end
+    return nil
+end
+
+-- Add a newly created entity to the live index so later lookups in the same batch find it.
+function M:indexNewEntity(list_type, entity)
+    if not self._entity_index or not self._entity_index[list_type] then return end
+    if not entity or not entity.name then return end
+    local nk = norm(entity.name)
+    if nk ~= "" then self._entity_index[list_type][nk] = entity end
+    if type(entity.aliases) == "table" then
+        for _, a in ipairs(entity.aliases) do
+            local ak = norm(a)
+            if ak ~= "" then self._entity_index[list_type][ak] = entity end
         end
     end
 end
@@ -3982,74 +4089,6 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         end
         return nil
     end
-
--- Module-level name normalization shared by the entity index and merge logic.
-local function norm(s)
-    if not s then return "" end
-    return utils.nameKey(tostring(s))
-end
-
--- Build a name->entity hash index for O(1) lookups during batch merges.
--- Rebuilt once at the start of each batch and kept in sync as new entities are added.
-function M:rebuildEntityIndex()
-    self._entity_index = {
-        characters = {},
-        locations  = {},
-        terms      = {},
-    }
-    local function indexList(list, key)
-        if type(list) ~= "table" then return end
-        for _, e in ipairs(list) do
-            local nk = norm(e.name)
-            if nk ~= "" then self._entity_index[key][nk] = e end
-            if type(e.aliases) == "table" then
-                for _, a in ipairs(e.aliases) do
-                    local ak = norm(a)
-                    if ak ~= "" then self._entity_index[key][ak] = e end
-                end
-            end
-        end
-    end
-    indexList(self.characters, "characters")
-    indexList(self.locations,  "locations")
-    indexList(self.terms,      "terms")
-end
-
--- O(1) same-story entity lookup using the hash index.
--- Falls back to nil; callers handle anthology cross-story via the original findEntity.
-function M:findEntityFast(list_type, name, aliases)
-    if not self._entity_index or not self._entity_index[list_type] then return nil end
-    if not name or name == "" then return nil end
-    local nk = norm(name)
-    if nk ~= "" then
-        local e = self._entity_index[list_type][nk]
-        if e then return e end
-    end
-    if type(aliases) == "table" then
-        for _, a in ipairs(aliases) do
-            local ak = norm(a)
-            if ak ~= "" then
-                local e = self._entity_index[list_type][ak]
-                if e then return e end
-            end
-        end
-    end
-    return nil
-end
-
--- Add a newly created entity to the live index so later lookups in the same batch find it.
-function M:indexNewEntity(list_type, entity)
-    if not self._entity_index or not self._entity_index[list_type] then return end
-    if not entity or not entity.name then return end
-    local nk = norm(entity.name)
-    if nk ~= "" then self._entity_index[list_type][nk] = entity end
-    if type(entity.aliases) == "table" then
-        for _, a in ipairs(entity.aliases) do
-            local ak = norm(a)
-            if ak ~= "" then self._entity_index[list_type][ak] = entity end
-        end
-    end
-end
 
     local function promotePriorEntity(existing, first_page, first_pct)
         if self.adoptPriorEntity then self:adoptPriorEntity(existing) end
@@ -4769,7 +4808,7 @@ end
 
 -- What each scan choice covers in the AI's answer. Anything else in the answer is dropped.
 local SCAN_SCOPE_FIELDS = {
-    characters = { "new_characters", "character_state_updates", "relations" },
+    characters = { "new_characters", "character_state_updates", "relations", "corrections" },
     terms = { "new_terms", "term_state_updates" },
     places = { "new_locations", "location_state_updates" },
 }
@@ -5040,6 +5079,43 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
     local batch_items = {}
     local total_batch_chars = 0
 
+    -- KOReader may lay the book out again while a scan waits, which moves every page.
+    -- Page numbers taken before that would read another chapter's text.
+    local function layoutPages()
+        local ok, count = pcall(function() return self.ui.document:getPageCount() end)
+        return ok and count or nil
+    end
+    local layout_pages = layoutPages()
+    local function syncQueueLayout()
+        local pages = layoutPages()
+        if pages == layout_pages then return end
+        layout_pages = pages
+        local fresh_toc
+        pcall(function() fresh_toc = utils:flattenTOC(self.ui.document:getToc()) end)
+        if type(fresh_toc) ~= "table" or #fresh_toc == 0 then return end
+        toc = fresh_toc
+        local fresh = {}
+        for _, ch in ipairs(ChapterAnalyzer:expandOversizedTocChapters(toc, pages or 0, 60)) do
+            fresh[ch.toc_index .. ":" .. (ch.part_index or 1)] = ch
+        end
+        for _, item in ipairs(self.active_sequential_queue or {}) do
+            local ch = fresh[tostring(item.toc_index) .. ":" .. (item.part_index or 1)]
+            if ch then
+                item.page, item.end_page, item.xpointer = ch.page, ch.end_page, ch.xpointer
+            end
+        end
+        self:log("XRayPlugin: Page layout changed; chapter pages of the scan were updated.")
+    end
+
+    -- A failed chapter is not a scanned one: leave it alone until the book is opened
+    -- again, so an error costs one AI request and not one per page turn.
+    local function markScanFailed(item)
+        local id = item.unique_id or (tostring(item.title) .. "_" .. tostring(item.page))
+        if self.chapters_fetched then self.chapters_fetched[id] = nil end
+        self._chapter_scan_failed = self._chapter_scan_failed or {}
+        self._chapter_scan_failed[id] = true
+    end
+
     local function resetBatch()
         batch_items = {}
         total_batch_chars = 0
@@ -5077,11 +5153,14 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         local cur_page = self.getReadingProgressPage and self:getReadingProgressPage()
             or (self.getCurrentDocPage and self:getCurrentDocPage()) or nil
 
+        syncQueueLayout()
         while not batch_items._prompt_ready and #q > 0 and #batch_items < MAX_BATCH_CHAPTERS do
             local candidate = q[1]
             local cand_idx = candidate.toc_index or 1
             local cand_id = (candidate.title or ("Chapter " .. tostring(cand_idx))) .. "_" .. tostring(candidate.page)
 
+            -- Events are stored under the chapter's own number, not its place in the contents.
+            local cand_number = candidate.narrative_chapter or cand_idx
             local cand_already_fetched = false
             if not force_rescan and not candidate.force_rescan then
                 cand_already_fetched = self.chapters_fetched and self.chapters_fetched[cand_id]
@@ -5092,7 +5171,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                             -- Virtual segments share their parent's toc_index, so only the page
                             -- tells them apart; an index match would skip every segment after the first.
                             local same_index = not candidate.is_virtual_segment
-                                and ev.chapter_index and ev.chapter_index == cand_idx
+                                and ev.chapter_index and ev.chapter_index == cand_number
                             if same_index or
                                (ev.page and candidate.page and tonumber(ev.page) == tonumber(candidate.page)) then
                                 cand_already_fetched = true
@@ -5134,9 +5213,12 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                     candidate._scan_text_ready = nil
                 elseif ChapterAnalyzer.extractChapterTextYielding then
                     local hold = candidate
+                    local pages_before = layoutPages()
                     ChapterAnalyzer:extractChapterTextYielding(self.ui, candidate, next_chapter, 50000, function(text)
-                        hold._scan_text = text or ""
-                        hold._scan_text_ready = true
+                        if layoutPages() == pages_before then
+                            hold._scan_text = text or ""
+                            hold._scan_text_ready = true
+                        end -- otherwise the text is read again from the new pages
                         if self.destroyed or self.active_sequential_cancelled or not self.is_sequential_scan_active then
                             return
                         end
@@ -5180,6 +5262,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                     table.remove(q, 1)
                     local item_entry = {
                         companion_repair = repair_only or nil,
+                        rescan = candidate.force_rescan or force_rescan or nil,
                         title = candidate.title,
                         parent_title = candidate.parent_title,
                         parent_toc_index = candidate.parent_toc_index,
@@ -5190,6 +5273,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                         end_page = cand_end_page,
                         xpointer = candidate.xpointer,
                         toc_index = candidate.toc_index or cand_idx,
+                        narrative_chapter = candidate.narrative_chapter,
                         depth = candidate.depth,
                         unique_id = cand_id,
                         text = ch_text,
@@ -5238,6 +5322,10 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         local batch_text = {}
         for _, bi in ipairs(batch_items) do table.insert(batch_text, bi.text or "") end
         local chapter_context = self.buildChapterPresenceNotes and self:buildChapterPresenceNotes(manifest_story_id, table.concat(batch_text, "\n")) or ""
+        if self.knownLinksNote then
+            local ok_links, links = pcall(function() return self:knownLinksNote(batch_items) end)
+            if ok_links and links ~= "" then chapter_context = chapter_context .. "\n\n" .. links end
+        end
 
         local prompt, err, parts
         if batch_items[1].companion_repair then
@@ -5249,7 +5337,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
             if not needs.relations and not needs.frieze then
                 needs.relations, needs.frieze = true, true
             end
-            prompt, err = self.ai_helper:buildCompanionRepairPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text, needs)
+            prompt, err = self.ai_helper:buildCompanionRepairPrompt(title, author, batch_items[1].title, manifest .. "\n\n" .. chapter_context, batch_items[1].text, needs)
         elseif #batch_items == 1 and not (self.ai_helper.prompts and self.ai_helper.prompts.batch_chapter_delta) then
             prompt, err, parts = self.ai_helper:buildChapterDeltaPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text, chapter_context)
         else
@@ -5260,7 +5348,9 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         end
 
         -- Immediately free pinned raw chapter texts from batch items once prompt is built
+        -- (their words are kept: the answer's quotes are looked up in them)
         for _, bi in ipairs(batch_items) do
+            bi.evidence = Evidence.index(bi.text)
             bi.text = nil
         end
 
@@ -5472,6 +5562,9 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                 end
                                 local function merge_or_abort(ch_delta, target_item, resolved_idx, defer_sort)
                                     local ok, err = pcall(function()
+                                        if self.checkChapterEvidence then
+                                            self:checkChapterEvidence(ch_delta, target_item.evidence, resolved_idx)
+                                        end
                                         if target_item.companion_repair then
                                             self:mergeCompanionRepairDelta(ch_delta, target_item, resolved_idx)
                                         else
@@ -5488,12 +5581,12 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                     -- cannot leak into the on-disk book data.
                                     if self.autoLoadCache then pcall(function() self:autoLoadCache() end) end
                                     if self.rebuildEntityIndex then self:rebuildEntityIndex() end
-                                    self.chapters_fetched = self.chapters_fetched or {}
-                                    self.chapters_fetched[tostring(target_item.title) .. "_" .. tostring(target_item.page)] = true
+                                    markScanFailed(target_item)
                                     self.active_sequential_status = "Merge failed for '" .. tostring(target_item.title) .. "'. Manual rescan required."
                                     self:log("XRayPlugin: Merge failed; rolled back to last saved cache. Manual rescan required for this chapter.")
-                                    releaseSequentialSlot()
                                     resetBatch()
+                                    -- Without this the scanner stays busy and no later chapter is scanned.
+                                    finishScan(false, "Merge failed")
                                     return false
                                 end
                                 if batch_only then
@@ -5510,11 +5603,20 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                         local target_item = nil
                                         local target_idx = ch_delta.chapter_index
                                         if target_idx then
+                                            -- The number the prompt gave comes first: another chapter
+                                            -- of the batch may have it as its place in the contents.
                                             for _, bi in ipairs(batch_items) do
-                                                if (bi.narrative_chapter or bi.toc_index or bi.chapter_index) == target_idx
-                                                    or bi.toc_index == target_idx then
+                                                if (bi.narrative_chapter or bi.toc_index or bi.chapter_index) == target_idx then
                                                     target_item = bi
                                                     break
+                                                end
+                                            end
+                                            if not target_item then
+                                                for _, bi in ipairs(batch_items) do
+                                                    if bi.toc_index == target_idx then
+                                                        target_item = bi
+                                                        break
+                                                    end
                                                 end
                                             end
                                         end
@@ -5584,7 +5686,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                                 self:log(string.format("XRayPlugin: Batch failed after %d retries (%s). Advancing queue.", retry_count, tostring(p_err)))
                                 self.active_sequential_status = "Batch skipped after repeated errors. Advancing..."
                                 for _, bi in ipairs(batch_items) do
-                                    self.chapters_fetched[bi.unique_id] = true
+                                    markScanFailed(bi)
                                     self.active_sequential_completed = self.active_sequential_completed + 1
                                     markChapterItemComplete(bi)
                                 end
@@ -5792,6 +5894,7 @@ function M:forceScanChapterAndRelations(which, only)
         -- Keep the read cursor in place and later facts gated, but treat this
         -- as a scan the reader asked for so suspend does not cancel it.
         self._sequential_user_requested = true
+        self._scan_corrections = 0
         self:queueSequentialChapterScan(group, false, nil, function(success)
             if self.destroyed then return end
             if not success then
@@ -5800,6 +5903,11 @@ function M:forceScanChapterAndRelations(which, only)
                 return
             end
             local function announce(published)
+                local corrected = self._scan_corrections or 0
+                if corrected > 0 then
+                    notify((self.loc and self.loc:t("force_scan_corrected")
+                        or "%d mistakes corrected. See Maintenance → Corrections made by the AI."):format(corrected), 10)
+                end
                 if which == "next" then
                     notify(self.loc and self.loc:t("force_scan_done_next")
                         or "Next chapter scan finished. It stays hidden on the companion until you reach that chapter.", 8)

@@ -172,6 +172,9 @@ function M:loadOrCreateSeriesGraph()
     if self.migrateGraphChapterNumbering then
         pcall(function() self:migrateGraphChapterNumbering(graph, ctx.book_index) end)
     end
+    if self.repairGraphChapterGates then
+        pcall(function() self:repairGraphChapterGates(graph, ctx.book_index) end)
+    end
     graph.series_name = ctx.series_name or graph.series_name
     if ctx.language then
         graph.pair_language = ctx.language
@@ -235,7 +238,7 @@ function M:cacheSliceForSeriesGraph(cache, book_index, ctx, graph, store)
     end
 
     local narratives = {}
-    for key, narrative in pairs(cache.chapter_narratives or {}) do
+    for key, narrative in utils.sortedPairs(cache.chapter_narratives or {}) do
         if type(narrative) == "table" then
             local chapter = tonumber(narrative.chapter_index)
             if previous or not chapter or chapter <= current_chapter then
@@ -245,7 +248,7 @@ function M:cacheSliceForSeriesGraph(cache, book_index, ctx, graph, store)
     end
 
     local relations = {}
-    for key, rels in pairs(cache.chapter_relations or {}) do
+    for key, rels in utils.sortedPairs(cache.chapter_relations or {}) do
         local chapter = tonumber(tostring(key):match(":(%d+)$"))
         if previous or not chapter or chapter <= current_chapter then
             relations[key] = rels
@@ -314,7 +317,7 @@ end
 function M:feedSeriesGraphRelations(graph, ctx, store, book, slice)
     slice = slice or {}
     trace("feedSeriesGraphRelations book=" .. tostring(book and book.index or "?") .. " chapter_relations=" .. tostring(#(slice.chapter_relations or {})))
-    for _, relations in pairs(slice.chapter_relations or {}) do
+    for _, relations in utils.sortedPairs(slice.chapter_relations or {}) do
         if type(relations) == "table" then
             store:mergeAnalyzedRelations(graph, { relations = relations }, {
                 book_index = book.index,
@@ -480,6 +483,7 @@ function M:refreshCompanionRelationsOnChapterChange(pageno)
     end
     self._relation_refresh_book = book
     self._relation_refresh_chapter = chapter
+    if self.activateReachedCorrections then pcall(function() self:activateReachedCorrections() end) end
     -- Stamp reads are cheap now. Skip the rebuild when the saved graph is current.
     if self.companionGraphIsStale and not self:companionGraphIsStale() then
         return false
@@ -606,6 +610,10 @@ end
 function M:mergeChapterDeltaRelations(delta, opts)
     opts = opts or {}
     local store = self:getSeriesGraphStore()
+    if self.applyChapterCorrections and type(delta) == "table" and delta.corrections then
+        local at = self:getSeriesGraphContext()
+        pcall(function() self:applyChapterCorrections(delta, opts.book_index or at.book_index, opts.chapter_index or at.chapter_index) end)
+    end
     local relations = store:relationsFromChapterDelta(delta)
     if #relations == 0 then
         relations = {}
@@ -803,7 +811,7 @@ function M:rebuildCacheFromGraph()
             cache.chapters_fetched = cache.chapters_fetched or {}
 
             local book_relations = {}
-            for key, rels in pairs(cache_relations) do
+            for key, rels in utils.sortedPairs(cache_relations) do
                 local kbi, kci = key:match("^(%d+):(%d+)$")
                 if tonumber(kbi) == bi then
                     book_relations[key] = rels
@@ -813,7 +821,7 @@ function M:rebuildCacheFromGraph()
             end
 
             if next(book_relations) then
-                for key, rels in pairs(book_relations) do
+                for key, rels in utils.sortedPairs(book_relations) do
                     cache.chapter_relations[key] = rels
                 end
             end
@@ -858,7 +866,7 @@ function M:rebuildCacheFromGraph()
         end)
 
         if cache and cache.books then
-            for bi_str, book_data in pairs(cache.books) do
+            for bi_str, book_data in utils.sortedPairs(cache.books) do
                 local bi = tonumber(bi_str)
                 if bi and bi == tonumber(ctx.book_index) then
                     if not cache.locations and book_data.locations then
@@ -1219,7 +1227,7 @@ function M:showCharacterRelationships(character, opts)
         callback = function()
             if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
             self.active_graph_menu = nil
-            self:exportAndOpenCharacterMap()
+            self:showCompanionAddress()
         end,
     })
 
@@ -1286,7 +1294,8 @@ function M:findBookCharacterForPerson(person)
     end
     for _, list in ipairs(lists) do
         for _, character in ipairs(list or {}) do
-            if character.graph_id and character.graph_id == person.id then return character end
+            if character.graph_id and character.graph_id == person.id
+                and not utils.isOtherNumber(character.name, person.name) then return character end
             if utils.nameKey(character.name) == name then return character end
         end
     end
@@ -1652,8 +1661,8 @@ function M:sharePathHint(path)
     return extra[1]
 end
 
-function M:exportSeriesGedcom()
-    if self.rebuildSeriesGraphFromCaches then
+function M:exportSeriesGedcom(opts)
+    if not (opts and opts.rebuilt) and self.rebuildSeriesGraphFromCaches then
         pcall(function() self:rebuildSeriesGraphFromCaches() end)
     end
     local graph, ctx, store = self:syncSeriesGraphFromBook()
@@ -1683,89 +1692,6 @@ function M:exportSeriesGedcom()
     end
     local shared = self:sharePathHint(path)
     return path, nil, shared, ctx
-end
-
-function M:canOpenCharacterMapSite()
-    local ok, Device = pcall(require, "device")
-    if ok and Device and Device.canOpenLink and Device:canOpenLink() then
-        return true, Device
-    end
-    return false, ok and Device or nil
-end
-
-function M:exportAndOpenCharacterMap()
-    local zip_path, err, ctx
-    if self.exportCompanionZip then
-        zip_path, err, ctx = self:exportCompanionZip()
-    else
-        local ged_path, ged_err, shared
-        ged_path, ged_err, shared, ctx = self:exportSeriesGedcom()
-        zip_path, err = ged_path, ged_err
-        if shared then zip_path = shared end
-    end
-    if not zip_path then
-        UIManager:show(InfoMessage:new{
-            text = (t(self, "graph_export_failed", "Could not export the GEDCOM file: %s")):format(tostring(err)),
-            timeout = 4,
-        })
-        return
-    end
-
-    local can_open, Device = self:canOpenCharacterMapSite()
-    local live_url = self.companionLiveUrl and self:companionLiveUrl() or nil
-    local site = live_url or (self.companionPublicUrl and self:companionPublicUrl(ctx)) or SeriesGraph.SITE_URL
-    if live_url and self.syncCompanionNow then
-        pcall(function() self:syncCompanionNow({ force = true }) end)
-    end
-
-    local instructions
-    if can_open and live_url then
-        instructions = t(self, "companion_open_live",
-            "Open the live companion on this device, or on a phone/computer with the same token URL.\n\nZip saved to:\n%s")
-        instructions = instructions:format(zip_path)
-    elseif can_open then
-        instructions = t(self, "companion_open_zip",
-            "A companion zip was saved to:\n%s\n\nOpen the site, then choose that zip or the KOReader series folder. The timeline will open at your current chapter.")
-        instructions = instructions:format(zip_path)
-    else
-        instructions = t(self, "companion_share_zip",
-            "This device cannot open a browser from KOReader.\n\nCopy this zip to a phone or computer:\n%s\n\nThen open:\n%s\nand load the zip.")
-        instructions = instructions:format(zip_path, site)
-    end
-
-    local dialog
-    local buttons = {}
-    if can_open then
-        table.insert(buttons, {{
-            text = live_url
-                and t(self, "companion_open_live_btn", "Open live companion")
-                or t(self, "graph_open_site", "Open character map site"),
-            callback = function()
-                UIManager:close(dialog)
-                pcall(function() Device:openLink(site) end)
-            end,
-        }})
-    end
-    table.insert(buttons, {{
-        text = t(self, "companion_export_zip", "Export companion zip"),
-        callback = function()
-            UIManager:close(dialog)
-            UIManager:show(InfoMessage:new{
-                text = (t(self, "companion_zip_saved", "Companion zip saved to:\n%s")):format(zip_path),
-                timeout = 5,
-            })
-        end,
-    }})
-    table.insert(buttons, {{
-        text = t(self, "close", "Close"),
-        callback = function() UIManager:close(dialog) end,
-    }})
-
-    dialog = ButtonDialog:new{
-        title = instructions,
-        buttons = buttons,
-    }
-    UIManager:show(dialog)
 end
 
 function M:gedcomSearchPaths()

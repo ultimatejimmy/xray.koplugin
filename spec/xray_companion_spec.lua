@@ -139,4 +139,90 @@ describe("xray_companion", function()
         assert.are.equal("application/json", captured.headers["Content-Type"])
         assert.are.equal(tostring(#captured.source), captured.headers["Content-Length"])
     end)
+    describe("requests in line", function()
+        local ui = require("ui/uimanager")
+        local queue, flags, schedule
+        before_each(function()
+            queue, schedule = {}, ui.scheduleIn
+            flags = { _G.XRAY_DISABLE_COMPANION_HTTP_SUBPROCESS, _G.XRAY_DISABLE_UNIT_SUBPROCESS, _G.XRAY_LIVE_SYNC_INLINE_HTTP }
+            _G.XRAY_DISABLE_COMPANION_HTTP_SUBPROCESS, _G.XRAY_DISABLE_UNIT_SUBPROCESS, _G.XRAY_LIVE_SYNC_INLINE_HTTP = true, nil, nil
+            ui.scheduleIn = function(_, _, callback) table.insert(queue, callback) end
+        end)
+        after_each(function()
+            ui.scheduleIn = schedule
+            _G.XRAY_DISABLE_COMPANION_HTTP_SUBPROCESS, _G.XRAY_DISABLE_UNIT_SUBPROCESS, _G.XRAY_LIVE_SYNC_INLINE_HTTP = flags[1], flags[2], flags[3]
+        end)
+
+        it("answers every sender once, and only the newest position is sent", function()
+            local plugin, answered = setmetatable({}, { __index = Companion }), {}
+            local function send(name, kind)
+                plugin:httpRequestAsync("POST", "http://c.test", "", "k", function(_, response)
+                    table.insert(answered, name .. (response == Companion.SUPERSEDED and ":superseded" or ""))
+                end, kind)
+            end
+            send("first", "position")
+            send("snapshot", "snapshot")
+            send("old page", "position")
+            send("pull", "pull")
+            send("new page", "position")
+            while #queue > 0 do table.remove(queue, 1)() end
+            assert.are.equal("old page:superseded, first, snapshot, new page, pull", table.concat(answered, ", "))
+        end)
+    end)
+
+    it("needs a snapshot in another chapter, even after the page was sent", function()
+        local plugin = setmetatable({
+            _companion_has_snapshot = true,
+            _companion_snapshot_at = { book_index = 4, chapter_index = 10 },
+            _companion_last = { book_index = 4, chapter_index = 11, page = 163 },
+        }, { __index = Companion })
+        assert.is_true(plugin:companionNeedsSnapshot({ book_index = 4, chapter_index = 11 }))
+        assert.is_false(plugin:companionNeedsSnapshot({ book_index = 4, chapter_index = 10 }))
+    end)
+
+    describe("sync window", function()
+        local Progress = require("xray_companion_progress")
+        local utils = require("xray_utils")
+        local network, plugin, pull, snapshot
+        before_each(function()
+            network = utils.isSilentNetworkAvailable
+            utils.isSilentNetworkAvailable = function() return true end
+            plugin = setmetatable({
+                companionConfigured = function() return true end,
+                pullCompanionUpdates = function(_, opts) pull = opts end,
+                scheduleCompanionSnapshot = function(_, done, opts) snapshot = { done = done, opts = opts } end,
+            }, { __index = Progress })
+        end)
+        after_each(function() utils.isSilentNetworkAvailable = network end)
+
+        it("follows each step to the end", function()
+            plugin:forceCompanionSync()
+            local progress = plugin._sync_progress
+            assert.are.equal("active", progress.state.edits)
+            pull.on_edits(2, 1)
+            pull.on_done(true, "updated")
+            assert.is_true(snapshot.opts.force)
+            plugin:noteSyncStep("graph")
+            assert.are.equal("done", progress.state.edits)
+            plugin:noteSyncStep("send", { people = 222, chapter = 10 })
+            local text = plugin:companionSyncText(progress)
+            assert.truthy(text:find("2 received, 1 could not be applied", 1, true))
+            assert.truthy(text:find("222 people, up to chapter 10", 1, true))
+            snapshot.done(true, "snapshot")
+            assert.are.equal("done", progress.state.send)
+            assert.truthy(progress.result:find("up to date", 1, true))
+            assert.is_nil(plugin._sync_progress)
+        end)
+
+        it("says where it stopped and why", function()
+            plugin:forceCompanionSync()
+            local progress = plugin._sync_progress
+            pull.on_done(false, "http_401")
+            assert.are.equal("failed", progress.state.edits)
+            assert.truthy(progress.result:find("token", 1, true))
+            utils.isSilentNetworkAvailable = function() return false end
+            assert.is_false(plugin:forceCompanionSync())
+            assert.is_nil(plugin._sync_progress)
+        end)
+    end)
 end)

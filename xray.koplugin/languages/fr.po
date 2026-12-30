@@ -328,18 +328,6 @@ msgstr "Exporter le zip compagnon"
 msgid "companion_next_token"
 msgstr "Suivant : jeton"
 
-# en-hash: f8a381398e601c31d951bde4e70ebd5e
-msgid "companion_open_live"
-msgstr "Ouvrez le compagnon en direct sur cet appareil, ou sur un téléphone/ordinateur avec la même URL à jeton.\n\nZip enregistré dans :\n%s"
-
-# en-hash: 12412bcd9f112243e933a11a133215d6
-msgid "companion_open_live_btn"
-msgstr "Ouvrir le compagnon en direct"
-
-# en-hash: d7390c9895465cdc12fce28fc5dce1bd
-msgid "companion_open_zip"
-msgstr "Un zip compagnon a été enregistré dans :\n%s\n\nOuvrez le site, puis choisissez ce zip ou le dossier KOReader de la série. La timeline s'ouvrira à votre chapitre actuel."
-
 # en-hash: 4c8538f051cec38aef65845d60cf6649
 msgid "companion_saved"
 msgstr "Serveur compagnon enregistré. Les mises à jour en direct sont activées."
@@ -351,10 +339,6 @@ msgstr "Serveur du compagnon en direct"
 # en-hash: 70f54a210c9c2ae2009b847243de5a6d
 msgid "companion_settings_hint"
 msgstr "Indiquez l'URL du serveur compagnon hébergé sur votre Mac ou un serveur personnel."
-
-# en-hash: c35d6d0011c3f31839b8ef9523645f24
-msgid "companion_share_zip"
-msgstr "Cet appareil ne peut pas ouvrir de navigateur depuis KOReader.\n\nCopiez ce zip vers un téléphone ou un ordinateur :\n%s\n\nPuis ouvrez :\n%s\net chargez le zip."
 
 # en-hash: 39307b208239b6ec2ba6d6698ee25f50
 msgid "companion_token"
@@ -1136,10 +1120,6 @@ msgstr "Aucune relation enregistrée à ce stade."
 msgid "graph_open_instructions"
 msgstr "Un instantané GEDCOM de la série à votre position de lecture a été enregistré dans :\n%s\n\nLe site de la carte des personnages ne peut pas charger automatiquement un fichier depuis cette liseuse. Une fois le site ouvert, utilisez le sélecteur de fichier et choisissez ce fichier .ged."
 
-# en-hash: 449258aad24002753c1cfc4777607c7c
-msgid "graph_open_site"
-msgstr "Ouvrir le site de la carte des personnages"
-
 # en-hash: b8770b3cf432e1f09ec855085845da8d
 msgid "graph_person_not_in_book"
 msgstr "%s est dans le graphe de la série mais pas dans la liste X-Ray de ce livre."
@@ -1403,10 +1383,6 @@ msgstr "Chercher les liens manquants avec l'IA (fiches connues)"
 msgid "menu_companion_settings"
 msgstr "X-Ray Companion"
 
-# en-hash: 723e824baa2a18a7ef76335f06c9ce89
-msgid "menu_force_pull_companion"
-msgstr "Forcer la récupération depuis X-Ray Companion"
-
 # en-hash: 5565f2e8b28469d4d58da922e44aa383
 msgid "menu_include_volumes"
 msgstr "Afficher les tomes précédents dans ce livre"
@@ -1430,10 +1406,6 @@ msgstr "Scanner plusieurs tomes avec l'IA…"
 # en-hash: b69aceac9450f85a5136653aea2955ac
 msgid "series_index_rebuilt"
 msgstr "Série reconstruite à partir de %d tomes. Aucune IA utilisée."
-
-# en-hash: 352e6979daeeb93c17b139b6a99a652d
-msgid "companion_auto_pull_menu"
-msgstr "Récupérer les mises à jour automatiquement"
 
 # en-hash: 947d8911dc3c037ce14045fe3c4f9e62
 msgid "graph_role_grandchild_f"
@@ -3639,3 +3611,81 @@ msgstr "Décédé(e)"
 # en-hash: f46558a629bab67bc0b7c4fc0ffa0479
 msgid "edit_quotes_title"
 msgstr "Citations (une par ligne)"
+
+msgid "menu_force_sync_companion"
+msgstr "Forcer la synchronisation avec X-Ray Companion"
+
+msgid "companion_auto_sync_menu"
+msgstr "Synchronisation automatique X-Ray Companion"
+
+msgid "sync_title"
+msgstr "Synchronisation avec X-Ray Companion"
+
+msgid "sync_step_edits"
+msgstr "Récupérer les modifications faites sur le site"
+
+msgid "sync_step_graph"
+msgstr "Mettre à jour l'arbre des personnages"
+
+msgid "sync_step_prepare"
+msgstr "Préparer ce qui est visible à cette page"
+
+msgid "sync_step_send"
+msgstr "Envoyer à X-Ray Companion"
+
+msgid "sync_detail_send"
+msgstr "%d personnages, jusqu'au chapitre %s"
+
+msgid "sync_detail_no_edits"
+msgstr "Rien de nouveau"
+
+msgid "sync_detail_edits"
+msgstr "%d reçue(s)"
+
+msgid "sync_detail_failed"
+msgstr "%d impossible(s) à appliquer (voir le site)"
+
+msgid "sync_done"
+msgstr "Terminé. Le site est à jour."
+
+msgid "sync_hide"
+msgstr "Continuer en arrière-plan"
+
+msgid "sync_error_token"
+msgstr "Le serveur a refusé le jeton. Vérifiez-le dans X-Ray → X-Ray Companion."
+
+msgid "sync_error_server"
+msgstr "Le serveur a répondu par une erreur (%s)."
+
+msgid "sync_error_series"
+msgstr "Ce livre ne fait pas partie d'une série connue de X-Ray : rien à synchroniser."
+
+msgid "sync_error_unreachable"
+msgstr "Le serveur n'a pas répondu. Vérifiez le Wi-Fi et que X-Ray Companion est en marche."
+
+msgid "companion_scan"
+msgstr "Scannez ce code avec votre téléphone, ou ouvrez l'adresse sur un appareil du même réseau.\n\nElle contient votre clé privée : ne la partagez qu'avec des personnes de confiance."
+
+msgid "companion_scan_no_server"
+msgstr "Aucun serveur compagnon n'est configuré. Scannez ce code pour ouvrir le site public, puis chargez le fichier créé par Maintenance → Exporter le zip compagnon."
+
+msgid "companion_copy_address"
+msgstr "Copier l'adresse"
+
+msgid "companion_address_copied"
+msgstr "Adresse copiée."
+
+msgid "companion_address_not_copied"
+msgstr "Cet appareil n'a pas pu copier l'adresse."
+
+msgid "companion_open_site"
+msgstr "Ouvrir le site sur cet appareil"
+
+msgid "companion_no_browser"
+msgstr "Aucune application de cet appareil ne peut ouvrir le site. Scannez le QR code avec votre téléphone, ou copiez l'adresse."
+
+msgid "companion_zip_about"
+msgstr "Ce fichier permet d'ouvrir votre série sur le site sans serveur. Il contient, jusqu'à la page où vous en êtes :\n\n• l'arbre généalogique (.ged)\n• les personnages, les lieux et la chronologie des chapitres (.xray.json)\n• la série, le tome et la page où il a été créé (manifest.json)"
+
+msgid "companion_zip_running"
+msgstr "Préparation du fichier… Vous pouvez continuer à lire."

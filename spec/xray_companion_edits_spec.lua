@@ -74,6 +74,19 @@ describe("edits made on the companion website", function()
         assert.are.equal("parent", role("I0002", "I0004"))
     end)
 
+    it("reports an edit it could not apply until the server knows", function()
+        local _, failed = plugin:applyCompanionEdits({
+            { id = 1, kind = "person", person = "@I0999@", fields = { occupation = "x" } },
+            { id = 2, kind = "relation", action = "remove", role = "spouse", me = "@I0004@", other = "@I0002@" },
+        }, "s")
+        assert.are.equal(1, failed) -- removing a link that is already gone is no failure
+        assert.are.equal(1, plugin:failedCompanionEdits("s")[1].id)
+        assert.are.equal("missing_person", plugin:failedCompanionEdits("s")[1].reason)
+        plugin:forgetFailedCompanionEdits("s", 2)
+        assert.is_nil(plugin:failedCompanionEdits("s"))
+        assert.are.equal(2, plugin:appliedCompanionEdits("s"))
+    end)
+
     it("keeps corrections when the books feed the graph again", function()
         plugin:applyCompanionEdits({ { id = 1, kind = "person", person = "@I0002@", fields = {
             aliases = { "La Reine blanche" }, traits = { description = "Courte." }, occupation = "", birth = false,
@@ -308,6 +321,15 @@ describe("edits made on the companion website", function()
             assert.are.equal("Roi", graph.people.I0001.occupation)
             assert.are.equal(1, snapshots)
             assert.is_false(plugin._live_sync_in_progress)
+        end)
+
+        it("sends a snapshot when the website asks for one", function()
+            answer = { ok = true, edits = {}, sync_requested = true }
+            assert.is_true(plugin:noticeCompanionEdits({ state = { pending_edits = 0, sync_requested_at = "2026-12-30T10:00:00Z" } }))
+            assert.are.equal(1, snapshots)
+            answer.sync_requested = false
+            plugin:pullCompanionUpdates({ silent = true })
+            assert.are.equal(1, snapshots)
         end)
     end)
 end)

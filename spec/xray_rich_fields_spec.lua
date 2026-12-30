@@ -104,13 +104,63 @@ describe("xray_rich_fields", function()
         assert.is_true(character.birth_estimated)
     end)
 
-    it("falls back to an estimated birth year when the sheet would stay empty", function()
-        local queen = { name = "Clémence de Hongrie", role = "Reine de France" }
-        assert.is_true(RichFields.estimateBirthFallback(queen, 1316))
-        assert.are.equal("ABT 1276", queen.birth_date)
-        assert.is_true(queen.birth_estimated)
-        local child = { name = "Jean Ier", description = "Enfant royal encore nourrisson." }
-        assert.are.equal(1304, RichFields.fallbackBirthYear(child, 1316))
+    it("never invents a birth year from the words of a sheet", function()
+        local mother = { name = "Blanche", description = "Mère de Robert, elle défend son fils." }
+        RichFields.estimateMissingBirths({
+            characters = { mother },
+            book_data = { chapter_narratives = { ["4:1"] = { date = "1316-07-16" } } },
+        }, { silent = true })
+        assert.is_nil(mother.birth_date)
+    end)
+
+    it("does not replace a date by a longer guess", function()
+        local king = { name = "Louis", birth_date = "1289" }
+        RichFields.mergeCharacterRichFields(king, { birth_date = "ABT 1304" })
+        assert.are.equal("1289", king.birth_date)
+        RichFields.mergeCharacterRichFields(king, { birth_date = "1289-10-04" })
+        assert.are.equal("1289-10-04", king.birth_date)
+    end)
+
+    it("ignores an age the AI left null", function()
+        local person = { name = "Louis" }
+        RichFields.mergeCharacterRichFields(person, { age = function() end })
+        assert.is_nil(person.age)
+    end)
+
+    describe("verified births", function()
+        local Births = require("xray_reference_facts")
+        local index = Births.index({ people = {
+            { names = { "Louis X", "Louis de Navarre" }, birth = "1289-10-04" },
+            { names = { "Clémence" }, birth = "ABT 1293" },
+            { names = { "Le sergent" }, birth = false },
+        } })
+
+        it("win over guesses, and empty an unknown date", function()
+            local people = {
+                { name = "Louis de Navarre", birth_date = "ABT 1304", birth_estimated = true },
+                { name = "Clémence", birth_date = "ABT 1276" },
+                { name = "Le sergent", birth_date = "ABT 1286" },
+                { name = "Autre", aliases = { "Louis X" }, birth_date = "ABT 1270" },
+            }
+            assert.are.equal(3, Births.apply(index, people))
+            assert.are.equal("1289-10-04", people[1].birth_date)
+            assert.is_nil(people[1].birth_estimated)
+            assert.are.equal("ABT 1293", people[2].birth_date)
+            assert.is_true(people[2].birth_estimated)
+            assert.is_nil(people[3].birth_date)
+            assert.are.equal("ABT 1270", people[4].birth_date)
+            RichFields.mergeCharacterRichFields(people[1], { birth_date = "ABT 1304 environ" })
+            RichFields.mergeCharacterRichFields(people[2], { birth_date = "1300" })
+            assert.are.equal("1289-10-04", people[1].birth_date)
+            assert.are.equal("ABT 1293", people[2].birth_date)
+        end)
+
+        it("give way to the reader's own correction", function()
+            local pinned = { name = "Louis X", birth_date = "1290", pins = { birth_date = { value = "1290" } } }
+            local edited = { name = "Clémence", birth_date = "ABT 1270", user_edits = { { fields = { birth_date = "1292" } } } }
+            assert.are.equal(0, Births.apply(index, { pinned, edited }))
+            assert.are.equal("1290", pinned.birth_date)
+        end)
     end)
 
     it("exports website note labels, quotes, events, and a narrative sidecar", function()

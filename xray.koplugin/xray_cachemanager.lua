@@ -11,6 +11,8 @@ local DocSettings = require("docsettings")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local AIHelper = require(plugin_path .. "xray_aihelper")
 local utils = require(plugin_path .. "xray_utils")
+local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
+local Corrections = require(plugin_path .. "xray_correction_store")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local VolumeStore = require(plugin_path .. "xray_volume_store")
 
@@ -256,10 +258,21 @@ function CacheManager:writeContentStamp(cache_file, data)
             hash = (hash * 33 + text:byte(i)) % 2147483647
         end
     end
+    -- Everything the website shows about an entry, not only its text: coordinates found
+    -- later or a corrected date must reach it too.
+    local FIELDS = { "role", "status", "birth_date", "death_date", "lat", "lon", "wikipedia_url" }
     local function add_list(list, field)
         for _, item in ipairs(list or {}) do
-            add(item and item.name)
-            add(item and item[field])
+            if type(item) == "table" then
+                add(item.name)
+                add(item[field])
+                for _, key in ipairs(FIELDS) do
+                    if item[key] ~= nil then add(key) add(item[key]) end
+                end
+                for _, alias in ipairs(type(item.aliases) == "table" and item.aliases or {}) do add(alias) end
+                add(type(item.quotes) == "table" and #item.quotes or 0)
+                add(type(item.states) == "table" and #item.states or 0)
+            end
         end
     end
     add_list(data.characters, "description")
@@ -271,6 +284,7 @@ function CacheManager:writeContentStamp(cache_file, data)
     local narr = 0
     for _ in pairs(data.chapter_narratives or {}) do narr = narr + 1 end
     add(narr)
+    add(#(data.timeline or {}))
     local f = io.open(cache_file .. ".content", "w")
     if not f then return end
     f:write(tostring(hash))
@@ -335,6 +349,14 @@ function CacheManager:ensureDirectory(path)
     end
     
     return true
+end
+
+local function applyReferenceFacts(data)
+    Corrections.applyToPeople(Corrections.load(data.series_slug), data.characters)
+    local index = ReferenceFacts.forSeries(data.series_slug)
+    if not index then return end
+    ReferenceFacts.apply(index, data.characters)
+    ReferenceFacts.apply(index, data.historical_figures)
 end
 
 -- Save book data to cache.
@@ -403,6 +425,7 @@ function CacheManager:saveCache(book_path, data)
     end
     
     -- Add timestamp
+    applyReferenceFacts(data)
     data.cached_at = os.time()
     data.cache_version = CURRENT_CACHE_VERSION
     self:writeCacheStamp(cache_file, data.cached_at)
@@ -542,6 +565,7 @@ function CacheManager:asyncSaveCache(book_path, data, on_done_cb)
         return false
     end
 
+    applyReferenceFacts(data)
     data.cached_at = os.time()
     data.cache_version = CURRENT_CACHE_VERSION
     self:writeCacheStamp(cache_file, data.cached_at)
@@ -873,6 +897,7 @@ function CacheManager:loadCache(book_path)
     if not book_path then return nil end
     local data = self:readCache(book_path)
     if data then
+        applyReferenceFacts(data)
         self._volume_checked = self._volume_checked or {}
         if not self._volume_checked[book_path] and not self:isReadOnly(data) then
             self._volume_checked[book_path] = true

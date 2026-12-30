@@ -1164,6 +1164,96 @@ describe("xray_fetch", function()
             assert.are.equal(1, plugin.characters[1].states[1].chapter_index)
         end)
 
+        it("files relations under the chapter's own number when a prologue shifts the contents", function()
+            local ChapterAnalyzer = require("xray_chapteranalyzer")
+            local orig_text, orig_yield = ChapterAnalyzer.getSingleChapterText, ChapterAnalyzer.extractChapterTextYielding
+            ChapterAnalyzer.extractChapterTextYielding = nil
+            ChapterAnalyzer.getSingleChapterText = function() return string.rep("Sample chapter content for analysis. ", 10) end
+            local toc = { { title = "Prologue", page = 1 }, { title = "I One", page = 5 }, { title = "II Two", page = 15 } }
+            plugin.ui.document.getToc = function() return toc end
+            plugin.narrativeChapterForTocIndex = function(_, index) return index - 1 end
+            -- Chapter II exists as an event number that equals chapter I's place in the contents.
+            plugin.timeline = {}
+            plugin.chapters_fetched = {}
+            local filed, asked, result = {}, nil, nil
+            plugin.mergeChapterDeltaRelations = function(_, delta, opts) filed[delta.chapter_title] = opts.chapter_index end
+            plugin.ai_helper = {
+                hasApiKey = function() return true end, settings = {}, prompts = { batch_chapter_delta = "x" },
+                buildBatchChapterDeltaPrompt = function(_, _, _, items) asked = items[1].narrative_chapter return "prompt" end,
+                buildComprehensiveRequest = function() return { url = "mock" } end,
+                makeRequestAsync = function() return 1 end,
+                checkAsyncResult = function()
+                    return { chapters = {
+                        { chapter_index = 1, chapter_title = "one", timeline_event = "First" },
+                        { chapter_index = 2, chapter_title = "two", timeline_event = "Second" },
+                    } }
+                end,
+            }
+            plugin:queueSequentialChapterScan({
+                { title = "I One", page = 5, end_page = 14, toc_index = 2 },
+                { title = "II Two", page = 15, end_page = 24, toc_index = 3 },
+            }, true, nil, function(ok) result = ok end)
+            for _ = 1, 20 do if result == nil then advance_time(5) end end
+            ChapterAnalyzer.getSingleChapterText, ChapterAnalyzer.extractChapterTextYielding = orig_text, orig_yield
+            assert.is_true(result)
+            assert.are.equal(1, asked)
+            assert.are.equal(1, filed.one)
+            assert.are.equal(2, filed.two)
+        end)
+
+        it("reads a chapter again when the pages move during the scan", function()
+            local ChapterAnalyzer = require("xray_chapteranalyzer")
+            local orig_yield = ChapterAnalyzer.extractChapterTextYielding
+            local shift, pages, read, result = 0, 100, {}, nil
+            plugin.ui.document.getPageCount = function() return pages end
+            plugin.ui.document.getToc = function()
+                return { { title = "One", page = 5 + shift }, { title = "Two", page = 15 + shift } }
+            end
+            ChapterAnalyzer.extractChapterTextYielding = function(_, _, chapter, _, _, callback)
+                table.insert(read, chapter.page .. "-" .. chapter.end_page)
+                if #read == 1 then shift, pages = 3, 110 end
+                callback(string.rep("Sample chapter content for analysis. ", 10))
+            end
+            plugin.timeline, plugin.chapters_fetched = {}, {}
+            plugin.mergeChapterDeltaRelations = function() end
+            plugin.ai_helper = {
+                hasApiKey = function() return true end, settings = {}, prompts = { batch_chapter_delta = "x" },
+                buildBatchChapterDeltaPrompt = function() return "prompt" end,
+                buildComprehensiveRequest = function() return { url = "mock" } end,
+                makeRequestAsync = function() return 1 end,
+                checkAsyncResult = function() return { timeline_event = "First" } end,
+            }
+            plugin:queueSequentialChapterScan({ { title = "One", page = 5, end_page = 14, toc_index = 1, part_index = 1 } },
+                true, nil, function(ok) result = ok end)
+            for _ = 1, 20 do if result == nil then advance_time(5) end end
+            ChapterAnalyzer.extractChapterTextYielding = orig_yield
+            assert.is_true(result)
+            assert.are.equal("5-14 8-17", table.concat(read, " "))
+            assert.is_true(plugin.chapters_fetched["One_8"])
+            assert.is_nil(plugin.chapters_fetched["One_5"])
+        end)
+
+        it("has its entity index helpers before the first scan", function()
+            local M = dofile("xray.koplugin/xray_fetch.lua")
+            for _, name in ipairs({ "rebuildEntityIndex", "findEntityFast", "indexNewEntity" }) do
+                assert.are.equal("function", type(M[name]))
+            end
+        end)
+
+        it("does not call a chapter scanned when saving it failed, and frees the scanner", function()
+            local merge = plugin.mergeSequentialChapterDelta
+            local fetch_module = require("xray_fetch")
+            local module_merge = fetch_module.mergeSequentialChapterDelta
+            local broken = function() error("broken merge") end
+            plugin.mergeSequentialChapterDelta, fetch_module.mergeSequentialChapterDelta = broken, broken
+            plugin.autoLoadCache = function() end
+            pcall(run_scan, nil) -- its own assertions expect a success
+            plugin.mergeSequentialChapterDelta, fetch_module.mergeSequentialChapterDelta = merge, module_merge
+            assert.is_nil(plugin.chapters_fetched["Chapter 1_5"])
+            assert.is_true(plugin._chapter_scan_failed["Chapter 1_5"])
+            assert.is_false(plugin.is_sequential_scan_active)
+        end)
+
         it("saves only the terms of a terms scan, and does not call the chapter scanned", function()
             local sent, relations = run_scan({ terms = true })
             assert.truthy(sent[1]:find("new_terms", 1, true))

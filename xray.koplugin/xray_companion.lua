@@ -17,6 +17,8 @@ local Gedcom = require(plugin_path .. "xray_gedcom")
 
 local M = {}
 
+M.SUPERSEDED = "superseded"
+
 local function t(self, key, fallback)
     if self.loc and self.loc.t then
         local val = self.loc:t(key)
@@ -215,11 +217,16 @@ function M:saveCompanionSettings(patch)
     return true
 end
 
+-- Overridden by xray_companion_progress.lua while its window is open.
+function M:noteSyncStep()
+end
+
 function M:toggleCompanionAutoPull()
     local enabled = not self:companionAutoPullEnabled()
     self:saveCompanionSettings({ companion_pull_auto = enabled })
     if enabled then
         self:startCompanionPolling()
+        if self.forceCompanionSync then self:forceCompanionSync() end
     else
         self:stopCompanionPolling()
     end
@@ -421,6 +428,9 @@ function M:pullCompanionUpdates(opts)
         if type(data.edits) == "table" and self.receiveCompanionEdits then
             local ran, taken, reason = pcall(self.receiveCompanionEdits, self, data.edits, slug, opts)
             if not ran then return finish(false, taken) end
+            if data.sync_requested == true and #data.edits == 0 and not opts.no_snapshot then
+                self:scheduleCompanionSnapshot(nil, { force = true })
+            end
             return finish(taken, reason)
         end
         if type(data.ged) ~= "string" or data.ged == "" then
@@ -507,8 +517,8 @@ function M:buildCompanionManifest(ctx)
     }
 end
 
-function M:exportCompanionZip()
-    local ged_path, err, _, ctx = self:exportSeriesGedcom()
+function M:exportCompanionZip(opts)
+    local ged_path, err, _, ctx = self:exportSeriesGedcom(opts)
     if not ged_path then return nil, err end
     local sidecar_path = RichFields.sidecarPathForGedcom(ged_path)
     local ged = readFile(ged_path)
@@ -594,28 +604,43 @@ local function companionSubprocess()
     return nil
 end
 
-function M:httpRequestAsync(method, url, body, token, callback)
+-- One request at a time; the others wait in line. A newer request of the same `kind` takes
+-- the place of the one waiting. Every callback is called exactly once: a sender that never
+-- hears back would block all later syncs.
+function M:httpRequestAsync(method, url, body, token, callback, kind)
     callback = callback or function() end
     method = method or "GET"
     if self._companion_http_busy then
-        self._companion_http_queue = {
+        local waiting = self._companion_http_queue or {}
+        self._companion_http_queue = waiting
+        local request = {
             method = method,
             url = url,
             body = body,
             token = token,
             callback = callback,
+            kind = kind,
         }
+        for i, other in ipairs(waiting) do
+            if kind and other.kind == kind then
+                waiting[i] = request
+                pcall(other.callback, nil, M.SUPERSEDED)
+                return
+            end
+        end
+        table.insert(waiting, request)
         return
     end
     self._companion_http_busy = true
 
     local function finish(code, response)
         self._companion_http_busy = false
-        local queued = self._companion_http_queue
-        self._companion_http_queue = nil
         pcall(callback, code, response)
-        if queued and not self.destroyed then
-            self:httpRequestAsync(queued.method, queued.url, queued.body, queued.token, queued.callback)
+        -- The callback may have started the next request itself.
+        if self._companion_http_busy or self.destroyed then return end
+        local queued = self._companion_http_queue and table.remove(self._companion_http_queue, 1)
+        if queued then
+            self:httpRequestAsync(queued.method, queued.url, queued.body, queued.token, queued.callback, queued.kind)
         end
     end
 
@@ -728,11 +753,12 @@ function M:httpRequestAsync(method, url, body, token, callback)
 end
 
 function M:httpGetJsonAsync(url, token, callback)
-    return self:httpRequestAsync("GET", url, nil, token, callback)
+    return self:httpRequestAsync("GET", url, nil, token, callback, "pull")
 end
 
 function M:httpPostJsonAsync(url, payload, token, callback)
-    return self:httpRequestAsync("POST", url, json.encode(payload or {}), token, callback)
+    payload = payload or {}
+    return self:httpRequestAsync("POST", url, json.encode(payload), token, callback, payload.mode)
 end
 
 local function cache_path_for(book_path)
@@ -1059,6 +1085,7 @@ function M:buildCompanionSnapshotPayload(graph, ctx, store)
     payload.vis_sig = M.companionVisibilitySignature(snap)
     -- Read together with the graph: this snapshot contains the edits up to here.
     payload.applied_edits = self.appliedCompanionEdits and self:appliedCompanionEdits(ctx.slug) or nil
+    payload.failed_edits = self.failedCompanionEdits and self:failedCompanionEdits(ctx.slug) or nil
     return payload, snap
 end
 
@@ -1127,6 +1154,7 @@ function M:restoreCompanionPublish()
         return false
     end
     self._companion_has_snapshot = true
+    self._companion_snapshot_at = { book_index = saved.book_index, chapter_index = saved.chapter_index }
     self._companion_last = {
         book_index = saved.book_index,
         chapter_index = saved.chapter_index,
@@ -1155,14 +1183,12 @@ function M:companionNeedsSnapshot(ctx)
     if not self._companion_has_snapshot or not prev then
         return true
     end
-    -- A new book always needs a fresh snapshot. Chapter-only navigation within
-    -- the same book does not: the graph data hasn't changed, so a full GEDCOM
-    -- + sidecar POST on every page turn would be wasteful. Use the lightweight
-    -- position sync instead (see syncCompanionPosition).
-    if tonumber(prev.book_index) ~= tonumber(ctx.book_index) then
-        return true
-    end
-    return false
+    -- A snapshot holds what is visible at one chapter. In another chapter, forward or
+    -- back, the website needs another one, even when the graph itself did not change.
+    -- _companion_last follows every page; only this says what the server really has.
+    local sent = self._companion_snapshot_at or prev
+    return tonumber(sent.book_index) ~= tonumber(ctx.book_index)
+        or tonumber(sent.chapter_index) ~= tonumber(ctx.chapter_index)
 end
 
 function M:syncCompanionPosition(ctx, callback)
@@ -1192,6 +1218,10 @@ function M:syncCompanionPosition(ctx, callback)
         if code == 409 then
             self:scheduleCompanionSnapshot()
             if callback then callback(false, "need_snapshot") end
+            return
+        end
+        if response == M.SUPERSEDED then -- a newer position is already on its way
+            if callback then callback(false, response) end
             return
         end
         if code ~= 200 then
@@ -1274,7 +1304,10 @@ function M:syncCompanionNow(opts)
             data_sig = data_sig,
             vis_sig = vis_sig,
         }
-        local plan = M.companionSyncPlan(self._companion_last, now)
+        local prev, sent = {}, self._companion_snapshot_at
+        for k, v in pairs(self._companion_last or {}) do prev[k] = v end
+        if sent then prev.book_index, prev.chapter_index = sent.book_index, sent.chapter_index end
+        local plan = M.companionSyncPlan(prev, now)
         if plan == "skip" then
             finish_sync(true, "unchanged")
             return
@@ -1289,6 +1322,9 @@ function M:syncCompanionNow(opts)
         payload.snapshot_pending = false
 
         local url = cfg.url:gsub("/+$", "") .. "/api/live/sync"
+        local people = 0
+        for _ in pairs(snap.people or {}) do people = people + 1 end
+        self:noteSyncStep("send", { people = people, chapter = ctx.chapter_index, book = ctx.book_index })
         self:httpPostJsonAsync(url, payload, cfg.token, function(code, response)
             if self.destroyed then
                 finish_sync(false, "destroyed")
@@ -1315,7 +1351,11 @@ function M:syncCompanionNow(opts)
                 data_sig = data_sig,
                 vis_sig = payload.vis_sig or vis_sig,
             }
+            self._companion_snapshot_at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index }
             self:rememberCompanionPublish(ctx, data_sig, payload.vis_sig or vis_sig)
+            if payload.failed_edits and self.forgetFailedCompanionEdits then
+                self:forgetFailedCompanionEdits(ctx.slug, payload.applied_edits)
+            end
             if self.noticeCompanionEdits then self:noticeCompanionEdits(response) end
             finish_sync(true, "snapshot")
         end)
@@ -1430,6 +1470,7 @@ function M:scheduleCompanionSnapshot(on_done, opts)
 
     local function send_snapshot()
         if self.destroyed or self._companion_snapshot_gen ~= gen then return end
+        self:noteSyncStep("prepare")
         UIManager:scheduleIn(0.05, function()
             if self.destroyed or self._companion_snapshot_gen ~= gen then return end
             local ran, sync_err = pcall(function()
@@ -1452,6 +1493,7 @@ function M:scheduleCompanionSnapshot(on_done, opts)
         if self.destroyed or self._companion_snapshot_gen ~= gen then return end
         -- The graph rebuild reads cache files. A scan can finish while the
         -- cooperative cache write is still replacing those files.
+        self:noteSyncStep("graph")
         self:afterCompanionCachesSaved(function()
             if self.destroyed or self._companion_snapshot_gen ~= gen then return end
             local graph = self:ensureCompanionGraph()

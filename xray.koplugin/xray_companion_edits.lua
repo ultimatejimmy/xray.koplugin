@@ -285,7 +285,15 @@ function M:appliedCompanionEdits(slug)
     return tonumber(entry.applied_edits) or 0
 end
 
--- Returns how many edits were new to this device.
+local function failure_reason(graph, edit)
+    local ids = edit.kind == "relation" and { edit.me, edit.other } or { edit.person }
+    for _, id in ipairs(ids) do
+        if not graph.people[bare(id)] then return "missing_person" end
+    end
+    return "refused"
+end
+
+-- Returns how many edits were new to this device, and how many of those did not work.
 function M:applyCompanionEdits(edits, slug)
     local last = self:appliedCompanionEdits(slug)
     local fresh = {}
@@ -300,14 +308,21 @@ function M:applyCompanionEdits(edits, slug)
     local lang = self.loc and self.loc.getLanguage and self.loc:getLanguage() or "en"
     local at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, language = lang }
     local sheet_changed, names_changed = false, false
+    local failed = {}
     for _, edit in ipairs(fresh) do
         local ok, done, person, old_name, values, order = pcall(function()
             if edit.kind == "person" then return apply_person(store, graph, edit, at) end
             if edit.kind == "relation" then return apply_relation(store, graph, edit) end
             if edit.kind == "delete" then return delete_person(self, store, graph, bare(edit.person)) end
         end)
+        -- Removing what is already gone is no failure. Anything else goes back to the website,
+        -- which keeps the edit and shows it: acknowledging it silently would lose it.
+        local gone = edit.kind == "delete" or (edit.kind == "relation" and edit.action ~= "add")
         if not ok then
             logger.warn("XRay companion edit failed:", tostring(edit.id), tostring(done))
+        end
+        if not ok or (not done and not gone) then
+            table.insert(failed, { id = tonumber(edit.id), reason = not ok and "error" or failure_reason(graph, edit) })
         elseif edit.kind == "person" and done and person then
             local shown, changed, renamed = pcall(function()
                 return self:applyEditToSheet(person.id, old_name, values, order)
@@ -324,6 +339,10 @@ function M:applyCompanionEdits(edits, slug)
     self._series_graph = graph
     local state, entry = self:liveSyncEntry(slug)
     entry.applied_edits = last
+    if #failed > 0 then
+        entry.failed_edits = type(entry.failed_edits) == "table" and entry.failed_edits or {}
+        for _, item in ipairs(failed) do table.insert(entry.failed_edits, item) end
+    end
     entry.updated_at = os.time()
     state.series[slug] = entry
     self:saveLiveSyncState(state)
@@ -332,14 +351,33 @@ function M:applyCompanionEdits(edits, slug)
     end
     if self.onSeriesGraphRefreshed then pcall(self.onSeriesGraphRefreshed, self, "companion") end
     if self.refreshSeriesGraphUI then pcall(self.refreshSeriesGraphUI, self) end
-    return #fresh
+    return #fresh, #failed
+end
+
+-- Edits this device could not apply and the server has not heard about yet, nil when none.
+function M:failedCompanionEdits(slug)
+    local _, entry = self:liveSyncEntry(slug)
+    local failed = entry.failed_edits
+    return type(failed) == "table" and #failed > 0 and failed or nil
+end
+
+function M:forgetFailedCompanionEdits(slug, up_to)
+    local state, entry = self:liveSyncEntry(slug)
+    local kept = {}
+    for _, item in ipairs(entry.failed_edits or {}) do
+        if item.id > (tonumber(up_to) or 0) then table.insert(kept, item) end
+    end
+    entry.failed_edits = #kept > 0 and kept or nil
+    state.series[slug] = entry
+    self:saveLiveSyncState(state)
 end
 
 -- Take the edits in, then send a snapshot that contains them, which acknowledges them.
 function M:receiveCompanionEdits(edits, slug, opts)
     local count, err = self:applyCompanionEdits(edits, slug)
     if not count then return self:reportPullFailure(err, opts) end
-    if #edits > 0 and self.scheduleCompanionSnapshot then
+    if opts and opts.on_edits then opts.on_edits(count, err or 0) end
+    if #edits > 0 and self.scheduleCompanionSnapshot and not (opts and opts.no_snapshot) then
         self:scheduleCompanionSnapshot(nil, { force = true })
     end
     if opts and opts.feedback and not opts.silent then
@@ -358,7 +396,9 @@ end
 function M:noticeCompanionEdits(response)
     local ok, data = pcall(require("json").decode, response)
     local state = ok and type(data) == "table" and data.state
-    if type(state) ~= "table" or (tonumber(state.pending_edits) or 0) == 0 then return false end
+    if type(state) ~= "table" then return false end
+    local wanted = type(state.sync_requested_at) == "string" and state.sync_requested_at ~= ""
+    if (tonumber(state.pending_edits) or 0) == 0 and not wanted then return false end
     UIManager:scheduleIn(0, function()
         if not self.destroyed then self:pullCompanionUpdates({ silent = true }) end
     end)

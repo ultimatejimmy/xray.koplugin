@@ -106,7 +106,7 @@ describe("X-Ray Architecture Contract Spec", function()
                 "confirmDeleteTimelineEvent", "getTimelineButtons", "addTimelineButtons",
                 "getPromptEntries", "getReaderCorrections", "addIconRow", "applyButtonIcons",
                 "showChoiceCard",
-                "addCharacterGraphButtons", "showCharacterRelationships", "exportAndOpenCharacterMap",
+                "addCharacterGraphButtons", "showCharacterRelationships", "showCompanionAddress", "exportCompanionZipInBackground",
                 "syncSeriesGraphFromBook", "characterGraphSummary", "exportSeriesGedcom",
                 "importCharacterMapGedcom", "importGedcomFile", "mergeChapterDeltaRelations",
                 "rebuildSeriesGraphFromCaches", "cacheSliceForSeriesGraph",
@@ -267,7 +267,7 @@ describe("X-Ray Architecture Contract Spec", function()
 
             local expected_menu_methods = {
                 "getMenuCounts", "getSubMenuItems", "addToMainMenu",
-                "getSeriesMenuItems", "getCompanionSettingsMenuItems"
+                "getSeriesMenuItems", "getCompanionMenuItems"
             }
             for _, m in ipairs(expected_menu_methods) do
                 assert.is_not_nil(xray_menu_builder[m], "Missing method on xray_menu_builder: " .. m)
@@ -361,7 +361,7 @@ describe("X-Ray Architecture Contract Spec", function()
             end
             local xray_graph_ui = require("xray_graph_ui")
             for _, m in ipairs({
-                "addCharacterGraphButtons", "showCharacterRelationships", "exportAndOpenCharacterMap",
+                "addCharacterGraphButtons", "showCharacterRelationships", 
                 "syncSeriesGraphFromBook", "characterGraphSummary", "exportSeriesGedcom",
                 "importCharacterMapGedcom", "importGedcomFile", "mergeChapterDeltaRelations",
                 "rebuildSeriesGraphFromCaches", "cacheSliceForSeriesGraph",
@@ -397,9 +397,13 @@ describe("X-Ray Architecture Contract Spec", function()
                 "syncCompanionNow", "scheduleCompanionSync", "companionSyncPlan",
                 "ensureCompanionGraph", "buildCompanionSnapshotPayload",
                 "companionGraphMissingFriezes", "companionCacheSignature",
-                "companionGraphNeedsRebuild",
+                "companionGraphNeedsRebuild", "noteSyncStep",
             }) do
                 assert.is_true(xray_companion[m] ~= nil, "Missing xray_companion." .. m)
+            end
+            local xray_companion_progress = require("xray_companion_progress")
+            for _, m in ipairs({ "forceCompanionSync", "companionSyncText", "noteSyncStep" }) do
+                assert.is_true(xray_companion_progress[m] ~= nil, "Missing xray_companion_progress." .. m)
             end
             local xray_graph_analyze = require("xray_graph_analyze")
             for _, m in ipairs({
@@ -452,7 +456,7 @@ describe("X-Ray Architecture Contract Spec", function()
                 "onMemoryReclaim", "reclaimMemory", "isXRayForegroundOpen", "cancelBackgroundWork",
                 "onReaderReady", "onPageUpdate", "onDispatcherRegisterActions",
                 "addToMainMenu", "getSubMenuItems", "getMenuCounts",
-                "getSeriesMenuItems", "getCompanionSettingsMenuItems",
+                "getSeriesMenuItems", "getCompanionMenuItems",
                 "isAnthologyMode", "getCurrentStory", "resolveEntityStory", "ensureAnthologyDecision",
                 "detectBookTypeHeuristic", "getEffectiveBookType", "triggerBookTypeDetection",
                 "showUnitStyleCard", "showEntityStyleCard", "checkPrefetchHorizon",

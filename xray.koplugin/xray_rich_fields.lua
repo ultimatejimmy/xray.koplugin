@@ -82,7 +82,7 @@ local function merge_text(dst, field, value)
         dst[field] = value
         return true
     end
-    if field == "birth_date" and dst.birth_estimated and not is_estimated_date(value) then
+    if field == "birth_date" and dst.birth_estimated and not dst.birth_verified and not is_estimated_date(value) then
         dst[field] = value
         dst.birth_estimated = false
         return true
@@ -90,6 +90,14 @@ local function merge_text(dst, field, value)
     if field == "decisive_actions" or field == "opinions" then
         if not norm(dst[field]):find(norm(value), 1, true) then
             dst[field] = trim(dst[field] .. " " .. value)
+            return true
+        end
+    elseif field == "birth_date" or field == "death_date" then
+        -- Two dates: a longer one is only better when it says the same year more precisely.
+        local year = tostring(value):match("%d%d%d%d")
+        if not dst.birth_verified and #value > #dst[field] and year == tostring(dst[field]):match("%d%d%d%d")
+            and not is_estimated_date(value) then
+            dst[field] = value
             return true
         end
     elseif #value > #(dst[field] or "") then
@@ -252,7 +260,8 @@ function M.mergeCharacterRichFields(character, src, gate)
         changed = true
     end
     if M.mergeEvents(character, src.events, gate) > 0 then changed = true end
-    if src.age ~= nil and tostring(src.age) ~= "" then
+    -- A JSON null arrives as a function and must not be stored as text.
+    if (type(src.age) == "string" or type(src.age) == "number") and tostring(src.age) ~= "" then
         if merge_text(character, "age", tostring(src.age)) then changed = true end
     end
     if M.migrateOpinions(character) then changed = true end
@@ -957,46 +966,15 @@ function M.estimateBirthFromAge(character, year)
     return true
 end
 
-function M.fallbackBirthYear(character, year)
-    year = tonumber(year)
-    if type(character) ~= "table" or not year then return nil end
-    local age = tonumber(tostring(character.age or ""):match("(%d+)"))
-    if age and age > 0 then return year - age end
-    local blob = norm(table.concat({
-        character.role or "",
-        character.occupation or "",
-        character.description or "",
-        character.name or "",
-    }, " "))
-    if blob:find("enfant", 1, true) or blob:find("fils", 1, true) or blob:find("fille", 1, true)
-        or blob:find("jeune", 1, true) or blob:find("bebe", 1, true) or blob:find("nourrisson", 1, true) then
-        return year - 12
-    end
-    if blob:find("roi", 1, true) or blob:find("reine", 1, true) or blob:find("pape", 1, true)
-        or blob:find("comte", 1, true) or blob:find("duc", 1, true) or blob:find("eveque", 1, true) then
-        return year - 40
-    end
-    return year - 30
-end
-
-function M.estimateBirthFallback(character, year)
-    if type(character) ~= "table" or present(character.birth_date) then return false end
-    local birth_year = M.fallbackBirthYear(character, year)
-    if not birth_year then return false end
-    character.birth_date = "ABT " .. tostring(birth_year)
-    character.birth_estimated = true
-    return true
-end
-
 function M.buildBirthEstimatePrompt(people, context)
     context = context or {}
     local lines = {
-        "Estimate a birth year for each person in this historical novel.",
+        "Give a birth year for the people of this novel whose age can be worked out.",
         "Series: " .. tostring(context.series_name or ""),
         "Book: " .. tostring(context.book_title or ""),
         "Current story year if known: " .. tostring(context.year or "unknown"),
         "Use only the facts given here. If an age is stated, subtract it from the story year.",
-        "Otherwise estimate from role, generation, and the historical setting.",
+        "Leave out everyone else: never guess from a role, a title, or words such as 'son' and 'young'.",
         "Return only JSON: {\"people\":[{\"name\":\"...\",\"birth_date\":\"ABT 1280\",\"birth_estimated\":true,\"birth_place\":\"\"}]}",
         "People:",
     }
@@ -1139,17 +1117,7 @@ function M:estimateMissingBirths(opts)
                     M.mergeCharacterRichFields(character, hit)
                     filled = filled + 1
                     filled_people[#filled_people + 1] = character
-                elseif opts.fallback ~= false and M.estimateBirthFallback(character, year) then
-                    filled = filled + 1
-                    filled_people[#filled_people + 1] = character
                 end
-            end
-        end
-    elseif opts.fallback ~= false then
-        for _, character in ipairs(pending) do
-            if M.estimateBirthFallback(character, year) then
-                filled = filled + 1
-                filled_people[#filled_people + 1] = character
             end
         end
     end
@@ -1255,7 +1223,7 @@ function M.missingSheetFieldsNote(plugin, chapter_text)
         "MISSING SHEET FIELDS:",
         "- Return a character_profiles entry only for a person listed below, and only for the listed fields that THIS chapter supports.",
         "- Do not repeat a field that is already stored.",
-        "- If a listed person still has no birth date, estimate a year only when this chapter or the historical setting supports it. Mark it ABT YYYY.",
+        "- If a listed person still has no birth date, give a year only when this chapter states an age or a date. Mark it ABT YYYY.",
     }
     local listed = 0
     for _, character in ipairs((plugin and plugin.characters) or {}) do
@@ -1460,6 +1428,11 @@ function M.ageDisplayForCharacter(plugin, character)
     if in_chapter == "age_in_this_chapter" then in_chapter = "in this chapter" end
     if ctx and ctx.year and birth_year then
         local computed = ctx.year - birth_year
+        if computed < 0 or computed > 100 then return nil end
+        -- An age read in an earlier volume is out of date once the story has moved on.
+        if character.birth_verified and stated and math.abs(stated - computed) > 1 then
+            stated, under = nil, nil
+        end
         local when = M.formatNarrativeDate(ctx.narrative, loc) or tostring(ctx.year)
         local age
         if under and stated then

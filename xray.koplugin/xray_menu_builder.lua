@@ -110,15 +110,9 @@ function M:getSubMenuItems()
     })
 
     table.insert(items, {
-        text = _t(self, "menu_open_companion", "Open X-Ray Companion"),
+        text = _t(self, "menu_companion_settings", "X-Ray Companion"),
         keep_menu_open = true,
-        callback = function() self:exportAndOpenCharacterMap() end,
-    })
-
-    table.insert(items, {
-        text = _t(self, "menu_force_pull_companion", "Force pull updates from X-Ray Companion"),
-        keep_menu_open = true,
-        callback = function() self:pullCompanionUpdates({ feedback = true }) end,
+        sub_item_table_func = function() return self:getCompanionMenuItems() end,
         separator = true,
     })
 
@@ -259,11 +253,6 @@ function M:getSubMenuItems()
                         text = self.loc:t("menu_prefetch_horizon") or "Prefetch Horizon (Offline Readers)",
                         keep_menu_open = true,
                         callback = function() self:showPrefetchHorizonSettings() end,
-                    },
-                    {
-                        text = _t(self, "menu_companion_settings", "X-Ray Companion"),
-                        keep_menu_open = true,
-                        sub_item_table_func = function() return self:getCompanionSettingsMenuItems() end,
                     },
                 }
             },
@@ -599,6 +588,11 @@ function M:getSubMenuItems()
                 callback = function() self:showDeletedEntries() end,
             },
             {
+                text = _t(self, "companion_export_zip", "Export companion zip"),
+                keep_menu_open = true,
+                callback = function() self:exportCompanionZipInBackground() end,
+            },
+            {
                 text = self.loc:t("menu_clear_cache"),
                 keep_menu_open = true,
                 callback = function() self:clearCache() end,
@@ -641,10 +635,21 @@ end
 
 
 
-function M:getCompanionSettingsMenuItems()
+function M:getCompanionMenuItems()
     return {
         {
-            text = _t(self, "companion_auto_pull_menu", "Pull updates automatically"),
+            text = _t(self, "menu_open_companion", "Open X-Ray Companion"),
+            keep_menu_open = true,
+            callback = function() self:showCompanionAddress() end,
+        },
+        {
+            text = _t(self, "menu_force_sync_companion", "Force Sync with X-Ray Companion"),
+            keep_menu_open = true,
+            callback = function() self:forceCompanionSync() end,
+            separator = true,
+        },
+        {
+            text = _t(self, "companion_auto_sync_menu", "X-Ray Companion Automatic Sync"),
             checked_func = function() return self:companionAutoPullEnabled() end,
             callback = function() self:toggleCompanionAutoPull() end,
         },

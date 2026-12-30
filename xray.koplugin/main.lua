@@ -601,10 +601,19 @@ function XRayPlugin:log(msg)
     XRayLogger:log(msg)
 end
 
+-- Chapter pages belong to one layout: a new font, margin or rotation moves them all.
 function XRayPlugin:_getFlatToc()
-    if self._cached_toc then
+    local doc = self.ui and self.ui.document
+    local pages
+    if doc and doc.getPageCount then
+        local ok_count, count = pcall(function() return doc:getPageCount() end)
+        pages = ok_count and count or nil
+    end
+    if self._cached_toc and self._cached_toc_pages == pages then
         return self._cached_toc
     end
+    self._cached_toc = nil
+    self._cached_toc_pages = pages
     if not self.ui or not self.ui.document or not self.ui.document.getToc then
         return nil
     end
@@ -1270,6 +1279,43 @@ function XRayPlugin:chapterHasStoredRelations(chapter_idx)
     return false
 end
 
+-- Failed scans used to mark their chapter as scanned, so it was never tried again.
+-- Once per book, forget the marks of chapters that left no event in the timeline.
+function XRayPlugin:repairScanMarks(toc)
+    local data = self.book_data
+    if type(data) ~= "table" or data.scan_marks_checked or type(self.chapters_fetched) ~= "table" then return 0 end
+    if not self.narrativeChapterForTocIndex or not self.timeline then return 0 end
+    local with_event, has_events = {}, false
+    for _, ev in ipairs(self.timeline) do
+        if ev.source ~= "series_prior" and tonumber(ev.chapter_index) then
+            with_event[tonumber(ev.chapter_index)] = true
+            has_events = true
+        end
+    end
+    if not has_events then return 0 end
+    local empty_titles = {}
+    for index, ch in ipairs(toc or {}) do
+        local number = self:narrativeChapterForTocIndex(index)
+        if ch.title and number and not with_event[number]
+            and not self:isNonNarrativeChapter(ch.title)
+            and not (self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, index)) then
+            empty_titles[ch.title] = true
+        end
+    end
+    local count = 0
+    for key in pairs(self.chapters_fetched) do
+        local title = tostring(key):match("^(.*)_%-?%d+$")
+        if title and empty_titles[title] then
+            self.chapters_fetched[key] = nil
+            count = count + 1
+        end
+    end
+    data.chapters_fetched = self.chapters_fetched
+    data.scan_marks_checked = true
+    self:log("XRayPlugin: " .. count .. " chapters marked as scanned without any result will be scanned again.")
+    return count
+end
+
 function XRayPlugin:checkPrefetchHorizon()
     if self.destroyed or not self.ui or not self.ui.document then return end
     if self.is_sequential_scan_active then return end
@@ -1286,6 +1332,8 @@ function XRayPlugin:checkPrefetchHorizon()
 
     local toc = self:_getFlatToc()
     if not toc or #toc == 0 then return end
+
+    pcall(function() self:repairScanMarks(toc) end)
 
     local ChapterAnalyzer = require(plugin_path .. "xray_chapteranalyzer")
     local total_pages = self.ui and self.ui.document and self.ui.document.getPageCount and self.ui.document:getPageCount() or 0
@@ -1326,6 +1374,7 @@ function XRayPlugin:checkPrefetchHorizon()
         end
         ch.toc_index = ch.toc_index or index
         local unique_id = (ch.title or ("Chapter " .. tostring(index))) .. "_" .. tostring(ch.page)
+        if self._chapter_scan_failed and self._chapter_scan_failed[unique_id] then return false end
         self.chapters_fetched = self.chapters_fetched or {}
         local already = self.chapters_fetched[unique_id]
         if not already and self.timeline then
@@ -1368,9 +1417,15 @@ function XRayPlugin:checkPrefetchHorizon()
     -- Current chapter: only queue if already fetched (companion repair), never auto-scan.
     queue_chapter(expanded_toc[cur_chap_idx], cur_chap_idx, true)  -- repair_only=true
 
-    local end_idx = math.min(#expanded_toc, cur_chap_idx + horizon)
-    for i = cur_chap_idx + 1, end_idx do
+    -- Part titles and front matter hold no text to scan: they do not use up the horizon.
+    local ahead = 0
+    for i = cur_chap_idx + 1, #expanded_toc do
+        if ahead >= horizon then break end
         local ch = expanded_toc[i]
+        if not (self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or ""))
+            and not (self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, i)) then
+            ahead = ahead + 1
+        end
         -- In anthology mode, do not prefetch across stories into unrelated narratives
         if is_anthology and cur_story and ch and ch.page and cur_story.end_page and ch.page > cur_story.end_page then
             break
@@ -1478,6 +1533,7 @@ end
 
 function XRayPlugin:onDocumentRerendered()
     if self.destroyed then return end
+    self._cached_toc = nil
     self._box_cache_sig = nil
     self._entity_box_cache_sig = nil
     self.last_pageno = self.getCurrentPage and self:getCurrentPage() or self.last_pageno

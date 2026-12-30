@@ -127,6 +127,50 @@ function M.nameKey(name)
     return (M.foldApostrophes(name):lower():gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
 end
 
+-- Kings and popes: "louis" and "ix" for "Louis IX de France", nil for a name without a number.
+-- "Saint Louis" is Louis IX, whatever other King Louis the story is about.
+local SAINT_NUMERALS = { louis = "ix" }
+local function regnal(name)
+    local words = {}
+    for word in M.nameKey(name):gmatch("[^%s,%(%)]+") do table.insert(words, word) end
+    if (words[1] == "saint" or words[1] == "st") and words[2] then return words[2], SAINT_NUMERALS[words[2]] end
+    for i = 2, #words do
+        local number = words[i] == "ier" and "i" or words[i]
+        if number:match("^[ivx]+$") then return words[i - 1], number end
+    end
+    return nil
+end
+
+-- True when two names cannot be one person: Louis IX and Louis X, Édouard II and Édouard III.
+function M.isOtherNumber(a, b)
+    local given_a, number_a = regnal(a)
+    local given_b, number_b = regnal(b)
+    return given_a ~= nil and given_a == given_b and number_a ~= nil and number_b ~= nil and number_a ~= number_b
+end
+
+-- pairs() in a fixed order, numbers by value ("4:9" before "4:10"). Plain pairs() may give
+-- another order each time, and the first quote or label found is often the one that is kept.
+function M.sortedPairs(t)
+    local keys, rank = {}, {}
+    for key in pairs(t or {}) do
+        keys[#keys + 1] = key
+        rank[key] = tostring(key):gsub("%d+", function(n) return ("0"):rep(8 - #n) .. n end)
+    end
+    table.sort(keys, function(a, b)
+        if rank[a] ~= rank[b] then return rank[a] < rank[b] end
+        return tostring(a) < tostring(b)
+    end)
+    local i = 0
+    return function()
+        while true do
+            i = i + 1
+            local key = keys[i]
+            if key == nil then return nil end
+            if t[key] ~= nil then return key, t[key] end -- skip what the loop removed
+        end
+    end
+end
+
 -- `text` written with each apostrophe; just `text` when it has none.
 function M.apostropheVariants(text)
     local straight = M.foldApostrophes(text)

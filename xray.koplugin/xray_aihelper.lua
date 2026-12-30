@@ -472,6 +472,24 @@ function AIHelper:kinshipRulesInstruction()
         "- A marriage links only the two spouses (FAM spouse). Never make a wife's parents, brothers, or sisters the blood relatives of her husband, or a husband's those of his wife. Spouses are never siblings.",
         "- Return only the parent the text states. Do not add that parent's spouse as the other parent unless the text says so: a child may come from another marriage or from outside marriage.",
         "- If you cannot tell whether a link is by blood or by marriage, do not return a FAM link.",
+        "- Engaged, betrothed, promised, or lovers is NOT spouse. Return kind=ASSO with that exact role until the text says they are married.",
+        "- A companion, friend, brother-in-arms, vassal, godfather, or predecessor of someone's father is not a relative of that person. Read whose father, son, or uncle the sentence speaks about before naming the two people.",
+        "- Use the kinship word the text uses. Never turn a cousin into an uncle, a nephew into a son, or a grandson into a son. 'Descendant' and 'ancestor' are not parent or child.",
+        self:nameIdentityInstruction(),
+    }, "\n")
+end
+
+-- Kept in English for every language, next to the kinship rules: the two mistakes come together.
+function AIHelper:nameIdentityInstruction()
+    return table.concat({
+        "WHO IS WHO (CRITICAL, CHECK BEFORE EVERY ALIAS AND EVERY RELATION):",
+        "- The number after a ruler's name is part of the identity. Louis VI, Louis VIII, Louis IX, and Louis X are four people. Édouard II and Édouard III are two people. Never list one of them as an alias of another.",
+        "- An epithet can name a different person from the ruler of the moment: 'Saint Louis' is Louis IX, never Louis X. A dead ancestor who is only remembered or invoked is not the living person of the same name.",
+        "- Titles and bare given names pass from one person to the next: 'le roi', 'le roi Louis', 'Monseigneur', 'le comte de Poitiers', 'Madame Jeanne'. Decide from the date, the generation, and the sentence who holds it here. Do not store such a title as an alias when several known people could bear it.",
+        "- Parents, children, and spouses belong to one person only. Before writing a FAM link, compare it with that person's known birth date, parents, and spouse. If it does not fit, the name means somebody else: find the right person or skip the link.",
+        "- A parent is at least 12 years older than the child, and a grandparent at least 25 years older. If the known birth dates say otherwise, the link or the person is wrong. Skip it.",
+        "- In `from` and `to`, write the full name exactly as the known list spells it. Never write a bare given name or a title there.",
+        "- If you still hesitate between two people, leave the link and the alias out. A missing link can be added later. A wrong one spreads to the whole family.",
     }, "\n")
 end
 
@@ -3473,7 +3491,7 @@ function AIHelper:chapterDeltaRelationsInstruction(batch)
         "- Example ASSO: {\"kind\":\"ASSO\",\"type\":\"asso\",\"from\":\"Adam\",\"to\":\"Philippe\",\"from_role\":\"Chambellan\",\"to_role\":\"Maître\",\"between\":\"\",\"note\":\"\",\"quote\":\"\"}",
         "- Example FAM mutual: {\"kind\":\"FAM\",\"type\":\"spouse\",\"from\":\"Name A\",\"to\":\"Name B\",\"from_role\":\"\",\"to_role\":\"\",\"between\":\"married\",\"note\":\"\",\"quote\":\"\"}",
         "- Write one relation object per pair. Do not emit the reverse link as a second object.",
-        "- Include a short quote from this chapter when the text supports the link.",
+        "- Every relation needs a quote copied word for word from this chapter.",
         "- Skip uncertain guesses. Other links are welcome only when they are real and evidenced. If this chapter establishes no relationship, return an empty relations array.",
         "- NAME DISAMBIGUATION: The manifest lists known characters with Age, Born, Role, and Aliases. If a name could match more than one known person, do NOT assume it is the same person. Check age, birth date, role, and existing relationships. If uncertain, do not create the link.",
         "- AGE & LOGIC CHECK: Before creating any FAM link, verify the relationship is logically possible given ages and known facts (e.g. a 35-year-old cannot be the father of a 60-year-old). If ages make a link impossible, skip it.",
@@ -3515,8 +3533,9 @@ function AIHelper:chapterDeltaRichFieldsInstruction(batch)
         "RICHER CHARACTER AND CHAPTER FIELDS:",
         "- For NEW characters, state updates, and already-known people who appear in this chapter, also fill any of these fields established by THIS chapter text: gender, occupation, physical_traits, mental_traits, opinions (general views the character holds: political, emotional, moral, social, or other), decisive_actions, first_mention, quotes (important spoken phrases), birth {date, place, estimated}, death {date, place}, age (only if the text states it), events [{type, date, place, note, quote}].",
         "- If THIS chapter states a birth date or a precise age, record it. Search the chapter text for that fact even when it is only mentioned in passing.",
-        "- If a person who appears in this chapter still has no birth date, estimate a year from stated age, generation, role, and the historical setting of THIS book. Mark birth.estimated true and write the date as ABT YYYY. Do not invent an exact day.",
-        "- Do not invent traits, quotes, or ages that the chapter does not support. Estimated birth years are required so sheets are not left empty.",
+        "- When the chapter states an age, compute the birth year from the story date, mark birth.estimated true, and write it as ABT YYYY. Without a stated age or date, leave birth empty: never guess it from a role, a title, or words such as 'son' and 'young'.",
+        "- Never change a birth date the manifest already gives, except through `corrections`.",
+        "- Do not invent traits, quotes, or ages that the chapter does not support. An empty field is better than an invented one.",
         "- Add character_profiles only for people listed under MISSING SHEET FIELDS, and only for the missing fields this chapter supports. Do not repeat fields already stored.",
         "- For every new or updated location, add lat, lon, accuracy_km, approximate, wikipedia_title, and wikipedia_url when the place is real or can be placed approximately. Use decimal coordinates. If the exact spot is unknown but the area is clear, set approximate true and accuracy_km to the likely radius in kilometres. If it cannot be placed, omit coordinates.",
         "- Always return timeline_event with date or date_label, place, start, end, span_label, location, note, source_quote, 3 to 7 moments [{at, label, summary, place, characters}], and travels [{from, to, characters, label, summary}] for movements between places in this chapter.",
@@ -3532,6 +3551,31 @@ function AIHelper:chapterDeltaRichFieldsInstruction(batch)
     }, "\n")
 end
 
+-- What counts as proof, and how to report a mistake in the notes. English for every language.
+function AIHelper:evidenceAndCorrectionsInstruction(batch)
+    local scope = batch and "each chapter object in this batch" or "this chapter JSON object"
+    return table.concat({
+        "PROOF (CHECKED BY A PROGRAM):",
+        "- Every relation needs `quote`, every new character needs `evidence`, and every correction needs `quote`. Copy 5 to 30 consecutive words of the chapter EXACTLY as printed, in the language of the book. Never translate, shorten, or reword them. This is the only exception to the output language rule.",
+        "- A program looks each quote up in the chapter text and throws the item away when it is not there. Choose the passage that shows the link itself, not just the two names.",
+        "- Return a link only when the passage makes it certain who both people are. Do not return a link that merely seems likely.",
+        "",
+        "CORRECTIONS TO THE NOTES:",
+        "- The known entities and KNOWN LINKS come from earlier scans and can contain mistakes. When THIS chapter proves that one of them was wrong all along, report it in `corrections`. Do not quietly contradict it elsewhere in the answer.",
+        "- A mistake is not a development of the story. A marriage, a death, a new title, a revealed secret, or a broken friendship is a change: use state updates and relations for it, never a correction.",
+        "- A note this chapter does not mention is not wrong. Notes can come from other chapters.",
+        "- Types:",
+        '  {"type":"remove_link","link":"parent|spouse|sibling|other","from":"","to":"","rela":"","quote":"","reason":""} : these two are not linked that way. For parent, `from` is the parent. For other, copy the known text into `rela`. Give the right link in `relations`. A known link marked NO PROOF FOUND may be removed with an empty quote when this chapter does not support it.',
+        '  {"type":"remove_alias","name":"","alias":"","belongs_to":"","quote":"","reason":""} : the sheet of `name` also holds somebody else\'s name. Put the person it belongs to in `belongs_to`, and in new_characters if unknown.',
+        '  {"type":"same_person","name":"","other":"","quote":"","reason":""} : two sheets describe one person. `name` is the sheet to keep. Similar names are not proof.',
+        '  {"type":"not_a_person","name":"","quote":"","reason":""} : the sheet describes a thing, a place, or nobody.',
+        '  {"type":"fix_fact","name":"","field":"birth_date|death_date|gender|occupation","value":"","quote":"","reason":""} : dates as YYYY, YYYY-MM-DD, or ABT YYYY.',
+        "- Example: the notes say `Anna Reed | parent | Tom Reed`, and the chapter says \"Tom, her younger brother, was waiting\". Return remove_link parent Anna Reed to Tom Reed with that quote, and the sibling link in `relations`.",
+        "- Names in `name`, `other`, `from`, and `to` must be spelled as in the notes. Never correct what is marked as the reader's correction.",
+        "- If in doubt, correct nothing. Add a `corrections` array to " .. scope .. ", empty when there is nothing to correct.",
+    }, "\n")
+end
+
 local function chapter_stable_instructions(helper, batch)
     return table.concat({
         helper:getTargetLanguageMandate(),
@@ -3540,6 +3584,7 @@ local function chapter_stable_instructions(helper, batch)
         helper:relationLanguageInstruction(),
         helper:chapterDeltaRichFieldsInstruction(batch),
         helper:chapterDeltaSpoilerFreeInstruction(batch),
+        helper:evidenceAndCorrectionsInstruction(batch),
     }, "\n\n")
 end
 
@@ -3655,6 +3700,7 @@ function AIHelper:buildCompanionRepairPrompt(title, author, chapter_title, manif
         "KNOWN NAMES:",
         manifest_text or "None",
         want_relations and self:chapterDeltaRelationsInstruction(false) or "",
+        want_relations and self:evidenceAndCorrectionsInstruction(false) or "",
         want_frieze and table.concat({
             "FRIEZE:",
             "- Return timeline_event as an object with chapter, event, date or date_label, place, start, end, moments, and travels.",

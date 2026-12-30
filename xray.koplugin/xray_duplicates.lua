@@ -557,7 +557,8 @@ function M:filterValidDuplicatePairs(list, pairs)
 
     for _, pair in ipairs(pairs) do
         local p_item, s_item, cross_story = self:resolveDuplicatePair(candidates, pair, current_story)
-        if p_item and s_item and not self:isPairRejected(p_item, s_item) then
+        if p_item and s_item and not self:isPairRejected(p_item, s_item)
+            and not utils.isOtherNumber(p_item.name, s_item.name) then
             local r_key = tostring(p_item) .. "<->" .. tostring(s_item)
             local r_key_rev = tostring(s_item) .. "<->" .. tostring(p_item)
             if not seen_resolved[r_key] and not seen_resolved[r_key_rev] then
@@ -976,7 +977,7 @@ function M:findLocalDuplicates(list, list_name)
                         end
                     end
                 end
-                if match then
+                if match and not utils.isOtherNumber(a.name, b.name) then
                     local key = tostring(i) .. "|" .. tostring(j)
                     if not seen[key] then
                         seen[key] = true

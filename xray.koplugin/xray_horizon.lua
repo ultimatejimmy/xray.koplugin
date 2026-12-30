@@ -516,6 +516,53 @@ function M:migrateChapterNumbering()
     return true
 end
 
+-- Automatic scans used to file relations under the chapter's place in the table of
+-- contents, which hid them until a few chapters later. The chapter summaries kept the
+-- right number and share the page, so they tell which chapter a relation came from.
+function M:repairGraphChapterGates(graph, book_index)
+    book_index = tonumber(book_index)
+    if type(graph) ~= "table" or not book_index then return 0 end
+    graph.chapter_gates_repaired = graph.chapter_gates_repaired or {}
+    if graph.chapter_gates_repaired[tostring(book_index)] then return 0 end
+    local map = self:narrativeChapterMap()
+    if not map or not next(map.by_toc) then return 0 end
+    local number_at = {}
+    for key, narrative in pairs(graph.chapter_narratives or {}) do
+        local book, number = tostring(key):match("^(%d+):(%-?%d+)$")
+        local page = type(narrative) == "table" and tonumber(narrative.page)
+        if page and tonumber(book) == book_index then
+            -- Two chapters on one page prove nothing.
+            number_at[page] = number_at[page] == nil and tonumber(number) or false
+        end
+    end
+    local count, seen = 0, {}
+    local function walk(node)
+        if seen[node] then return end
+        seen[node] = true
+        local stored = tonumber(node.chapter_index)
+        if stored and tonumber(node.book_index) == book_index then
+            local number = number_at[tonumber(node.page_hint) or false]
+            if number and number ~= stored and map.by_toc[stored] == number then
+                node.chapter_index = number
+                count = count + 1
+            end
+        end
+        for _, child in pairs(node) do
+            if type(child) == "table" then walk(child) end
+        end
+    end
+    walk(graph)
+    graph.chapter_gates_repaired[tostring(book_index)] = true
+    if self.getSeriesGraphStore and graph.series_slug then
+        local store = self:getSeriesGraphStore()
+        if store and store.save then pcall(function() store:save(graph.series_slug, graph) end) end
+    end
+    if self.log then
+        self:log("XRayPlugin: " .. count .. " relation gates moved back to their own chapter.")
+    end
+    return count
+end
+
 function M:migrateGraphChapterNumbering(graph, book_index)
     if type(graph) ~= "table" then return false end
     book_index = tonumber(book_index)
