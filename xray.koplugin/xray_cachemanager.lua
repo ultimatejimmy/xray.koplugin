@@ -483,11 +483,7 @@ function CacheManager:saveToLibrary(book_path, data)
         self:writeContentStamp(cache_file, data)
     end
     PriorCopies.clean(lfs, cache_file, mark)
-    -- A copy as text, once a day: what "Restore an earlier version" offers
-    local meta = VolumeStore.meta(book_path)
-    if VolumeStore.hasAnalysis(data) and (not meta or os.time() - meta.saved_at > 24 * 3600) then
-        self:scheduleVolumeSave(book_path, data)
-    end
+    -- No copy as text beside it: the library keeps its own, of the last two days it was used (Store:dailyCopy)
     return true
 end
 
