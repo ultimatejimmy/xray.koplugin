@@ -8,13 +8,14 @@
     the data for that reason, and so that the reader can look at it and undo it.
 
     return { version = 1, list = { {
-        kind = "link" | "alias" | "fact" | "merge" | "delete" | "refused" | "different",
+        kind = "link" | "alias" | "fact" | "merge" | "delete" | "refused" | "different" | "quiet" | "said",
         link = "parent" | "spouse" | "sibling" | "other",  from, to, from_id, to_id, rela
         name, alias, belongs_to                             -- alias of `name` that is somebody else's
         name, field, value, old                             -- a corrected fact
         name, other                                         -- merge: one person had two sheets
         name, other                                         -- different: the reader said they are two
         name, sign, text, field, value                      -- refused: a proposal of "Fix with AI" the reader declined
+        name, field, other, had_alias                       -- quiet, said: words of the reader, see xray_reader_words.lua
         quote, reason, book_index, chapter_index, at,
         pending = true,   -- found in a chapter the reader has not reached: not applied yet
         undone = true,    -- the reader disagreed: never applied, nor made again
@@ -74,6 +75,14 @@ function M.save(slug, list)
     local ok = os.rename(tmp, path) and true or false
     if ok then loaded[path] = { list = list, stamp = lfs and lfs.attributes and lfs.attributes(path, "modification") } end
     return ok
+end
+
+-- A name the reader took away from a person is no longer an alias of that person
+local function as_alias(entry)
+    if entry.kind == "quiet" and entry.had_alias and entry.field == "person" then
+        return { kind = "alias", name = entry.other, alias = entry.name }
+    end
+    return entry
 end
 
 local function active(entry)
@@ -149,7 +158,8 @@ end
 function M.applyToPeople(list, people)
     local by_name
     for _, entry in ipairs(list or {}) do
-        if active(entry) and entry.kind ~= "link" then
+        entry = as_alias(entry)
+        if active(entry) and (entry.kind == "alias" or entry.kind == "fact") then
             if not by_name then
                 by_name = {}
                 for _, person in pairs(people or {}) do
@@ -198,6 +208,7 @@ function M.applyToGraph(list, graph, store)
     if type(graph) ~= "table" or type(graph.people) ~= "table" or #(list or {}) == 0 then return end
     M.applyToPeople(list, graph.people)
     for _, entry in ipairs(list) do
+        entry = as_alias(entry)
         if active(entry) and entry.kind == "link" then
             local function person(id, name)
                 return graph.people[id] and id or (store:findPersonByName(graph, name) or {}).id

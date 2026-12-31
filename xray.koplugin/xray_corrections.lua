@@ -544,7 +544,7 @@ function M:showCorrections()
     local list = Store.load(ctx.slug)
     for i = #list, 1, -1 do
         local entry = list[i]
-        if not (entry.pending or entry.undone or entry.lifted or entry.kind == "refused" or entry.kind == "different") then
+        if not (entry.pending or entry.undone or entry.lifted or entry.kind == "refused" or entry.kind == "different" or entry.kind == "quiet" or entry.kind == "said") then
             table.insert(items, { text = self:describeCorrection(entry), callback = function() self:showCorrection(entry) end })
         end
     end

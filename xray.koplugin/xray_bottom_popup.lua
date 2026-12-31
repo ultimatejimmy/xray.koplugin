@@ -555,6 +555,12 @@ function XRayBottomPopup:_buildContent()
         })
     end
 
+    if plugin and sheet_kind ~= "timeline" then
+        local word = require(plugin_path .. "xray_reader_words").button(plugin, self.source_entity or e, sheet_kind, self.list_opts,
+            function() UIManager:close(self) end)
+        if word then table.insert(raw_button_defs, { secondary = true, label = word.label, cb = word.callback }) end
+    end
+
     -- C. Find Mentions button
     if mentions_enabled and not e.is_timeline and not e.is_conversion then
         table.insert(raw_button_defs, {

@@ -1706,6 +1706,34 @@ msgstr "Vocabulaire"
 msgid "term_category_lore"
 msgstr "Histoire et traditions"
 
+# en-hash: bdedd1f0d098139f70ac5a62f9d7c41f
+msgid "underline_word_stop"
+msgstr "Ne plus souligner « %s »"
+
+# en-hash: 6f682f09adaf14ea71e9adc4a306e88b
+msgid "underline_word_stop_done"
+msgstr "« %s » ne sera plus souligné dans cette série. Cette fiche permet de revenir en arrière."
+
+# en-hash: 5efac801cc88c2268436baa63859daec
+msgid "underline_word_add"
+msgstr "Souligner « %s »"
+
+# en-hash: 5ca55d2da16d9d89494c6420c9850bce
+msgid "underline_word_add_done"
+msgstr "« %s » est maintenant souligné et ouvre cette fiche."
+
+# en-hash: 83516a466cd4306872b5d64a6bfb13de
+msgid "underline_word_shared"
+msgstr "« %s » peut aussi désigner autre chose. Seul cet endroit ouvrira cette fiche."
+
+# en-hash: 8fe0aa82f58177ca1ebad718f5420fa8
+msgid "underline_word_again"
+msgstr "Souligner à nouveau « %s »"
+
+# en-hash: 2d7f4b78c1313b923542a3c0b8a37335
+msgid "underline_word_again_done"
+msgstr "« %s » est à nouveau souligné."
+
 # en-hash: 1ece1b0fde3b6f7fa9adb44752554985
 msgid "label_in_passage"
 msgstr "DANS CE PASSAGE"

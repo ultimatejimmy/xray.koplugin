@@ -1027,6 +1027,11 @@ function M:addEntryButtons(rows, entity, opts)
         if button then table.insert(icons, button) end
     end
     self:addIconRow(rows, icons)
+    local word = require(plugin_path .. "xray_reader_words").button(self, entity, nil, opts, function()
+        if self.active_details_dialog then UIManager:close(self.active_details_dialog) end
+        self.active_details_dialog = nil
+    end)
+    if word and #rows > 0 then table.insert(rows, #rows, { { text = word.label, callback = word.callback } }) end
 end
 
 function M:addIconRow(rows, icons)

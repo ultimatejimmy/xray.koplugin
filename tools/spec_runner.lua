@@ -208,6 +208,7 @@ local specs = {
     "spec/xray_ai_wait_spec.lua",
     "spec/xray_old_units_spec.lua",
     "spec/xray_term_category_spec.lua",
+    "spec/xray_reader_words_spec.lua",
     "spec/xray_menu_guard_spec.lua",
     "spec/xray_graph_analyze_spec.lua",
     "spec/xray_series_scan_spec.lua",

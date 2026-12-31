@@ -13,6 +13,7 @@ local AIHelper = require(plugin_path .. "xray_aihelper")
 local utils = require(plugin_path .. "xray_utils")
 local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
 local Corrections = require(plugin_path .. "xray_correction_store")
+local ReaderWords = require(plugin_path .. "xray_reader_words")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local VolumeStore = require(plugin_path .. "xray_volume_store")
 local PriorCopies = require(plugin_path .. "xray_prior_copies")
@@ -351,6 +352,7 @@ end
 
 local function applyReferenceFacts(data)
     Corrections.applyToPeople(Corrections.load(data.series_slug), data.characters)
+    ReaderWords.applyToBook(data)
     local index = ReferenceFacts.forSeries(data.series_slug)
     if not index then return end
     ReferenceFacts.apply(index, data.characters)

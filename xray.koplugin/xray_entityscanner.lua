@@ -23,6 +23,7 @@ local Widget = require("ui/widget/widget")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local XRayLogger = require(plugin_path .. "xray_logger")
 local xray_utils = require(plugin_path .. "xray_utils")
+local ReaderWords = require(plugin_path .. "xray_reader_words")
 local xray_theme = require(plugin_path .. "xray_theme")
 local conductor = require(plugin_path .. "xray_conductor")
 
@@ -2093,6 +2094,7 @@ function M:_resolveEntityHighlightBoxes(forced_page)
                 for _, m in ipairs(by_page[pg] or {}) do table.insert(matches_to_resolve, m) end
             end
         end
+        matches_to_resolve = ReaderWords.filter(self, matches_to_resolve)
         if #matches_to_resolve == 0 and self.entity_xp_matches and #self.entity_xp_matches > 0 then
             -- A page with no underline is normal. Walking every xpointer here
             -- blocked the page turn. Hash changes already schedule a sliced rebuild.
@@ -2106,7 +2108,7 @@ function M:_resolveEntityHighlightBoxes(forced_page)
             return
         end
     else
-        matches_to_resolve = self.entity_xp_matches
+        matches_to_resolve = ReaderWords.filter(self, self.entity_xp_matches)
     end
 
     local groups = {}
@@ -2663,6 +2665,24 @@ function M:dropEntityUnderlines(entity, category)
     end
     UIManager:setDirty(nil, "ui")
     return true
+end
+
+-- One name taken away from an entry: its other names stay underlined. `word` as made by key_of
+function M:dropWordUnderlines(word, entity_name, group, key_of)
+    if not self.entity_xp_matches then return end
+    local kinds = group == "person" and { character = true, historical_figure = true } or { [group] = true }
+    local kept = {}
+    for _, match in ipairs(self.entity_xp_matches) do
+        if not (kinds[match.category] and match.entity_name == entity_name and key_of(match.matched_text) == word) then table.insert(kept, match) end
+    end
+    self.entity_xp_matches = kept
+    self:_rebuildEntityPageBuckets(true)
+    local sidecar = self.ui and self.ui.document and DocSettings:getSidecarDir(self.ui.document.file)
+    if sidecar then
+        local settings = self.ai_helper and self.ai_helper.settings or {}
+        self:saveEntityCache(sidecar, kept, nil, _getEntitySettingsSignature(self, settings))
+        self._entity_cache_sig = nil -- read the saved file again next time
+    end
 end
 
 function M:clearEntityUnderlines()

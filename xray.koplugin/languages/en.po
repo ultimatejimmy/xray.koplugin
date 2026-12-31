@@ -1298,6 +1298,27 @@ msgstr "Vocabulary"
 msgid "term_category_lore"
 msgstr "History and traditions"
 
+msgid "underline_word_stop"
+msgstr "Do not underline “%s”"
+
+msgid "underline_word_stop_done"
+msgstr "“%s” is no longer underlined in this series. This sheet can bring it back."
+
+msgid "underline_word_add"
+msgstr "Underline “%s”"
+
+msgid "underline_word_add_done"
+msgstr "“%s” is now underlined and opens this sheet."
+
+msgid "underline_word_shared"
+msgstr "“%s” can also mean something else. Only this place will open this sheet."
+
+msgid "underline_word_again"
+msgstr "Underline “%s” again"
+
+msgid "underline_word_again_done"
+msgstr "“%s” is underlined again."
+
 msgid "label_in_passage"
 msgstr "IN THIS PASSAGE"
 

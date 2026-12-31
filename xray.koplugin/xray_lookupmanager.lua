@@ -4,6 +4,7 @@ local UIManager = require("ui/uimanager")
 local InfoMessage = require("ui/widget/infomessage")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
+local ReaderWords = require(plugin_path .. "xray_reader_words")
 
 -- Minimum score to consider a match "high confidence" and skip the re-lookup prompt.
 -- Scores 100 (exact) and 95 (alias exact) are above this; 50/40/30 are below.
@@ -515,6 +516,7 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
             match_opts.pos1           = pos1
             match_opts.score          = match.score
         end
+        if (match.score or 100) >= 95 then ReaderWords.ensure(self.plugin, text, match.item, match.item_type) end
         self:showResult(match.item, match.item_type, match_opts)
 
     elseif #all > 0 then
@@ -547,6 +549,8 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
                         if captured_type == "character" and self.plugin and self.plugin.saveMentionBinding then
                             self.plugin:saveMentionBinding(text, captured_item, opts)
                         end
+                        -- What the reader chose stays underlined, without the AI
+                        ReaderWords.choose(self.plugin, text, captured_item, captured_type, opts)
                         self:showResult(captured_item, captured_type, opts)
                     end,
                 }

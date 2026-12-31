@@ -807,6 +807,7 @@ function M:_processSingleWordResult(result, text, book_text, current_page, quiet
                 pcall(function() self:scheduleCompanionSync() end)
             end
             item = entry
+            require(plugin_path .. "xray_reader_words").choose(self, text, item, item_type, { page = current_page, no_search = true })
 
             -- Update entity underlines for the newly fetched entity if feature is enabled
             local settings = self.ai_helper and self.ai_helper.settings or {}
@@ -823,7 +824,7 @@ function M:_processSingleWordResult(result, text, book_text, current_page, quiet
         if quietly then
             _chapterScanToast(_locText(self, "lookup_ready", "“%s” is ready: tap the word to open its sheet."):format(_truncateSafe(item.name, 30)), 5)
         else
-            self.lookup_manager:showResult(item, item_type)
+            self.lookup_manager:showResult(item, item_type, { lookup_text = text, page = current_page })
         end
     else
         local err = result.error_message or self.loc:t("entity_not_found", safe_text:sub(1, 20))
