@@ -466,6 +466,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
   "new_terms": [
     {
       "name": "اسم المصطلح",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "التعريف الأولي عند أول ذكر.",
       "page": 99,
@@ -581,6 +582,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
       "new_terms": [
         {
           "name": "اسم المصطلح",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "التعريف الأولي عند الذكر الأول.",
           "page": 99,

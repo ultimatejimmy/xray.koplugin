@@ -464,6 +464,7 @@ ZAHTEVANI JSON FORMAT:
   "new_terms": [
     {
       "name": "Naziv pojma",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Početna definicija pri prvom pominjanju.",
       "page": 99,
@@ -579,6 +580,7 @@ ZAHTEVANI JSON FORMAT:
       "new_terms": [
         {
           "name": "Naziv termina",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Početna definicija pri prvom pominjanju.",
           "page": 99,

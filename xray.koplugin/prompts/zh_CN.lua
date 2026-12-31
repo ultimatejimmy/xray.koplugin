@@ -464,6 +464,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
   "new_terms": [
     {
       "name": "术语名称",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "首次提及时的初步定义。",
       "page": 99,
@@ -579,6 +580,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
       "new_terms": [
         {
           "name": "术语名称",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "首次提及时的初步定义。",
           "page": 99,

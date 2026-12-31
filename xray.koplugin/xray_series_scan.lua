@@ -284,6 +284,11 @@ end
 function M:gedcomCoverageForBook(graph, book_index)
     book_index = tonumber(book_index)
     if type(graph) ~= "table" or not book_index then return nil end
+    -- The mark of an imported tree stands for chapters nobody read on this device. Once this book is
+    -- analysed here, its own record says what is done: the mark would hide chapters whose data was lost.
+    for _, narrative in pairs(graph.chapter_narratives or {}) do
+        if tonumber(narrative.book_index) == book_index then return nil end
+    end
     local cov = graph.gedcom_coverage
     if type(cov) == "table" and tonumber(cov.book_index) == book_index then
         return tonumber(cov.through_chapter)

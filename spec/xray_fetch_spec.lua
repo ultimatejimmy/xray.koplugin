@@ -693,7 +693,7 @@ describe("xray_fetch", function()
             assert.is_true(cancelled)
         end)
 
-        it("shows a Cancel button that terminates the lookup child", function()
+        it("shows no panel, and stops the lookup child when another request takes over", function()
             local UIManager = require("ui/uimanager")
             local old_schedule = UIManager.scheduleIn
             local scheduled = {}
@@ -717,10 +717,10 @@ describe("xray_fetch", function()
 
             local ok, err = pcall(function()
                 plugin:fetchSingleWord("TestTerm", 1, 2)
-                assert.are.equal("ButtonDialog", plugin._active_ai_dialog.type)
+                assert.is_nil(plugin._active_ai_dialog)
                 table.remove(scheduled, 1)()
                 table.remove(scheduled, 1)()
-                plugin._active_ai_dialog.args.buttons[1][1].callback()
+                plugin._active_ai_cancel("replaced")
                 assert.are.equal(1001, cancelled_pid)
                 assert.is_nil(plugin._active_ai_dialog)
                 assert.is_nil(plugin._active_ai_cancel)
@@ -756,7 +756,7 @@ describe("xray_fetch", function()
 
             local ok, err = pcall(function()
                 plugin:fetchSingleWord("TestTerm", 1, 2)
-                plugin._active_ai_dialog.args.buttons[1][1].callback()
+                plugin._active_ai_cancel("replaced")
                 while #scheduled > 0 do
                     table.remove(scheduled, 1)()
                 end
@@ -776,21 +776,54 @@ describe("xray_fetch", function()
             assert.is_nil(err)
         end)
 
-        it("ensures progress dialog has modal = true", function()
+        it("lets the reader go on: the sheet opens where they asked, a notice says it elsewhere", function()
             local UIManager = require("ui/uimanager")
-            local old_schedule = UIManager.scheduleIn
-            UIManager.scheduleIn = function(self, delay, cb) end
-
-            plugin.ui.getCurrentPage = function() return 1 end
-            plugin.ai_helper = {
-                hasApiKey = function() return true end,
+            local old_schedule, old_show, old_stack = UIManager.scheduleIn, UIManager.show, UIManager._window_stack
+            local scheduled, shown, sheets, asked, page = {}, {}, {}, {}, 1
+            UIManager.scheduleIn = function(_, _, callback) table.insert(scheduled, callback) end
+            UIManager.show = function(_, widget) table.insert(shown, tostring((widget.args or widget).text)) end
+            UIManager._window_stack = { { widget = { name = "reader" } } }
+            plugin.ui.getCurrentPage = function() return page end
+            plugin.chapter_analyzer = {
+                getDetailedChapterSamples = function() return {}, {} end,
+                getEndPageForCurrentPage = function(_, _, at) return at end,
+                getTextFromPageRange = function(_, _, _, to) return "text of page " .. to end,
             }
-            plugin:fetchSingleWord("TestTerm", 1, 2)
-            assert.is_not_nil(plugin._active_ai_dialog)
-            assert.are.equal("ButtonDialog", plugin._active_ai_dialog.type)
-            assert.is_true(plugin._active_ai_dialog.args.modal)
-            plugin:cancelActiveAIRequest("Test cleanup")
-            UIManager.scheduleIn = old_schedule
+            local answer
+            plugin.ai_helper = {
+                hasApiKey = function() return true end, cancelAsyncChild = function() return true end,
+                lookupSingleWordAsync = function(_, text, context)
+                    table.insert(asked, text .. " " .. context.book_text:match("text of page %d"))
+                    return 1000 + #asked
+                end,
+                checkAsyncResult = function() return answer end,
+            }
+            plugin.lookup_manager = { showResult = function(_, item) table.insert(sheets, item.name) end }
+            plugin.cache_manager = { asyncSaveCache = function() end, loadCache = function() return {} end }
+            local function run(count) for _ = 1, count do local task = table.remove(scheduled, 1) if task then task() end end end
+            local function reply(name) answer = { is_valid = true, type = "location", item = { name = name, description = "A town." } } end
+            local ok, err = pcall(function()
+                plugin:fetchSingleWord("Brest")
+                plugin:fetchSingleWord("Brest") -- tapped twice
+                run(3)
+                page = 2
+                plugin:fetchSingleWord("Dinan") -- a second word waits, and keeps its own page
+                assert.are.same({ "Brest text of page 1" }, asked)
+                reply("Brest")
+                run(1)
+                assert.are.same({}, sheets) -- the page was turned
+                assert.truthy(shown[#shown]:find("Brest", 1, true))
+                answer = nil
+                run(4)
+                assert.are.same({ "Brest text of page 1", "Dinan text of page 2" }, asked)
+                reply("Dinan")
+                run(3)
+                assert.are.same({ "Dinan" }, sheets)
+                assert.is_nil(plugin._word_lookup)
+                assert.is_nil(plugin._active_ai_cancel)
+            end)
+            UIManager.scheduleIn, UIManager.show, UIManager._window_stack = old_schedule, old_show, old_stack
+            if not ok then error(err, 0) end
         end)
 
         it("resolves current page via ui.paging or ui.document when ui.getCurrentPage is nil", function()
@@ -810,7 +843,7 @@ describe("xray_fetch", function()
             end)
             assert.is_true(ok)
             assert.is_nil(err)
-            assert.is_not_nil(plugin._active_ai_dialog)
+            assert.is_not_nil(plugin._active_ai_cancel)
             plugin:cancelActiveAIRequest("Test cleanup")
             UIManager.scheduleIn = old_schedule
         end)

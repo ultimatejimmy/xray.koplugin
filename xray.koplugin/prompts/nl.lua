@@ -466,6 +466,7 @@ VEREIST JSON-FORMAAT:
   "new_terms": [
     {
       "name": "Termnaam",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Initiële definitie bij eerste vermelding.",
       "page": 99,
@@ -581,6 +582,7 @@ VEREIST JSON-FORMAT:
       "new_terms": [
         {
           "name": "Termnaam",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Aanvankelijke definitie bij eerste vermelding.",
           "page": 99,

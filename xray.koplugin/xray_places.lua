@@ -606,8 +606,10 @@ function M:showPlaceOnMap(location)
     local InfoMessage = require("ui/widget/infomessage")
     local function tell(text) UIManager:show(InfoMessage:new{ text = text, timeout = 5 }) end
     if not M.alreadyResolved(location) then
-        self:locateRealPlaces({ only = location })
-        if not M.alreadyResolved(location) then return end -- the lookup has said why
+        self:locateRealPlacesInBackground({ only = location }, function()
+            if M.alreadyResolved(location) then self:showPlaceOnMap(location) end -- else the lookup has said why
+        end)
+        return
     end
     local cfg = self:companionSettings()
     local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
@@ -642,6 +644,36 @@ function M:showPlaceOnMap(location)
         }
         UIManager:show(dialog)
     end, "show_place")
+end
+
+-- Asked by the reader: the pages can be turned while the AI answers. `after()` when it is over.
+function M:locateRealPlacesInBackground(opts, after)
+    opts = opts or {}
+    local UIManager = require("ui/uimanager")
+    local ai = self.ai_helper
+    if not ai or not ai.askInBackground then
+        self:locateRealPlaces(opts)
+        if after then after() end
+        return
+    end
+    if self._locating_places then return end
+    self._locating_places = true
+    local file = require("datastorage"):getSettingsDir() .. "/xray/places_answer.json"
+    opts.ask = function(prompt)
+        return ai:askInBackground(prompt, file, coroutine.yield, function() return self.destroyed end)
+    end
+    local thread = coroutine.create(function() self:locateRealPlaces(opts) end)
+    local function step()
+        local ok, err = coroutine.resume(thread)
+        if ok and coroutine.status(thread) ~= "dead" then
+            UIManager:scheduleIn(0.5, step)
+            return
+        end
+        self._locating_places = nil
+        if not ok and self.log then self:log("XRayPlugin: places not located: " .. tostring(err)) end
+        if after and not self.destroyed then after() end
+    end
+    step()
 end
 
 function M:locateRealPlaces(opts)
@@ -713,7 +745,15 @@ function M:locateRealPlaces(opts)
             batch[#batch + 1] = pending[i]
         end
         local prompt = M.buildLocatePrompt(batch, context)
-        local result, err = self.ai_helper:executeUnifiedRequest(prompt)
+        local result, err
+        if opts.ask then
+            local code
+            result, code, err = opts.ask(prompt)
+            if self.destroyed then return found, checked end
+            err = err or code
+        else
+            result, err = self.ai_helper:executeUnifiedRequest(prompt)
+        end
         if not result then
             if progress then UIManager:close(progress) end
             if not opts.silent then

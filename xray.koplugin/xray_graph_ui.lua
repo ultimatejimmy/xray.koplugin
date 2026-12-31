@@ -1455,11 +1455,18 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
         return
     end
 
+    -- The words of the link the reader has reached, as everywhere else
+    local shown = {}
+    if store.linkText then
+        shown.rela, shown.to_role = store:linkText(graph, asso, ctx)
+        shown.from_role = asso.from_role and shown.rela
+    end
+
     local function openField(field, label, hint)
         local dlg
         dlg = InputDialog:new{
             title = label,
-            input = tostring(asso[field] or ""),
+            input = tostring(shown[field] or asso[field] or ""),
             input_hint = hint,
             buttons = {{
                 { text = t(self, "cancel", "Cancel"), callback = function() UIManager:close(dlg) end },
@@ -1483,9 +1490,9 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
         self.active_graph_menu = nil
         self:showRelationshipTypeDialog(character, person, other, graph, ctx, store, opts, row)
     end })
-    table.insert(items, { text = t(self, "graph_edit_rela", "Relation: %s"):format(asso.rela or ""), callback = function() openField("rela", t(self, "graph_edit_rela", "Relation"), "spouse, parent, child, sibling…") end })
-    table.insert(items, { text = t(self, "graph_edit_from_role", "From role: %s"):format(asso.from_role or ""), callback = function() openField("from_role", t(self, "graph_edit_from_role", "From role"), "wife, son, daughter…") end })
-    table.insert(items, { text = t(self, "graph_edit_to_role", "To role: %s"):format(asso.to_role or ""), callback = function() openField("to_role", t(self, "graph_edit_to_role", "To role"), "husband, mother…") end })
+    table.insert(items, { text = t(self, "graph_edit_rela", "Relation: %s"):format(shown.rela or asso.rela or ""), callback = function() openField("rela", t(self, "graph_edit_rela", "Relation"), "spouse, parent, child, sibling…") end })
+    table.insert(items, { text = t(self, "graph_edit_from_role", "From role: %s"):format(shown.from_role or asso.from_role or ""), callback = function() openField("from_role", t(self, "graph_edit_from_role", "From role"), "wife, son, daughter…") end })
+    table.insert(items, { text = t(self, "graph_edit_to_role", "To role: %s"):format(shown.to_role or asso.to_role or ""), callback = function() openField("to_role", t(self, "graph_edit_to_role", "To role"), "husband, mother…") end })
     table.insert(items, { text = t(self, "graph_edit_between", "Between label: %s"):format(asso.between_label or ""), callback = function() openField("between_label", t(self, "graph_edit_between", "Between label"), "siblings, cousins…") end })
     table.insert(items, { text = t(self, "graph_edit_note", "Note: %s"):format(asso.note or ""), callback = function() openField("note", t(self, "graph_edit_note", "Note"), "optional note") end })
     table.insert(items, { text = t(self, "graph_edit_quote", "Quote: %s"):format(asso.quote or ""), callback = function() openField("quote", t(self, "graph_edit_quote", "Quote"), "source quote") end })

@@ -180,7 +180,8 @@ end
 -- of them who was named in full in this chapter, else the one it nearly always means in the book
 -- so far, else nobody. Somebody named once, and not again for pages, was only mentioned in
 -- passing. A name that goes on being used from page to page still means the same person.
--- `bearers`: the entries that can be called so here. Returns one of them, or nil.
+-- `bearers`: the entries that can be called so here. Returns one of them or nil, whether it was named
+-- in this chapter, and how many times each was named in full so far (nil: the text was not searched).
 function M:personBehindName(text, page, start_xp, bearers)
     page = tonumber(page)
     if type(self.entity_xp_matches) ~= "table" or not page then return nil end
@@ -220,7 +221,7 @@ function M:personBehindName(text, page, start_xp, bearers)
             if at - last_use > LULL then break end
             if used[at] then last_use = at end
         end
-        if here[nearest.entry] > 1 or last_use == page then return nearest.entry end
+        if here[nearest.entry] > 1 or last_use == page then return nearest.entry, true, counts end
     end
     local best, second = nil, 0
     for _, entry in ipairs(bearers) do
@@ -233,7 +234,7 @@ function M:personBehindName(text, page, start_xp, bearers)
             end
         end
     end
-    return best and counts[best] >= DOMINANT * math.max(1, second) and best or nil
+    return best and counts[best] >= DOMINANT * math.max(1, second) and best or nil, false, counts
 end
 
 -- Who is named on the page being read: { "@I1@", ... } in reading order, empty when nobody is, or

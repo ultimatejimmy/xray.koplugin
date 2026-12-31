@@ -232,6 +232,21 @@ end
 
 -- `opts.passage`: the text the words were selected in, when it is not the page being read but the
 -- description on the sheet of `opts.sheet`.
+-- The passage says who or what it is; a little of the story around it is enough
+local LOOKUP_SAMPLES = 12000
+local LOOKUP_POLL = 0.5
+
+-- What the reader looks at: the widget on top, notices left out
+local function _widgetInFront()
+    local stack = UIManager._window_stack
+    for i = type(stack) == "table" and #stack or 0, 1, -1 do
+        local widget = stack[i].widget
+        if widget and not widget.toast and not widget.invisible then return widget end
+    end
+end
+
+-- The AI answers while the reader goes on reading. The sheet opens if they are still where they
+-- asked; elsewhere a notice says it is ready. A second word waits for the first.
 function M:fetchSingleWord(text, pos0, pos1, opts)
     opts = opts or {}
     if type(text) == "table" then
@@ -243,11 +258,24 @@ function M:fetchSingleWord(text, pos0, pos1, opts)
         if self.destroyed or not self.ui or not self.ui.document then return end
         if self.applyLanguageLogic then pcall(function() self:applyLanguageLogic() end) end
 
+        if self._word_lookup then
+            self._word_lookups = self._word_lookups or {}
+            local known = self._word_lookup == text
+            for _, waiting in ipairs(self._word_lookups) do known = known or waiting.text == text end
+            if not known then
+                local later = { at_page = _getCurrentPage(self) }
+                for k, v in pairs(opts) do later[k] = v end
+                table.insert(self._word_lookups, { text = text, pos0 = pos0, pos1 = pos1, opts = later })
+            end
+            _chapterScanToast(_locText(self, "lookup_started", "Looking for “%s”… You can go on reading."):format(_truncateSafe(text, 30)), 3)
+            return
+        end
+
         if self._active_ai_cancel or (self.ai_helper and self.ai_helper._async_child_pid) then
             self:cancelActiveAIRequest("Previous AI request replaced by single word lookup")
         end
         
-        local current_page = _getCurrentPage(self)
+        local current_page = opts.at_page or _getCurrentPage(self)
         local total_pages = (type(self.ui.document.getPageCount) == "function" and self.ui.document:getPageCount()) or 1
         local reading_percent = math.floor((current_page / math.max(1, total_pages)) * 100)
         local spoiler_setting = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting or "spoiler_free"
@@ -273,11 +301,21 @@ function M:fetchSingleWord(text, pos0, pos1, opts)
             return
         end
 
-        local ButtonDialog = require("ui/widget/buttondialog")
         local request_pid
         local result_file
         local is_cancelled = false
-        local progress_msg
+        local in_front = _widgetInFront()
+        self._word_lookup = text
+        local function finished()
+            if self._word_lookup ~= text then return end
+            self._word_lookup = nil
+            local waiting = self._word_lookups and table.remove(self._word_lookups, 1)
+            if waiting and not self.destroyed then
+                UIManager:scheduleIn(0.5, function()
+                    if not self.destroyed then self:fetchSingleWord(waiting.text, waiting.pos0, waiting.pos1, waiting.opts) end
+                end)
+            end
+        end
         local function cancelLookup(reason, notify_user)
             if is_cancelled then return end
             is_cancelled = true
@@ -285,29 +323,15 @@ function M:fetchSingleWord(text, pos0, pos1, opts)
                 self.ai_helper:cancelAsyncChild(request_pid)
             end
             if result_file then pcall(function() os.remove(result_file) end) end
-            if progress_msg then UIManager:close(progress_msg) end
-            if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
             if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
+            finished()
             self:log("XRayPlugin: " .. (reason or "Single word lookup cancelled"))
             if notify_user then
                 UIManager:show(InfoMessage:new{ text = notify_user, timeout = 5 })
             end
         end
-        local lookup_sub = text .. "\n\n" .. (self.loc:t("fetching_wait") or "This may take a moment.\nTap Cancel to stop.")
-        progress_msg = ButtonDialog:new{
-            modal = true,
-            title = self.loc:t("looking_up_msg", _truncateSafe(text, 30)) .. "\n\n" .. lookup_sub,
-            text = lookup_sub,
-            tap_close_callback = function() cancelLookup("Single word lookup cancelled by user") end,
-            buttons = {{{
-                text = self.loc:t("cancel") or "Cancel",
-                is_enter_default = true,
-                callback = function() cancelLookup("Single word lookup cancelled by user") end,
-            }}},
-        }
-        self._active_ai_dialog = progress_msg
         self._active_ai_cancel = cancelLookup
-        UIManager:show(progress_msg)
+        _chapterScanToast(_locText(self, "lookup_started", "Looking for “%s”… You can go on reading."):format(_truncateSafe(text, 30)), 3)
         UIManager:forceRePaint()
 
         -- First tick: just let the dialog fully render, then yield back to event loop.
@@ -332,7 +356,7 @@ function M:fetchSingleWord(text, pos0, pos1, opts)
 
             -- 1. Distributed chapter samples (Start/Mid/End of each chapter up to current)
             local samples, chapter_titles = self.chapter_analyzer:getDetailedChapterSamples(
-                self.ui, 100, 60000, limit_percent == 100, nil, nil, current_page, current_story)
+                self.ui, 100, LOOKUP_SAMPLES, limit_percent == 100, nil, nil, current_page, current_story)
             
             -- 2. Immediate book text (Previous and Current page for maximum context relevance)
             local end_page = self.chapter_analyzer:getEndPageForCurrentPage(self.ui, current_page)
@@ -425,9 +449,8 @@ function M:fetchSingleWord(text, pos0, pos1, opts)
             local pid, err_code, err_msg = self.ai_helper:lookupSingleWordAsync(text, context, result_file)
             request_pid = pid
             if not request_pid then
-                if progress_msg then UIManager:close(progress_msg) end
-                if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
                 if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
+                finished()
                 self:log("XRayPlugin: Failed to start async lookup: " .. tostring(err_msg or err_code))
                 local ButtonDialog = require("ui/widget/buttondialog")
                 local title, text_msg = utils:getFriendlyError(err_code or "error_api", err_msg or "Failed to start background process", self.loc)
@@ -458,7 +481,7 @@ function M:fetchSingleWord(text, pos0, pos1, opts)
                 local data, p_err_code, p_err_msg = self.ai_helper:checkAsyncResult(result_file, request_pid)
                 if data == nil then
                     if not self:isRequestTimedOut(request_started_at, request_timeout) then
-                        UIManager:scheduleIn(2, poll)
+                        UIManager:scheduleIn(LOOKUP_POLL, poll)
                     else
                         cancelLookup("Single word lookup timed out")
                         local ButtonDialog = require("ui/widget/buttondialog")
@@ -473,9 +496,8 @@ function M:fetchSingleWord(text, pos0, pos1, opts)
                         UIManager:show(err_dlg)
                     end
                 elseif data == false then
-                    if progress_msg then UIManager:close(progress_msg) end
-                    if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
                     if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
+                    finished()
                     self:log("XRayPlugin: Single word lookup failed: " .. tostring(p_err_msg))
                     local ButtonDialog = require("ui/widget/buttondialog")
                     local title, text_msg = utils:getFriendlyError(p_err_code, p_err_msg, self.loc)
@@ -488,29 +510,22 @@ function M:fetchSingleWord(text, pos0, pos1, opts)
                     }
                     UIManager:show(err_dlg)
                 else
-                    if progress_msg then
-                        UIManager:scheduleIn(0.1, function()
-                            UIManager:close(progress_msg)
-                            if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
-                            if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
-                            if not is_cancelled then
-                                if type(data) == "table" then data.passage = passage end
-                                self:_processSingleWordResult(data, text, book_text, current_page)
-                            end
-                        end)
-                    elseif not is_cancelled then
-                        if type(data) == "table" then data.passage = passage end
-                        self:_processSingleWordResult(data, text, book_text, current_page)
-                    end
+                    if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
+                    if type(data) == "table" then data.passage = passage end
+                    local still_there = _widgetInFront() == in_front and _getCurrentPage(self) == current_page
+                    local ok, err = pcall(self._processSingleWordResult, self, data, text, book_text, current_page, not still_there)
+                    finished()
+                    if not ok then error(err, 0) end
                 end
             end
-            UIManager:scheduleIn(2, poll)
+            UIManager:scheduleIn(LOOKUP_POLL, poll)
             end) -- end inner scheduleIn(0.3)
         end) -- end outer scheduleIn(0.3)
     end)
 end
 
-function M:_processSingleWordResult(result, text, book_text, current_page)
+-- `quietly`: the reader is doing something else, a notice is enough
+function M:_processSingleWordResult(result, text, book_text, current_page, quietly)
     if self.destroyed or not self.ui or not self.ui.document then return end
     local safe_text = type(text) == "string" and text or tostring(text or "")
     if type(result) ~= "table" then
@@ -805,7 +820,11 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
         end
         
         -- Always show result if it's valid, even if it didn't merge into a target_list
-        self.lookup_manager:showResult(item, item_type)
+        if quietly then
+            _chapterScanToast(_locText(self, "lookup_ready", "“%s” is ready: tap the word to open its sheet."):format(_truncateSafe(item.name, 30)), 5)
+        else
+            self.lookup_manager:showResult(item, item_type)
+        end
     else
         local err = result.error_message or self.loc:t("entity_not_found", safe_text:sub(1, 20))
         UIManager:show(InfoMessage:new{ text = err, timeout = 5 })
@@ -2193,7 +2212,8 @@ function M:runPostFetchDuplicateCheck(title, author, reading_percent, is_silent,
             local result_file = settings_xray_dir .. "/dupe_res_" .. list_name .. "_" .. unique_id .. ".json"
 
             self:log("XRayPlugin: Starting async duplicate check for " .. list_name)
-            local pid = self.ai_helper:findDuplicatesAsync(title, author, list, entity_label, reading_percent, result_file, scope_story_id, self.differentPairs and self:differentPairs())
+            local pid = self.ai_helper:findDuplicatesAsync(title, author, list, entity_label, reading_percent, result_file, scope_story_id, self.differentPairs and self:differentPairs(),
+                self.uncheckedNames and self:uncheckedNames(list, list_name))
             if not pid then
                 self:log("XRayPlugin: Failed to start async duplicate check for " .. list_name)
                 slot_done()
@@ -4676,6 +4696,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     seedBaselineStateIfMissing(existing, true)
                     forgetEarlierScan(existing)
                     existing.states = existing.states or {}
+                    existing.category = existing.category or t.category
                     local desc = t.description or t.definition or existing.description or existing.definition
                     table.insert(existing.states, {
                         chapter_index = chapter_idx,
@@ -4714,6 +4735,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         table.insert(self.terms, {
                             id = t.id or makeId("term", t.name),
                             name = t.name,
+                            category = type(t.category) == "string" and t.category ~= "" and t.category or nil,
                             definition = full_desc,
                             description = full_desc,
                             story_id = ch_story_id,

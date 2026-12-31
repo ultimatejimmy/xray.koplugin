@@ -2261,6 +2261,7 @@ function M:showTermDetails(term, opts)
     resolved_definition = SeriesManager.displaySeriesDescription(resolved_definition, self.loc)
     local sheet_term = {}
     for k, v in pairs(term) do sheet_term[k] = v end
+    sheet_term.conversion = opts and opts.conversion or nil
     if resolved_definition and resolved_definition ~= "" and resolved_definition ~= "---" then
         sheet_term.definition = resolved_definition
         sheet_term.description = resolved_definition
@@ -3931,14 +3932,16 @@ function M:handleUnitConversionLookup(text)
         volume = settings.unit_cat_volume ~= false,
         speed = settings.unit_cat_speed ~= false,
         area = settings.unit_cat_area ~= false,
+        money = settings.unit_cat_money ~= false,
     }
     local lang = self.loc and self.loc:getLanguage() or "en"
-    local matches = xray_units.detectMeasurements(text, direction, enabled_cats, lang)
+    local ok_year, year = pcall(function() return require(plugin_path .. "xray_person_lookup").storyYear(self) end)
+    local matches = xray_units.detectMeasurements(text, direction, enabled_cats, lang, { year = ok_year and year or nil, asked = true })
     if matches and #matches > 0 then
         local match = matches[1]
         local entity = {
             name = match.original,
-            description = match.original .. " = " .. match.converted,
+            description = match.original .. " = " .. match.converted .. (match.detail and "\n\n" .. match.detail or ""),
             category = "Unit Conversion",
             role = match.category:upper(),
             is_conversion = true

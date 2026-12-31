@@ -19,6 +19,7 @@ local PersonStatus = require(plugin_path .. "xray_person_status")
 local ChapterEvents = require(plugin_path .. "xray_chapter_events")
 local KinTerms = require(plugin_path .. "xray_kin_terms")
 local RelationLabels = require(plugin_path .. "xray_relation_labels")
+local RelationText = require(plugin_path .. "xray_relation_text")
 local utils = require(plugin_path .. "xray_utils")
 local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
 local Corrections = require(plugin_path .. "xray_correction_store")
@@ -1883,6 +1884,113 @@ function SeriesGraph:addSibling(graph, a_id, b_id, ctx)
     return fam
 end
 
+local function pair_key(a, b)
+    a, b = tostring(a or ""), tostring(b or "")
+    if a > b then return b .. "|" .. a end
+    return a .. "|" .. b
+end
+
+local function same_word(a, b)
+    local left, right = norm(a), norm(b)
+    return left == right or left .. "e" == right or right .. "e" == left or left .. "s" == right or right .. "s" == left
+        or RelationLabels.sameRole(a, b)
+end
+
+local function is_later(gate, than)
+    if type(gate) ~= "table" or type(than) ~= "table" then return false end
+    local first = earlier_gate(gate, than)
+    for _, field in ipairs({ "book_index", "chapter_index" }) do
+        if tonumber(first[field]) ~= tonumber(gate[field]) then return true end
+    end
+    return (tonumber(gate.page_hint or gate.page) or 0) > (tonumber(first.page_hint or first.page) or 0)
+end
+
+-- `rela` holds every word used for a link, "Rival / Ally". `asso.aspects` says where each of them
+-- was read: { text, visible_from, unknown, kept }. Without it, the words of later chapters would show
+-- as soon as the first one does. `more`: words with their places, to add to what is known.
+local function date_aspects(graph, asso, more)
+    local parts = RelationText.parts(asso.rela)
+    if #parts < 2 and not more then
+        local only = asso.aspects and asso.aspects[1]
+        asso.aspects = only and only.kept and { { text = asso.rela, kept = true } } or nil
+        return
+    end
+    local pair = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
+    local out = {}
+    for index, text in ipairs(parts) do
+        local entry
+        for _, source in ipairs({ asso.aspects or {}, more or {} }) do
+            for _, aspect in ipairs(source) do
+                if same_word(aspect.text, text) then
+                    if not entry then
+                        entry = { text = text, visible_from = copy_gate(aspect.visible_from), unknown = aspect.unknown, kept = aspect.kept }
+                    elseif aspect.kept then
+                        entry.kept, entry.unknown = true, nil
+                    elseif not aspect.unknown then
+                        entry.visible_from = entry.unknown and copy_gate(aspect.visible_from) or earlier_gate(entry.visible_from, aspect.visible_from)
+                        entry.unknown = nil
+                    end
+                end
+            end
+        end
+        if not entry and not asso.aspects then
+            -- Joined by an older version, which kept the first place only. The text of the pair
+            -- often still knows where each word comes from.
+            for _, aspect in ipairs(pair and pair.aspects or {}) do
+                if same_word(aspect.text, text) and aspect.visible_from then
+                    entry = { text = text, visible_from = copy_gate(aspect.visible_from) }
+                    break
+                end
+            end
+        end
+        if not entry then
+            entry = { text = text, visible_from = copy_gate(asso.visible_from), unknown = index > 1 or nil }
+        end
+        out[#out + 1] = entry
+    end
+    asso.aspects = out
+end
+
+local function words_of(asso)
+    if asso.aspects then return asso.aspects end
+    local out = {}
+    for index, text in ipairs(RelationText.parts(asso.rela)) do
+        out[index] = { text = text, visible_from = asso.visible_from }
+    end
+    return out
+end
+
+-- What the reader sees of a link here: its text, and what the other person is in return.
+function SeriesGraph:linkText(graph, asso, ctx)
+    local function reached(gate) return self:isGateVisible(gate, ctx or {}) end
+    local function text_of(link)
+        local label = RelationText.short(words_of(link), { reached = reached, holder = graph.people and graph.people[link.from] })
+        return label or (RelationText.parts(link.rela))[1] or link.rela
+    end
+    local back
+    if present(asso.to_role) then
+        for _, other in ipairs(graph.associations or {}) do
+            if other.from == asso.to and other.to == asso.from and reached(other.visible_from) then
+                back = text_of(other)
+                break
+            end
+        end
+        back = back or RelationText.short({ { text = asso.to_role } }, { holder = graph.people and graph.people[asso.to] }) or asso.to_role
+    end
+    return text_of(asso), back
+end
+
+-- Whether `text`, as shown on a screen, stands for this link. A screen shows some of its words only.
+function SeriesGraph:linkSays(asso, text)
+    if not present(text) then return false end
+    if norm(asso.rela) == norm(text) then return true end
+    local all = " " .. norm(asso.rela):gsub("[/,;]", " ") .. " "
+    for _, part in ipairs(RelationText.parts(text)) do
+        if not all:find(" " .. norm(part) .. " ", 1, true) then return false end
+    end
+    return true
+end
+
 function SeriesGraph:addAssociation(graph, from_id, to_id, rela, note, ctx)
     if not graph or not from_id or not to_id or from_id == to_id then return nil end
     if not graph.people[from_id] or not graph.people[to_id] then return nil end
@@ -1897,9 +2005,19 @@ function SeriesGraph:addAssociation(graph, from_id, to_id, rela, note, ctx)
         label = RelationLabels.localize(label, lang, from_person and from_person.sex) or label
     end
     graph.associations = graph.associations or {}
+    local gate = ctx and (copy_gate(ctx.visible_from) or (ctx.book_index and { book_index = ctx.book_index, chapter_index = ctx.chapter_index })) or nil
+    local by_reader = graph.edited_pairs ~= nil and graph.edited_pairs.open == pair_key(from_id, to_id)
     for _, asso in ipairs(graph.associations) do
         if asso.from == from_id and asso.to == to_id and (norm(asso.rela) == norm(rela) or RelationLabels.sameRole(asso.rela, rela)) then
-            if present(note) then asso.note = trim(note) end
+            -- The note of a later chapter would tell it to someone who has only read the first one
+            if present(note) and (by_reader or not present(asso.note) or not is_later(gate, asso.visible_from)) then asso.note = trim(note) end
+            if by_reader then
+                asso.aspects = { { text = asso.rela, kept = true } }
+            elseif asso.aspects and gate then
+                local said = {}
+                for _, text in ipairs(RelationText.parts(rela)) do said[#said + 1] = { text = text, visible_from = gate } end
+                date_aspects(graph, asso, said)
+            end
             if present(label) then asso.label = label end
             if lang and RelationLabels.needsLanguage(asso.rela, lang) then asso.rela = rela end
             return asso
@@ -1911,7 +2029,9 @@ function SeriesGraph:addAssociation(graph, from_id, to_id, rela, note, ctx)
         rela = rela,
         label = label,
         note = present(note) and trim(note) or nil,
-        visible_from = ctx and (copy_gate(ctx.visible_from) or (ctx.book_index and { book_index = ctx.book_index, chapter_index = ctx.chapter_index })) or nil,
+        aspects = by_reader and { { text = rela, kept = true } }
+            or ctx and ctx.undated and { { text = rela, visible_from = copy_gate(gate), unknown = true } } or nil,
+        visible_from = gate,
         quote = ctx and present(ctx.quote) and trim(ctx.quote) or nil,
     }
     table.insert(graph.associations, asso)
@@ -1936,17 +2056,12 @@ local function relation_ctx(base_ctx, item)
                 page_hint = item.page_hint or item.page,
             })
         end
+        ctx.undated = item.undated
         if present(item.quote) then ctx.quote = trim(item.quote) end
         if present(item.note) then ctx.note = trim(item.note) end
         if present(item.label) then ctx.label = trim(item.label) end
     end
     return ctx
-end
-
-local function pair_key(a, b)
-    a, b = tostring(a or ""), tostring(b or "")
-    if a > b then return b .. "|" .. a end
-    return a .. "|" .. b
 end
 
 -- The reader decided how these two are linked, here or on the website. The books are fed
@@ -2029,14 +2144,7 @@ end
 
 function SeriesGraph:pairLabelAt(entry, ctx)
     if type(entry) ~= "table" then return nil end
-    local parts = {}
-    for _, aspect in ipairs(entry.aspects or {}) do
-        if present(aspect.text) and self:isGateVisible(aspect.visible_from, ctx or {}) then
-            table.insert(parts, trim(aspect.text))
-        end
-    end
-    if #parts == 0 then return nil end
-    return table.concat(parts, " / ")
+    return RelationText.short(entry.aspects, { pair = true, reached = function(gate) return self:isGateVisible(gate, ctx or {}) end })
 end
 
 local function fam_type(raw)
@@ -2893,9 +3001,14 @@ function SeriesGraph:normalizeAssociations(graph)
             if not bucket then
                 bucket = copy_association(asso)
                 bucket.rela = join_role_aspects(split_role_aspects(asso.rela))
+                if not bucket.aspects and #split_role_aspects(bucket.rela) > 1 then date_aspects(graph, bucket) end
                 by_way[way] = bucket
             else
+                local said = words_of(bucket)
+                for _, aspect in ipairs(words_of(asso)) do table.insert(said, aspect) end
                 bucket.rela = join_role_aspects(split_role_aspects(bucket.rela .. " / " .. tostring(asso.rela or "")))
+                bucket.aspects = {}
+                date_aspects(graph, bucket, said)
                 if present(bucket.from_role) then bucket.from_role = bucket.rela end
                 if present(asso.label) and not present(bucket.label) then bucket.label = asso.label end
                 if asso.visible_from then
@@ -2918,13 +3031,16 @@ function SeriesGraph:normalizeAssociations(graph)
                 if present(ways[i].label) and not present(best.label) then best = ways[i] end
             end
             if best then
-                local aspects = {}
+                local aspects, said = {}, {}
                 for _, asso in ipairs(ways) do
                     for _, part in ipairs(split_role_aspects(asso.rela)) do
                         table.insert(aspects, part)
                     end
+                    for _, aspect in ipairs(words_of(asso)) do table.insert(said, aspect) end
                 end
                 best.rela = collapse_gendered_aspects(aspects)
+                if #ways > 1 then best.aspects = {} end
+                date_aspects(graph, best, #ways > 1 and said or nil)
                 table.insert(kept, best)
                 changed = changed + (#ways - 1)
             end
@@ -3195,7 +3311,7 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                             end
                             if between then asso.between_label = between end
                             if from_role then asso.from_role = from_role end
-                            if to_role then asso.to_role = to_role end
+                            if to_role and not present(asso.to_role) then asso.to_role = to_role end
                             break
                         end
                     end
@@ -3205,7 +3321,7 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                         local asso = self:addAssociation(graph, from_p.id, to_p.id, rela, item.note, rel_ctx)
                         if between then asso.between_label = between end
                         if from_role then asso.from_role = from_role end
-                        if to_role then asso.to_role = to_role end
+                        if to_role and not (already and present(asso.to_role)) then asso.to_role = to_role end
                     end
                     -- Reverse direction for asymmetric relationships
                     local reverse_role = to_role or present(item.reciprocal) and trim(item.reciprocal) or (present(item.to_rela) and trim(item.to_rela) or nil)
@@ -3312,19 +3428,22 @@ function SeriesGraph:exportRelationsToCache(graph, ctx)
     end
 
     -- Associations → ASSO relations
+    -- Each word of a link goes back to the chapter that said it
     for _, asso in ipairs(graph.associations or {}) do
-        local key, bi, ci, gate = chapter_key(copy_gate(asso.visible_from))
-        if key then
-            if not cache_relations[key] then cache_relations[key] = {} end
-            local rels = cache_relations[key]
-            table.insert(rels, {
-                kind = "ASSO", type = "asso",
-                from = asso.from, to = asso.to,
-                rela = asso.rela, from_role = asso.from_role, to_role = asso.to_role,
-                between_label = asso.between_label, label = asso.label,
-                note = asso.note, quote = asso.quote,
-                visible_from = gate,
-            })
+        for index, aspect in ipairs(words_of(asso)) do
+            local key, bi, ci, gate = chapter_key(copy_gate(aspect.visible_from or asso.visible_from))
+            if key then
+                if not cache_relations[key] then cache_relations[key] = {} end
+                local first = index == 1
+                table.insert(cache_relations[key], {
+                    kind = "ASSO", type = "asso",
+                    from = asso.from, to = asso.to,
+                    rela = aspect.text, from_role = asso.from_role and aspect.text, to_role = first and asso.to_role or nil,
+                    between_label = first and asso.between_label or nil, label = first and asso.label or nil,
+                    note = first and asso.note or nil, quote = first and asso.quote or nil,
+                    visible_from = gate, undated = aspect.unknown,
+                })
+            end
         end
     end
 
@@ -3617,6 +3736,8 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
         if self:isGateVisible(asso.visible_from, ctx)
             and not link_removed(graph, association_link_key(asso.from, asso.to, asso.rela)) then
             local kinship = kinship_asso_role(asso.rela)
+            local shown_text, shown_back
+            if asso.from == person_id or asso.to == person_id then shown_text, shown_back = self:linkText(graph, asso, ctx) end
             if asso.from == person_id and visible_person(asso.to) then
                 if kinship then
                     -- "from" is the uncle/cousin/… of "to", so the other person holds the inverse role.
@@ -3631,15 +3752,15 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                     end
                     emit({
                         kind = "asso",
-                        role = asso.from_role or asso.rela or "Associated",
+                        role = shown_text or "Associated",
                         other_id = asso.to,
                         asso = asso,
                         note = asso.note,
                         outgoing = true,
                         mutual = mutual,
                         pair_label = pair_label,
-                        from_role = asso.from_role,
-                        to_role = asso.to_role,
+                        from_role = asso.from_role and shown_text,
+                        to_role = shown_back,
                         between_label = asso.between_label,
                     })
                     if mutual then mutual_pairs[tostring(asso.from) .. "|" .. tostring(asso.to)] = true end
@@ -3668,15 +3789,15 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                         end
                         emit({
                             kind = "asso",
-                            role = asso.from_role or asso.rela or "Associated",
+                            role = shown_text or "Associated",
                             other_id = asso.from,
                             asso = asso,
                             note = asso.note,
                             outgoing = false,
                             mutual = mutual,
                             pair_label = pair_label,
-                            from_role = asso.from_role,
-                            to_role = asso.to_role,
+                            from_role = asso.from_role and shown_text,
+                            to_role = shown_back,
                             between_label = asso.between_label,
                         })
                         if mutual then mutual_pairs[pair_key_str] = true end
@@ -3985,13 +4106,13 @@ function SeriesGraph:editAssociation(graph, asso, field, value)
     end
     value = present(value) and trim(value) or nil
     if (field == "rela" or field == "from_role") and value then
-        asso.rela = value
+        asso.rela, asso.aspects = value, { { text = value, kept = true } }
         if field == "from_role" or present(asso.from_role) then asso.from_role = value end
         if back and present(back.to_role) then back.to_role = value end
     elseif field ~= "rela" then
         asso[field] = value
         if back and field == "to_role" and value then
-            back.rela, back.from_role = value, value
+            back.rela, back.from_role, back.aspects = value, value, { { text = value, kept = true } }
         elseif back and (field == "note" or field == "quote" or field == "between_label") then
             back[field] = value
         end
@@ -4148,12 +4269,13 @@ function SeriesGraph:snapshotAt(graph, ctx)
 
     for _, asso in ipairs(graph.associations or {}) do
         if self:isGateVisible(asso.visible_from, ctx) and snap.people[asso.from] and snap.people[asso.to] then
+            local rela, back = self:linkText(graph, asso, ctx)
             table.insert(snap.associations, {
                 from = asso.from,
                 to = asso.to,
-                rela = asso.rela,
-                from_role = asso.from_role,
-                to_role = asso.to_role,
+                rela = rela,
+                from_role = asso.from_role and rela,
+                to_role = back,
                 between_label = asso.between_label,
                 label = asso.label,
                 note = asso.note,

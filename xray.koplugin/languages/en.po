@@ -1253,6 +1253,54 @@ msgstr "Death"
 msgid "label_decisive_actions"
 msgstr "Decisive actions"
 
+msgid "term_category_faction"
+msgstr "Faction or family"
+
+msgid "term_category_organization"
+msgstr "Organisation"
+
+msgid "term_category_title"
+msgstr "Title or office"
+
+msgid "term_category_object"
+msgstr "Object or technique"
+
+msgid "term_category_measure"
+msgstr "Money or measure"
+
+msgid "term_category_custom"
+msgstr "Custom or law"
+
+msgid "term_category_event"
+msgstr "Event or feast"
+
+msgid "term_category_creature"
+msgstr "Animal or creature"
+
+msgid "term_category_magic"
+msgstr "Magic"
+
+msgid "term_category_language"
+msgstr "Language"
+
+msgid "term_category_acronym"
+msgstr "Acronym"
+
+msgid "term_category_technical"
+msgstr "Technical term"
+
+msgid "term_category_concept"
+msgstr "Concept"
+
+msgid "term_category_jargon"
+msgstr "Vocabulary"
+
+msgid "term_category_lore"
+msgstr "History and traditions"
+
+msgid "label_in_passage"
+msgstr "IN THIS PASSAGE"
+
 msgid "label_definition"
 msgstr "DEFINITION"
 
@@ -3361,3 +3409,12 @@ msgstr "No, I am only looking"
 
 msgid "position_back"
 msgstr "Go back to my page"
+
+msgid "unit_cat_money"
+msgstr "Old money (livre, sou, denier, florin…)"
+
+msgid "lookup_started"
+msgstr "Looking for “%s”… You can go on reading."
+
+msgid "lookup_ready"
+msgstr "“%s” is ready: tap the word to open its sheet."

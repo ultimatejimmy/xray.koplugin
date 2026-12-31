@@ -472,6 +472,7 @@ JSONを返す前に、すべてのフィールド（特にキャラクターの�
   "new_terms": [
     {
       "name": "用語名",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "初言及時の初期定義。",
       "page": 99,
@@ -587,6 +588,7 @@ JSONを返す前に、すべてのフィールド（特にキャラクターの�
       "new_terms": [
         {
           "name": "用語名",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "初言及時の初期定義。",
           "page": 99,

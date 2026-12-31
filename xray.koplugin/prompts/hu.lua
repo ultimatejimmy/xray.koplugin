@@ -466,6 +466,7 @@ ELVÁRT JSON FORMÁTUM:
   "new_terms": [
     {
       "name": "Kifejezés neve",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Kezdeti meghatározás az első említéskor.",
       "page": 99,
@@ -581,6 +582,7 @@ ELVÁRT JSON FORMÁTUM:
       "new_terms": [
         {
           "name": "Kifejezés neve",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Kezdeti meghatározás az első említéskor.",
           "page": 99,

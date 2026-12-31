@@ -44,7 +44,7 @@ local ENTITY_LOW_MEM_MAX_RETRIES = 3    -- Max retries when deferred due to low 
 local ENTITY_LOW_MEM_RETRY_DELAY = 60   -- Seconds between low-memory retries
 local ENTITY_AUTO_RETRY_DELAY = 30      -- Seconds before single auto-scan subprocess retry
 local ENTITY_BUCKET_SLICE_SIZE = 100    -- Matches processed per slice during async bucket rebuild
-local ENTITY_CACHE_LOGIC_VERSION = "v13" -- v13: "de La" is "de la", and a first name followed by another family name
+local ENTITY_CACHE_LOGIC_VERSION = "v14" -- v14: "bas" is left alone in "là-bas"
 local MIN_TERM_LEN = 3                  -- Minimum character length for entity terms
 local MAX_REGEX_LEN = 3000              -- SRELL regex engine safe chunk size
 
@@ -1197,6 +1197,44 @@ end
 
 -- ===== Pure Computation (Child-Safe) =====
 
+-- An everyday word joined to another by a hyphen is a word of its own: "bas" in "là-bas" is no
+-- stocking. Only for terms in lower case, and "demi-lieue" is still a league.
+local HYPHENS = { "-", "\226\128\144", "\226\128\145" }
+local OPEN_PREFIX = { demi = true, semi = true, ex = true, vice = true, sous = true, mi = true, non = true, half = true }
+local LOOSE_ENDING = { ["là"] = true, ci = true }
+
+local function _isPartOfCompound(doc, hit)
+    if hit.category ~= "term" or not hit.matched_text:find("^[%l\195]") or not doc.getTextFromXPointers then return false end
+    local node, at = hit.start_xp:match("^(.*%.)(%d+)$")
+    at = tonumber(at)
+    if at and at > 1 then
+        local ok, before = pcall(doc.getTextFromXPointers, doc, node .. math.max(0, at - 12), hit.start_xp)
+        for _, hyphen in ipairs(ok and type(before) == "string" and HYPHENS or {}) do
+            if before:sub(-#hyphen) == hyphen then
+                local word = before:sub(1, -#hyphen - 1):match("[%a\128-\255]+$")
+                if word and not OPEN_PREFIX[word:lower()] then return true end
+            end
+        end
+    end
+    if not doc.getNextVisibleChar then return false end
+    local after_xp = hit.end_xp
+    local text = ""
+    for step = 1, 4 do
+        local ok, next_xp = pcall(doc.getNextVisibleChar, doc, after_xp)
+        if not ok or not next_xp or next_xp == after_xp or next_xp:gsub("%.%d+$", "") ~= hit.end_xp:gsub("%.%d+$", "") then break end
+        after_xp = next_xp
+        local ok_text, there = pcall(doc.getTextFromXPointers, doc, hit.end_xp, after_xp)
+        text = ok_text and type(there) == "string" and there or ""
+        if step == 1 then
+            local joined = false
+            for _, hyphen in ipairs(HYPHENS) do joined = joined or text == hyphen end
+            if not joined then return false end
+        end
+    end
+    local word = text:gsub("^\226\128[\144\145]", "-"):match("^%-([%a\128-\255]+)")
+    return word ~= nil and not LOOSE_ENDING[word]
+end
+
 function M:_computeEntityMatches(settings, opts)
     opts = opts or {}
     if self.destroyed or not self.ui or not self.ui.document then return {} end
@@ -1268,13 +1306,15 @@ function M:_computeEntityMatches(settings, opts)
     for i, hit in ipairs(deduped_hits) do
         if opts.yield_fn and (i % 50 == 0) then opts.yield_fn(false) end
         -- Pre-compute page number in child process so UI thread never needs to compute it
-        local page = nil
-        if doc.getPageFromXPointer then
-            local ok_p, pg = pcall(doc.getPageFromXPointer, doc, hit.start_xp)
-            if ok_p and pg then page = pg end
+        if not _isPartOfCompound(doc, hit) then
+            local page = nil
+            if doc.getPageFromXPointer then
+                local ok_p, pg = pcall(doc.getPageFromXPointer, doc, hit.start_xp)
+                if ok_p and pg then page = pg end
+            end
+            hit.page = page
+            table.insert(final_matches, hit)
         end
-        hit.page = page
-        table.insert(final_matches, hit)
     end
     local dt_pages = os.clock() - t_pages
 
@@ -1444,6 +1484,9 @@ function M:_startEntityScanSubprocess(resolved_dir, settings, manual)
     self._entity_scan_pid = pid
     self._entity_scan_read_fd = read_fd
     self._entity_scan_started_at = os.time()
+    pcall(function()
+        require(plugin_path .. "xray_keep_awake").whileBusy("scan", function() return self._entity_scan_pid == pid end)
+    end)
     log(string.format("_startEntityScanSubprocess: started pid=%s manual=%s", tostring(pid), tostring(manual)))
     pcall(function() require("device"):enableCPUCores(2) end)
 
@@ -1824,6 +1867,8 @@ end
 -- the people of the page sent to the website. The reader's own choice comes first, then the only
 -- one who can be meant here, then the one a reader would understand (personBehindName).
 -- ambiguous means several people still fit.
+local SPOKEN_OF_OFTEN = 5
+
 function M:resolveBarePersonMatch(text, page, start_xp)
     local bare = _bareName(text)
     if not bare then return nil, false end
@@ -1843,24 +1888,36 @@ function M:resolveBarePersonMatch(text, page, start_xp)
         self._bare_claims = cache
     end
     local place = tostring(page) .. "|" .. bare
-    local function several(list)
+    -- `only`: the one of them who has something written for this chapter. That may be a line said in
+    -- passing, so the text must not point to somebody else.
+    local function several(list, only)
         local bearers, category_of = {}, {}
         for _, claim in ipairs(list) do
             table.insert(bearers, claim.entity)
             category_of[claim.entity] = claim.category
         end
-        local meant = self.personBehindName and self:personBehindName(bare, page, start_xp, bearers)
+        local meant, named_here, counts
+        if self.personBehindName then meant, named_here, counts = self:personBehindName(bare, page, start_xp, bearers) end
+        if only and meant ~= only and not named_here then
+            -- Somebody never named in full is the one a book calls by the first name alone, unless
+            -- it has spoken of another one again and again
+            local own = counts and counts[only] or 0
+            for _, count in pairs(counts or {}) do
+                if count >= (own > 0 and 2 * own or SPOKEN_OF_OFTEN) then return nil, true end
+            end
+            meant = only
+        end
         if meant then return meant, false, category_of[meant] end
         return nil, true
     end
     local known = plain and cache.names[place]
     if known then
-        if known.several then return several(known.several) end
+        if known.several then return several(known.several, known.only) end
         return known.entity, false, known.category
     end
     local function remember(answer)
         if plain then cache.names[place] = answer end
-        if answer.several then return several(answer.several) end
+        if answer.several then return several(answer.several, answer.only) end
         return answer.entity, false, answer.category
     end
     local claimants = {}
@@ -1882,7 +1939,9 @@ function M:resolveBarePersonMatch(text, page, start_xp)
             table.insert(in_chapter, claim)
         end
     end
-    if #in_chapter == 1 then
+    if #in_chapter == 1 and #claimants > 1 then
+        return remember({ several = claimants, only = in_chapter[1].entity })
+    elseif #in_chapter == 1 then
         return remember({ entity = in_chapter[1].entity, category = in_chapter[1].category })
     end
     if #in_chapter == 0 and #claimants == 1 then
@@ -2400,6 +2459,68 @@ function M:addEntityToUnderlines(entity, category)
         for _, term in ipairs(terms) do if not term:find("%s") then terms.bare[term] = true end end
     end
     local patterns = _buildChunks(terms, nil, _canLookAhead(doc))
+    -- Looking through a whole book takes seconds, and the reader is waiting for the sheet
+    if self:_findInBackground(function() return self:_findEntityHits(patterns, entity.name, category) end,
+        function(hits) self:_addEntityHits(entity, hits) end) then return end
+    self:_addEntityHits(entity, self:_findEntityHits(patterns, entity.name, category))
+end
+
+-- find() in a process of its own, then done(hits) here. False when that is not possible.
+local finds = 0
+function M:_findInBackground(find, done)
+    local ffiutil = _getFFIUtil()
+    if not ffiutil or not ffiutil.runInSubProcess or not ffiutil.isSubProcessDone then return false end
+    finds = finds + 1
+    local file = require("datastorage"):getSettingsDir() .. "/xray/found_" .. finds .. ".tsv"
+    os.remove(file)
+    local document = self.ui.document
+    local pid = ffiutil.runInSubProcess(function()
+        XRayLogger._buf, XRayLogger._buf_count = {}, 0
+        pcall(function() document:setCallback() end)
+        local ok, hits = pcall(find)
+        local out = ok and io.open(file .. ".tmp", "w")
+        if not out then return end
+        for _, hit in ipairs(hits) do
+            out:write(table.concat({ hit.start_xp, hit.end_xp, tostring(hit.page or ""), hit.category, hit.entity_name, hit.matched_text }, "\t"), "\n")
+        end
+        out:close()
+        os.rename(file .. ".tmp", file)
+    end)
+    if not pid then return false end
+    local running, started = true, os.time()
+    pcall(function() require(plugin_path .. "xray_keep_awake").whileBusy("find", function() return running end, 60) end)
+    local function poll()
+        local over = ffiutil.isSubProcessDone(pid)
+        if not over and os.time() - started < 60 then
+            UIManager:scheduleIn(ENTITY_SCAN_POLL_INTERVAL, poll)
+            return
+        end
+        running = false
+        local input = io.open(file, "r")
+        local hits = {}
+        for line in input and input:lines() or function() end do
+            local start_xp, end_xp, page, category, name, text = line:match("^([^\t]*)\t([^\t]*)\t(%d*)\t([^\t]*)\t([^\t]*)\t(.*)$")
+            if start_xp then
+                hits[#hits + 1] = { start_xp = start_xp, end_xp = end_xp, page = tonumber(page), category = category, entity_name = name, matched_text = text }
+            end
+        end
+        if input then input:close() end
+        os.remove(file)
+        if self.destroyed or not self.ui or self.ui.document ~= document then return end
+        if not over then
+            pcall(ffiutil.terminateSubProcess, pid)
+        elseif not input then
+            log("background search failed, searching here")
+            hits = find()
+        end
+        done(hits)
+    end
+    UIManager:scheduleIn(ENTITY_SCAN_POLL_INTERVAL, poll)
+    return true
+end
+
+function M:_findEntityHits(patterns, entity_name, category)
+    local doc = self.ui.document
     local new_hits = {}
     for _, pattern in ipairs(patterns) do
         local ok, chunk_hits = pcall(function()
@@ -2412,7 +2533,7 @@ function M:addEntityToUnderlines(entity, category)
                 local raw_text = hit.matched_text or hit.text
                 if start_xp and end_xp and raw_text then
                     local matched_text = _normalize(raw_text)
-                    if _isWholeWordHit(hit) then
+                    if _isWholeWordHit(hit) and not _isPartOfCompound(doc, { category = category, matched_text = matched_text, start_xp = start_xp, end_xp = end_xp }) then
                         local page = nil
                         if doc.getPageFromXPointer then
                             local ok_p, pg = pcall(doc.getPageFromXPointer, doc, start_xp)
@@ -2423,7 +2544,7 @@ function M:addEntityToUnderlines(entity, category)
                             end_xp = end_xp,
                             matched_text = matched_text,
                             category = category,
-                            entity_name = entity.name,
+                            entity_name = entity_name,
                             page = page,
                         })
                     end
@@ -2431,6 +2552,13 @@ function M:addEntityToUnderlines(entity, category)
             end
         end
     end
+    return new_hits
+end
+
+function M:_addEntityHits(entity, new_hits)
+    if self.destroyed or not self.ui or not self.ui.document or not self.entity_xp_matches then return end
+    local doc = self.ui.document
+    local settings = self.ai_helper and self.ai_helper.settings or {}
 
     if #new_hits == 0 then return end
 
@@ -2971,6 +3099,7 @@ function M:showEntityFootnote(box)
                 end_xp = box.end_xp,
                 pos0 = box.start_xp,
                 pos1 = box.end_xp,
+                conversion = box.conversion,
             })
             return
         end
@@ -3025,6 +3154,7 @@ function M:showEntityFootnote(box)
         local SeriesManager = require(plugin_path .. "xray_seriesmanager")
         desc = SeriesManager.displaySeriesDescription(desc, self.loc)
     end
+    if box.conversion then desc = box.conversion .. "\n\n" .. desc end
 
     local timeout = tonumber(settings.entity_tooltip_timeout) or 8
     local tooltip = EntityTooltip:new{
@@ -3066,6 +3196,13 @@ function M:_handleEntityTap(ges)
         if tx >= box.x and tx <= box.x + box.w
            and ty >= box.y - 6 and ty <= box.y + box.h + 6 then
             local captured_box = box
+            -- "deux toises" where Toise has a sheet: the sheet also says what this measure is worth
+            local unit = box.category == "term" and self.unitBoxAt and self:unitBoxAt(tx, ty)
+            if unit then
+                captured_box = {}
+                for k, v in pairs(box) do captured_box[k] = v end
+                captured_box.conversion = self:conversionText(unit)
+            end
             UIManager:scheduleIn(0, function()
                 if self.destroyed then return end
                 self:showEntityFootnote(captured_box)

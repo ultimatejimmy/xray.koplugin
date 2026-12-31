@@ -465,6 +465,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
   "new_terms": [
     {
       "name": "Назва терміна",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Початкове визначення при першій згадці.",
       "page": 99,
@@ -580,6 +581,7 @@ prose_fiction, prose_nonfiction, manga, graphic_novel, children, poetry, cookboo
       "new_terms": [
         {
           "name": "Назва терміна",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Початкове визначення при першій згадці.",
           "page": 99,

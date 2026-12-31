@@ -182,8 +182,8 @@ local function remove_relation(store, graph, edit, me, other)
     end
     local found = {}
     for _, asso in ipairs(graph.associations or {}) do
-        if (asso.from == me and asso.to == other and text(edit.rela) and same_text(asso.rela, edit.rela))
-            or (asso.from == other and asso.to == me and text(edit.otherRela) and same_text(asso.rela, edit.otherRela)) then
+        if (asso.from == me and asso.to == other and text(edit.rela) and store:linkSays(asso, edit.rela))
+            or (asso.from == other and asso.to == me and text(edit.otherRela) and store:linkSays(asso, edit.otherRela)) then
             table.insert(found, asso)
         end
     end

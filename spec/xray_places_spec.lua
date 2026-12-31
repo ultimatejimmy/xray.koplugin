@@ -131,11 +131,11 @@ describe("xray_places", function()
 
         it("looks for the coordinates first when there are none", function()
             local missing, asked = { name = "Brest" }, nil
-            plugin.locateRealPlaces = function(_, opts) asked = opts.only end
+            plugin.locateRealPlacesInBackground = function(_, opts, after) asked = opts.only after() end
             plugin:showPlaceOnMap(missing)
             assert.are.equal(missing, asked)
             assert.are.equal(0, #sent)
-            plugin.locateRealPlaces = function(_, opts) opts.only.lat, opts.only.lon = 1, 2 end
+            plugin.locateRealPlacesInBackground = function(_, opts, after) opts.only.lat, opts.only.lon = 1, 2 after() end
             plugin:showPlaceOnMap(missing)
             assert.are.equal("Brest", sent[1][3].place.name)
         end)

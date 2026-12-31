@@ -467,6 +467,7 @@ ERFORDERLICHES JSON-FORMAT:
   "new_terms": [
     {
       "name": "Begriff",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Anfängliche Definition bei der ersten Erwähnung.",
       "page": 99,
@@ -582,6 +583,7 @@ ERFORDERLICHES JSON-FORMAT:
       "new_terms": [
         {
           "name": "Name des Begriffs",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Ursprüngliche Definition bei der ersten Erwähnung.",
           "page": 99,

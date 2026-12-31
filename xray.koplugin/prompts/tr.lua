@@ -466,6 +466,7 @@ GEREKLİ JSON FORMATI:
   "new_terms": [
     {
       "name": "Terim Adı",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "İlk bahsedildiğindeki ilk tanım.",
       "page": 99,
@@ -581,6 +582,7 @@ GEREKLİ JSON FORMATI:
       "new_terms": [
         {
           "name": "Terim Adı",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "İlk bahsedildiğindeki ilk tanım.",
           "page": 99,

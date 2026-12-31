@@ -1108,6 +1108,12 @@ function AIHelper:makeRequestAsync(request_params, result_file, opts)
         end
     end
     local function started(pid)
+        -- Until the answer is read. A request goes on for minutes at most.
+        pcall(function()
+            require(plugin_path .. "xray_keep_awake").whileBusy("ai", function()
+                return self._async_child_pid ~= nil or self._async_parse ~= nil
+            end)
+        end)
         self._own_children = self._own_children or {}
         self._own_children[pid] = true
         self._async_real = self._async_real or {}
@@ -3018,6 +3024,26 @@ function AIHelper:startAIRequest(title, author, context, section_name, targeted_
     return pid, result_file
 end
 
+-- The same as executeUnifiedRequest, without stopping the reader: `pause` is called until the answer
+-- is there. Returns the answer, or nil with an error. `gone()`: nobody waits any more.
+function AIHelper:askInBackground(prompt, result_file, pause, gone)
+    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt, { extraction = true })
+    if not requests then return nil, error_code, error_msg end
+    local pid, start_code, start_msg = self:makeRequestAsync(requests, result_file, { wait = true })
+    if not pid then return nil, start_code or "error_start", start_msg end
+    local asked = os.time()
+    while true do
+        pause()
+        if gone() or os.time() - asked > 300 then
+            self:cancelAsyncChild(pid)
+            return nil, "error_timeout", "No answer"
+        end
+        local data, code, message = self:checkAsyncResult(result_file, pid)
+        if data then return data end
+        if data == false then return nil, code, message end
+    end
+end
+
 function AIHelper:lookupSingleWord(text, context)
     local prompt = self:createPrompt(nil, nil, context, "single_word_lookup", text)
     return self:executeUnifiedRequest(prompt)
@@ -3025,7 +3051,8 @@ end
 
 function AIHelper:lookupSingleWordAsync(text, context, result_file)
     local prompt = self:createPrompt(nil, nil, context, "single_word_lookup", text)
-    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt)
+    -- The reader is waiting, and the answer is in the passage: no long thinking
+    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt, { extraction = true })
     if not requests then return nil, error_code, error_msg end
     
     local pid = self:makeRequestAsync(requests, result_file)
@@ -3086,6 +3113,17 @@ function AIHelper:mergeDescriptionsWithAI(primary_desc, secondary_desc)
         return result.merged_description
     end
     self:log("AIHelper: mergeDescriptionsWithAI failed: " .. tostring(err_msg))
+    return nil
+end
+
+-- The same without making the reader wait, see askInBackground
+function AIHelper:mergeDescriptionsInBackground(primary_desc, secondary_desc, result_file, pause, gone)
+    if not self.prompts then self:loadLanguage() end
+    local template = self.prompts and self.prompts.merge_descriptions
+    if not template then return nil end
+    local result, err_code, err_msg = self:askInBackground(string.format(template, primary_desc or "", secondary_desc or ""), result_file, pause, gone)
+    if result and type(result.merged_description) == "string" and result.merged_description ~= "" then return result.merged_description end
+    self:log("AIHelper: descriptions not joined: " .. tostring(err_msg or err_code))
     return nil
 end
 
@@ -3465,7 +3503,7 @@ end
 function AIHelper:validateAndCleanData(data)
     if not data then return nil end
     -- Pass-through for single-word lookup results or duplicate review results
-    if data.is_valid ~= nil or data.duplicate_pairs ~= nil or data.DuplicatePairs ~= nil then return data end
+    if data.is_valid ~= nil or data.duplicate_pairs ~= nil or data.DuplicatePairs ~= nil or data.term_categories ~= nil then return data end
     
     local strings = self:getFallbackStrings()
     local function _truncateSafe(text, limit)
@@ -3605,7 +3643,8 @@ function AIHelper:buildDuplicateListText(entities, scope_story_id)
 end
 
 -- `different`: pairs the reader said are not the same, as "A / B".
-function AIHelper:duplicatesPrompt(title, author, entities, entity_type_label, reading_percent, scope_story_id, different)
+-- `fresh`: names that no check has seen. The others were compared with each other already.
+function AIHelper:duplicatesPrompt(title, author, entities, entity_type_label, reading_percent, scope_story_id, different, fresh)
     if not self.prompts then self:loadLanguage() end
     local template = self.prompts.find_duplicates
     if not template then return nil end
@@ -3628,6 +3667,10 @@ function AIHelper:duplicatesPrompt(title, author, entities, entity_type_label, r
         "- In `reason`, name the facts in the two entries that show they are one. If you can only say that the names look alike, do not return the pair.",
         "- Copy both names exactly as they are written in the list.",
     }, "\n")
+    if type(fresh) == "table" and #fresh > 0 and #fresh < #(entities or {}) then
+        prompt = prompt .. "\n\nNEW ENTRIES. All the others were already compared with each other: return only pairs in which at least one of these is.\n- "
+            .. table.concat(fresh, "\n- ")
+    end
     if type(different) == "table" and #different > 0 then
         prompt = prompt .. "\n\nTHE READER ALREADY SAID THESE ARE DISTINCT (never return them):\n- " .. table.concat(different, "\n- ")
     end
@@ -3644,10 +3687,10 @@ function AIHelper:findDuplicates(title, author, entities, entity_type_label, rea
     return nil, err_code or "error_parse", err_msg or "No duplicate_pairs in response"
 end
 
-function AIHelper:findDuplicatesAsync(title, author, entities, entity_type_label, reading_percent, result_file, scope_story_id, different)
-    local prompt = self:duplicatesPrompt(title, author, entities, entity_type_label, reading_percent, scope_story_id, different)
+function AIHelper:findDuplicatesAsync(title, author, entities, entity_type_label, reading_percent, result_file, scope_story_id, different, fresh)
+    local prompt = self:duplicatesPrompt(title, author, entities, entity_type_label, reading_percent, scope_story_id, different, fresh)
     if not prompt then return nil, "no_prompt", "find_duplicates prompt missing" end
-    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt)
+    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt, { extraction = true })
     if not requests then return nil, error_code or "error_build", error_msg or "Failed to build request" end
 
     local pid = self:makeRequestAsync(requests, result_file, { wait = true })
@@ -3714,6 +3757,7 @@ function AIHelper:chapterDeltaRelationsInstruction(batch)
         "- For grandparent, `from` is the grandparent and `to` is the grandchild.",
         "- For uncle or aunt, `from` is the uncle or aunt and `to` is the niece or nephew.",
         "- ASSO needs `from_role`: the role of `from` toward `to`, and `to_role`: the role of `to` toward `from`, both written in the output language. Name roles such as ally, rival, mentor, or servant in that language, never as English words unless the output language is English.",
+        "- Keep every role SHORT: one word when possible, three at most, never two roles joined by a slash, a comma or \"and\". It says what the person IS TO THE OTHER ONE (protector, debtor, lord), never their own title, office, trade or what they just did or became. Put such details in `note`.",
         "- For mutual/symmetric relationships (e.g. married, friends, siblings), use `between`: one short shared label for the pair, written in the output language.",
         "- For directed relationships where each person has a different role toward the other, set `from_role` and `to_role` separately and leave `between` empty.",
         "- Example ASSO: {\"kind\":\"ASSO\",\"type\":\"asso\",\"from\":\"Name A\",\"to\":\"Name B\",\"from_role\":\"what A is to B\",\"to_role\":\"what B is to A\",\"between\":\"\",\"note\":\"\",\"quote\":\"\"}",

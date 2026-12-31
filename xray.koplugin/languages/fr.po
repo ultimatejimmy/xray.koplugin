@@ -1646,6 +1646,70 @@ msgstr "MORT"
 msgid "label_decisive_actions"
 msgstr "ACTIONS DÉCISIVES"
 
+# en-hash: 4f660562cf8e688426f3b26d8313dc94
+msgid "term_category_faction"
+msgstr "Faction ou famille"
+
+# en-hash: 17b83ae34e7863096eadb985ed537870
+msgid "term_category_organization"
+msgstr "Organisation"
+
+# en-hash: 39177418e65850574ada8b3dc19a1ded
+msgid "term_category_title"
+msgstr "Titre ou fonction"
+
+# en-hash: 8810de7c9f5ef95043b0cf8ff4fdb112
+msgid "term_category_object"
+msgstr "Objet ou technique"
+
+# en-hash: 48d7ad315809c7b4ab65db33d121bd28
+msgid "term_category_measure"
+msgstr "Monnaie ou mesure"
+
+# en-hash: 83345cea0656d9da97b7aefec3a31fd7
+msgid "term_category_custom"
+msgstr "Coutume ou droit"
+
+# en-hash: 593022389b8e218ef1059dc585c695ee
+msgid "term_category_event"
+msgstr "Événement ou fête"
+
+# en-hash: 6abf44dfd7d274631b7f6ba17c9363bb
+msgid "term_category_creature"
+msgstr "Animal ou créature"
+
+# en-hash: 02700e454d679f31f27c6f0768986dd1
+msgid "term_category_magic"
+msgstr "Magie"
+
+# en-hash: 4994a8ffeba4ac3140beb89e8d41f174
+msgid "term_category_language"
+msgstr "Langue"
+
+# en-hash: 909313d98f36003f4db34cbd5e1d0f65
+msgid "term_category_acronym"
+msgstr "Sigle"
+
+# en-hash: fbac7e09c0903a0597b00a219d3999d2
+msgid "term_category_technical"
+msgstr "Terme technique"
+
+# en-hash: d99a604c79ce3c2e76a2f43488d5d4c3
+msgid "term_category_concept"
+msgstr "Concept"
+
+# en-hash: 055a4304120222c0e418dbf900eedb49
+msgid "term_category_jargon"
+msgstr "Vocabulaire"
+
+# en-hash: cbe61e63ded1df6d9d8c1810f240f178
+msgid "term_category_lore"
+msgstr "Histoire et traditions"
+
+# en-hash: 1ece1b0fde3b6f7fa9adb44752554985
+msgid "label_in_passage"
+msgstr "DANS CE PASSAGE"
+
 # en-hash: 52f90e03a4ea208d52475028ad0250ef
 msgid "label_definition"
 msgstr "DÉFINITION"
@@ -4301,3 +4365,12 @@ msgstr "Non, je regarde seulement"
 # en-hash: d31780aa93f3c2f649e9da151f7441fe
 msgid "position_back"
 msgstr "Revenir à ma page"
+
+msgid "unit_cat_money"
+msgstr "Monnaies anciennes (livre, sou, denier, florin…)"
+
+msgid "lookup_started"
+msgstr "Recherche de « %s »… La lecture peut continuer."
+
+msgid "lookup_ready"
+msgstr "« %s » est prêt : toucher le mot pour ouvrir sa fiche."

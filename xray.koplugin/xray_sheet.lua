@@ -19,6 +19,7 @@ local VerticalSpan = require("ui/widget/verticalspan")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local xray_utils = require(plugin_path .. "xray_utils")
+local TermCategory = require(plugin_path .. "xray_term_category")
 
 local M = {}
 
@@ -235,10 +236,11 @@ function M.fieldsFor(plugin, entity, kind)
     end
 
     if kind == "term" then
+        add(fields, loc_t(plugin, "label_in_passage", "IN THIS PASSAGE"), entity.conversion)
         if present(entity.expanded) and trim(entity.expanded) ~= trim(entity.name) then
             add(fields, loc_t(plugin, "label_expanded", "MEANS"), entity.expanded)
         end
-        add(fields, loc_t(plugin, "label_category", "CATEGORY"), entity.category)
+        add(fields, loc_t(plugin, "label_category", "CATEGORY"), TermCategory.shown(plugin, entity))
         add(fields, loc_t(plugin, "label_definition", "DEFINITION"), description_of(entity), true)
         return fields
     end

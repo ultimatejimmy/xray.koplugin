@@ -2374,6 +2374,13 @@ function XRayPlugin:autoLoadCache()
                 end
 
                 self:log("XRayPlugin: Chunked post-load complete")
+                -- Terms of earlier scans have no category. Once the book has settled, and only once
+                if self.auto_fetch_enabled then
+                    UIManager:scheduleIn(60, function()
+                        if self.destroyed or not self.ui or not self.ui.document then return end
+                        require(plugin_path .. "xray_term_category").sortInBackground(self)
+                    end)
+                end
             end)
             UIManager:scheduleIn(0.2, function()
                 if self.destroyed then return end

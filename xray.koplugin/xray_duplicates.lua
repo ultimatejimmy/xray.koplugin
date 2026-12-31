@@ -597,6 +597,17 @@ function M:hasUncheckedEntries(list, list_name)
     return false
 end
 
+-- Their names, or nil when no check was ever made
+function M:uncheckedNames(list, list_name)
+    local seen = self.book_data and self.book_data.duplicates_checked and self.book_data.duplicates_checked[list_name]
+    if type(seen) ~= "table" or next(seen) == nil then return nil end
+    local names = {}
+    for _, item in ipairs(list or {}) do
+        if not seen[nameKey(item.name)] then names[#names + 1] = item.name end
+    end
+    return names
+end
+
 function M:markEntriesChecked(list, list_name)
     self.book_data = self.book_data or {}
     self.book_data.duplicates_checked = self.book_data.duplicates_checked or {}
@@ -635,7 +646,59 @@ function M:duplicateDetails(item)
     return table.concat(lines, "\n")
 end
 
--- Merge `others` into `keep`, asking the AI once to join their texts. done(count, kept)
+-- What the AI still has to write goes on in the background, one text after the other
+local function in_background(self, work)
+    self._text_jobs = self._text_jobs or {}
+    table.insert(self._text_jobs, work)
+    if self._text_job_running then return end
+    self._text_job_running = true
+    local thread
+    local function step()
+        if not thread then
+            local job = table.remove(self._text_jobs, 1)
+            if not job or self.destroyed then
+                self._text_job_running = nil
+                return
+            end
+            thread = coroutine.create(job)
+        end
+        local ok, err = coroutine.resume(thread)
+        if not ok then self:log("XRayPlugin: text of a merge not joined: " .. tostring(err)) end
+        if coroutine.status(thread) == "dead" then thread = nil end
+        UIManager:scheduleIn(0.5, step)
+    end
+    UIManager:scheduleIn(0.1, step)
+end
+
+local function text_field(item)
+    for _, field in ipairs({ "definition", "biography", "description" }) do
+        if type(item[field]) == "string" and item[field] ~= "" then return field end
+    end
+end
+
+-- Two texts one after the other become one, written by the AI. Until then, and if it fails, the
+-- entry has both; what the reader or a chapter changed in the meantime is left alone.
+function M:joinTextsLater(list, list_name, kept, first, second)
+    local before, document = textOf(kept), self.ui and self.ui.document
+    local function gone() return self.destroyed or not self.ui or self.ui.document ~= document end
+    in_background(self, function()
+        if textOf(kept) ~= before or gone() then return end
+        local file = require("datastorage"):getSettingsDir() .. "/xray/merge_text.json"
+        local joined = self.ai_helper:mergeDescriptionsInBackground(first, second, file, coroutine.yield, gone)
+        if not joined or gone() or textOf(kept) ~= before then return end
+        local field = text_field(kept)
+        if not field then return end
+        kept[field] = joined
+        for _, merge in ipairs(self.book_data and self.book_data.entity_merges or {}) do
+            if merge.category == list_name and nameKey(merge.name) == nameKey(kept.name) and merge.description == before then merge.description = joined end
+        end
+        local doc_file = document and document.file
+        if doc_file and self.cache_manager then self.cache_manager:asyncSaveCache(doc_file, self.book_data) end
+        self:log("XRayPlugin: text of the merged entry joined")
+    end)
+end
+
+-- Merge `others` into `keep` at once. The AI joins their texts afterwards. done(count, kept)
 function M:mergeWithText(list, list_name, keep, others, done, keep_name)
     local texts = {}
     for _, item in ipairs(others) do
@@ -661,6 +724,15 @@ function M:mergeWithText(list, list_name, keep, others, done, keep_name)
     end
     if #texts == 0 or textOf(keep) == "" or not self.ai_helper or not self.ai_helper.mergeDescriptionsWithAI
         or (self.ai_helper.hasApiKey and not self.ai_helper:hasApiKey()) then
+        return merge(nil)
+    end
+    if self.ai_helper.mergeDescriptionsInBackground and self.ai_helper.askInBackground then
+        local first, second = textOf(keep), table.concat(texts, "\n\n")
+        local after = done
+        done = function(count, kept)
+            if count > 0 then self:joinTextsLater(list, list_name, kept, first, second) end
+            after(count, kept)
+        end
         return merge(nil)
     end
     local wait_msg = InfoMessage:new{ text = self.loc:t("merging_smartly") or "Merging...", timeout = 120 }
@@ -916,8 +988,11 @@ function M:walkDuplicatePairs(list, list_name, pairs_found)
                     if count > 0 then
                         merged_into[kept == primary_item and secondary_item or primary_item] = kept
                         merge_count = merge_count + count
-                        -- Saved each time: leaving the book in the middle must not lose them.
-                        saveMerges(self, list, list_name)
+                        -- Saved each time: leaving the book in the middle must not lose them. The
+                        -- underlines and the website follow once, at the end of the review.
+                        self.book_data[list_name] = list
+                        local doc_file = self.ui and self.ui.document and self.ui.document.file
+                        if doc_file and self.cache_manager then self.cache_manager:asyncSaveCache(doc_file, self.book_data) end
                     end
                     processNextPair()
                 end)
@@ -1011,12 +1086,25 @@ function M:showAIFindDuplicatesFlow(list, list_name, entity_label)
     }
     UIManager:show(wait_msg)
 
-    UIManager:scheduleIn(0.1, function()
+    local function search()
         if self.destroyed or not self.ui or not self.ui.document then return end
         local scope_story_id = current_story and current_story.story_id or nil
-        local pairs_found, err_code, err_msg = self.ai_helper:findDuplicates(
-            title, author, target_list, entity_label, reading_percent, scope_story_id, self:differentPairs()
-        )
+        local pairs_found, err_code, err_msg
+        if self.ai_helper.askInBackground then
+            local document = self.ui.document
+            local answer
+            answer, err_code, err_msg = self.ai_helper:askInBackground(
+                self.ai_helper:duplicatesPrompt(title, author, target_list, entity_label, reading_percent, scope_story_id, self:differentPairs()),
+                require("datastorage"):getSettingsDir() .. "/xray/duplicates_answer.json", coroutine.yield,
+                function() return self.destroyed or not self.ui or self.ui.document ~= document end)
+            if self.destroyed or not self.ui or self.ui.document ~= document then return end
+            pairs_found = type(answer) == "table" and type(answer.duplicate_pairs) == "table" and answer.duplicate_pairs or nil
+            if pairs_found and self.markEntriesChecked then self:markEntriesChecked(target_list, list_name) end
+        else
+            pairs_found, err_code, err_msg = self.ai_helper:findDuplicates(
+                title, author, target_list, entity_label, reading_percent, scope_story_id, self:differentPairs()
+            )
+        end
         UIManager:close(wait_msg)
 
         if not pairs_found then
@@ -1030,7 +1118,8 @@ function M:showAIFindDuplicatesFlow(list, list_name, entity_label)
 
         self:log("XRayPlugin: AI duplicate scan found " .. tostring(#pairs_found) .. " pair(s) for " .. tostring(list_name))
         self:walkDuplicatePairs(list, list_name, pairs_found)
-    end)
+    end
+    in_background(self, search)
 end
 
 local function reasonText(self, pair)

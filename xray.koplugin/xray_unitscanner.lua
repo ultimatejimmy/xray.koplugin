@@ -16,6 +16,7 @@ local logger = require("logger")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local xray_units = require(plugin_path .. "xray_units")
+local OldUnits = require(plugin_path .. "xray_old_units")
 local XRayLogger = require(plugin_path .. "xray_logger")
 local xray_utils = require(plugin_path .. "xray_utils")
 local conductor = require(plugin_path .. "xray_conductor")
@@ -701,6 +702,11 @@ local function _getEffectiveLang(self)
     return tostring(ui_lang):lower():gsub("_", "-"):match("^[a-z]+") or "en"
 end
 
+local function _storyYear(self)
+    local ok, year = pcall(function() return require(plugin_path .. "xray_person_lookup").storyYear(self) end)
+    return ok and tonumber(year) or nil
+end
+
 local function _getSettingsSignature(self, settings)
     local cat_l = settings.unit_cat_length ~= false
     local cat_w = settings.unit_cat_weight ~= false
@@ -722,7 +728,7 @@ local function _getSettingsSignature(self, settings)
         tostring(cat_v), tostring(cat_s), tostring(cat_a),
     }, "|")
     return table.concat({
-        "u3:" .. rule_fp,
+        "u3:" .. rule_fp .. (OldUnits.supports(lang) and "|" .. OldUnits.fingerprint(_storyYear(self)) .. "|" .. tostring(settings.unit_cat_money ~= false) or ""),
         cat_sig,
         (scan_written and "w1" or "w0"),
         lang,
@@ -927,6 +933,56 @@ end
 
 -- Pure computation: no UIManager, widgets or setDirty. Safe to run in a forked child.
 -- opts.on_progress(pct) optional, opts.yield_fn() optional (called between slices)
+-- Old units and money: every place of a unit, then the number written before it
+-- KOReader's search can answer with the end of a longer word, "\\b" or not: "acres" in "massacres"
+local function starts_mid_word(doc, start_xp)
+    local n = tonumber(tostring(start_xp):match("%.(%d+)$"))
+    if not n or n == 0 then return false end
+    local prev_xp = start_xp:gsub("%.%d+$", "." .. (n - 1))
+    local ok, text = pcall(doc.getTextFromXPointers, doc, prev_xp, start_xp)
+    return ok and type(text) == "string"
+        and (text:find("%a$") or text:find("\195[\128-\150\152-\182\184-\191]$") or text:find("[\208-\211][\128-\191]$")) ~= nil
+end
+
+function M:_findOldUnits(enabled_cats)
+    local doc = self.ui.document
+    local year, out, places = _storyYear(self), {}, 0
+    for _, pattern in ipairs(OldUnits.patterns()) do
+        local hits = doc:findAllText(pattern, true, 10, 5000, true, 1)
+        for _, hit in ipairs(type(hits) == "table" and hits or {}) do
+            places = places + 1
+            local before = tostring(hit.prev_text or "")
+            if before ~= "" and not before:find("%s$") and not before:find("['’%-]$") then before = before .. " " end
+            local unit, after = tostring(hit.matched_text or ""), tostring(hit.next_text or "")
+            local text = before .. unit .. (after:find("^[%s%p]") and "" or " ") .. after
+            local best
+            for _, found in ipairs(OldUnits.detect(text, { categories = enabled_cats, year = year })) do
+                if found.start_pos <= #before and found.end_pos >= #before + #unit then best = found end
+            end
+            if best and starts_mid_word(doc, hit.start) then best = nil end
+            if best then
+                -- Back to the first word of the number, one word after the other
+                local start_xp, wanted = hit.start, best.original:gsub("[%s%-]+", "")
+                local at = hit.start
+                for _ = 1, 12 do
+                    local ok, previous = pcall(doc.getPrevVisibleWordStart, doc, at)
+                    if not ok or not previous or previous == at then break end
+                    at = previous
+                    local ok_text, there = pcall(doc.getTextFromXPointers, doc, at, hit["end"])
+                    there = ok_text and type(there) == "string" and there:gsub("\194\160", " "):gsub("[%s%-]+", "") or ""
+                    if there ~= "" and wanted:sub(1, #there) == there then start_xp = at break end
+                    if #there > #wanted + 12 then break end
+                end
+                local ok_page, page = pcall(doc.getPageFromXPointer, doc, start_xp)
+                table.insert(out, { start_xp = start_xp, end_xp = hit["end"], original = best.original, converted = best.converted,
+                    category = best.category, page = ok_page and tonumber(page) or nil })
+            end
+        end
+    end
+    log("scanBookForUnits: old units, " .. #out .. " found in " .. places .. " places, year " .. tostring(year))
+    return out
+end
+
 function M:_computeUnitMatches(settings, opts)
     if self.destroyed or not self.ui or not self.ui.document then return {} end
     log("scanBookForUnits: starting whole book scan")
@@ -941,12 +997,18 @@ function M:_computeUnitMatches(settings, opts)
         volume = settings.unit_cat_volume ~= false,
         speed = settings.unit_cat_speed ~= false,
         area = settings.unit_cat_area ~= false,
+        money = settings.unit_cat_money ~= false,
     }
 
     local lang = self.loc and self.loc:getLanguage() or "en"
+    local xp_matches = {}
+    if OldUnits.supports(_getEffectiveLang(self)) and _getResolvedDirection(self) ~= "to_imperial" then
+        local ok, found = pcall(self._findOldUnits, self, enabled_cats)
+        if ok then xp_matches = found else log("scanBookForUnits: old units failed: " .. tostring(found)) end
+    end
     local aliases = xray_units.getScanAliases(direction, enabled_cats, lang)
     if #aliases == 0 then
-        return {}
+        return xp_matches
     end
 
     local slice_start = os.clock()
@@ -1204,8 +1266,6 @@ function M:_computeUnitMatches(settings, opts)
     local t_start_lua = os.clock()
     log(string.format("scanBookForUnits: checkpoint E — dedup took %.2fs, %d hits", t_start_lua - t2, #hits))
 
-    local xp_matches = {}
-
     local suffix_map = {}
     for _, alias in ipairs(sorted_aliases) do
         local alias_lower = alias:gsub("\194\160", " "):gsub("\194\183", " "):gsub("%s+", " ")
@@ -1219,14 +1279,6 @@ function M:_computeUnitMatches(settings, opts)
         end
         local ok_t, text = pcall(doc.getTextFromXPointers, doc, end_xp, next_xp)
         return ok_t and type(text) == "string" and text:find("^[%a\208-\211]") ~= nil
-    end
-
-    local function starts_mid_word(start_xp)
-        local n = tonumber(start_xp:match("%.(%d+)$"))
-        if not n or n == 0 then return false end
-        local prev_xp = start_xp:gsub("%.%d+$", "." .. (n - 1))
-        local ok, text = pcall(doc.getTextFromXPointers, doc, prev_xp, start_xp)
-        return ok and type(text) == "string" and (text:find("%a$") or text:find("[\208-\211][\128-\191]$")) ~= nil
     end
 
     for _, hit in ipairs(hits) do
@@ -1252,7 +1304,7 @@ function M:_computeUnitMatches(settings, opts)
         local num_part = matched_norm:sub(1, #matched_norm - #matched_alias)
 
         local inside_word = (matched_alias:find("[\208-\211][\128-\191]$") and continues_word(hit["end"]))
-            or (num_part == "" and matched_alias:find("^[\208-\211]") and starts_mid_word(hit.start))
+            or (num_part == "" and matched_alias:find("^[%a\208-\211]") and starts_mid_word(doc, hit.start))
 
         local p = (hit.prev_text or "") .. num_part
         p = p:gsub("\194\160", " "):gsub("\226\128\175", " "):gsub("\194\183", " "):gsub("%s+$", "")
@@ -2124,15 +2176,23 @@ function UnitTooltip:init()
     local pad_h = 28
     local pad_v = math.floor(fs * 0.55)
     
-    local text_size = RenderText:sizeUtf8Text(0, 9999, face, text, false, false)
-    local text_w = text_size.x
+    -- A sum has two readings, one on each line: a page can be half a screen wide
+    local lines, text_w = {}, 0
+    for line in (text .. " · "):gmatch("(.-) · ") do lines[#lines + 1] = line end
+    for _, line in ipairs(lines) do text_w = math.max(text_w, RenderText:sizeUtf8Text(0, 9999, face, line, false, false).x) end
     local card_w = text_w + pad_h * 2
     
     local TextWidget = require("ui/widget/textwidget")
-    local tb = TextWidget:new{
-        text = text,
-        face = face,
-    }
+    local tb
+    if #lines > 1 then
+        tb = require("ui/widget/verticalgroup"):new{ align = "center" }
+        for _, line in ipairs(lines) do table.insert(tb, TextWidget:new{ text = line, face = face }) end
+    else
+        tb = TextWidget:new{
+            text = text,
+            face = face,
+        }
+    end
     
     local card = FrameContainer:new{
         background = Blitbuffer.COLOR_WHITE,
@@ -2309,22 +2369,26 @@ function M:mountTapHandler()
     self._tapHandler_wrapped = true
 end
 
-function M:_handleUnitTap(ges)
+-- The measure drawn under a point of the page
+function M:unitBoxAt(x, y)
     local settings = self.ai_helper and self.ai_helper.settings or {}
-    if settings.unit_converter_enabled == false then return false end
-    
-    if not self.unit_conversion_boxes or #self.unit_conversion_boxes == 0 then
-        return false
+    if settings.unit_converter_enabled == false then return nil end
+    for _, box in ipairs(self.unit_conversion_boxes or {}) do
+        if x >= box.x and x <= box.x + box.w and y >= box.y - 6 and y <= box.y + box.h + 6 then return box end
     end
-    local tx, ty = ges.pos.x, ges.pos.y
-    for _, box in ipairs(self.unit_conversion_boxes) do
-        if tx >= box.x and tx <= box.x + box.w
-        and ty >= box.y - 6 and ty <= box.y + box.h + 6 then
-            self:showUnitTooltip(box)
-            return true
-        end
-    end
-    return false
+end
+
+-- The same measure in words, for a sheet: "une demi-lieue" and what it is worth, a line for each
+function M:conversionText(box)
+    if not box or not box.converted then return nil end
+    return tostring(box.original or "") .. "\n" .. (tostring(box.converted):gsub(" · ", "\n"))
+end
+
+function M:_handleUnitTap(ges)
+    local box = self:unitBoxAt(ges.pos.x, ges.pos.y)
+    if not box then return false end
+    self:showUnitTooltip(box)
+    return true
 end
 
 M._PointerArrow = _PointerArrow

@@ -15,6 +15,7 @@ local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
 local Corrections = require(plugin_path .. "xray_correction_store")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local VolumeStore = require(plugin_path .. "xray_volume_store")
+local PriorCopies = require(plugin_path .. "xray_prior_copies")
 
 local CURRENT_CACHE_VERSION = "6.1"
 local SUPPORTED_CACHE_VERSIONS = {
@@ -253,10 +254,7 @@ function CacheManager:writeContentStamp(cache_file, data)
     if not cache_file or type(data) ~= "table" then return end
     local hash = 5381
     local function add(text)
-        text = tostring(text or "")
-        for i = 1, #text do
-            hash = (hash * 33 + text:byte(i)) % 2147483647
-        end
+        hash = (hash * 33 + PriorCopies.textHash(tostring(text or ""))) % 2147483647
     end
     -- Everything the website shows about an entry, not only its text: coordinates found
     -- later or a corrected date must reach it too.
@@ -359,6 +357,28 @@ local function applyReferenceFacts(data)
     ReferenceFacts.apply(index, data.historical_figures)
 end
 
+-- The entries copied from earlier volumes go to their own file, written when they changed.
+-- Returns what is left to write, and the signature of the copies when there are any. Without a
+-- way to list files, or when that file cannot be written, everything stays together.
+function CacheManager:setCopiesApart(cache_file, data, write)
+    if not lfs or not lfs.dir then return data end
+    local main, copies, signature = PriorCopies.split(data)
+    if not main then return data end
+    local path = PriorCopies.fileFor(cache_file, signature)
+    if lfs.attributes(path) then return main, signature end
+    local out = io.open(path .. ".tmp", "w")
+    if not out then return data end
+    out:write("return ")
+    local ok = pcall(write, out, copies)
+    out:write("\n")
+    out:close()
+    if not ok or not atomicRename(path .. ".tmp", path) then
+        os.remove(path .. ".tmp")
+        return data
+    end
+    return main, signature
+end
+
 -- Save book data to cache.
 -- Writes the serialized data directly to the file handle token-by-token so
 -- that no large string ever exists in RAM. Peak memory is just the recursion
@@ -432,6 +452,7 @@ function CacheManager:saveCache(book_path, data)
     self:writeContentStamp(cache_file, data)
     
     local temp_file = cache_file .. ".tmp"
+    local written, copies_mark = self:setCopiesApart(cache_file, data, function(out, copies) self:serializeToFile(out, copies, "") end)
     local success, err = pcall(function()
         local f, open_err = io.open(temp_file, "w")
         
@@ -446,7 +467,7 @@ function CacheManager:saveCache(book_path, data)
         f:write("return ")
         
         local ok2, write_err = pcall(function()
-            self:serializeToFile(f, data, "")
+            self:serializeToFile(f, written, "")
         end)
         
         f:write("\n")
@@ -466,6 +487,7 @@ function CacheManager:saveCache(book_path, data)
             AIHelper:log("CacheManager: Failed to rename temp file: " .. tostring(ren_err or "unknown"))
             return false
         end
+        PriorCopies.clean(lfs, cache_file, copies_mark)
         logger.info("CacheManager: Saved cache to:", cache_file)
         AIHelper:log("CacheManager: Saved cache to: " .. tostring(cache_file))
         return true
@@ -642,8 +664,8 @@ function CacheManager:_startAsyncSave(cache_file, book_path, data, callbacks)
             end
         end
 
-        local write_count = 0
-        local serializeCo
+        local write_count, copies_mark = 0, nil
+        local main_file, serializeCo = f, nil
         serializeCo = function(obj, indent, seen)
             seen = seen or {}
             local t = type(obj)
@@ -690,7 +712,27 @@ function CacheManager:_startAsyncSave(cache_file, book_path, data, callbacks)
         end
 
         local co = coroutine.create(function()
-            serializeCo(data, "")
+            local written, mark, copies = data, nil, nil
+            if lfs and lfs.dir then written, copies, mark = PriorCopies.split(data) end
+            if not written then written = data end
+            if mark then
+                local path = PriorCopies.fileFor(cache_file, mark)
+                if not lfs.attributes(path) then
+                    local out = io.open(path .. ".tmp", "w")
+                    if out then
+                        f = out
+                        f:write("return ")
+                        serializeCo(copies, "")
+                        f:write("\n")
+                        f = main_file
+                        out:close()
+                        if not atomicRename(path .. ".tmp", path) then out = nil end
+                    end
+                    if not out then written, mark = data, nil end
+                end
+            end
+            copies_mark = mark
+            serializeCo(written, "")
             f:write("\n")
         end)
 
@@ -725,6 +767,7 @@ function CacheManager:_startAsyncSave(cache_file, book_path, data, callbacks)
                     pcall(os.remove, temp_file)
                     for _, cb in ipairs(save_entry.callbacks) do pcall(cb, false) end
                 else
+                    PriorCopies.clean(lfs, cache_file, copies_mark)
                     logger.info("CacheManager: Saved cache asynchronously (cooperative) to:", cache_file)
                     AIHelper:log("CacheManager: Saved cache asynchronously (cooperative) to: " .. tostring(cache_file))
                     for _, cb in ipairs(save_entry.callbacks) do pcall(cb, true) end
@@ -1024,6 +1067,10 @@ function CacheManager:readCache(book_path)
         end
         return nil
     end
+    local mark = type(data.prior_copies) == "table" and data.prior_copies.signature
+    if mark and not PriorCopies.join(data, utils.loadLuaTableFile(PriorCopies.fileFor(cache_file, tostring(mark)))) then
+        AIHelper:log("CacheManager: the entries of earlier volumes are missing, they will be copied again")
+    end
     if RichFields.restoreNarrativeMoments then
         RichFields.restoreNarrativeMoments(data)
     end
@@ -1156,6 +1203,7 @@ function CacheManager:clearCache(book_path)
         if success then
             logger.info("CacheManager: Cleared cache:", cache_file)
             removed_any = true
+            PriorCopies.clean(lfs, cache_file, nil)
         else
             logger.warn("CacheManager: Failed to clear cache:", err or "unknown")
         end

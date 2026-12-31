@@ -199,6 +199,12 @@ describe("people named in a chapter", function()
             people.I3.states = { { page_hint = 30 } }
             assert.are.equal(people.I3, underline())
             assert.are.equal("Tom Reed", names(host:peopleOnPage(people, ctx)))
+            -- Unless the book speaks of another Tom: that part may be a line said in passing
+            for _ = 1, 9 do table.insert(host.entity_xp_matches, { matched_text = "Tom Hale", entity_name = "Tom Hale", category = "character", page = 12, start_xp = 1, end_xp = 9 }) end
+            assert.is_nil(underline())
+            assert.is_true(select(2, host:resolveBarePersonMatch("Tom", 30, 5)))
+            for _ = 1, 9 do table.remove(host.entity_xp_matches) end
+            assert.are.equal(people.I3, underline())
             host.mentionBindingFor = function(_, text) return text == "Tom" and { item = { name = "Anna de Clairval" } } or nil end
             assert.are.equal("Anna de Clairval", names(host:peopleOnPage(people, ctx)))
         end)

@@ -467,6 +467,7 @@ FORMAT JSON YANG DIPERLUKAN:
   "new_terms": [
     {
       "name": "Nama Istilah",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Definisi awal saat pertama kali disebutkan.",
       "page": 99,
@@ -582,6 +583,7 @@ FORMAT JSON YANG DIPERLUKAN:
       "new_terms": [
         {
           "name": "Nama Istilah",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Definisi awal saat pertama kali disebutkan.",
           "page": 99,

@@ -467,6 +467,7 @@ FORMATO JSON RICHIESTO:
   "new_terms": [
     {
       "name": "Nome del termine",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Definizione iniziale alla prima menzione.",
       "page": 99,
@@ -582,6 +583,7 @@ FORMATO JSON RICHIESTO:
       "new_terms": [
         {
           "name": "Nome del termine",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Definizione iniziale alla prima menzione.",
           "page": 99,

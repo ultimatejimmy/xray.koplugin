@@ -1425,7 +1425,7 @@ function EntityListOverlay:showCoordinatesDialog()
     if missing > 0 then
         table.insert(buttons, { text = t("menu_locate_places", "Get missing coordinates"), is_enter_default = true, callback = function()
             UIManager:close(dialog)
-            p:locateRealPlaces()
+            p:locateRealPlacesInBackground()
         end })
     end
     dialog = require("ui/widget/buttondialog"):new{ modal = true,

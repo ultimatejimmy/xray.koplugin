@@ -473,6 +473,7 @@ POŽADOVANÝ FORMÁT JSON:
   "new_terms": [
     {
       "name": "Názov pojmu",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Počiatočná definícia pri prvej zmienke.",
       "page": 99,
@@ -590,6 +591,7 @@ POŽADOVANÝ FORMÁT JSON:
       "new_terms": [
         {
           "name": "Názov pojmu",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Počiatočná definícia pri prvej zmienke.",
           "page": 99,

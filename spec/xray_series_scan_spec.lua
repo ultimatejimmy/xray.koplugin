@@ -247,6 +247,15 @@ describe("xray_series_scan", function()
         }, 2))
     end)
 
+    it("forgets an old import once the book is analysed on this device", function()
+        local graph = { gedcom_coverage = { book_index = 4, through_chapter = 10 }, chapter_narratives = { { book_index = 3, chapter_index = 1 } } }
+        assert.are.equal(10, plugin:gedcomCoverageForBook(graph, 4))
+        table.insert(graph.chapter_narratives, { book_index = 4, chapter_index = 1 })
+        assert.is_nil(plugin:gedcomCoverageForBook(graph, 4))
+        local chapters = plugin:buildSeriesScanChapters(toc)
+        assert.are.equal(1, plugin:defaultSeriesScanStart({ index = 4 }, chapters, { chapters_fetched = {} }, graph))
+    end)
+
     it("keeps the currently open book data while merging another book's cache", function()
         local other = {
             characters = { { name = "Philippe IV" } },

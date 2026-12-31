@@ -495,6 +495,7 @@ describe("xray_entityscanner async background scanning & overlay", function()
         end
 
         plugin:addEntityToUnderlines(new_loc, "location")
+        advance_time(5)
 
         -- Check that HOUSTON was added to entity_xp_matches
         assert.are.equal(2, #plugin.entity_xp_matches)

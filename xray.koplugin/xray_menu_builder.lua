@@ -400,6 +400,17 @@ function M:getSubMenuItems()
                                     self.ai_helper:saveSettings({ unit_cat_area = not curr })
                                     if self.scanBookForUnits then self:scanBookForUnits() end
                                 end
+                            },
+                            {
+                                text = self.loc:t("unit_cat_money") or "Old money (livre, sou, denier, florin...)",
+                                checked_func = function()
+                                    return self.ai_helper.settings.unit_cat_money ~= false
+                                end,
+                                callback = function()
+                                    local curr = self.ai_helper.settings.unit_cat_money ~= false
+                                    self.ai_helper:saveSettings({ unit_cat_money = not curr })
+                                    if self.scanBookForUnits then self:scanBookForUnits() end
+                                end
                             }
                         }
                     }

@@ -23,6 +23,7 @@ function M:startCrashRecorder()
         local ok_meta, meta = pcall(dofile, tostring(self.path) .. "/_meta.lua")
         local ok_log, Logger = pcall(require, plugin_path .. "xray_logger")
         if ok_log and type(Logger) == "table" then Logger.on_line = Recorder.noteLog end
+        pcall(function() require(plugin_path .. "xray_menu_guard").install() end)
         Recorder.install(UIManager, {
             version = ok_meta and type(meta) == "table" and meta.version or nil,
             context = function() return position(self) end,

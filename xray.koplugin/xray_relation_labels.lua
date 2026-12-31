@@ -309,6 +309,20 @@ local function lookup(text)
     return INDEX[fold(text)]
 end
 
+M.fold = fold
+
+local KIN_KEYS = { uncle = true, aunt = true, nephew = true, niece = true, cousin = true, cousine = true,
+    grandfather = true, grandmother = true, grandparent = true, grandson = true, granddaughter = true, grandchild = true }
+local KIN_WORDS = {}
+for word in ("pere mere fils fille frere soeur freres soeurs cousins cousines epoux epouse mari femme "
+    .. "father mother son daughter brother sister brothers sisters husband wife"):gmatch("%S+") do KIN_WORDS[word] = true end
+
+-- A family tie, said in one word: "Uncle", "Brother-in-law", "sisters"
+function M.isKinship(text)
+    local hit = lookup(text)
+    return (hit and KIN_KEYS[hit.key] or KIN_WORDS[fold(text)] or M.inLawKind(text) ~= nil) and true or false
+end
+
 function M.canonical(text)
     local hit = lookup(text)
     return hit and hit.key or nil
