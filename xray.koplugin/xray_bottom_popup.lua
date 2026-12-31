@@ -487,7 +487,8 @@ function XRayBottomPopup:_buildContent()
 
     -- Past Evolution button
     local evolution_enabled = plugin and plugin.ai_helper and plugin.ai_helper.settings and plugin.ai_helper.settings.evolution_enabled ~= false
-    local has_evo = evolution_enabled and (((plugin and plugin.hasEntityEvolution) and plugin:hasEntityEvolution(e))
+    -- A word means what it means: only people and places have a story to tell
+    local has_evo = evolution_enabled and sheet_kind ~= "term" and (((plugin and plugin.hasEntityEvolution) and plugin:hasEntityEvolution(e))
                     or (e.states and #e.states > 1) or (e.history and #e.history > 1))
     if has_evo and plugin and plugin.showPastEvolution then
         table.insert(raw_button_defs, {

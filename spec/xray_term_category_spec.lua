@@ -87,6 +87,15 @@ describe("categories of terms", function()
         assert.are.equal(1, found("cette verge-là est courte", "verge", "Verge"))
     end)
 
+    it("asks for one entry for each meaning, in scans and in the search for duplicates", function()
+        local ai = setmetatable({ prompts = dofile("xray.koplugin/prompts/en.lua") }, { __index = require("xray_aihelper") })
+        local rule = ai:termIdentityInstruction()
+        for _, prompt in ipairs({ (ai:buildChapterDeltaPrompt("T", "A", "One", "", "Text.", "")), (ai:buildBatchChapterDeltaPrompt("T", "A", { { title = "One", text = "Text." } }, "", "")) }) do
+            assert.is_truthy(prompt:find(rule, 1, true))
+        end
+        assert.is_truthy(ai:duplicatesPrompt("T", "A", { { name = "Verge" }, { name = "Mint" } }, "terms", 10):find("Members of one system", 1, true))
+    end)
+
     it("keeps the answer as it came", function()
         local AIHelper = require("xray_aihelper")
         local answer = { term_categories = { ["1"] = "measure" } }

@@ -2311,25 +2311,7 @@ function M:showTermDetails(term, opts)
         }
     end
 
-    local evolution_enabled = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.evolution_enabled ~= false
-    local has_evo = evolution_enabled and (((self.hasEntityEvolution and self:hasEntityEvolution(term)))
-                    or (term.states and #term.states > 1) or (term.history and #term.history > 1))
-
     local action_btns = {}
-    if has_evo and self.showPastEvolution then
-        table.insert(action_btns, {
-            text = self.loc:t("past_evolution") or "Story Arc",
-            callback = function()
-                if self.active_details_dialog then
-                    UIManager:close(self.active_details_dialog)
-                    self.active_details_dialog = nil
-                end
-                UIManager:nextTick(function()
-                    self:showPastEvolution(term)
-                end)
-            end,
-        })
-    end
     if #related > 0 then
         table.insert(action_btns, {
             text = self.loc:t("linked_entries") or "Linked Entries",

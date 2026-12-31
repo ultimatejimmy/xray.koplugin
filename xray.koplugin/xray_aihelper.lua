@@ -3664,6 +3664,7 @@ function AIHelper:duplicatesPrompt(title, author, entities, entity_type_label, r
         "- Compare what the entries say: gender, birth, role, family, place, and what they do. The same name is not enough, and different names can be one entity (a title, a married name, a nickname, another spelling, singular and plural of one term).",
         "- Relatives, successors to a title, and rulers with different numbers are DISTINCT. So are a person and somebody described through them, such as \"Nick\" and \"Nick's Dad\".",
         "- A place and a part of it (a castle and its chapel, a city and one of its streets) are DISTINCT. So are a thing and an event or a group named after it.",
+        "- Members of one system (the hours of a day, ranks, coins, measures) are DISTINCT, even when their definitions look alike. So are such a member and the entry about the whole system.",
         "- In `reason`, name the facts in the two entries that show they are one. If you can only say that the names look alike, do not return the pair.",
         "- Copy both names exactly as they are written in the list.",
     }, "\n")
@@ -3788,6 +3789,17 @@ function AIHelper:chapterDeltaIdentityInstruction(batch)
     }, "\n")
 end
 
+-- In English for every language, so that nothing about one language or period is written in the code
+function AIHelper:termIdentityInstruction()
+    return table.concat({
+        "ONE TERM, ONE MEANING:",
+        "- A term's aliases are only other ways to write or say that very term: a spelling, a plural, a synonym, an abbreviation.",
+        "- Members of one system are DISTINCT terms, however close: the hours of a day, the days or feasts of a calendar, ranks, coins, weights, distances, degrees, weapons of one family. Each gets its own entry and its own definition, never the definition of another member.",
+        "- A general entry about the whole system does not carry the names of its members as aliases.",
+        "- When a term names a time, a measure or a sum that a reader of today would not know, its definition says roughly what it corresponds to now.",
+    }, "\n")
+end
+
 function AIHelper:chapterDeltaSpoilerFreeInstruction(batch)
     return table.concat({
         "SPOILER-FREE BASE FIELDS:",
@@ -3852,6 +3864,7 @@ local function chapter_stable_instructions(helper, batch)
     return table.concat({
         helper:getTargetLanguageMandate(),
         helper:chapterDeltaIdentityInstruction(batch),
+        helper:termIdentityInstruction(),
         helper:chapterDeltaRelationsInstruction(batch),
         helper:relationLanguageInstruction(),
         helper:chapterDeltaRichFieldsInstruction(batch),
