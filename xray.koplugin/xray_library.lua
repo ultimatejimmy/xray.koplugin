@@ -955,15 +955,28 @@ function M.makeTree(slug, graphs)
     end)
 end
 
--- The places known at one place of a book, with all their names: { { name, aliases }, ... }
-function M.placesAt(path, chapter, share)
+-- Names of places, asked to the file alone, without reading every row to find them
+local PLACE_NAMES = [[SELECT n.entity_id, n.text, n.key, n.kind FROM name n
+    JOIN fact f ON f.entity_id = n.entity_id AND f.field = 'kind' AND f.value = 'place'
+    WHERE n.kind <> 'refused' AND n.id NOT IN (SELECT subject FROM decision WHERE kind = 'withdrawn')
+    GROUP BY n.id ORDER BY n.rowid]]
+
+-- The places of the library with all their names: { { name, aliases }, ... }. Whether the reader has come to them
+-- is for who shows them: here they are looked for in chapters already reached.
+function M.placeNames()
     return M.with(function(store)
-        local book, out = book_at(store, path), {}
-        if not book then return out end
-        local view = require(plugin_path .. "xray_view").new(store, { story = book.id .. "#1", chapter = tonumber(chapter) or 0, at = tonumber(share) or 1 })
-        for i, id in ipairs(view:entities("place")) do
-            local names = view:names(id)
-            out[i] = { name = table.remove(names, 1), aliases = names }
+        local out, by = {}, {}
+        for _, row in ipairs(store:query({ "entity", "text", "key", "kind" }, PLACE_NAMES)) do
+            local one = by[row.entity]
+            if not one then
+                one = { name = row.text, aliases = {} }
+                by[row.entity], out[#out + 1] = one, one
+            elseif row.kind == "main" then
+                table.insert(one.aliases, one.name)
+                one.name = row.text
+            else
+                table.insert(one.aliases, row.text)
+            end
         end
         return out
     end) or {}
@@ -975,11 +988,10 @@ function M.keepNamed(path, named)
     return M.with(function(store)
         local book = book_at(store, path)
         if not book then return 0 end
-        local by_number, by_name, kinds, count = {}, {}, {}, 0
+        local by_number, by_name, count = {}, {}, 0
         for _, row in ipairs(store:find("housekeeping", { key = "person" })) do by_number[row.value] = by_number[row.value] or row.owner end
-        for _, row in ipairs(store:find("fact", { field = "kind", value = "place" })) do kinds[row.entity_id] = true end
-        for _, row in ipairs(store:find("name")) do
-            if kinds[row.entity_id] and row.kind ~= "refused" and (row.kind == "main" or not by_name[row.key]) then by_name[row.key] = row.entity_id end
+        for _, row in ipairs(store:query({ "entity", "text", "key", "kind" }, PLACE_NAMES)) do
+            if row.kind == "main" or not by_name[row.key] then by_name[row.key] = row.entity end
         end
         store:write(function()
             for chapter, one in pairs(named) do

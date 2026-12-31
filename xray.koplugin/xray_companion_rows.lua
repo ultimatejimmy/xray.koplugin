@@ -384,7 +384,7 @@ function M:sendRowsForPackage(finish)
                 local by_chapter = people and self:peopleNamedByChapter(people, ctx)
                 if not by_chapter then return end
                 pause()
-                local places, kept = self:placesNamedByChapter(Library.placesAt(path, ctx.chapter_index, ctx.chapter_pct), ctx) or {}, {}
+                local places, kept = self:placesNamedByChapter(Library.placeNames(), ctx) or {}, {}
                 for chapter, list in pairs(by_chapter) do kept[chapter] = { people = list, places = places[chapter] } end
                 for chapter, list in pairs(places) do kept[chapter] = kept[chapter] or { places = list } end
                 Library.keepNamed(path, kept)
