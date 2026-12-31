@@ -88,13 +88,6 @@ function M.searchUrl(name, lang)
         .. "&prop=coordinates%7Cinfo%7Cpageprops&inprop=url&ppprop=disambiguation"
 end
 
-function M.langLinkUrl(title, from_lang, to_lang)
-    local wiki = M.wikiLang(from_lang)
-    return "https://" .. wiki .. ".wikipedia.org/w/api.php?action=query&format=json&redirects=1"
-        .. "&prop=langlinks%7Ccoordinates%7Cinfo&inprop=url&lllang=" .. M.urlencode(M.wikiLang(to_lang))
-        .. "&titles=" .. M.urlencode(title)
-end
-
 local function pages_of(payload)
     local query = payload and payload.query
     local pages = query and query.pages
@@ -139,72 +132,10 @@ function M.pickSearchHit(payload, query, lang)
     return best
 end
 
-function M.defaultHttpGet(url)
-    local ok_https, https = pcall(require, "ssl.https")
-    local ltn12 = require("ltn12")
-    local ok_util, socketutil = pcall(require, "socketutil")
-    if not ok_https or not https then return nil, "https unavailable" end
-    if ok_util and socketutil then socketutil:set_timeout(12, 20) end
-    https.cert_verify = false
-    local body = {}
-    local _, code = https.request({
-        url = url,
-        method = "GET",
-        headers = {
-            ["User-Agent"] = "XRayPlaces/1.0 (KOReader; personal reading companion)",
-            ["Accept"] = "application/json",
-        },
-        sink = ltn12.sink.table(body),
-    })
-    if ok_util and socketutil then socketutil:reset_timeout() end
-    if tonumber(code) ~= 200 then return nil, "http " .. tostring(code) end
-    return table.concat(body)
-end
-
 local function decode(raw)
     if type(raw) ~= "string" or raw == "" then return nil end
     local ok, payload = pcall(json.decode, raw)
     if ok and type(payload) == "table" then return payload end
-    return nil
-end
-
-function M.lookupName(name, lang, http_get)
-    name = tostring(name or ""):match("^%s*(.-)%s*$")
-    if name == "" then return nil end
-    http_get = http_get or M.defaultHttpGet
-    local raw = http_get(M.searchUrl(name, lang))
-    local hit = M.pickSearchHit(decode(raw), name, lang)
-    if hit then return hit end
-    if M.wikiLang(lang) == "en" then return nil end
-    raw = http_get(M.searchUrl(name, "en"))
-    local english = M.pickSearchHit(decode(raw), name, "en")
-    if not english then return nil end
-    local link_raw = http_get(M.langLinkUrl(english.wikipedia_title, "en", lang))
-    local link_payload = decode(link_raw)
-    for _, page in ipairs(pages_of(link_payload)) do
-        local langlink = page.langlinks and page.langlinks[1]
-        if langlink and langlink["*"] then
-            english.wikipedia_title = langlink["*"]
-            english.wikipedia_lang = M.wikiLang(lang)
-            english.wikipedia_url = "https://" .. M.wikiLang(lang) .. ".wikipedia.org/wiki/"
-                .. M.urlencode(langlink["*"]:gsub(" ", "_"))
-            break
-        end
-    end
-    return english
-end
-
-function M.lookupLocation(location, lang, http_get)
-    if type(location) ~= "table" then return nil end
-    local hit = M.lookupName(location.name, lang, http_get)
-    if hit then return hit end
-    local aliases = location.aliases
-    if type(aliases) == "string" then aliases = { aliases } end
-    if type(aliases) ~= "table" then return nil end
-    for _, alias in ipairs(aliases) do
-        hit = M.lookupName(alias, lang, http_get)
-        if hit then return hit end
-    end
     return nil
 end
 

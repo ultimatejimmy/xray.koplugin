@@ -31,16 +31,6 @@ local XRaySettingsCard = require(plugin_path .. "xray_settings_card")
 local utils = require(plugin_path .. "xray_utils")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 
-local function bookHasEntities(b, sm)
-    if not b or type(b) ~= "table" then return false end
-    if sm and sm.hasBookEntities then return sm.hasBookEntities(b) end
-    if SeriesManager and SeriesManager.hasBookEntities then return SeriesManager.hasBookEntities(b) end
-    return ((b.characters and #b.characters > 0) or
-            (b.locations and #b.locations > 0) or
-            (b.terms and #b.terms > 0) or
-            (b.timeline and #b.timeline > 0)) and true or false
-end
-
 local M = {}
 
 local function safeRequireSubModule(name)
@@ -100,53 +90,7 @@ local Size            = require("ui/size")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local ImageWidget     = require("ui/widget/imagewidget")
 local _asset_path_cache = {}
-local function getAssetPath(filename)
-    if _asset_path_cache[filename] then
-        return _asset_path_cache[filename]
-    end
-    local info = debug.getinfo(1, "S")
-    local file_dir = (info and info.source and info.source:match("^@?(.*[/\\])")) or ""
-    local candidates = {
-        file_dir .. "assets/" .. filename,
-        file_dir .. "../assets/" .. filename,
-        "plugins/xray.koplugin/assets/" .. filename,
-        "./plugins/xray.koplugin/assets/" .. filename,
-    }
-    for _, path in ipairs(candidates) do
-        local f = io.open(path, "r")
-        if f then
-            f:close()
-            _asset_path_cache[filename] = path
-            return path
-        end
-    end
-    local fallback = "plugins/xray.koplugin/assets/" .. filename
-    _asset_path_cache[filename] = fallback
-    return fallback
-end
-
-local function makeMenuIcon(icon_file, icon_sz, container_w)
-    local sz = icon_sz or (Screen.scaleBySize and Screen:scaleBySize(18) or 18)
-    local w = container_w or (Screen.scaleBySize and Screen:scaleBySize(28) or 28)
-    return CenterContainer:new{
-        dimen = Geom:new{ w = w, h = Screen.scaleBySize and Screen:scaleBySize(36) or 36 },
-        ImageWidget:new{
-            file = getAssetPath(icon_file),
-            width = sz,
-            height = sz,
-            scale_factor = 0,
-            is_icon = true,
-            alpha = true,
-        }
-    }
-end
-
 local DEFAULT_POPUP_FONT_SIZE = 22
-
--- Returns true if the text contains CJK characters (U+3000–U+9FFF, etc.)
-local function _textHasCJK(text)
-    return utils:textHasCJK(text)
-end
 
 -- Truncates a string to limit_en characters (scaled down to limit_en/3 if CJK)
 -- only if the total length exceeds threshold_en (scaled down to threshold_en/3 if CJK).
@@ -155,37 +99,6 @@ local function _getTruncatedText(text, limit_en, threshold_en)
     return utils:getTruncatedText(text, limit_en, threshold_en)
 end
 
-
--- Returns true if the font family name looks like a CJK font
-local function _isCJKFontFamily(family)
-    if not family then return false end
-    local fl = family:lower()
-    return (fl:find("cjk") or fl:find("han") or fl:find("wenquanyi")
-        or fl:find("noto.*jp") or fl:find("noto.*sc") or fl:find("noto.*tc")
-        or fl:find("noto.*kr") or fl:find("source han") or fl:find("adobe")
-        or fl:find("kozuka") or fl:find("hiragino") or fl:find("meiryo")
-        or fl:find("yugothic") or fl:find("simhei") or fl:find("simsun")
-        or fl:find("mingliu") or fl:find("kaiti") or fl:find("fangzheng")) ~= nil
-end
-
-local function _getPopupFontSize(plugin)
-    local p = (plugin and plugin.plugin) or plugin or plugin_instance
-    local size
-    if p and p.ui and p.ui.font and p.ui.font.configurable then
-        size = p.ui.font.configurable.font_size
-    elseif G_reader_settings then
-        size = G_reader_settings:readSetting("cre_font_size")
-              or G_reader_settings:readSetting("kopt_font_size")
-    end
-    if size then
-        return size  -- raw pt value; Font:getFace will call scaleBySize internally
-    end
-    -- Absolute fallback when no book is open
-    if Screen.scaleBySize then
-        return Screen:scaleBySize(22)
-    end
-    return 22
-end
 
 local function formatDialogButtons(action_btns, close_btn, top_btn)
     local all_btns = {}
@@ -1387,10 +1300,6 @@ local function countMentionAliases(plugin, items, alias_count, count_given)
     end
 end
 
-function M:characterMentionIndex()
-    return self:sheetMentionIndex("character")
-end
-
 function M:sheetMentionIndex(kind)
     local page = self.getReadingProgressPage and self:getReadingProgressPage()
         or (self.getCurrentDocPage and self:getCurrentDocPage()) or 0
@@ -1851,40 +1760,6 @@ function M:makeLinkedDescriptionWidget(text, opts)
     }
     if scroll then scroll.dialog = host end
     return scroll
-end
-
-function M:showLinkedDescriptionViewer(title, text, opts)
-    opts = opts or {}
-    local mentions = self:findMentionedSheetEntities(text, opts.exclude_name)
-    local html = self:buildLinkedDescriptionHtml(text, mentions)
-    if not html then
-        local TextViewer = require("ui/widget/textviewer")
-        UIManager:show(TextViewer:new{ modal = true, title = title, text = text })
-        return
-    end
-    local dialog
-    local widget = self:makeLinkedDescriptionWidget(text, {
-        exclude_name = opts.exclude_name,
-        width = math.floor(Screen:getWidth() * 0.86),
-        height = math.floor(Screen:getHeight() * 0.7),
-        font_size = opts.font_size,
-        scroll = true,
-        sheet_opts = opts.sheet_opts,
-    })
-    dialog = ButtonDialog:new{
-        modal = true,
-        title = title,
-        _added_widgets = { widget },
-        buttons = {{
-            {
-                text = (self.loc and self.loc:t("close")) or "Close",
-                callback = function() UIManager:close(dialog) end,
-            },
-        }},
-    }
-    if widget then widget.dialog = dialog end
-    self:bindSheetLinkDialog(dialog, dialog)
-    UIManager:show(dialog)
 end
 
 function M:showCharacterDetails(character, opts)
@@ -2402,31 +2277,6 @@ function M:findTermByName(word)
         end
     end
     return nil
-end
-
-function M:showTermSearch()
-    if not self.terms or #self.terms == 0 then UIManager:show(InfoMessage:new{ text = self.loc:t("no_terms_data"), timeout = 3 }); return end
-    local InputDialog = require("ui/widget/inputdialog")
-    local input_dialog
-    input_dialog = InputDialog:new{ 
-        title = self.loc:t("search_term") or "Search Terms", 
-        input = "", input_hint = self.loc:t("search_hint"), 
-        buttons = {
-            {{ text = self.loc:t("cancel"), callback = function() UIManager:close(input_dialog) end }, 
-             { text = self.loc:t("search_button") or "Search", is_enter_default = true, 
-               callback = function() 
-                   local search_text = input_dialog:getInputText()
-                   UIManager:close(input_dialog)
-                   if search_text and #search_text > 0 then 
-                       local found = self:findTermByName(search_text)
-                        if found then self:showTermDetails(found, { source = "menu" }) 
-                       else UIManager:show(InfoMessage:new{ text = self.loc:t("term_not_found", search_text) or "Term not found.", timeout = 3 }) end 
-                   end 
-               end 
-             }}
-        } 
-    }
-    UIManager:show(input_dialog); input_dialog:onShowKeyboard()
 end
 
 function M:showBookTypeSettings()
@@ -3757,37 +3607,6 @@ function M:showFullXRayMenuStandalone()
 end
 
 -- Onboarding and API Key Management extracted to xray_onboarding.lua
-
-function M:findCharacterByName(word)
-    if not self.characters or not word then return nil end
-    local word_lower = string.lower(word)
-    for _, char in ipairs(self.characters) do
-        local shown = (self.getDisplayName and self:getDisplayName(char)) or char.name
-        local name_lower = string.lower(shown or "")
-        if name_lower == word_lower or string.find(name_lower, word_lower, 1, true) then
-            return char
-        end
-        -- Also check aliases if primary name doesn't match
-        local aliases = (self.getUnlockedAliases and self:getUnlockedAliases(char)) or char.aliases
-        if aliases and type(aliases) == "table" then
-            for _, alias in ipairs(aliases) do
-                local alias_lower = string.lower(tostring(alias))
-                if alias_lower == word_lower or string.find(alias_lower, word_lower, 1, true) then
-                    return char
-                end
-            end
-        end
-    end
-    return nil
-end
-
-function M:showCharacterSearch()
-    if not self.characters or #self.characters == 0 then UIManager:show(InfoMessage:new{ text = self.loc:t("no_character_data"), timeout = 3 }); return end
-    local InputDialog = require("ui/widget/inputdialog")
-    local input_dialog
-    input_dialog = InputDialog:new{ title = self.loc:t("search_character_title"), input = "", input_hint = self.loc:t("search_hint"), buttons = {{{ text = self.loc:t("cancel"), callback = function() UIManager:close(input_dialog) end }, { text = self.loc:t("search_button"), is_enter_default = true, callback = function() local search_text = input_dialog:getInputText(); UIManager:close(input_dialog); if search_text and #search_text > 0 then local found_char = self:findCharacterByName(search_text); if found_char then self:showCharacterDetails(found_char, { source = "menu" }) else UIManager:show(InfoMessage:new{ text = self.loc:t("character_not_found", search_text), timeout = 3 }) end end end }}} }
-    UIManager:show(input_dialog); input_dialog:onShowKeyboard()
-end
 
 function M:showConfigSummary()
     local primary = (self.ai_helper and self.ai_helper.settings) and self.ai_helper.settings.primary_ai or nil

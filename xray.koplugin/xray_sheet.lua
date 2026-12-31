@@ -397,30 +397,6 @@ function M.appendFields(components, fields, opts)
     table.insert(components, make_card(rows, opts))
 end
 
-function M.appendSection(components, label, body, opts)
-    opts = opts or {}
-    if not body then return end
-    local align = opts.align or "left"
-    local label_face = opts.label_face or Font:getFace("cfont", opts.fs_small or 16)
-    local gap = opts.gap or 8
-    local width = inner_width(opts)
-    local rows = { align = align }
-    if label and label ~= "" then
-        table.insert(rows, TextBoxWidget:new{
-            text = label,
-            face = label_face,
-            width = width,
-            bold = true,
-            alignment = align,
-            fgcolor = LABEL_COLOR,
-        })
-        table.insert(rows, VerticalSpan:new{ width = math.max(4, math.floor(gap * 0.6)) })
-    end
-    table.insert(rows, body)
-    table.insert(components, VerticalSpan:new{ width = gap })
-    table.insert(components, make_card(rows, opts))
-end
-
 function M.fitHeight(widget, width, max_ratio)
     if not widget or not widget.getSize then return widget end
     local ok, size = pcall(function() return widget:getSize() end)

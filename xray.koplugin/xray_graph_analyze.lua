@@ -271,13 +271,6 @@ function M:buildGraphAnalyzeManifest(people)
     return table.concat(lines, "\n")
 end
 
-function M:collectGraphAnalyzeBookText(ctx)
-    -- Catch-up rereads cached sheets. Book text is optional context only.
-    ctx = ctx or {}
-    if not self.ui or not self.ui.document or not self.chapter_analyzer then return "" end
-    return ""
-end
-
 local function character_chapter_index(character)
     local gate = character and character.visible_from
     return tonumber(gate and gate.chapter_index) or 1

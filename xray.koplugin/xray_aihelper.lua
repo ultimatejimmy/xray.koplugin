@@ -2989,11 +2989,6 @@ function AIHelper:getBookDataSection(title, author, provider_name, context, sect
     return self:executeUnifiedRequest(prompt)
 end
 
-function AIHelper:getAuthorData(title, author, provider_name, context)
-    local prompt = self:createPrompt(title, author, context, "author_only")
-    return self:executeUnifiedRequest(prompt)
-end
-
 function AIHelper:getMoreCharacters(title, author, provider_name, context)
     return self:getBookDataSection(title, author, provider_name, context, "more_characters")
 end
@@ -3042,11 +3037,6 @@ function AIHelper:askInBackground(prompt, result_file, pause, gone)
         if data then return data end
         if data == false then return nil, code, message end
     end
-end
-
-function AIHelper:lookupSingleWord(text, context)
-    local prompt = self:createPrompt(nil, nil, context, "single_word_lookup", text)
-    return self:executeUnifiedRequest(prompt)
 end
 
 function AIHelper:lookupSingleWordAsync(text, context, result_file)

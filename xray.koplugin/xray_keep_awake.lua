@@ -61,6 +61,4 @@ function M.whileBusy(name, busy, longest)
     UIManager:scheduleIn(CHECK, check)
 end
 
-function M.isHeld() return before ~= nil end
-
 return M

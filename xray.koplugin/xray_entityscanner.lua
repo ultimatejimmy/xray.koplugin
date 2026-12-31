@@ -1769,25 +1769,6 @@ local function _sameTitle(a, b)
     return tostring(a):lower() == tostring(b):lower()
 end
 
-function M:personClaimsBareName(entity, bare)
-    if type(entity) ~= "table" or not bare or bare == "" then return false end
-    local want = bare:lower()
-    if entity.name and _normalize(entity.name):lower() == want then return true end
-    for _, alias in ipairs(entity.aliases or {}) do
-        if type(alias) == "string" and _normalize(alias):lower() == want then return true end
-    end
-    local names = { entity.name }
-    for _, alias in ipairs(entity.aliases or {}) do
-        table.insert(names, alias)
-    end
-    for _, name in ipairs(names) do
-        for _, cand in ipairs(_derivePersonSubNames(name)) do
-            if cand:lower() == want then return true end
-        end
-    end
-    return false
-end
-
 -- lone word -> who can be called so: { { entity, category }, ... }. Taking the names of everybody
 -- apart for each name of each page was most of the time a page turn took. Made again when somebody
 -- is added, renamed, or gets another name; it grows with the people of the book, not its pages.

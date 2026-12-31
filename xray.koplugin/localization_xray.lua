@@ -1131,10 +1131,6 @@ function Localization:getLanguage()
     return self.current_language
 end
 
-function Localization:getLanguageName()
-    return self.translations["language_name"] or self.current_language
-end
-
 function Localization:setLanguage(lang_code)
     if not self:languageExists(lang_code) then
         logger.warn("Localization: Cannot set non-existent language:", lang_code)

@@ -493,16 +493,6 @@ function M:pullUpdatedGedcom(opts)
     return self:pullCompanionUpdates(opts)
 end
 
-function M:companionPublicUrl(ctx)
-    local site = SeriesGraph.SITE_URL
-    if not ctx then return site end
-    local extra = string.format("&series=%s&book=%s&chapter=%s",
-        tostring(ctx.slug or ""),
-        tostring(ctx.book_index or ""),
-        tostring(ctx.chapter_index or ""))
-    return site .. extra
-end
-
 function M:buildCompanionManifest(ctx)
     ctx = ctx or self:getSeriesGraphContext()
     local props = self.ui and self.ui.document and self.ui.document.getProps and self.ui.document:getProps() or {}
@@ -585,10 +575,6 @@ end
 
 function M:httpPostJson(url, payload, token)
     return companionHttpPost(url, json.encode(payload), token)
-end
-
-function M:httpGetJson(url, token)
-    return companionHttpGet(url, token)
 end
 
 local function companionSettingsDir()
@@ -1533,15 +1519,6 @@ function M:companionCachePaths()
     end
     add(self.ui and self.ui.document and self.ui.document.file)
     return paths
-end
-
-function M:companionCacheSavePending()
-    local cm = self.cache_manager
-    if not cm or not cm.isCacheSavePending then return false end
-    for _, path in ipairs(self:companionCachePaths()) do
-        if cm:isCacheSavePending(path) then return true end
-    end
-    return false
 end
 
 function M:afterCompanionCachesSaved(callback)

@@ -874,147 +874,6 @@ function M:addCharacterGraphButtons(action_btns, character, opts)
             end)
         end,
     })
-    table.insert(action_btns, {
-        text = t(self, "graph_rebuild_cache", "Rebuild cache from graph"),
-        callback = function()
-            if self.active_details_dialog then
-                UIManager:close(self.active_details_dialog)
-                self.active_details_dialog = nil
-            end
-            UIManager:nextTick(function()
-                self:rebuildCacheFromGraph()
-            end)
-        end,
-    })
-end
-
-function M:rebuildCacheFromGraph()
-    local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
-    local slug = ctx.slug
-    local store = self:getSeriesGraphStore()
-    if not slug or not store then return 0 end
-
-    local graph = store:load(slug)
-    if not graph then return 0 end
-
-    local cache_relations = store:exportRelationsToCache(graph, ctx)
-    local total = 0
-
-    local books = self.seriesBookCaches and self:seriesBookCaches() or {}
-    for _, book in ipairs(books) do
-        local bi = tonumber(book.index)
-        if bi then
-            local cache = self:loadSeriesGraphCacheBook(book)
-            if type(cache) ~= "table" then
-                cache = {
-                    cache_version = "6.1",
-                    series_slug = slug,
-                    series_name = ctx.series_name or slug,
-                    books = {},
-                    characters = {},
-                    locations = {},
-                    terms = {},
-                    timeline = {},
-                    chapters_fetched = {},
-                    chapter_relations = {},
-                    chapter_narratives = {},
-                }
-            end
-
-            cache.chapter_relations = cache.chapter_relations or {}
-            cache.chapters_fetched = cache.chapters_fetched or {}
-
-            local book_relations = {}
-            for key, rels in utils.sortedPairs(cache_relations) do
-                local kbi, kci = key:match("^(%d+):(%d+)$")
-                if tonumber(kbi) == bi then
-                    book_relations[key] = rels
-                    cache.chapters_fetched[key] = true
-                    total = total + #rels
-                end
-            end
-
-            if next(book_relations) then
-                for key, rels in utils.sortedPairs(book_relations) do
-                    cache.chapter_relations[key] = rels
-                end
-            end
-
-            local path = book.path
-            if path then
-                if self.saveSeriesScanCache then
-                    pcall(function() self:saveSeriesScanCache(path, cache) end)
-                elseif self.cache_manager and self.cache_manager.asyncSaveCache then
-                    pcall(function() self.cache_manager:asyncSaveCache(path, cache) end)
-                elseif self.cache_manager and self.cache_manager.saveCache then
-                    pcall(function() self.cache_manager:saveCache(path, cache) end)
-                end
-            end
-        end
-    end
-
-    if graph and store then
-        local char_cache = cache or {}
-        char_cache.characters = char_cache.characters or {}
-        local added = 0
-        for _, person in pairs(graph.people or {}) do
-            if store:isPersonVisible(person, ctx) then
-                local char = {
-                    id = person.id,
-                    name = person.name,
-                    aliases = person.aliases or {},
-                    role = person.role,
-                    gender = person.gender,
-                    sex = person.sex,
-                    occupation = person.occupation,
-                    description = person.description,
-                    books = person.books or {},
-                    visible_from = person.visible_from,
-                }
-                table.insert(char_cache.characters, char)
-                added = added + 1
-            end
-        end
-        table.sort(char_cache.characters, function(a, b)
-            return tostring(a.name or ""):lower() < tostring(b.name or ""):lower()
-        end)
-
-        if cache and cache.books then
-            for bi_str, book_data in utils.sortedPairs(cache.books) do
-                local bi = tonumber(bi_str)
-                if bi and bi == tonumber(ctx.book_index) then
-                    if not cache.locations and book_data.locations then
-                        cache.locations = book_data.locations
-                    end
-                    if not cache.terms and book_data.terms then
-                        cache.terms = book_data.terms
-                    end
-                end
-            end
-        end
-
-        if self.log then
-            self:log(string.format("XRayPlugin: Synced %d people from graph into cache.characters.", added))
-        end
-    end
-
-    for _, book in ipairs(books) do
-        local path = book.path
-        if path then
-            if self.saveSeriesScanCache then
-                pcall(function() self:saveSeriesScanCache(path, cache) end)
-            elseif self.cache_manager and self.cache_manager.asyncSaveCache then
-                pcall(function() self.cache_manager:asyncSaveCache(path, cache) end)
-            elseif self.cache_manager and self.cache_manager.saveCache then
-                pcall(function() self.cache_manager:saveCache(path, cache) end)
-            end
-        end
-    end
-
-    if self.log then
-        self:log(string.format("XRayPlugin: Rebuilt cache relations from graph for %d relation entries across %d book(s).", total, #books))
-    end
-    return total
 end
 
 local function person_sex(person)
@@ -1033,45 +892,6 @@ local function gendered_role(self, person, male_key, male_fallback, female_key, 
     if sex == "m" then return t(self, male_key, male_fallback) end
     if sex == "f" then return t(self, female_key, female_fallback) end
     return t(self, neutral_key, neutral_fallback)
-end
-
-local function plural_pair_aspect(aspect, lang)
-    aspect = tostring(aspect or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if aspect == "" or aspect:lower():find(" et ", 1, true) or aspect:lower():find(" and ", 1, true) then
-        return aspect
-    end
-    local words = {}
-    for word in aspect:gmatch("%S+") do table.insert(words, word) end
-    if #words == 0 then return aspect end
-    local head = words[1]
-    if head:lower():match("[sxz]$") then return aspect end
-    if lang == "fr" and head:lower():match("al$") then
-        words[1] = head:sub(1, -3) .. "aux"
-    elseif lang == "fr" and head:lower():match("e[au]$") then
-        words[1] = head .. "x"
-    else
-        words[1] = head .. "s"
-    end
-    if lang == "fr" then
-        for index = 2, #words do
-            local word = words[index]
-            local folded = word:lower()
-            if not folded:match("[sxz]$") and folded ~= "de" and folded ~= "du" and folded ~= "des" and folded ~= "d'" then
-                words[index] = word .. "s"
-            end
-        end
-    end
-    return table.concat(words, " ")
-end
-
-local function plural_pair_label(label, plugin)
-    local lang = plugin and plugin.loc and plugin.loc.getLanguage and plugin.loc:getLanguage() or "en"
-    local parts = {}
-    for part in tostring(label or ""):gmatch("[^/]+") do
-        local text = plural_pair_aspect(part, lang)
-        if text ~= "" then table.insert(parts, text) end
-    end
-    return table.concat(parts, " / ")
 end
 
 local function lower_role(role)
@@ -1932,11 +1752,6 @@ function M:importCharacterMapGedcom()
         return
     end
     choose_file()
-end
-
-function M:clearSeriesGraphCache()
-    self._series_graph = nil
-    self._series_graph_ctx = nil
 end
 
 return M

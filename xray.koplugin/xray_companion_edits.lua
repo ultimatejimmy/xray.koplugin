@@ -38,12 +38,6 @@ local function text_list(value)
     return out
 end
 
-local function same_text(a, b)
-    a, b = text(a), text(b)
-    if not a or not b then return a == b end
-    return utils.nameKey(a) == utils.nameKey(b) or RelationLabels.sameRole(a, b) == true
-end
-
 -- —— People ——————————————————————————————————————————————————
 
 local GENDER = { fr = { M = "Masculin", F = "Féminin" }, en = { M = "male", F = "female" } }
