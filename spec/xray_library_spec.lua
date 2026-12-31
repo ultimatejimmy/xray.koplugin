@@ -87,6 +87,41 @@ describe("xray_library", function()
     local function changes() local r = Library.last_report return r.added + r.replaced + r.withdrawn + r.back + r.merged + r.deleted end
     local function find(data, name) for i, item in ipairs(data.characters) do if item.name == name then return item, i end end end
 
+    it("notes the place of the reader in the book, forward and back", function()
+        local before, place = Library.place_of, { chapter = 4, at = 0.5 }
+        Library.place_of = function(path) return path == BOOK and { place = place } or {} end
+        local function noted() return Library.with(function(store) return store:find("reading") end) end
+        Library.save(BOOK, book())
+        local rows = noted()
+        assert.equals(1, #rows)
+        assert.equals(4, rows[1].chapter)
+        assert.equals(0.5, rows[1].at)
+        place = { chapter = 2, at = 0 }
+        Library.save(BOOK, fresh())
+        assert.equals(2, noted()[1].chapter)
+        assert.equals(1, #noted())
+        Library.place_of = before
+    end)
+
+    it("makes the keys of names again, once, when the way to make them has changed", function()
+        Library.save(BOOK, book())
+        local function keys(work) return Library.with(function(store)
+            if work then work(store) end
+            local out = {}
+            for i, row in ipairs(store:query({ "text", "key" }, "SELECT text, key FROM name ORDER BY id")) do out[i] = row.text .. "=" .. row.key end
+            return table.concat(out, ",")
+        end) end
+        local right = keys()
+        Library._keys_of = nil
+        local wrong = keys(function(store) store:write(function()
+            store:_run('UPDATE "name" SET "key"=?', { "OLD" }, 1)
+            store:remove("housekeeping", { owner = "", key = "name_keys" })
+        end) end)
+        assert.is_true(wrong ~= right)
+        Library._keys_of = nil
+        assert.equals(right, keys())
+    end)
+
     it("knows nothing of a book never analysed, and keeps a first analysis", function()
         assert.is_nil(Library.load(BOOK))
         assert.is_true(Library.save(BOOK, { characters = {}, chapters_fetched = {} }))

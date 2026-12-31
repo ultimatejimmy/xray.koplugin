@@ -243,6 +243,10 @@ function SeriesGraph:make(slug)
     return graph
 end
 
+-- The way pictures are made. When it changes, those already there are made again, once.
+-- 2, 3: the sheets of other volumes go to their person (Tree.joinSheets)
+local PICTURE = "3"
+
 function SeriesGraph:load(slug)
     local path = self:getGraphPath(slug)
     if not path then return nil end
@@ -252,8 +256,9 @@ function SeriesGraph:load(slug)
     if kept_at then
         local stamp = io.open(path .. ".stamp", "r")
         local file_at = stamp and stamp:read("*l")
+        local made_by = stamp and stamp:read("*l")
         if stamp then stamp:close() end
-        if not key or file_at ~= kept_at then
+        if not key or file_at ~= kept_at or made_by ~= PICTURE then
             local graph = self:make(slug)
             if graph then
                 self:writePicture(path, graph)
@@ -400,7 +405,7 @@ function SeriesGraph:writePicture(path, graph, only_copy)
         -- the next stale check from scanning that file on a page turn.
         local stamp = io.open(saved_path .. ".stamp", "w")
         if stamp then
-            stamp:write(tostring(graph.updated_at or os.time()))
+            stamp:write(tostring(graph.updated_at or os.time()), "\n", PICTURE, "\n")
             stamp:close()
         end
     end

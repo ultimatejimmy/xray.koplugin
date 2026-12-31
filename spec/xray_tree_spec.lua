@@ -102,6 +102,85 @@ describe("xray_tree", function()
         assert.are.equal(6, graph.associations[2].aspects[2].visible_from.chapter_index)
     end)
 
+    it("keeps what the reader corrected in the tree as rows of the reader, once", function()
+        local Pins = require("xray_person_pins")
+        local graph = first_graph()
+        Pins.set(graph.people.I3, "occupation", "notary", { book_index = 1, chapter_index = 3 })
+        Pins.set(graph.people.I3, "birth_place", "Lyon", { book_index = 1, chapter_index = 3 })
+        Library.open_path, Library.place_of = "/books/one.epub", function() return { place = { chapter = 3, at = 0.25 } } end
+        graphs:save(SLUG, graph)
+        graphs:save(SLUG, again())
+        Library.open_path, Library.place_of = nil, nil
+        local rows = Library.with(function(store) return store:find("fact", { source = "reader" }) end)
+        assert.are.equal(2, #rows)
+        local by = {}
+        for _, row in ipairs(rows) do by[row.field] = row end
+        assert.are.equal("notary", by.occupation.value)
+        assert.are.equal(3, by.occupation.known_chapter)
+        assert.are.equal(0.25, by.occupation.known_at)
+        assert.are.equal(2, by.birth_place.known_chapter) -- true of Tom since he is known
+        assert.are.equal("notary", again().people.I3.occupation)
+    end)
+
+    it("shows what was changed on the website, in the tree as well", function()
+        graphs:save(SLUG, first_graph())
+        local ids, number, story, rows = {}, 0, nil, nil
+        Library.with(function(store)
+            for _, row in ipairs(store:find("housekeeping", { key = "person" })) do ids[row.value] = row.owner end
+            story = store:find("story")[1].id
+            rows = { withdrawn = {} }
+            for _, link in ipairs(store:find("link", { kind = "tie" })) do if link.from_id == ids.I6 then rows.withdrawn[1] = link end end
+        end)
+        local sent = {}
+        local function add(name, row, chapter)
+            number = number + 1
+            row.id, row.made_on, row.number, row.made_at = "site-a:" .. number, "site-a", number, 5
+            if chapter then row.known_story, row.known_chapter, row.known_at = story, chapter, 0 end
+            if name == "fact" or name == "name" or name == "link" then row.source = "reader" end
+            sent[name] = sent[name] or {}
+            table.insert(sent[name], row)
+            return row.id
+        end
+        add("fact", { entity_id = ids.I3, field = "occupation", value = "notary" }, 3)
+        add("fact", { entity_id = ids.I1, field = "status", value = "dead" }, 5)
+        add("name", { entity_id = ids.I4, text = "Marcus", kind = "main" }, 3)
+        add("name", { entity_id = ids.I4, text = "Mark", kind = "refused" }, 3)
+        add("decision", { kind = "deleted", subject = ids.I8 }, 4)
+        add("decision", { kind = "withdrawn", subject = rows.withdrawn[1].id }, 2)
+        local new = add("entity", { scope_kind = "series", scope_id = SLUG })
+        add("name", { entity_id = new, text = "Zoe", kind = "main" }, 3)
+        add("fact", { entity_id = new, field = "kind", value = "person" }, 3)
+        add("link", { kind = "parent", from_id = new, to_id = ids.I1, nature = "birth" }, 3)
+        add("link", { kind = "union", from_id = ids.I4, to_id = ids.I5, nature = "engagement" }, 3)
+        add("link", { kind = "tie", from_id = ids.I5, to_id = ids.I2, word_from = "pupil", word_to = "teacher" }, 3)
+        assert.are.equal(number, (Library.take(sent)))
+        assert.are.equal(0, (Library.take(sent)))
+
+        SeriesGraph._load_mem = {}
+        local function check(graph)
+            assert.are.equal("notary", graph.people.I3.occupation)
+            assert.are.equal("dead", graph.people.I1.status)
+            assert.are.equal("Marcus", graph.people.I4.name)
+            for _, alias in ipairs(graph.people.I4.aliases) do assert.are_not.equal("Mark", alias) end
+            assert.is_nil(graph.people.I8)
+            local zoe
+            for _, one in pairs(graph.people) do if one.name == "Zoe" then zoe = one end end
+            assert.are.equal("I0009", zoe.id)
+            local text = links(graph)
+            assert.is_nil(text:find("vassal", 1, true))
+            assert.is_nil(text:find("rival", 1, true)) -- the tie of somebody deleted
+            assert.is_not_nil(text:find("parent I0009 I1", 1, true))
+            assert.is_not_nil(text:find("tie I5 I2 pupil teacher", 1, true))
+        end
+        check(graphs:load(SLUG)) -- the picture is older than the library: it is made again
+        local before = Library.with(function(store) return store:find("device", { id = store.device })[1].received end)
+        graphs:save(SLUG, graphs:load(SLUG))
+        SeriesGraph._load_mem = {}
+        check(again())
+        local after = Library.with(function(store) return store:find("device", { id = store.device })[1].received end)
+        assert.are.equal(before, after) -- and saving it says nothing twice, and takes nothing back
+    end)
+
     it("writes nothing when the tree says nothing new", function()
         graphs:save(SLUG, first_graph())
         local graph = again()
@@ -255,5 +334,75 @@ describe("xray_tree, sheets of another name", function()
         assert.are.equal("King Hugo", seen[2].characters[1].name)
         assert.are.equal(seen[2].characters[1].entity_id, seen[1].characters[1].entity_id)
         store:close()
+    end)
+    describe("sheets the graph shows as one person", function()
+        local store, target, sheet
+        local function import(second)
+            store = Store.open(":memory:", { SQ3 = SQ3 })
+            local volumes = {}
+            for i, list in ipairs({ { person("Hugo", nil, 1), person("Nora", nil, 1) }, second }) do
+                volumes[i] = { data = { title = "V" .. i, author = "N", series_index = i, characters = list } }
+            end
+            Import.run(store, volumes, { series = "s3" })
+            local function id(name, volume)
+                for _, row in ipairs(store:find("name", { text = name })) do
+                    if row.known_story == store:find("book", { series_number = volume })[1].id .. "#1" then return row.entity_id end
+                end
+            end
+            sheet, target = id("Hugo", 1), id("King Hugo", 2)
+            store:put("housekeeping", { owner = target, key = "person", value = "I1" })
+            store:add("link", { kind = "tie", from_id = sheet, to_id = id("Nora", 1), word_both = "friends", source = "import",
+                known_story = store:find("book", { series_number = 1 })[1].id .. "#1", known_chapter = 1, known_at = 0 })
+        end
+        local function join(keep_out) return Tree.joinSheets(store, "s3", { { entity = sheet, person = "I1" } }, keep_out) end
+        local function seen() return require("xray_store_export").volumes(store, { series_id = "s3" }) end
+        after_each(function() store:close() end)
+
+        it("go to that person, with their links, once", function()
+            import({ person("King Hugo", nil, 1) })
+            local before = #seen()[1].characters
+            assert.are.equal(1, join())
+            assert.are.equal(0, join())
+            assert.are.equal(before, #seen()[1].characters)
+            assert.are.equal(target, seen()[1].characters[1].entity_id)
+            assert.are.equal("Hugo", seen()[1].characters[1].name)
+            local View = require("xray_view")
+            local view = View.new(store, { story = store:find("book", { series_number = 1 })[1].id .. "#1", chapter = 1, at = 1 })
+            assert.are.equal("Hugo", view:nameOf(target)) -- under the name of that volume: the other one comes later
+            assert.are.equal(1, #view:links("tie", target))
+            assert.is_false(view:isKnown(sheet))
+        end)
+        it("take the place of what the tree had copied from them in their own volume", function()
+            import({ person("King Hugo", nil, 1) })
+            local story = store:find("book", { series_number = 1 })[1].id .. "#1"
+            local function copied(name, row)
+                row.entity_id, row.source, row.known_story, row.known_chapter, row.known_at = target, "import", story, 1, 0
+                store:add(name, row)
+            end
+            copied("name", { text = "Hugo", key = "hugo", kind = "main" })
+            copied("fact", { field = "description", value = "a copy" })
+            copied("fact", { field = "occupation", value = "smith" })
+            assert.are.equal(0, join()) -- nothing says that the first one is the sheet
+            store:put("housekeeping", { owner = sheet, key = "aside " .. story .. " characters", value = "{}" })
+            assert.are.equal(1, join())
+            local list = seen()[1].characters
+            assert.are.equal(2, #list)
+            assert.are.equal("Hugo", list[1].name)
+            assert.are.equal(target, list[1].entity_id)
+            assert.are.equal("Hugo is here.", list[1].states[1].description)
+            assert.are.equal(1, #list[1].states)
+            assert.are.equal("smith", list[1].occupation) -- what the sheet did not say is kept
+        end)
+        it("stay apart when that person has a sheet in the same volume, when they were parted, or while in use", function()
+            import({ person("King Hugo", nil, 1) })
+            local story = store:find("book", { series_number = 1 })[1].id .. "#1"
+            assert.are.equal(0, join(story))
+            store:add("link", { kind = "same", nature = "not", from_id = target, to_id = sheet, source = "reader", known_story = story, known_chapter = 1, known_at = 0 })
+            assert.are.equal(0, join())
+            store:close()
+            import({ person("King Hugo", nil, 1) })
+            store:add("name", { entity_id = target, text = "The King", key = "the king", kind = "alias", source = "import", known_story = store:find("book", { series_number = 1 })[1].id .. "#1", known_chapter = 1, known_at = 0 })
+            assert.are.equal(0, join())
+        end)
     end)
 end)

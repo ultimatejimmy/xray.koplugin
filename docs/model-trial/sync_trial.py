@@ -28,13 +28,14 @@ class Device:
     def delete(self, entity): return self.add("deleted", [r["id"] for r in self.live(entity)], entity=entity)
     # -- exchanging
     def holds(self): return {r[0]: r[1] for r in self.db.execute("SELECT made_on, MAX(number) FROM row GROUP BY made_on")}
-    def rows_after(self, held, most=10**9):
+    def rows_after(self, held):
+        """Everything the other side lacks, in one piece. Never cut: a row without its "replaces" would show two values."""
         out = []
         for r in self.db.execute("SELECT * FROM row ORDER BY made_on, number"):
             if r["number"] > held.get(r["made_on"], 0):
                 id = f'{r["made_on"]}:{r["number"]}'
                 out.append((dict(r), [x[0] for x in self.db.execute("SELECT old FROM replaces WHERE new=?", (id,))]))
-        return json.dumps(out[:most])
+        return json.dumps(out)
     def receive(self, text, fail_after=None):
         self.db.execute("BEGIN")
         try:
@@ -46,19 +47,12 @@ class Device:
         except Lost: self.db.execute("ROLLBACK")
     # -- reading
     def live(self, entity=None, field=None, kind=None):
-        chosen = self.chosen_scans()
         out = []
         for r in self.db.execute("SELECT made_on||':'||number AS id, * FROM row WHERE made_on||':'||number NOT IN (SELECT old FROM replaces) ORDER BY made_on, number"):
-            if (entity is None or r["entity"] == entity) and (field is None or r["field"] == field) and (kind is None or r["kind"] == kind) \
-                and (not r["scan"] or r["scan"] in chosen): out.append(r)
+            if (entity is None or r["entity"] == entity) and (field is None or r["field"] == field) and (kind is None or r["kind"] == kind): out.append(r)
         return out
-    def chosen_scans(self):
-        """One scan per chapter: the first by id, the same choice everywhere. A new scan replaces the old one on purpose."""
-        best = {}
-        for r in self.db.execute("SELECT made_on||':'||number AS id, entity FROM row WHERE kind='scan' AND made_on||':'||number NOT IN (SELECT old FROM replaces) ORDER BY id"): best.setdefault(r["entity"], r["id"])
-        return set(best.values())
     def value(self, entity, field):
-        rows = self.live(entity, field); rows.sort(key=lambda r: (r["source"] == "reader", r["made_at"], r["id"]))
+        rows = self.live(entity, field); rows.sort(key=lambda r: (r["source"] == "reader", r["made_on"], r["number"]))  # never made_at: a clock may be wrong
         return rows[-1]["value"] if rows else None
     def conflicts(self):
         seen, out = {}, []
@@ -79,9 +73,9 @@ class Device:
                     if a == x and b not in group: group.add(b); todo.append(b)
         return min(group)
 
-def sync(a, b, most=10**9):
+def sync(a, b):
     if a.version != b.version: return "ask for an update"
-    b.receive(a.rows_after(b.holds(), most)); a.receive(b.rows_after(a.holds(), most)); return "ok"
+    b.receive(a.rows_after(b.holds())); a.receive(b.rows_after(a.holds())); return "ok"
 def same(*devices): return len({d.rows_after({}) for d in devices}) == 1
 
 bad = n = 0
@@ -131,14 +125,14 @@ t3 = Device("tablet-2"); t3.receive(old); t3.set("hugo", "role", "smith"); sync(
 print("10. One chapter scanned on two devices")
 t, s = Device("tablet"), Device("phone")
 for d in (t, s): scan = d.add("scan", entity="ch3", source="ai"); d.add("fact", entity="hugo", field="role", value=f"banker, says {d.name}", source="ai", scan=scan)
-sync(t, s); expect("one scan counts, the same on both", (len(t.live("hugo", "role")), t.value("hugo", "role") == s.value("hugo", "role")), (1, True))
-first = [r["id"] for r in t.live(kind="scan")]; scan = t.add("scan", first, entity="ch3", source="ai"); t.add("fact", entity="hugo", field="role", value="usurer", source="ai", scan=scan); sync(t, s)
+sync(t, s); expect("both scans are kept, the same value on both", (len(t.live("hugo", "role")), t.value("hugo", "role") == s.value("hugo", "role")), (2, True))
+scan = t.add("scan", entity="ch3", source="ai"); t.add("fact", [r["id"] for r in t.live("hugo", "role")], entity="hugo", field="role", value="usurer", source="ai", scan=scan); sync(t, s)
 expect("scanned again on purpose", s.value("hugo", "role"), "usurer")
 
 print("11. Two versions of the program")
 t, s = Device("tablet"), Device("site", version=2); expect("nothing is mixed", sync(t, s), "ask for an update")
 
-print("12. 300 random changes on three devices, small batches, breaks and repeats")
+print("12. 300 random changes on three devices, breaks and repeats")
 random.seed(7); all3 = [Device("tablet"), Device("site"), Device("phone")]
 for i in range(300):
     d = random.choice(all3); d.clock = random.randint(-10**6, 10**6); e = f"p{random.randint(1, 12)}"
@@ -146,7 +140,7 @@ for i in range(300):
     if random.random() < .4:
         a, b = random.sample(all3, 2)
         if random.random() < .3: b.receive(a.rows_after(b.holds()), fail_after=random.randint(0, 5))
-        else: sync(a, b, random.randint(1, 9))
+        else: sync(a, b)
 for _ in range(3):
     for a, b in ((0, 1), (1, 2), (0, 2)): sync(all3[a], all3[b])
 expect("all three hold the same", same(*all3), True)

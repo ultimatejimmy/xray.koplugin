@@ -519,7 +519,7 @@ sequenceDiagram
 | Situation | Result |
 |---|---|
 | The answer is lost, all is sent again | A row held already is ignored |
-| The connection breaks in the middle | The whole batch is dropped. Next time starts from the same number |
+| The connection breaks in the middle | An exchange holds everything the other side lacks and is never cut: a row without its `replaces` would show two values. The whole of it is dropped. Next time starts from the same number |
 | Different fields changed on both sides | Both are kept. Nothing is asked |
 | **The same field changed on both sides** | Two rows replace the same one: that is how a conflict is recognised, with no date. Both devices show the same value until the reader chooses. The choice replaces both rows, and travels like any other |
 | Deleted here, changed there | A deletion lists the rows it has seen. A row it had not seen raises the question |
@@ -545,7 +545,7 @@ sequenceDiagram
 
 ### Tried
 
-[`sync_trial.py`](model-trial/sync_trial.py) simulates the cases above, then 300 random changes on three devices with wrong clocks, small batches and breaks. All three end with the same rows and show the same values. It says nothing about real networks or speed.
+[`sync_trial.py`](model-trial/sync_trial.py) simulates the cases above, then 300 random changes on three devices with wrong clocks and breaks. All three end with the same rows and show the same values. It says nothing about real networks or speed.
 
 ### Growth
 

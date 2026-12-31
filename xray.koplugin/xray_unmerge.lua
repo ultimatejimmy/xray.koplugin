@@ -43,6 +43,24 @@ function M:mergesToUndo()
     return out
 end
 
+-- The open book: its own entries as the library has them now, with the copies of earlier volumes. Those are
+-- made again at the next look at the series.
+function M:readEntriesAgain(path)
+    local fresh = Library.load(path)
+    if not fresh then return false end
+    for _, list in ipairs(LISTS) do
+        local entries = fresh[list] or {}
+        for _, item in ipairs(self[list] or self.book_data[list] or {}) do
+            if type(item) == "table" and item.source == "series_prior" then entries[#entries + 1] = item end
+        end
+        self[list], self.book_data[list] = entries, entries
+    end
+    self.book_data.series_prior_stamps = nil
+    if self.cache_manager and self.cache_manager.forgetLoadedCache then self.cache_manager:forgetLoadedCache(path) end
+    self._sheet_mention_indexes = nil
+    return true
+end
+
 function M:undoMerge(merge, id)
     local path = current_file(self)
     id = id or merge and (merge.entity_id or merge.entity and merge.entity.entity_id)
@@ -53,24 +71,10 @@ function M:undoMerge(merge, id)
     -- An entry of an earlier volume was only hidden here: forgetting the merge brings it back
     if not parted and merge.entity then return false end
 
-    -- The open book: its own entries as the library has them now, with the copies of earlier volumes
-    local fresh = Library.load(path)
-    if not fresh then return false end
-    for _, list in ipairs(LISTS) do
-        local entries = fresh[list] or {}
-        for _, item in ipairs(self[list] or self.book_data[list] or {}) do
-            if type(item) == "table" and item.source == "series_prior" then entries[#entries + 1] = item end
-        end
-        self[list], self.book_data[list] = entries, entries
-    end
+    if not self:readEntriesAgain(path) then return false end
     local kept = {}
     for _, one in ipairs(self.book_data.entity_merges or {}) do if one ~= merge then kept[#kept + 1] = one end end
     self.book_data.entity_merges = #kept > 0 and kept or nil
-    -- Copies of the earlier volumes are made again, with the one that comes back
-    self.book_data.series_prior_stamps = nil
-    if self.cache_manager and self.cache_manager.forgetLoadedCache then self.cache_manager:forgetLoadedCache(path) end
-    self._sheet_mention_indexes = nil
-
     -- The tree is made again from the links, each with the person it was written for
     self._series_graph = nil
     if merge.category == "characters" and slug and self.getSeriesGraphStore then

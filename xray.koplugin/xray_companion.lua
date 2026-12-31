@@ -1233,7 +1233,10 @@ end
 function M:companionNeedsSnapshot(ctx)
     ctx = ctx or {}
     if not self._companion_has_snapshot and self.restoreCompanionPublish and not self._companion_restore_tried then
-        self._companion_restore_tried = true
+        -- Asked too early, before the entries of the book are read, the comparison fails and everything
+        -- was sent again at each opening. It is tried once, but only when there is something to compare.
+        local entries = (self.book_data and self.book_data.characters) or self.characters
+        self._companion_restore_tried = type(entries) == "table" and #entries > 0
         self:restoreCompanionPublish()
     end
     local prev = self._companion_last
@@ -1362,6 +1365,7 @@ function M:syncCompanionPosition(ctx, callback)
         }
         if self.noticeCompanionEdits then self:noticeCompanionEdits(response) end
         if callback then callback(true, "position") end
+        if self.companionRowsOnContact and not payload.snapshot_pending then self:companionRowsOnContact(response) end
     end)
     return true, "queued"
 end
@@ -1505,6 +1509,7 @@ function M:syncCompanionNow(opts)
             end
             if self.noticeCompanionEdits then self:noticeCompanionEdits(response) end
             finish_sync(true, "snapshot")
+            if self.sendCompanionRows then self:sendCompanionRows() end
         end)
     end, function(reason)
         self:log("XRayPlugin: update of the companion stopped: " .. tostring(reason))

@@ -228,7 +228,7 @@ function Export:sheet(id, list)
         end
         if field == "public" then
             values.other_list = true
-        elseif row.source == "reader" and field ~= "kind" then
+        elseif row.source == "reader" and field ~= "kind" and field ~= "quote" then
             local edit = edits[#edits]
             if not edit or later(row, edit.row) or edit.fields[field] then
                 edit = { row = row, fields = {} }

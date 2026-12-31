@@ -193,7 +193,11 @@ function View:_owner(row, column)
             local called = {}
             for _, name in ipairs(self:rows("name")) do
                 called[name.entity_id] = called[name.entity_id] or {}
-                if not name.named_as then called[name.entity_id][folded(name.text)] = name.kind ~= "refused" or nil end
+                if not name.named_as and name.kind ~= "refused" then called[name.entity_id][folded(name.text)] = true end
+            end
+            -- A refused name is not a name of that entity, whichever was written first
+            for _, name in ipairs(self:rows("name")) do
+                if name.kind == "refused" then called[name.entity_id][folded(name.text)] = nil end
             end
             self.cache.called = called
         end
@@ -385,6 +389,124 @@ function View:tookPart(event_id, role)
         end
     end
     return out
+end
+
+-- Fields that hold several values at once: two of them do not contradict each other
+local SEVERAL = { quote = true, first_mention = true }
+local LINK_SAYS = { "nature", "degree", "word_from", "word_to", "word_both", "since", "until", "note", "passage" }
+
+--[[
+    What the reader has said in two ways on two devices, neither knowing of the other. Found without any clock.
+    { { entity, field | link and other | deleted, rows = ids }, ... }. See docs/sync-both-ways.md, section 5.
+]]
+function View:conflicts()
+    local replaced = {}
+    for _, row in ipairs(self.store:find("replaces")) do
+        replaced[row.new_id] = replaced[row.new_id] or {}
+        table.insert(replaced[row.new_id], row.old_id)
+    end
+    -- The first rows of the chain that led to this one; none when it corrects nothing
+    local function roots_of(id)
+        local roots, seen, waiting, any = {}, { [id] = true }, { id }, false
+        while #waiting > 0 do
+            for _, old in ipairs(replaced[table.remove(waiting)] or {}) do
+                if not seen[old] then
+                    seen[old] = true
+                    if replaced[old] then waiting[#waiting + 1] = old else roots[old], any = true, true end
+                end
+            end
+        end
+        return roots, any
+    end
+    local function apart(a, b, needs_root)
+        if a.made_on == b.made_on then return false end
+        local x, some_x = roots_of(a.id)
+        local y, some_y = roots_of(b.id)
+        if not some_x and not some_y then return not needs_root end
+        for id in pairs(x) do if y[id] then return true end end
+        return false
+    end
+    local found = {}
+    local function search(rows, about, other, needs_root)
+        local ids = {}
+        for _, a in ipairs(rows) do
+            for _, b in ipairs(rows) do
+                if a ~= b and other(a, b) and apart(a, b, needs_root) then ids[#ids + 1] = a.id break end
+            end
+        end
+        if #ids == 0 then return end
+        table.sort(ids)
+        about.rows = ids
+        found[#found + 1] = about
+    end
+    local function grouped(rows, key_of)
+        local groups, order = {}, {}
+        for _, row in ipairs(rows) do
+            local key = key_of(row)
+            if key then
+                if not groups[key] then groups[key] = {} order[#order + 1] = key end
+                table.insert(groups[key], row)
+            end
+        end
+        return function()
+            local key = table.remove(order, 1)
+            return key, groups[key]
+        end
+    end
+
+    for _, rows in grouped(self:rows("fact"), function(row)
+        return row.source == "reader" and not SEVERAL[row.field] and self:_owner(row, "entity_id") .. "\0" .. row.field
+    end) do
+        local entity, field = self:_owner(rows[1], "entity_id"), rows[1].field
+        if self:isKnown(entity) then
+            -- A role of chapter 3 and one of chapter 9 are both true
+            search(rows, { entity = entity, field = field }, function(a, b)
+                return a.value ~= b.value and (Rules.fixed[field] or self:_later(a, b) == nil)
+            end)
+        end
+    end
+    for entity, rows in grouped(self:rows("name"), function(row)
+        return row.source == "reader" and row.kind == "main" and self:_owner(row, "entity_id")
+    end) do
+        if self:isKnown(entity) then search(rows, { entity = entity, field = "name" }, function(a, b) return a.text ~= b.text end) end
+    end
+    local function ends(link)
+        local a, b = link.from_id, link.to_id
+        if ((Rules.data.links[link.kind] or {}).both_ways or link.kind == "kin") and b < a then a, b = b, a end
+        return a, b
+    end
+    for _, rows in grouped(self:links(), function(link)
+        return link.source == "reader" and not link.part_of and table.concat({ link.kind, ends(link) }, "\0")
+    end) do
+        local kind, a, b = rows[1].kind, ends(rows[1])
+        -- Two people may well have two ties: only two changes of the same one are a conflict
+        search(rows, { entity = a, other = b, link = kind }, function(x, y)
+            for _, column in ipairs(LINK_SAYS) do if x[column] ~= y[column] then return true end end
+            return false
+        end, kind == "tie" or kind == "word")
+    end
+    -- Deleted on one side, changed on the other: the deletion says what its device held then
+    for _, decision in ipairs(self:rows("decision")) do
+        if decision.kind == "deleted" then
+            local entity, held, unseen, listed = self:one(decision.subject), {}, {}, {}
+            for device, number in (decision.other or ""):gmatch("(%S+):(%d+)") do held[device] = tonumber(number) end
+            for name, columns in pairs(ENTITY_COLUMNS) do
+                for _, row in ipairs(self:rows(name)) do
+                    if row.source == "reader" and row.made_on ~= decision.made_on and row.number > (held[row.made_on] or 0) then
+                        for _, column in ipairs(columns) do
+                            if row[column] and self:one(row[column]) == entity and not listed[row.id] then
+                                listed[row.id] = true
+                                unseen[#unseen + 1] = row.id
+                            end
+                        end
+                    end
+                end
+            end
+            table.sort(unseen)
+            if #unseen > 0 then found[#found + 1] = { entity = entity, deleted = decision.id, rows = unseen } end
+        end
+    end
+    return found
 end
 
 -- The words of the text for who or where, whether anybody is recognised or not

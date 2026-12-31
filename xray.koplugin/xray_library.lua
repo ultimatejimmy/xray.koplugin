@@ -38,7 +38,7 @@ M.sessions = sessions
 -- Volumes handed out and still in use somewhere: a series does not need a second copy of them
 local given = {}
 M.options = {}      -- for tests: SQ3, path, wal, now
-M.place_of = nil    -- function(path): { chapter, at }, page_of(chapter, at) for the open book
+M.place_of = nil    -- function(path): { place = { chapter, at }, page_of(chapter, at) for the open book
 
 local function json()
     local ok, lib = pcall(require, "json")
@@ -63,6 +63,25 @@ function M.available()
     if M.options.SQ3 then return true end
     if M._found == nil then M._found = (pcall(require, "lua-ljsqlite3/init")) end
     return M._found
+end
+
+-- The key of a name is made from its text (Import.fold). When the way to make it changes, those that are
+-- written are made again, once: an old key would no longer find its name, and somebody would be there twice.
+local KEYS = "2"
+local function current_keys(store)
+    if (store:find("housekeeping", { owner = "", key = "name_keys" })[1] or {}).value == KEYS then return end
+    store:write(function()
+        local count = 0
+        for _, row in ipairs(store:query({ "id", "text", "key" }, "SELECT id, text, key FROM name")) do
+            local key = Import.fold(row.text)
+            if key ~= row.key then
+                store:_run('UPDATE "name" SET "key"=? WHERE "id"=?', { key, row.id }, 2)
+                count = count + 1
+            end
+        end
+        store:put("housekeeping", { owner = "", key = "name_keys", value = KEYS })
+        if count > 0 then log("keys of names made again: " .. count) end
+    end)
 end
 
 -- Runs work(store) with the file open. Nil and the reason when it cannot be opened: nothing is
@@ -91,7 +110,12 @@ function M.with(work)
         sessions = {}
         M.sessions = sessions
     end
-    local result = { pcall(work, store) }
+    local file, result = M.file(), nil
+    if M._keys_of ~= file or happened then
+        local fine, why = pcall(current_keys, store)
+        if fine then M._keys_of = file else log("keys of names: " .. tostring(why)) end
+    end
+    result = { pcall(work, store) }
     store:close()
     if not result[1] then
         log("failed: " .. tostring(result[2]))
@@ -314,6 +338,17 @@ end
 
 local function last_number(store) return store:find("device", { id = store.device })[1].received or 0 end
 
+-- What this device holds of each other one, "device:number ...". A deletion keeps it: what comes later from
+-- there about the same entry was not seen, and is a question for the reader (View:conflicts)
+local function held_then(store)
+    local out = {}
+    for _, row in ipairs(store:find("device")) do
+        if row.id ~= store.device and row.received > 0 then out[#out + 1] = string.format("%s:%d", row.id, row.received) end
+    end
+    table.sort(out)
+    return #out > 0 and table.concat(out, " ") or nil
+end
+
 -- Which rows a merge wrote on the entry that was kept: what an undoing takes back
 function M._noteMerge(store, removed, keep, first)
     store:put("housekeeping", { owner = removed, key = "merged", value = json().encode({ keep = keep, device = store.device, first = first, last = last_number(store) }) })
@@ -371,7 +406,7 @@ function M._comeAndGo(store, session, data, present, gone, first)
             else
                 local place = first_place(store, { id })
                 if place then
-                    add_at(store, "decision", place, { kind = "deleted", subject = id })
+                    add_at(store, "decision", place, { kind = "deleted", subject = id, other = held_then(store) })
                     deleted = deleted + 1
                 end
             end
@@ -531,6 +566,14 @@ function M.save(path, data)
                 news = true
             end
             report.news = news
+            -- Where the reader is in this book: what the others may show of an entity they share with it.
+            -- The present place, not the furthest: going back hides again
+            local place = (M.place_of and M.place_of(path) or {}).place or {}
+            if tonumber(place.chapter) then
+                local story, at = book.id .. "#1", math.max(0, math.min(1, tonumber(place.at) or 0))
+                local old = store:find("reading", { story_id = story })[1]
+                if not old or old.chapter ~= place.chapter or old.at ~= at then store:put("reading", { story_id = story, chapter = place.chapter, at = at }) end
+            end
 
             session.pending = function()
                 for list, items in pairs(new_part) do
@@ -638,6 +681,64 @@ function M.unmerge(path, removed, slug, names)
     end) == true
 end
 
+--[[
+    Rows made elsewhere: { table = { row, ... } }. All of them or none. The volumes and the trees they are about
+    are then older than the library: the next reading makes them again.
+    Returns how many were new, and the paths of the volumes to read again. Nil when nothing could be written.
+]]
+function M.take(rows)
+    return M.with(function(store)
+        local count, stories, scopes = 0, {}, {}
+        store:write(function()
+            for _, tbl in ipairs(require(plugin_path .. "xray_store_schema").tables) do
+                for _, row in ipairs(rows[tbl.name] or {}) do
+                    if tbl.name == "name" then row.key = Import.fold(row.text) end
+                    if store:take(tbl.name, row) then
+                        count = count + 1
+                        if row.known_story then stories[row.known_story] = true end
+                        if row.scope_id then scopes[row.scope_id] = true end
+                    end
+                end
+            end
+            if count == 0 then return end
+            for _, story in ipairs(store:find("story")) do
+                if stories[story.id] then
+                    local book = store:find("book", { id = story.book_id })[1]
+                    M._count = (M._count or 0) + 1
+                    store:put("housekeeping", { owner = story.book_id, key = "saved_at", value = os.time() .. "." .. M._count })
+                    if book and book.series_id then scopes[book.series_id] = true end
+                end
+            end
+            -- Somebody new has no sheet: the number is what the tree knows people by
+            local people, last = {}, 0
+            for _, row in ipairs(rows.fact or {}) do if row.field == "kind" and row.value == "person" then people[row.entity_id] = true end end
+            for _, row in ipairs(next(people) and store:find("housekeeping", { key = "person" }) or {}) do
+                people[row.owner] = nil
+                last = math.max(last, tonumber(row.value:match("%d+")) or 0)
+            end
+            for scope in pairs(scopes) do last = math.max(last, (tonumber(decoded(aside(store, "tree:" .. scope, "next_indi"))) or 1) - 1) end
+            for _, row in ipairs(rows.entity or {}) do
+                if people[row.id] then
+                    last = last + 1
+                    store:put("housekeeping", { owner = row.id, key = "person", value = ("I%04d"):format(last) })
+                end
+            end
+            for scope in pairs(scopes) do
+                if aside(store, "tree:" .. scope, "updated_at") then
+                    M._count = (M._count or 0) + 1
+                    store:put("housekeeping", { owner = "tree:" .. scope, key = "updated_at", value = os.time() .. "." .. M._count })
+                end
+            end
+        end)
+        if count > 0 then
+            for path in pairs(sessions) do sessions[path] = nil end
+            for path in pairs(given) do given[path] = nil end
+            log(count .. " rows taken from another device")
+        end
+        return count
+    end)
+end
+
 -- The reader cleared this book: it starts again from nothing. Its rows stay, out of every series.
 function M.clear(path)
     sessions[path] = nil
@@ -722,6 +823,13 @@ function M.treeStamp(slug)
     return slug and M.with(function(store) return aside(store, "tree:" .. slug, "updated_at") end)
 end
 
+-- Where the reader is, as a place of the library
+local function here(store)
+    local book = M.open_path and M.place_of and book_at(store, M.open_path)
+    local place = book and (M.place_of(M.open_path) or {}).place
+    return place and tonumber(place.chapter) and { known_story = book.id .. "#1", known_chapter = place.chapter, known_at = math.max(0, math.min(1, tonumber(place.at) or 0)) } or nil
+end
+
 -- Writes the links a graph holds. True when they are in the file.
 function M.saveTree(slug, graph)
     local Tree = require(plugin_path .. "xray_tree")
@@ -742,7 +850,7 @@ function M.saveTree(slug, graph)
             M.sessions = sessions
             log(rejoined .. " sheets put back with the person a merge had named")
         end
-        local report = Tree.save(store, slug, graph, M.page_share)
+        local report = Tree.save(store, slug, graph, M.page_share, here(store))
         if report.added + report.replaced + report.withdrawn > 0 then
             log(("tree saved in %.0f ms: %d added, %d replaced, %d withdrawn, %d same"):format((os.clock() - started) * 1000,
                 report.added, report.replaced, report.withdrawn, report.same))
@@ -766,17 +874,30 @@ function M.makeTree(slug, graphs)
         end
         local volumes = store:find("book", { series_id = slug })
         table.sort(volumes, function(a, b) return (tonumber(a.series_number) or 0) < (tonumber(b.series_number) or 0) end)
+        local fed, open = {}, nil
         for _, book in ipairs(volumes) do
             local ctx = { slug = slug, series_name = slug, book_index = tonumber(book.series_number) }
             if ctx.book_index then
                 local data = export(store, book, aside(store, book.id, "path"))
                 graphs:feedFromBook(graph, data, ctx)
                 graphs:feedChapterNarratives(graph, data, ctx)
+                if aside(store, book.id, "path") == M.open_path then open = book.id .. "#1" end
+                for _, item in ipairs(data.characters or {}) do
+                    if item.entity_id and item.graph_id then fed[#fed + 1] = { entity = item.entity_id, person = item.graph_id } end
+                end
             end
         end
         local next_indi = graph.next_indi
         Tree.fill(store, slug, graph)
         graph.next_indi = math.max(next_indi, tonumber(graph.next_indi) or 1)
+        -- The graph is right already: what follows only makes the rows say the same
+        local fine, joined = pcall(Tree.joinSheets, store, slug, fed, open)
+        if not fine then log("sheets not joined: " .. tostring(joined))
+        elseif joined > 0 then
+            for path in pairs(sessions) do if path ~= M.open_path then sessions[path] = nil end end
+            for path in pairs(given) do if path ~= M.open_path then given[path] = nil end end
+            log(joined .. " sheets of other volumes given to the person they are about")
+        end
         return graph
     end)
 end

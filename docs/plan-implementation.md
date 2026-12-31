@@ -184,6 +184,14 @@ Both tools print numbers only, never a text. They compare chapters and places, n
 
 **Not done yet:** the three words of a link are asked from the AI in step 9. Uncles and in-laws are still named by `xray_kin_terms.lua`, with its tables for some languages: paths for any language come with step 9 too.
 
+**Memory and openings, on the tablet, 31 December, 15:45:** KOReader at rest after opening volume 4: **194 MB** (187 to 200 in the morning, before the library; 254 with its first version). What it took:
+
+- What is needed to save by differences is kept for the open book only, and a volume in use is not read twice.
+- **A circle of the older code was broken.** At each opening the clean-up of doubles took a daughter for her mother, as her name begins the same way; the tree put her back; both saved, and each save started the word search (39 s, twice), the tree and the website again.
+- A save without anything new, or with only the page read, wakes nobody.
+
+Each opening still reads the three earlier volumes to prepare what the website needs. That goes with step 13.
+
 ### E. Afterwards
 
 | | What |

@@ -7,7 +7,10 @@
     cousins and in-laws are worked out from them by xray_kin_terms.lua, as before.
 
     save(store, slug, graph)   writes what a graph says that the rows do not say yet
-    fill(store, slug, graph)   puts the families, the ties and the reader's decisions into a graph
+    fill(store, slug, graph)   puts the families, the ties and the reader's decisions into a graph,
+                               for all the volumes at once. A link replaced later is already gone there
+    at(view)                   the tree at one place, from what the view lets through. The website
+                               follows this one: see docs/model-cases.md
     The people of the graph come from the sheets of the volumes; see xray_series_graph.lua.
 ]]
 
@@ -259,7 +262,7 @@ function M.linksOf(graph)
                 -- One parent may stand in two families of a graph, alone and with a spouse: one fact
                 local key = tostring(child.id) .. "|" .. parent
                 local seen = born[key]
-                born[key] = seen or add({ kind = "parent", from = child.id, to = parent, nature = "birth", passage = some(child.quote) or #parents == 1 and some(family.quote) or nil,
+                born[key] = seen or add({ kind = "parent", from = child.id, to = parent, nature = "birth", passage = some(child.quote) or #parents == 1 and #family.children == 1 and some(family.quote) or nil,
                     note = some(child.note), gate = later_gate(child.visible_from, family.visible_from) })
                 if seen and not seen.passage then seen.passage = some(child.quote) end
             end
@@ -327,6 +330,48 @@ local function decisions(self)
     return out
 end
 
+-- Fields of a person the reader may correct, that are rows of their own. Names have their own rules.
+local CORRECTED = {}
+for _, field in ipairs(DETAILS) do CORRECTED[field] = true end
+-- True of somebody from the beginning, whenever it was corrected
+local FROM_THE_START = { sex = true, gender = true, birth_date = true, birth_place = true, first_mention = true }
+
+-- What the reader corrected in the tree, as rows of the reader. Those of the sheets are there already.
+-- here: { known_story, known_chapter, known_at }, where the reader is. Returns how many were written.
+function Context:corrections(graph, here)
+    local said, count = {}, 0
+    for _, row in ipairs(self.store:find("fact", { source = "reader" })) do
+        if self.inside[row.entity_id] and not self.withdrawn[row.id] and not self.taken[row.id] then
+            said[self:top(row.entity_id) .. "\0" .. row.field .. "\0" .. row.value] = true
+        end
+    end
+    for id, person in utils.sortedPairs(graph.people or {}) do
+        local entity = next(type(person.pins) == "table" and person.pins or {}) and self:entity(graph, id)
+        for field, pin in utils.sortedPairs(entity and person.pins or {}) do
+            local value = CORRECTED[field] and type(pin) == "table" and pin.value
+            if type(value) == "number" then value = tostring(value) end
+            if value and some(value) and not said[entity .. "\0" .. field .. "\0" .. value] then
+                local place = self:place({ book_index = pin.book_index, chapter_index = pin.chapter_index })
+                if here and place.known_story == here.known_story and place.known_chapter == here.known_chapter then place.known_at = here.known_at end
+                if FROM_THE_START[field] then
+                    local first
+                    for _, row in ipairs(self.store:find("name", { entity_id = entity })) do
+                        local a, b = first and self.number_of[first.known_story], self.number_of[row.known_story]
+                        if b and not self.withdrawn[row.id] and (not a or b < a or b == a
+                            and (row.known_chapter < first.known_chapter or row.known_chapter == first.known_chapter and row.known_at < first.known_at)) then first = row end
+                    end
+                    if first then place = { known_story = first.known_story, known_chapter = first.known_chapter, known_at = first.known_at } end
+                end
+                place.exact = nil
+                place.entity_id, place.field, place.value, place.source = entity, field, value, "reader"
+                self.store:add("fact", place)
+                count = count + 1
+            end
+        end
+    end
+    return count
+end
+
 local function first_row(store, entity) return store:find("name", { entity_id = entity })[1] end
 
 local function put_note(store, owner, key, value)
@@ -338,10 +383,10 @@ end
 
 --[[
     Writes what this graph says and the rows do not, and withdraws what it no longer says. A graph that
-    was only made from the rows changes nothing. share(story, chapter, page): how far into a chapter a
+    was only made from the rows changes nothing. here: the place of the reader. share(story, chapter, page): how far into a chapter a
     page of the old layouts is; optional.
 ]]
-function M.save(store, slug, graph, share)
+function M.save(store, slug, graph, share, here)
     local report = { added = 0, replaced = 0, withdrawn = 0, same = 0 }
     store:write(function()
         local self = context(store, slug)
@@ -356,10 +401,14 @@ function M.save(store, slug, graph, share)
             table.insert(held[key], row)
         end
         local function same(row, link, place)
-            for _, column in ipairs(TEXTS) do if (row[column] or nil) ~= (link[column] or nil) then return false end end
+            for _, column in ipairs(TEXTS) do
+                -- A family of a graph does not say whether it is a marriage or an engagement, birth or adoption: the row does
+                local silent = column == "nature" and (link.kind == "union" or link.kind == "parent")
+                if not silent and (row[column] or nil) ~= (link[column] or nil) then return false end
+            end
             if row.known_story ~= place.known_story or row.known_chapter ~= place.known_chapter then return false end
             -- Put at the start of its chapter by an earlier version: late rather than early
-            if row.known_at == 0 and place.known_at > 0 then return false end
+            if row.known_at == 0 and place.known_at > 0 and row.source ~= "reader" then return false end
             -- How far into the chapter is often worked out from a page: only a real place counts
             return not place.exact or math.abs(row.known_at - place.known_at) < 0.02
         end
@@ -410,9 +459,14 @@ function M.save(store, slug, graph, share)
             local id = write(link, place, nil, replaced)
             for i, part in ipairs(link.parts or {}) do write(part, places[i], id) end
         end
+        -- Somebody deleted takes nothing along: the links are not shown, and come back if he does
+        local deleted = {}
+        for _, row in ipairs(store:find("decision", { kind = "deleted" })) do
+            if row.made_on ~= store.device and not self.withdrawn[row.id] then deleted[self:top(row.subject)] = true end
+        end
         for _, list in pairs(held) do
             for _, row in ipairs(list) do
-                if not row.found then
+                if not row.found and not deleted[self:top(row.from_id)] and not deleted[self:top(row.to_id)] then
                     M._withdraw(store, row)
                     for _, part in ipairs(parts[row.id] or {}) do M._withdraw(store, part) end
                     report.withdrawn = report.withdrawn + 1
@@ -473,6 +527,7 @@ function M.save(store, slug, graph, share)
                 store:put("housekeeping", { owner = entity, key = "person", value = id })
             end
         end
+        report.added = report.added + self:corrections(graph, here)
         report.added = report.added + self:learn(graph)
         store:put("housekeeping", { owner = owner, key = "updated_at", value = tostring(graph.updated_at or os.time()) })
     end)
@@ -553,6 +608,19 @@ end
 -- All that is known of one entity is written again for another
 function M._move(self, from, to, story)
     local store = self.store
+    -- The list of a volume without an order of its own follows the numbers of the names, which change here
+    local listed = {}
+    for _, row in ipairs(store:find("name", { entity_id = from, known_story = story })) do
+        local book = row.known_story:match("^(.*)#")
+        if book and not listed[book] and not some((store:find("housekeeping", { owner = book, key = "order" })[1] or {}).value) then
+            local ids, seen = {}, {}
+            for _, name in ipairs(store:query({ "entity" }, "SELECT entity_id FROM name WHERE known_story=? ORDER BY number", row.known_story)) do
+                if not seen[name.entity] then seen[name.entity] = true ids[#ids + 1] = name.entity end
+            end
+            store:put("housekeeping", { owner = book, key = "order", value = table.concat(ids, " ") })
+        end
+        if book then listed[book] = true end
+    end
     for _, name in ipairs({ "name", "fact", "event_entity" }) do
         local kept = {}
         for _, old in ipairs(store:find(name, { entity_id = from, known_story = story })) do
@@ -571,6 +639,12 @@ function M._move(self, from, to, story)
             store:remove("housekeeping", { owner = from, key = row.key })
             store:put("housekeeping", { owner = to, key = row.key, value = row.value })
         end
+    end
+    -- At the same place in the list of its volume
+    for _, row in ipairs(store:find("housekeeping", { key = "order" })) do
+        local moves, changed = not story or story == row.owner .. "#1", false
+        local value = moves and row.value:gsub("%S+", function(id) if id == from then changed = true return to end end)
+        if changed then store:put("housekeeping", { owner = row.owner, key = "order", value = value }) end
     end
 end
 
@@ -623,6 +697,98 @@ function M.partMistaken(store, slug, graph)
     return parted
 end
 
+--[[
+    The sheet of a volume may have an entity of its own, where the graph, by the names, has always shown it
+    as somebody met in another volume. The rows then go to that person. Without it the library holds two
+    people where the screens show one.
+    fed: { { entity = id, person = number }, ... }, the sheets as the graph has just taken them.
+    keep_out: a story whose sheets are in use, left for another time. Returns how many sheets went.
+]]
+function M.joinSheets(store, slug, fed, keep_out)
+    local count = 0
+    store:write(function()
+        local self = context(store, slug)
+        local parted = {}
+        for _, row in ipairs(store:find("link", { kind = "same" })) do
+            if row.nature == "not" and not self.withdrawn[row.id] then parted[row.from_id .. "|" .. row.to_id], parted[row.to_id .. "|" .. row.from_id] = true, true end
+        end
+        local function stories_of(id)
+            local out = {}
+            for _, row in ipairs(store:find("name", { entity_id = id })) do
+                if not self.withdrawn[row.id] and not self.taken[row.id] then out[row.known_story] = true end
+            end
+            return out
+        end
+        local function standing(name, id, story)
+            local out = {}
+            for _, row in ipairs(store:find(name, { entity_id = id, known_story = story })) do
+                if not self.withdrawn[row.id] and not self.taken[row.id] then out[#out + 1] = row end
+            end
+            return out
+        end
+        -- In this volume the person has no sheet, only what the tree once copied from this very one: the same name,
+        -- and nothing put aside for a sheet. The copy goes, the sheet takes its place.
+        local function only_copied(id, target, story)
+            if store:find("housekeeping", { owner = target, key = "aside " .. story .. " characters" })[1]
+                or not store:find("housekeeping", { owner = id, key = "aside " .. story .. " characters" })[1] then return false end
+            local called = {}
+            for _, row in ipairs(standing("name", target, story)) do called[row.key] = true end
+            for _, row in ipairs(standing("name", id, story)) do if row.kind == "main" and called[row.key] then return true end end
+            return false
+        end
+        local function drop_copy(id, target, story)
+            local keys, fields = {}, {}
+            for _, row in ipairs(standing("name", id, story)) do keys[row.key] = true end
+            for _, row in ipairs(standing("fact", id, story)) do fields[row.field] = true end
+            for _, row in ipairs(standing("name", target, story)) do
+                if keys[row.key] and row.source ~= "reader" then M._withdraw(store, row) self.withdrawn[row.id] = true end
+            end
+            for _, row in ipairs(standing("fact", target, story)) do
+                if fields[row.field] and row.source ~= "reader" and row.source ~= "verified" then M._withdraw(store, row) self.withdrawn[row.id] = true end
+            end
+        end
+        local done = {}
+        for _, one in ipairs(fed) do
+            local id, target = one.entity, self.entities[one.person]
+            -- With a number of its own, or joined to somebody: it is known who it is
+            if target and id ~= target and self.inside[id] and not self.noted[id] and self:top(id) == id and not done[id]
+                and not parted[id .. "|" .. target] then
+                local mine, theirs = stories_of(id), stories_of(target)
+                local free = next(mine) ~= nil and not mine[keep_out or false]
+                for story in pairs(mine) do
+                    if theirs[story] and not only_copied(id, target, story) then free = false end -- two sheets of one volume are two people
+                end
+                if free then
+                    for story in pairs(mine) do if theirs[story] then drop_copy(id, target, story) end end
+                    M._move(self, id, target)
+                    -- Its links were written again for the person when the tree was saved; those left would show nobody
+                    for _, column in ipairs({ "from_id", "to_id" }) do
+                        for _, link in ipairs(store:find("link", { [column] = id })) do
+                            if not self.withdrawn[link.id] and not self.taken[link.id] then
+                                local new, twin = {}, false
+                                for name, value in pairs(link) do new[name] = value end
+                                new[column] = target
+                                for _, other in ipairs(store:find("link", { kind = link.kind, from_id = new.from_id, to_id = new.to_id })) do
+                                    if not self.withdrawn[other.id] and not self.taken[other.id] then twin = true end
+                                end
+                                if not twin and new.from_id ~= new.to_id then
+                                    new.id, new.made_on, new.number, new.made_at = nil, nil, nil, nil
+                                    store:add("link", new)
+                                end
+                                M._withdraw(store, link)
+                                self.withdrawn[link.id] = true
+                            end
+                        end
+                    end
+                    done[id] = true
+                    count = count + 1
+                end
+            end
+        end
+    end)
+    return count
+end
+
 -- names = { keep, removed, name }: as in the record of the merge
 function M.forgetMerge(store, slug, names)
     if not slug or not M.has(store, slug) then return end
@@ -665,6 +831,48 @@ function M.notes(store, slug, graph)
     end
 end
 
+-- What was decided on another device: the notes of the tree, kept here alone, know nothing of it
+local function from_elsewhere(self, out)
+    local store, person_of = self.store, nil
+    function person_of(entity) return self.inside[entity] and out[self.persons[self:top(entity)] or false] end
+    local function stands(row) return row.made_on ~= store.device and not self.withdrawn[row.id] and not self.taken[row.id] end
+    for _, row in ipairs(store:find("name", { source = "reader" })) do
+        local person = stands(row) and person_of(row.entity_id)
+        if person and row.kind == "main" then person.name = row.text
+        elseif person and row.kind == "refused" then
+            require(plugin_path .. "xray_person_pins").setAliases(person, {}, { row.text }) -- also when a sheet says it again
+        end
+    end
+    local best = {}
+    for _, row in ipairs(store:find("fact", { source = "reader" })) do
+        local person = CORRECTED[row.field] and stands(row) and self.number_of[row.known_story] and person_of(row.entity_id)
+        if person then
+            local key, old = person.id .. "\0" .. row.field, nil
+            old = best[key]
+            local a, b = old and { self.number_of[old.known_story], old.known_chapter, old.known_at, old.number }, { self.number_of[row.known_story], row.known_chapter, row.known_at, row.number }
+            local later = not old
+            for i = 1, old and 4 or 0 do if a[i] ~= b[i] then later = b[i] > a[i] break end end
+            if later then best[key] = row end
+        end
+    end
+    for key, row in pairs(best) do
+        local person = person_of(row.entity_id)
+        person.pins = person.pins or {}
+        local pin = person.pins[row.field]
+        -- The one that was made later in the book; on this device when it is the same place
+        local number = self.number_of[row.known_story]
+        if not pin or (pin.book_index or 0) < number or pin.book_index == number and (pin.chapter_index or 0) < row.known_chapter then
+            person.pins[row.field] = { value = row.value, before = pin and pin.before, book_index = number, chapter_index = row.known_chapter, from_site = true }
+            person[row.field] = row.value
+            if row.field == "status" then person.deceased = row.value == "dead" or nil end
+        end
+    end
+    for _, row in ipairs(store:find("decision", { kind = "deleted" })) do
+        local person = stands(row) and person_of(row.subject)
+        if person then out[person.id] = nil end
+    end
+end
+
 -- The people of a graph, before the sheets fill them: { number = { id, name } }
 function M.people(store, slug)
     local self, out = context(store, slug), {}
@@ -699,6 +907,7 @@ function M.people(store, slug)
         if person and notes.person == person.id and some(notes.name) then person.name = notes.name end
         if person then for _, key in ipairs(PERSON_NOTES) do if person[key] == nil then person[key] = notes[key] end end end
     end
+    from_elsewhere(self, out)
     return out
 end
 
@@ -835,6 +1044,82 @@ function M.fill(store, slug, graph)
         table.insert(graph.pair_labels[key].aspects, { text = word[3].word_both, visible_from = self:gate(word[3]) })
     end
     return graph
+end
+
+-- The tree at the place of a view (xray_view.lua): a link replaced, or two people joined, only later
+-- are still as they were. Entities by id, nothing stored, no order that depends on the device.
+-- { families = { { parents = {}, children = {} } }, ties = { { link = link, parts = links } }, words = links }
+function M.at(view)
+    local parents_of, married, group_of = {}, {}, {}
+    local families, by_key = {}, {}
+    local function sorted_keys(set)
+        local out = {}
+        for key in pairs(set) do out[#out + 1] = key end
+        table.sort(out)
+        return out
+    end
+    local function family(a, b)
+        if b and b < a then a, b = b, a end
+        local key = a .. "|" .. (b or "")
+        if not by_key[key] then
+            by_key[key] = { parents = { a, b }, children = {} }
+            families[#families + 1] = by_key[key]
+        end
+        return by_key[key]
+    end
+    for _, link in ipairs(view:links("union")) do
+        local a, b = link.from_id, link.to_id
+        married[a], married[b] = married[a] or {}, married[b] or {}
+        married[a][b], married[b][a] = true, true
+        family(a, b)
+    end
+    for _, link in ipairs(view:links("parent")) do
+        parents_of[link.from_id] = parents_of[link.from_id] or {}
+        parents_of[link.from_id][link.to_id] = true
+    end
+    for _, child in ipairs(sorted_keys(parents_of)) do
+        local parents, paired = sorted_keys(parents_of[child]), {}
+        for i, a in ipairs(parents) do
+            for j = i + 1, #parents do
+                local b = parents[j]
+                if married[a] and married[a][b] then
+                    paired[a], paired[b] = true, true
+                    table.insert(family(a, b).children, child)
+                end
+            end
+        end
+        -- Having a child together does not make a couple
+        for _, a in ipairs(parents) do if not paired[a] then table.insert(family(a).children, child) end end
+    end
+    -- Brothers and sisters: everybody such links hold together, with or without a known parent
+    for _, link in ipairs(view:links("kin")) do
+        if link.degree == "sibling" then
+            local one, other = group_of[link.from_id] or { [link.from_id] = true }, group_of[link.to_id] or { [link.to_id] = true }
+            for id in pairs(other) do one[id] = true end
+            for id in pairs(one) do group_of[id] = one end
+        end
+    end
+    local done = {}
+    for _, id in ipairs(sorted_keys(group_of)) do
+        local group = group_of[id]
+        if not done[group] then
+            done[group] = true
+            families[#families + 1] = { parents = {}, children = sorted_keys(group) }
+        end
+    end
+    -- A tie may be said in several words, each with its own place: rows that are part of the first one
+    local ties, by_id = {}, {}
+    for _, link in ipairs(view:links("tie")) do
+        if not link.part_of then
+            ties[#ties + 1] = { link = link, parts = {} }
+            by_id[link.id] = ties[#ties]
+        end
+    end
+    for _, link in ipairs(view:links("tie")) do
+        local whole = link.part_of and by_id[link.part_of]
+        if whole then table.insert(whole.parts, link) end
+    end
+    return { families = families, ties = ties, words = view:links("word") }
 end
 
 return M

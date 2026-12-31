@@ -288,6 +288,24 @@ function Store:add(name, row, replaced)
     end)
 end
 
+-- A row made on another device, with the id it has there. False when it is held already.
+function Store:take(name, row)
+    local tbl = Schema.by_name[name]
+    if not tbl or tbl.rows ~= "added" then error("store: rows of " .. tostring(name) .. " do not travel", 0) end
+    local number = tonumber(row.number)
+    if type(row.made_on) ~= "string" or not number or row.id ~= ("%s:%d"):format(row.made_on, number) then error("store: a row without its identity", 0) end
+    if row.made_on == self.device then error("store: a row of this very device came from outside", 0) end
+    return self:write(function()
+        if #self:find(name, { id = row.id }) > 0 then return false end
+        self:_insert("INSERT", tbl, row)
+        local known = self:find("device", { id = row.made_on })[1]
+        if not known or known.received < number then
+            self:put("device", { id = row.made_on, received = number, version = Schema.VERSION, mine = 0 })
+        end
+        return true
+    end)
+end
+
 -- Writes a row that has only a present state: a book, the place reached, housekeeping.
 function Store:put(name, row)
     local tbl = assert(Schema.by_name[name], "store: no table " .. tostring(name))
