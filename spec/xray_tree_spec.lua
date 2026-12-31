@@ -166,6 +166,34 @@ describe("xray_tree", function()
         end)
     end)
 
+    it("lets go of a correction taken back on the website, whatever was saved in between", function()
+        graphs:save(SLUG, first_graph())
+        local tom, story
+        Library.with(function(store) tom, story = store:find("name", { text = "Tom" })[1].entity_id, store:find("story")[1].id end)
+        local function site(number, value, old)
+            local rows = { fact = { { id = "site-a:" .. number, made_on = "site-a", number = number, made_at = number, entity_id = tom, field = "occupation", value = value, source = "reader", known_story = story, known_chapter = 3, known_at = 1 } } }
+            if old then rows.replaces = { { id = "site-a:" .. (number + 1), made_on = "site-a", number = number + 1, made_at = number, new_id = "site-a:" .. number, old_id = "site-a:" .. old } } end
+            Library.take(rows)
+            SeriesGraph._load_mem = {}
+            return graphs:load(SLUG)
+        end
+        local graph = site(1, "miller (test)")
+        assert.are.equal("miller (test)", graph.people.I3.occupation)
+        graphs:save(SLUG, graph)
+        graph = site(2, "miller", 1)
+        assert.are.equal("miller", graph.people.I3.occupation)
+        graphs:save(SLUG, graph)
+        assert.are.equal("miller", again().people.I3.occupation)
+        assert.are.equal(2, Library.with(function(store) return #store:find("fact", { source = "reader" }) end)) -- nothing said again here
+        -- and one said again by an earlier version is taken away, once
+        Library.with(function(store)
+            store:add("fact", { entity_id = tom, field = "occupation", value = "miller (test)", source = "reader", known_story = story, known_chapter = 3, known_at = 1 })
+            store:remove("housekeeping", { owner = "", key = "no_echoes" })
+        end)
+        Library._keys_of = nil
+        assert.are.equal("miller", again().people.I3.occupation)
+    end)
+
     it("shows what was changed on the website, in the tree as well", function()
         graphs:save(SLUG, first_graph())
         local ids, number, story, rows = {}, 0, nil, nil

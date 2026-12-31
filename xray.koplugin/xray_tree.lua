@@ -339,16 +339,20 @@ local FROM_THE_START = { sex = true, gender = true, birth_date = true, birth_pla
 -- What the reader corrected in the tree, as rows of the reader. Those of the sheets are there already.
 -- here: { known_story, known_chapter, known_at }, where the reader is. Returns how many were written.
 function Context:corrections(graph, here)
-    local said, count = {}, 0
+    local said, standing, count = {}, {}, 0
     for _, row in ipairs(self.store:find("fact", { source = "reader" })) do
         if self.inside[row.entity_id] and not self.withdrawn[row.id] and not self.taken[row.id] then
-            said[self:top(row.entity_id) .. "\0" .. row.field .. "\0" .. row.value] = true
+            local key = self:top(row.entity_id) .. "\0" .. row.field
+            said[key .. "\0" .. row.value] = true
+            standing[key] = standing[key] or {}
+            table.insert(standing[key], row)
         end
     end
     for id, person in utils.sortedPairs(graph.people or {}) do
         local entity = next(type(person.pins) == "table" and person.pins or {}) and self:entity(graph, id)
         for field, pin in utils.sortedPairs(entity and person.pins or {}) do
-            local value = CORRECTED[field] and type(pin) == "table" and pin.value
+            -- A pin made from a row is not said again: the row may have been taken back since, on another device
+            local value = CORRECTED[field] and type(pin) == "table" and not pin.from_row and pin.value
             if type(value) == "number" then value = tostring(value) end
             if value and some(value) and not said[entity .. "\0" .. field .. "\0" .. value] then
                 local place = self:place({ book_index = pin.book_index, chapter_index = pin.chapter_index })
@@ -364,7 +368,11 @@ function Context:corrections(graph, here)
                 end
                 place.exact = nil
                 place.entity_id, place.field, place.value, place.source = entity, field, value, "reader"
-                self.store:add("fact", place)
+                local old = {}
+                for _, row in ipairs(standing[entity .. "\0" .. field] or {}) do
+                    if row.known_story == place.known_story and row.known_chapter == place.known_chapter and row.known_at == place.known_at then old[#old + 1] = row.id end
+                end
+                self.store:add("fact", place, old)
                 count = count + 1
             end
         end
@@ -422,6 +430,11 @@ end
 
 -- Dates of birth checked by the reader's lists (xray_reference_facts.lua, corrections): known to the tree
 -- alone until they are rows. True from the first time somebody is met.
+local function all_say(rows, value)
+    for _, row in ipairs(rows) do if row.value ~= value then return false end end
+    return #rows > 0
+end
+
 function Context:verified(graph)
     local said, first, count = {}, {}, 0
     for _, row in ipairs(self.store:find("fact", { field = "birth_date" })) do
@@ -445,7 +458,7 @@ function Context:verified(graph)
         local value = person.birth_verified and some(person.birth_date)
         local entity = value and self.entities[id]
         local held = entity and (said[entity] or {})
-        if entity and first[entity] and not held.reader and not (#held == 1 and held[1].value == value) then
+        if entity and first[entity] and not held.reader and not all_say(held, value) then
             local old, place = {}, first[entity].row
             for i, row in ipairs(held) do old[i] = row.id end
             self.store:add("fact", { entity_id = entity, field = "birth_date", value = value, source = "verified",
@@ -614,6 +627,11 @@ function M.save(store, slug, graph, share, here)
         for id, person in pairs(graph.people or {}) do
             local notes = {}
             for _, key in ipairs(PERSON_NOTES) do if type(person[key]) ~= "table" and person[key] ~= nil or type(person[key]) == "table" and next(person[key]) then notes[key] = person[key] end end
+            if notes.pins then -- the library holds those that are rows: a second copy would bring them back
+                local own = {}
+                for field, pin in pairs(notes.pins) do if not (type(pin) == "table" and pin.from_row) then own[field] = pin end end
+                notes.pins = next(own) and own or nil
+            end
             local entity = self:entity(graph, id)
             notes.name = person.name -- the one the tree shows, whatever each volume calls them
             if next(notes) then
@@ -928,7 +946,7 @@ function M.notes(store, slug, graph)
     end
 end
 
--- What was decided on another device: the notes of the tree, kept here alone, know nothing of it
+-- What the reader decided, here or on another device. For fields the rows alone say it, never the notes of the tree
 local function from_elsewhere(self, out)
     local store, person_of = self.store, nil
     function person_of(entity) return self.inside[entity] and out[self.persons[self:top(entity)] or false] end
@@ -940,15 +958,27 @@ local function from_elsewhere(self, out)
             require(plugin_path .. "xray_person_pins").setAliases(person, {}, { row.text }) -- also when a sheet says it again
         end
     end
-    local best = {}
-    for _, row in ipairs(store:find("fact", { source = "reader" })) do
-        local person = CORRECTED[row.field] and stands(row) and self.number_of[row.known_story] and person_of(row.entity_id)
+    local best, ever = {}, {}
+    local corrections = store:find("fact", { source = "reader" })
+    for _, row in ipairs(corrections) do
+        local person = CORRECTED[row.field] and person_of(row.entity_id)
+        if person then ever[person.id .. "\0" .. row.field .. "\0" .. row.value] = true end
+    end
+    for id, person in pairs(out) do
+        for field, pin in pairs(type(person.pins) == "table" and person.pins or {}) do
+            if type(pin) == "table" and ever[id .. "\0" .. field .. "\0" .. tostring(pin.value)] then person.pins[field] = nil end
+        end
+        if person.pins and not next(person.pins) then person.pins = nil end
+    end
+    for _, row in ipairs(corrections) do
+        local person = CORRECTED[row.field] and not self.withdrawn[row.id] and not self.taken[row.id] and self.number_of[row.known_story] and person_of(row.entity_id)
         if person then
             local key, old = person.id .. "\0" .. row.field, nil
             old = best[key]
-            local a, b = old and { self.number_of[old.known_story], old.known_chapter, old.known_at, old.number }, { self.number_of[row.known_story], row.known_chapter, row.known_at, row.number }
+            -- The same choice as the view, so that the tree and the website show the same one
+            local a, b = old and { self.number_of[old.known_story], old.known_chapter, old.known_at, old.made_on, old.number }, { self.number_of[row.known_story], row.known_chapter, row.known_at, row.made_on, row.number }
             local later = not old
-            for i = 1, old and 4 or 0 do if a[i] ~= b[i] then later = b[i] > a[i] break end end
+            for i = 1, old and 5 or 0 do if a[i] ~= b[i] then later = b[i] > a[i] break end end
             if later then best[key] = row end
         end
     end
@@ -959,7 +989,7 @@ local function from_elsewhere(self, out)
         -- The one that was made later in the book; on this device when it is the same place
         local number = self.number_of[row.known_story]
         if not pin or (pin.book_index or 0) < number or pin.book_index == number and (pin.chapter_index or 0) < row.known_chapter then
-            person.pins[row.field] = { value = row.value, before = pin and pin.before, book_index = number, chapter_index = row.known_chapter, from_site = true }
+            person.pins[row.field] = { value = row.value, before = pin and pin.before, book_index = number, chapter_index = row.known_chapter, from_row = true }
             person[row.field] = row.value
             if row.field == "status" then person.deceased = row.value == "dead" or nil end
         end
