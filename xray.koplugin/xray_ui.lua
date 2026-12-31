@@ -3263,27 +3263,28 @@ function M:showAbout()
     local body = (meta.fullname or "X-Ray") .. " v" .. version .. "\n\n" .. description
 
     local ButtonDialog = require("ui/widget/buttondialog")
+    local updater = require(plugin_path .. "xray_updater")
     local about_dlg
+    local row = {{
+        text = self.loc:t("close") or "Close",
+        callback = function()
+            UIManager:close(about_dlg)
+        end,
+    }}
+    if updater.OWN_RELEASES then
+        table.insert(row, {
+            text = self.loc:t("updater_check") or "Check for Updates",
+            is_enter_default = true,
+            callback = function()
+                UIManager:close(about_dlg)
+                updater.checkForUpdates(self.loc, self.ai_helper.settings.beta_channel_enabled)
+            end,
+        })
+    end
     about_dlg = ButtonDialog:new{
         modal = true,
         title = body,
-        buttons = {{
-            {
-                text = self.loc:t("close") or "Close",
-                callback = function()
-                    UIManager:close(about_dlg)
-                end,
-            },
-            {
-                text = self.loc:t("updater_check") or "Check for Updates",
-                is_enter_default = true,
-                callback = function()
-                    UIManager:close(about_dlg)
-                    local updater = require(plugin_path .. "xray_updater")
-                    updater.checkForUpdates(self.loc, self.ai_helper.settings.beta_channel_enabled)
-                end,
-            },
-        }},
+        buttons = { row },
     }
     UIManager:show(about_dlg)
 end

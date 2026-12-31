@@ -2922,6 +2922,7 @@ end
 
 function M:checkWeeklyUpdate(retry_count)
     if not self.ai_helper or not self.ai_helper.settings then return end
+    if not require(plugin_path .. "xray_updater").OWN_RELEASES then return end
 
     local last_check = self.ai_helper.settings.last_update_check or 0
     local now = os.time()

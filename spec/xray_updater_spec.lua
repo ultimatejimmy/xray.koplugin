@@ -438,7 +438,24 @@ describe("xray_updater", function()
         end)
     end)
 
+    it("asks nobody while this version has no releases of its own", function()
+        assert.is_false(updater.OWN_RELEASES)
+        local before, asked = updater._doCheckForUpdates, 0
+        updater._doCheckForUpdates = function() asked = asked + 1 end
+        local status
+        updater.checkForUpdates(nil, false)
+        updater.checkSilentForUpdates(nil, false, { on_done = function(s) status = s end })
+        updater._doCheckForUpdates = before
+        assert.are.equal(0, asked)
+        assert.are.equal("up_to_date", status)
+        local saved, plugin = 0, { ai_helper = { settings = {}, saveSettings = function() saved = saved + 1 end }, log = function() error("nothing to check") end }
+        require("xray_fetch").checkWeeklyUpdate(plugin)
+        assert.are.equal(0, saved)
+    end)
+
     describe("checkSilentForUpdates", function()
+        before_each(function() updater.OWN_RELEASES = true end)
+        after_each(function() updater.OWN_RELEASES = false end)
         local orig_ffiutil, orig_datastorage
         local scheduled = {}
         local orig_schedule

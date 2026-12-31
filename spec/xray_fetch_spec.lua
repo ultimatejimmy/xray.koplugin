@@ -2021,6 +2021,8 @@ describe("xray_fetch", function()
     end)
 
     describe("checkWeeklyUpdate", function()
+        before_each(function() require("xray_updater").OWN_RELEASES = true end)
+        after_each(function() require("xray_updater").OWN_RELEASES = false end)
         local orig_time, orig_schedule
         local now, scheduled
 

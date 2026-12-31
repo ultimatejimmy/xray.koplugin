@@ -10,6 +10,10 @@ local logger      = require("logger")
 -- ---------------------------------------------------------------------------
 -- Configuration
 -- ---------------------------------------------------------------------------
+-- This version goes its own way since 31 December 2026 and has no releases yet. The address below is
+-- the original plugin's: installing from it would replace this version. Set OWN_RELEASES to true only
+-- together with an address of our own.
+local OWN_RELEASES = false
 local GITHUB_OWNER = "ultimatejimmy"
 local GITHUB_REPO  = "koreader-xray-plugin"
 local ASSET_NAME   = "xray.koplugin.zip"
@@ -21,7 +25,7 @@ local CACHE_TTL    = 3600  -- 1 hour
 -- Internals
 -- ---------------------------------------------------------------------------
 
-local M = {}
+local M = { OWN_RELEASES = OWN_RELEASES }
 
 -- Store a reference to the localization object
 M.loc = nil
@@ -1008,6 +1012,7 @@ end
 
 -- localization param allows the caller to pass the X-Ray loc module
 function M.checkForUpdates(loc, use_beta)
+    if not M.OWN_RELEASES then return end
     M.loc = loc
     local current = _currentVersion()
     local ok_nm, NetworkMgr = pcall(require, "ui/network/manager")
@@ -1024,6 +1029,10 @@ function M.checkSilentForUpdates(loc, use_beta, opts)
     M.loc = loc
     opts = opts or {}
     local on_done = opts.on_done
+    if not M.OWN_RELEASES then
+        if on_done then pcall(on_done, "up_to_date") end
+        return
+    end
     local should_show = opts.should_show
 
     local function finish(status, release)

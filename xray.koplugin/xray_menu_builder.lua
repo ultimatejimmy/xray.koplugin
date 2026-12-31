@@ -595,7 +595,7 @@ function M:getSubMenuItems()
         }
     })
 
-    table.insert(items, {
+    local maintenance = {
         text = self.loc:t("menu_maintenance") or "Maintenance",
         keep_menu_open = true,
         sub_item_table = {
@@ -645,21 +645,24 @@ function M:getSubMenuItems()
                 keep_menu_open = true,
                 callback = function() self:showCrashReports() end,
             },
-            {
-                text = self.loc:t("menu_beta_channel") or "Beta Channel Settings",
-                keep_menu_open = true,
-                callback = function() self:showBetaChannelSettings() end,
-            },
-            {
-                text = self.loc:t("updater_check") or "Check for Updates",
-                keep_menu_open = true,
-                callback = function()
-                    local updater = require(plugin_path .. "xray_updater")
-                    updater.checkForUpdates(self.loc, self.ai_helper.settings.beta_channel_enabled)
-                end,
-            },
         }
-    })
+    }
+    if require(plugin_path .. "xray_updater").OWN_RELEASES then
+        table.insert(maintenance.sub_item_table, {
+            text = self.loc:t("menu_beta_channel") or "Beta Channel Settings",
+            keep_menu_open = true,
+            callback = function() self:showBetaChannelSettings() end,
+        })
+        table.insert(maintenance.sub_item_table, {
+            text = self.loc:t("updater_check") or "Check for Updates",
+            keep_menu_open = true,
+            callback = function()
+                local updater = require(plugin_path .. "xray_updater")
+                updater.checkForUpdates(self.loc, self.ai_helper.settings.beta_channel_enabled)
+            end,
+        })
+    end
+    table.insert(items, maintenance)
 
     table.insert(items, {
         text = _t(self, "menu_about", "About X-Ray"),
