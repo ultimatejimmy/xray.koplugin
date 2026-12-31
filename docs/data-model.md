@@ -1,6 +1,6 @@
 # Data model: classes and tables
 
-*Draft of 31 December 2026, corrected after a [trial on fifteen hard cases](model-trial/README.md). Nothing is built. The reasons are in [plan-2027-01-data-and-tree.md](plan-2027-01-data-and-tree.md).*
+*31 December 2026, corrected after a [trial on fifteen hard cases](model-trial/README.md). The store and the view exist (`xray_store.lua`, `xray_view.lua`); the plugin does not use them yet. The exact columns are in `xray_store_schema.lua`. The reasons are in [plan-2027-01-data-and-tree.md](plan-2027-01-data-and-tree.md).*
 
 Four diagrams, from the widest view to the tables:
 
@@ -158,6 +158,7 @@ classDiagram
         isProvenBy(tree)
     }
     class Tie {
+        family: alliance, conflict, authority
         word from one side
         word from the other
         word for both
@@ -216,6 +217,26 @@ classDiagram
 - **A series has one language.** Volumes read in two languages are two series.
 - **Family words for any language:** a table of about 40 degrees, each with its forms (him, her, not known; two men, two women, one of each). French, English and Spanish are checked by hand. For another language it is asked from the AI once, kept, and can be corrected and shared. No list per language in the code.
 
+### No language in the code
+
+*The reader's greatest concern, 31 December: the plugin must work whatever the language of the book.*
+
+> **The AI reads the language and answers with codes. The program only ever works on codes. The words of the book are kept and shown, never understood.**
+
+| | Example | Who makes it | Does the program use it to decide? |
+|---|---|---|---|
+| **Code** | `conflict`, `parent`, `birth` | The AI, reading the text | Yes |
+| **Word of the book** | "ennemi juré", "заклятый враг", "宿敵" | The AI, copying or phrasing | **Never.** It is only shown |
+| **Name of a code on the screen** | "Conflit", "Конфликт" | The translations of the plugin (20 languages) | No |
+
+- **No table from words to families,** in any language, not even to sort old links. Without a code from the AI, a link stays `other`.
+- **Codes look like English and are not.** `conflict` could be `K7`. A test checks that the file of rules holds nothing but codes.
+- **Names are compared in any script,** with `utf8Lower`, never with Lua's `lower()`, which only knows the letters of English.
+- **Family words:** "uncle" is not one idea everywhere. Many languages have one word for the father's brother and another for the mother's, or for an elder and a younger brother. So a degree worked out from the tree is written as its **path** (parent, brother of a parent, with the sex of each step, and who is older when it is known), and the table of words is asked by path. French gives the same word to several paths; others do not.
+- **When the book states a degree itself** ("his uncle"), its own word is kept beside the code.
+
+The lists that still exist for some languages only are in [architecture-koreader-plugin.md](architecture-koreader-plugin.md), "Written in the code for some languages only". None may be added.
+
 ## 4. The SQLite tables
 
 A database has no inheritance. The rule used here: **kinds that are read together share one table, with a `kind` column.** All links of a person then come from a single query.
@@ -234,6 +255,8 @@ erDiagram
     EVENT ||--o{ EVENT_ENTITY : involves
     ENTITY ||--o{ EVENT_ENTITY : "takes part"
     CHAPTER ||--o{ SCAN : "was read by the AI"
+    EVENT ||--o{ EVENT : "is made of"
+    BOOK ||--o{ HOUSEKEEPING : "keeps aside"
     FACT ||--o{ REPLACES : "takes the place of"
     KIN_WORD }o--o{ BOOK : "gives its family words"
 
@@ -247,22 +270,27 @@ erDiagram
         integer chapter
         real at "how far into it, 0 to 1"
     }
+    HOUSEKEEPING {
+        text owner "a book or an entity"
+        text key "type of book, layout, state of a search"
+        text value
+    }
     KIN_WORD {
         text language
-        text degree "sibling, uncle, cousin.2"
+        text degree "path: brother of the father"
         text form "him, her, unknown, both"
         text word
         text source "checked, ai, reader"
     }
     ENTITY {
         text id PK
-        text kind "person, place, group, term"
         text scope_kind "story, book, series, library"
         text scope_id
     }
     NAME {
         text entity_id FK
         text text
+        text key "plain letters, to search by"
         text kind "main, alias, refused"
         text known_story "which story"
         integer known_chapter "from which chapter"
@@ -294,7 +322,7 @@ erDiagram
         text kind "parent, union, kin, tie, member, same"
         text from_id FK
         text to_id FK
-        text nature
+        text nature "adopted, marriage, or family of a tie"
         text degree
         text word_from
         text word_to
@@ -314,7 +342,10 @@ erDiagram
     }
     EVENT {
         text chapter_id FK
-        text date
+        text part_of FK "for a moment inside an event"
+        text date "to sort by, as exact as known"
+        text date_said "words of the book"
+        text start "and until, span: the frieze"
         text summary
         text known_story "which story"
         integer known_chapter "from which chapter"
@@ -330,7 +361,7 @@ erDiagram
     EVENT_ENTITY {
         text event_id FK
         text entity_id FK
-        text role "where, who"
+        text role "where, who, from, to"
         text known_story "which story"
         integer known_chapter "from which chapter"
         real known_at "how far into it, 0 to 1"
@@ -351,7 +382,7 @@ erDiagram
         integer version "of the data model"
     }
     DECISION {
-        text kind "distinct, deleted, quiet word"
+        text kind "distinct, deleted, link refused, quiet word"
         text subject
         text known_story "which story"
         integer known_chapter "from which chapter"
@@ -365,7 +396,13 @@ To keep the drawing readable, `REPLACES` is tied to `FACT` only: it serves every
 
 An entity has no such columns, on purpose: it exists for the reader from the first moment one of its names is known. Written twice, the two could disagree.
 
-**A merge is a link of kind `same`.** Removing it separates the two entries again, with all their facts intact.
+**`SERIES`, `BOOK`, `STORY`, `CHAPTER`, `READING`, `HOUSEKEEPING` and `KIN_WORD` hold a present state**, one row each, written over. They tell nothing of the story. All the other tables only receive new rows.
+
+**The kind of an entity (person, place, group, term) is a fact**, not a column: it can change, and a row never does.
+
+**`HOUSEKEEPING` is housekeeping.** It is never shown, so it needs no position, and it does not travel.
+
+**A merge is a link of kind `same`**, and not a decision. Removing it separates the two entries again, with all their facts intact. What was learnt while they were joined finds its owner by the name the text used (`named_as`). This is worked out when reading: no row is changed.
 
 **Indexes** answer the questions asked while reading: the names of a story, the facts of an entity, the links from and to an entity, the rows of a device after number N.
 
@@ -381,12 +418,18 @@ Underlined words and converted units are not here. They live in a second file th
 
 The first half is enforced by SQLite: the three columns may not be empty. The second half by the code: screens ask the `View`, and the `View` always adds this condition.
 
-```sql
-JOIN reading ON reading.story_id = known_story
-WHERE (known_chapter, known_at) <= (reading.chapter, reading.at)
-```
+**What is visible depends on the book that is open**, not only on how far each book was read:
 
-The reader has a place in **each story**. That one rule covers the volumes of a series, a collection read in any order, and a person shared by two series. Opening an earlier volume again puts the later ones out of sight.
+| A fact of | Visible when |
+|---|---|
+| The story on the page | Its position is reached, or the reader chose "whole book" |
+| An earlier volume of the series | Always. Earlier volumes count as read, even if they were read on paper |
+| A later volume of the series | Never, not even with "whole book" |
+| Another story of a collection, or another series | Never, except for an entity shared with it: then up to the place reached there |
+
+*Corrected on 31 December, in the afternoon.* The first rule only compared each fact with the furthest place reached in its own story. [`reading_trial.py`](model-trial/reading_trial.py) gave 5 wrong answers out of 13 with it: volume 1 opened again showed volume 4, and a volume not finished on this device disappeared from the next one.
+
+Looking into volume 1 again never moves the place reached in volume 4.
 
 **Rows are added, never changed.** When chapter 9 ends a marriage, a new row `replaces` the first one, and counts only from chapter 9. At chapter 5 the first row still holds. An end date is never written in the row that tells the beginning.
 
@@ -467,7 +510,7 @@ sequenceDiagram
 | `made_on` + `number` | Identity of the row, and the place to go on from after a break |
 | `made_at` | Shown to the reader. **Never used to decide**: a reader's clock can be wrong by years |
 | `REPLACES` | Which rows this one takes the place of. Several, when a conflict is settled |
-| `scan_id` | Which scan wrote it. One scan counts for each chapter |
+| `scan_id` | Which scan wrote it. Two scans of one chapter complete each other: asked twice on 31 December, the AI found 9 links each time, and only 4 were the same |
 | `DEVICE.received` | The last number held from each device |
 | `DEVICE.version` | Two versions of the model never mix: the older side is asked to update |
 
@@ -482,7 +525,7 @@ sequenceDiagram
 | Deleted here, changed there | A deletion lists the rows it has seen. A row it had not seen raises the question |
 | Links | As any field. Today the last one applied wins without a word |
 | Two people joined in opposite directions | One group. The smallest id stands for it, so all devices agree |
-| One chapter scanned on two devices | One scan counts, the same everywhere. A new scan on purpose replaces it |
+| One chapter scanned twice, on one device or two | **Links, names and events of both are kept**, the same one only once. For a text that is rewritten (description, role), the newer scan counts. What the newer scan contradicts is shown for review |
 | **An old copy is put back on a device** | The device takes a **new name**. Under the old one it would give used numbers to new rows, and the two sides would differ without anybody knowing |
 | A row that breaks a rule, such as a third parent by birth | **Refused when typed, never when received.** Refusing it would make the devices differ. It is kept, and shown as a conflict |
 
@@ -532,7 +575,7 @@ function Place:actions() return { "evolution", "map" } end
 
 -- The kind is chosen once, when the row is read
 local KINDS = { place = Place, person = Person, group = Group, term = Term }
-local entity = setmetatable(row, KINDS[row.kind])
+local entity = setmetatable(row, KINDS[kindOf(row)])
 entity:actions()  --> evolution, map
 ```
 

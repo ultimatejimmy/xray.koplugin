@@ -152,7 +152,7 @@ function VolumeStore.hasAnalysis(data)
     return VolumeStore.count(data) > 0 or (type(data.chapters_fetched) == "table" and next(data.chapters_fetched) ~= nil)
 end
 
-function VolumeStore.load(book_path)
+function VolumeStore.loadFile(book_path)
     local file, meta = VolumeStore.locate(book_path)
     if not file or not meta then return nil end
     for _, candidate in ipairs({ file, file .. ".prev" }) do
@@ -163,9 +163,34 @@ function VolumeStore.load(book_path)
     return nil
 end
 
+-- The present analysis of a book, from the library or from its file
+function VolumeStore.load(book_path)
+    local Library = require(plugin_path .. "xray_library")
+    local data = Library.available() and Library.peek(book_path)
+    if not data then return VolumeStore.loadFile(book_path) end
+    return { format = FORMAT, path = book_path, title = data.title, author = data.author, series_slug = data.series_slug,
+        series_index = data.series_index, saved_at = data.cached_at, data = data }
+end
+
+function VolumeStore.ofSeries(slug, known_paths)
+    local records = VolumeStore.filesOfSeries(slug, known_paths)
+    local Library = require(plugin_path .. "xray_library")
+    if not Library.available() then return records end
+    local by_path = {}
+    for i, record in ipairs(records) do by_path[record.path] = i end
+    for _, path in ipairs(Library.paths(slug)) do
+        local record = VolumeStore.load(path)
+        if record and tonumber(record.series_index) then
+            if by_path[path] then records[by_path[path]] = record else records[#records + 1] = record end
+        end
+    end
+    table.sort(records, function(a, b) return tonumber(a.series_index) < tonumber(b.series_index) end)
+    return records
+end
+
 -- Records of every book of one series, as a list of { path, series_index, data, ... }.
 -- `known_paths` (volume number -> book path) covers records that lack the series or number.
-function VolumeStore.ofSeries(slug, known_paths)
+function VolumeStore.filesOfSeries(slug, known_paths)
     local known = {}
     for index, path in pairs(known_paths or {}) do known[path] = tonumber(index) end
     local records = {}
@@ -322,7 +347,7 @@ function VolumeStore.expectChange(book_path) expected[book_path] = true end
 local function outline_before(book_path, file)
     local outline = Loss.readOutline(file .. ".names")
     if outline then return outline end
-    local record = VolumeStore.load(book_path)
+    local record = VolumeStore.loadFile(book_path)
     return record and Loss.outline(record.data) or nil
 end
 

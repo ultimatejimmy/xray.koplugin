@@ -430,6 +430,9 @@ end
 
 function XRayPlugin:onSuspend()
     self._device_asleep = true
+    if self.cache_manager and self.cache_manager.flushAsyncSaves then
+        pcall(function() self.cache_manager:flushAsyncSaves() end)
+    end
     local helper = self.ai_helper
     if helper and helper.keepAnswers then
         helper:keepAnswers(function() self:pauseForSuspend() end)
@@ -765,6 +768,22 @@ end
 function XRayPlugin:onReaderReady()
     self._cached_toc = nil
     self:clearPendingBackgroundFetch()
+    -- The library hands out pages of the present layout for the book that is open
+    require(plugin_path .. "xray_library").place_of = function(path)
+        if self.destroyed or not self.ui or not self.ui.document or self.ui.document.file ~= path then return {} end
+        local out = { page_of = function(chapter, at)
+            local ok, first, last = pcall(self.getChapterPageBounds, self, chapter)
+            if ok and first and last then return math.floor(first + at * (last - first) + 0.5) end
+            return math.floor(100 * (chapter + 1) + 99 * at + 0.5)
+        end }
+        pcall(function()
+            local page = self:getCurrentDocPage()
+            local chapter = tonumber(self:getCurrentChapterIndex(page))
+            local first, last = self:getChapterPageBounds(chapter)
+            if first and last and last > first then out.place = { chapter = chapter, at = (page - first) / (last - first) } end
+        end)
+        return out
+    end
     self:autoLoadCache()
     if self.loadReadingPosition then pcall(function() self:loadReadingPosition() end) end
     if self.onTimelineReaderReady then

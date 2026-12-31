@@ -1,4 +1,6 @@
-# Plan for January 2027: data, family tree and story collections
+# Data, family tree and story collections: the analysis
+
+> **Brought forward on 31 December: work starts now.** The steps to follow are in [plan-implementation.md](plan-implementation.md). Where the two differ, that one is right. This page keeps the reasons and the measures.
 
 *Analysis of 31 December 2026, nothing is built. It gathers three subjects that depend on each other: how data is stored, how the family tree is made, and books of short stories.*
 
@@ -23,7 +25,7 @@ The family tree, the sheet at page 197, the list of a story and the `.ged` up to
 
 ### What is stored
 
-The classes and tables are drawn in [data-model.md](data-model.md).
+The classes and tables are drawn in [data-model.md](data-model.md). Why this is already a knowledge graph, and what to take from that field: [knowledge-graph.md](knowledge-graph.md).
 
 | Table | Holds | Replaces |
 |---|---|---|
@@ -33,7 +35,7 @@ The classes and tables are drawn in [data-model.md](data-model.md).
 | `fact` | Entity, field, value, source, position, passage that proves it | `states`, `history`, `rich_visible_from`, `facts.lua` |
 | `link` | Links between people, and with groups. One table, five kinds: parent, union, kin said, tie, member. See section 5 | `chapter_relations`, families and associations of the graph |
 | `event` | What happens, when, where, with whom | `timeline`, `chapter_narratives` |
-| `decision` | What the reader decided: merge, delete, distinct, name added or refused, link removed | `corrections.lua`, `.mine`, `entity_merges`, `deleted_entities` |
+| `decision` | What the reader decided and that is not a fact: delete, distinct, link refused, quiet word. A merge is a `same` link, a name is a `name` | `corrections.lua`, `.mine`, `entity_merges`, `deleted_entities` |
 | `scan` | Chapter, date, model, version of the instructions | `chapters_fetched`, `duplicates_checked` |
 | `replaces`, `device` | Which row takes the place of which; what each device holds. The rows themselves are the journal | `.content`, `.stamp`, `companion_publish.json`, `live_sync.json`, the website's waiting list, fingerprints |
 
@@ -154,7 +156,7 @@ Half-brothers; a child whose father is revealed later; a marriage annulled and a
 
 ## 6. Family tree and stories
 
-- **The tree is computed** from these facts at a given position. A wrong merge is one line of `decision`: remove it, and the tree is right again.
+- **The tree is computed** from these facts at a given position. A wrong merge is one `same` link: remove it, and the tree is right again.
 - **Stories** are a scope. In a collection, people belong to one story by default; a place, book or creature shared by several stories belongs to the collection. A recurring person is one entity present in several stories.
 - **Reading position by story:** not started, being read, read. Starting with the eighth story asks nothing about the first seven.
 - **Namesakes** in the text are resolved by scope first: the entity of the story on the page wins.
@@ -163,6 +165,8 @@ Half-brothers; a child whose father is revealed later; a marriage annulled and a
 Today's story mode is a base to keep: it separates lists and AI requests, but the tree and the website know nothing of it, and the search for underlined names keeps one owner per name.
 
 ## 7. Bringing existing data over
+
+**In detail, with the readers of the original plugin and how to give the work back: [plan-2027-01-upstream-and-migration.md](plan-2027-01-upstream-and-migration.md).**
 
 Two kinds of readers must arrive safely, **without any AI request**:
 
@@ -181,27 +185,92 @@ Two kinds of readers must arrive safely, **without any AI request**:
 
 **Proof that it works:** for real books (copies), every sheet, list and tree is compared before and after at several pages. A difference is either explained or a mistake.
 
-## 8. Order of work
+## 8. Review of the plan, 31 December
 
-| Step | Result | Stop or go on? |
+*Asked by the reader: are the model and the order of work right?* The direction is. The review found five things missing. They are now in the order of work below.
+
+### Measured with the real data
+
+The four volumes put into the planned tables, on a computer:
+
+| | Today | In the new model |
 |---|---|---|
-| 0 | The model tried on paper: **done on 31 December**, 15 cases, 5 corrections. See [model-trial](model-trial/README.md) | To be agreed with the reader |
-| 0b | Copies of real data as test cases, including a book from the original plugin | |
-| 1 | A trial of SQLite **on the tablet**: opening a book, one sheet, one page, one save, against today's figures | Go on only if none is slower in use |
-| 2 | Tables, rules of priority, and one module through which everything reads and writes | |
-| 3 | Import of old data, with the comparison above | No difference left unexplained |
-| 4 | The plugin reads and writes the new store; screens do not change | |
-| 5 | The tree is computed; stories and types | |
-| 6 | Sync by journal, and the same store on the server | |
-| 7 | Packages | |
-| 8 | Removal of the old code and formats | |
-| Later | `.ged` in and out on the website; shared library | |
+| Size | 16 MB in `settings/xray`, plus the files beside the books | **1.6 MB** for the series: 1,201 entities, 2,462 names, 6,378 facts, 353 links, 325 events |
+| Write one change | Two full copies of the book, 0.8 MB each, then the tree is rebuilt | 4 ms |
+| All names visible at this page | Read with the whole file | 2 ms |
+| One sheet, and its links | In memory | 0.2 ms |
+| All links, for the tree | 11 to 15 s to rebuild | 0.5 ms to read |
 
-Steps 1 to 4 bring nothing new to see: that is the price. Mixing them with new features would make any difference impossible to explain. New features on the present storage should wait, or each will have to be moved.
+The tablet is slower, its storage above all. The trial of step 1 remains necessary.
 
-## 9. To decide before starting
+### What was missing
 
-1. ~~The original plugin.~~ Its author was written to at the end of December. Without an answer at the beginning of January, this version goes its own way. Readers of the original can still bring their data over (section 7).
+1. **What the AI has to answer.** The model has columns that no scan fills today: how far into the chapter, the three words of a link, membership of a group, the nature of a union, an identity revealed. Without a new form of answer they stay empty. It has to be tried on real chapters **before** the tables are fixed, with its cost: a longer answer costs more than a longer question.
+2. **How the screens go on working.** 52 files read today's sheets directly, and 1,803 tests describe them. The `View` must first hand out sheets **in today's form**, made from the new store. Screens are then moved one at a time, or never.
+3. **Data left out:** pictures, the author's page, the type of book, words tied to one entry at one place, state of the search for coordinates, names locked by the reader, summaries of the story so far.
+4. **The website in the meantime.** Until the new sync exists, the tablet goes on making today's `.ged` and `.xray.json` from the new store. Nothing changes on the server before its turn.
+5. **Two scans complete each other.** The rule "one scan counts" would lose good links. Corrected in [data-model.md](data-model.md), section 6.
+
+Two warnings:
+
+- **609 of 1,361 entries have no position,** nearly all in volumes read with older versions, and terms above all. Harmless for finished books. For somebody in the middle of a book, the import has to look for the name in the text.
+- **The model does not make the AI better.** It keeps, corrects and joins what the AI finds. What the AI misses stays missed.
+
+### Do problems 5 and 6 go away?
+
+Asked by the reader on 31 December, about the two open problems of [architecture-koreader-plugin.md](architecture-koreader-plugin.md).
+
+| | Solved by | What the past leaves behind |
+|---|---|---|
+| **5. The tree is fed, never computed** | Release 1 keeps the sources apart (AI, verified, reader). Release 2 computes the tree from them (step 6). From then on a mistake is one row | Of the 353 links of the series, only about 100 still exist as the AI gave them, chapter by chapter; none of volume 1. The others are in the tree alone. They come over as `import`, with their passage (270 of 271 associations and 35 of 45 families have one). A wrong one among them stays until it is corrected, and then for good. Of 28 recorded merges, 12 can be fully undone, as the original sheet was kept |
+| **6. Too many copies** | Release 1, wholly: earlier volumes are read where they are | Nothing |
+
+To do with step 4: look up every imported passage in the text of its book, without AI, and list the links whose passage is not found.
+
+### What waits
+
+These have their place in the model, and no code before somebody needs them: a third device, one person in two series, the shared library, `.ged`.
+
+## 9. Order of work
+
+Three releases. **Each one is usable by itself, and work can stop after any of them.**
+
+### Release 1: one store. Fast saves, nothing copied
+
+| Step | Result | Go on only if |
+|---|---|---|
+| 0 | The model tried on paper: **done on 31 December**. See [model-trial](model-trial/README.md) | |
+| 1 | SQLite tried **on the tablet**, in KOReader, with the real data | A book opens in 3 seconds as today, a save takes less than 0.1 s, a sheet does not open more slowly |
+| 2 | **The new answer of the AI**, tried on three known chapters | It fills the new columns, finds as much, and costs at most a quarter more |
+| 3 | Copies of real books as test cases, one of them from the original plugin | |
+| 4 | The store, and the import of old data, compared sheet by sheet | No difference left unexplained |
+| 4b | A book of the original plugin is brought over when it is opened | Tried with books made by the original, 6.0 and 6.1 |
+| 5 | The plugin works on the new store, through sheets in today's form. The website receives today's files | All present tests pass. Old files are no longer written |
+
+### Release 2: the tree. What the reader will see
+
+| Step | Result |
+|---|---|
+| 6 | The tree computed at the page read; a wrong merge undone; both words and the shared word of a link |
+| 7 | Groups, on the sheets and on the graph |
+| 8 | Collections of short stories |
+| 9 | By touch: "What links them?", how a link has changed. See [knowledge-graph.md](knowledge-graph.md), section 7 |
+
+### Release 3: the companion
+
+| Step | Result |
+|---|---|
+| 10 | The same store on the server, sync by numbered rows |
+| 11 | Text packages; removal of the old code and formats |
+| Later | `.ged` in and out; shared library |
+
+**Targets for the end of release 1:** less than 5 MB for a series of four volumes, no work after a page turn, KOReader at or under its present 190 MB.
+
+## 10. To decide before starting
+
+Decided on 31 December: no chat about the book, no local model, no link to Wikidata.
+
+1. ~~The original plugin.~~ **Decided on 31 December: this version goes its own way.** Its readers can still bring their data over. See [plan-2027-01-upstream-and-migration.md](plan-2027-01-upstream-and-migration.md), section 5.
 2. **Chapters analysed ahead.** With the journal, the server would hold them too. Today the tablet never sends them. Proposed: the server filters by position before sending anything to the page, so that nothing later than the reader ever reaches the browser.
 3. **One file for all books, or one per series?** One file is recommended here; one per series is easier to copy and limits damage.
 4. **The shared library:** where it lives and who accepts a contribution.

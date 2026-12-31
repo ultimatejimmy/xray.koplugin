@@ -18,6 +18,7 @@ local Memory = require(plugin_path .. "xray_memory")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local VolumeStore = require(plugin_path .. "xray_volume_store")
 local PriorCopies = require(plugin_path .. "xray_prior_copies")
+local Library = require(plugin_path .. "xray_library")
 
 local CURRENT_CACHE_VERSION = "6.1"
 local SUPPORTED_CACHE_VERSIONS = {
@@ -29,6 +30,7 @@ local SUPPORTED_SCHEMA_VERSIONS = {
 }
 -- Quiet time after a cache save before the book's permanent record is written
 local VOLUME_SAVE_DELAY = 4
+local LIBRARY_SAVE_DELAY = 1.5
 local MAX_JSON_CACHE_BYTES = 5 * 1024 * 1024 -- 5MB safety guard for low-RAM e-ink devices
 
 local function getJsonModule()
@@ -380,6 +382,110 @@ function CacheManager:setCopiesApart(cache_file, data, write)
     return main, signature
 end
 
+-- What the old files of a book hold, for the library to bring over. Not what another program prepared
+-- and marked read_only: that is read where it is, as before.
+function CacheManager.oldFile(book_path)
+    local data = CacheManager:new():readCache(book_path)
+    if not data or CacheManager:isReadOnly(data) then return nil end
+    return data
+end
+
+-- Returns the data, and whether the library answered. When its file cannot be opened the old files are
+-- shown rather than nothing; saveToLibrary then refuses to write.
+function CacheManager:loadFromLibrary(book_path)
+    -- Changed a moment ago and not written yet
+    local cache_file = self:getCachePath(book_path)
+    local waiting = cache_file and CacheManager._pending_by_file[cache_file]
+    if waiting then return waiting.data, true end
+    local stamp, problem = Library.stamp(book_path)
+    if problem then return nil, false end
+    self._loaded_caches = self._loaded_caches or Memory.shelf()
+    if stamp then
+        local known = self._loaded_caches:get(book_path, stamp)
+        if type(known) == "table" then return known, true end
+    end
+    local data
+    data, problem = Library.load(book_path)
+    if not data then return nil, false end
+    local mark = type(data.prior_copies) == "table" and data.prior_copies.signature
+    if mark and not PriorCopies.join(data, utils.loadLuaTableFile(PriorCopies.fileFor(cache_file, tostring(mark)))) then
+        AIHelper:log("CacheManager: the entries of earlier volumes are missing, they will be copied again")
+    end
+    data.series_context_loaded = data.series_prior_stamps ~= nil or nil
+    applyReferenceFacts(data)
+    AIHelper:log("CacheManager: Loaded from the library: " .. tostring(book_path))
+    self._loaded_caches:put(book_path, Library.stamp(book_path), data)
+    return data, true
+end
+
+-- A direct save answers for those that waited, once it is done
+local function answerLater(callbacks)
+    if #callbacks == 0 then return end
+    local ok, UIManager = pcall(require, "ui/uimanager")
+    if not ok or not UIManager.scheduleIn then return end
+    UIManager:scheduleIn(0, function() for _, callback in ipairs(callbacks) do pcall(callback, true) end end)
+end
+
+-- Saves come in bursts while pages are turned: one write, once things are quiet for a moment.
+-- flushAsyncSaves() writes at once what still waits, when the book closes or the device sleeps.
+function CacheManager:saveToLibrarySoon(book_path, data, on_done_cb)
+    local cache_file = self:getCachePath(book_path)
+    local ok_ui, UIManager = pcall(require, "ui/uimanager")
+    if not cache_file or not ok_ui or not UIManager.scheduleIn or self:isReadOnly(data) then
+        local saved = self:saveToLibrary(book_path, data)
+        if on_done_cb then on_done_cb(saved) end
+        return saved
+    end
+    local waiting = CacheManager._pending_by_file[cache_file]
+    if waiting then
+        waiting.data = data
+        if on_done_cb then table.insert(waiting.callbacks, on_done_cb) end
+        return true
+    end
+    CacheManager._pending_by_file[cache_file] = { book_path = book_path, data = data, callbacks = on_done_cb and { on_done_cb } or {}, cm = self }
+    UIManager:scheduleIn(LIBRARY_SAVE_DELAY, function()
+        local now = CacheManager._pending_by_file[cache_file]
+        if not now then return end -- written meanwhile
+        CacheManager._pending_by_file[cache_file] = nil
+        local saved = self:saveToLibrary(book_path, now.data)
+        for _, callback in ipairs(now.callbacks) do pcall(callback, saved) end
+    end)
+    return true
+end
+
+function CacheManager:saveToLibrary(book_path, data)
+    self:forgetLoadedCache(book_path)
+    -- What waited is older than this
+    local cache_file = self:getCachePath(book_path)
+    local waiting = cache_file and CacheManager._pending_by_file[cache_file]
+    if waiting then
+        CacheManager._pending_by_file[cache_file] = nil
+        answerLater(waiting.callbacks)
+    end
+    if self:isReadOnly(data) then
+        AIHelper:log("CacheManager: Cache is marked read_only, skipping save")
+        return false
+    end
+    if not cache_file or not self:ensureDirectory(cache_file) then return false end
+    applyReferenceFacts(data)
+    data.cached_at = os.time()
+    data.cache_version = CURRENT_CACHE_VERSION
+    local written, mark = self:setCopiesApart(cache_file, data, function(out, copies) self:serializeToFile(out, copies, "") end)
+    if not Library.save(book_path, written) then
+        logger.warn("CacheManager: the library did not take", book_path)
+        return false
+    end
+    self:writeCacheStamp(cache_file, data.cached_at)
+    self:writeContentStamp(cache_file, data)
+    PriorCopies.clean(lfs, cache_file, mark)
+    -- A copy as text, once a day: what "Restore an earlier version" offers
+    local meta = VolumeStore.meta(book_path)
+    if VolumeStore.hasAnalysis(data) and (not meta or os.time() - meta.saved_at > 24 * 3600) then
+        self:scheduleVolumeSave(book_path, data)
+    end
+    return true
+end
+
 -- Save book data to cache.
 -- Writes the serialized data directly to the file handle token-by-token so
 -- that no large string ever exists in RAM. Peak memory is just the recursion
@@ -389,6 +495,7 @@ function CacheManager:saveCache(book_path, data)
         logger.warn("CacheManager: Cannot save cache - invalid parameters")
         return false
     end
+    if Library.available() then return self:saveToLibrary(book_path, data) end
     self:forgetLoadedCache(book_path)
     if self:isReadOnly(data) then
         logger.info("CacheManager: Cache is marked read_only, skipping save")
@@ -567,6 +674,9 @@ function CacheManager:asyncSaveCache(book_path, data, on_done_cb)
         logger.warn("CacheManager: Cannot save cache async - invalid parameters")
         if on_done_cb then on_done_cb(false) end
         return false
+    end
+    if Library.available() then
+        return self:saveToLibrarySoon(book_path, data, on_done_cb)
     end
     if self:isReadOnly(data) then
         logger.info("CacheManager: Cache is marked read_only, skipping async save")
@@ -939,6 +1049,10 @@ end
 -- missing or unreadable, so losing it never costs an AI request.
 function CacheManager:loadCache(book_path)
     if not book_path then return nil end
+    if Library.available() then
+        local data, handled = self:loadFromLibrary(book_path)
+        if handled then return data end
+    end
     local data = self:readCache(book_path)
     if data then
         applyReferenceFacts(data)
@@ -1189,6 +1303,12 @@ end
 -- Clear cache for a book (removes both native xray_cache.lua and external xray_cache.json)
 function CacheManager:clearCache(book_path)
     self:forgetLoadedCache(book_path)
+    if Library.available() then
+        -- The text copy may be a day old: what is thrown away now is kept first
+        local now = Library.peek(book_path)
+        if now then self:saveVolume(book_path, now) end
+        Library.clear(book_path)
+    end
     -- Cleared on purpose, so it must not come back by itself. The analysis moves to history/.
     CacheManager._volume_dirty[book_path or ""] = nil
     if not VolumeStore.retire(book_path, "cleared") then

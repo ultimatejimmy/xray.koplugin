@@ -3,6 +3,24 @@ package.path = package.path .. ";" .. squashfs_root .. "/usr/lib/koreader/common
 
 local windows = dofile("spec/support/windows.lua")
 
+-- XRAY_LIBRARY=1: as on a device, where KOReader brings SQLite. Without it the older files are used.
+-- These four test the older files themselves
+local about_files = arg and arg[1] and (arg[1]:find("cachemanager_spec") or arg[1]:find("prior_copies_spec")
+    or arg[1]:find("seriesmanager_spec") or arg[1]:find("volume_store_spec"))
+if os.getenv("XRAY_LIBRARY") and not about_files then
+    package.preload["lua-ljsqlite3/init"] = function() return dofile("spec/support/sqlite.lua") end
+end
+-- Each test begins with an empty library of its own
+local library_file = os.getenv("XRAY_LIBRARY") and os.tmpname() .. ".sqlite3"
+local function empty_library()
+    if not library_file then return end
+    local ok, library = pcall(require, "xray_library")
+    if not ok then return end
+    for _, suffix in ipairs({ "", "-journal", "-wal", "-shm", ".day", ".day2" }) do os.remove(library_file .. suffix) end
+    for path in pairs(library.sessions) do library.sessions[path] = nil end
+    library.options.path = library.options.path or library_file
+end
+
 local stats = { passed = 0, failed = 0, skipped = {}, errors = {} }
 local before_each_stack = {}
 local after_each_stack = {}
@@ -45,6 +63,7 @@ end
 _G.it = function(name, fn)
     local full_name = table.concat(current_describe, " -> ") .. " -> " .. name
     local test_err = nil
+    empty_library()
     
     -- Run all before_each
     for _, level in ipairs(before_each_stack) do
@@ -171,6 +190,11 @@ _G.assert = {
         end
     }
 }
+-- Program files call assert() as well
+setmetatable(_G.assert, { __call = function(_, value, message, ...)
+    if not value then error(message or "assertion failed!", 2) end
+    return value, message, ...
+end })
 _G.assert.equals = _G.assert.are.equal
 _G.assert.same = _G.assert.are.same
 _G.assert.is_falsy = _G.assert.falsy
@@ -211,6 +235,11 @@ local specs = {
     "spec/xray_reader_words_spec.lua",
     "spec/xray_switches_spec.lua",
     "spec/xray_memory_spec.lua",
+    "spec/xray_store_spec.lua",
+    "spec/xray_view_spec.lua",
+    "spec/xray_store_import_spec.lua",
+    "spec/xray_store_draft_spec.lua",
+    "spec/xray_library_spec.lua",
     "spec/xray_named_entries_spec.lua",
     "spec/xray_menu_guard_spec.lua",
     "spec/xray_graph_analyze_spec.lua",

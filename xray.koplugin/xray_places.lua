@@ -446,10 +446,12 @@ function M:collectCompanionPlaces(ctx)
     local current_book = tonumber(ctx.book_index) or 1
     local current_page = tonumber(ctx.page) or 0
     local by_name = {}
-    local function consider(location)
+    -- `volume`: where the entry was read. Without it, a place of an earlier volume was taken for one of
+    -- the open book, and kept off the map until that chapter number was reached here.
+    local function consider(location, volume)
         local record = M.placeRecord(location)
         if not record then return end
-        local book = tonumber(location.source_book) or current_book
+        local book = tonumber(location.source_book) or tonumber(volume) or current_book
         if book > current_book then return end
         -- A prefetched later chapter must not put its places on the companion map yet.
         if book == current_book and type(location.visible_from) == "table" then
@@ -477,7 +479,7 @@ function M:collectCompanionPlaces(ctx)
         for _, book in ipairs(books) do
             local cache = book.path and manager:loadCache(book.path) or nil
             for _, location in ipairs((cache and cache.locations) or {}) do
-                consider(location)
+                consider(location, book.index)
             end
         end
         for _, location in ipairs(self.locations or {}) do consider(location) end

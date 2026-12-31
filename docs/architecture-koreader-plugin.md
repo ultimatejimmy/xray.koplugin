@@ -40,6 +40,8 @@ flowchart LR
 
 ### Main data
 
+> **Since 31 December, in the afternoon:** people, places, terms and events are in one file, `settings/library.sqlite3`, with a daily copy (`.day`, `.day2`). The first four lines below, `…lua.names` and the series file are **no longer written**, except the text record of each book, once a day. What is left as files and why: [plan-implementation.md](plan-implementation.md), step 7. The table describes the older files, still used on a device without SQLite.
+
 | File | What it holds | Written when | Can it be rebuilt without AI? |
 |---|---|---|---|
 | `sidecar/xray_cache.lua` (1.2 MB) | Everything shown for this book: its own analysis **plus copies of earlier volumes** | After every scan, edit or lookup | Yes, from the permanent record |
@@ -55,6 +57,7 @@ flowchart LR
 | `settings/series/<slug>.facts.lua` (20 KB) | Verified birth dates, parents and marriages | By hand (added on 30 December) | No |
 
 ### Exports and small state files
+
 
 | File | Purpose |
 |---|---|
@@ -421,6 +424,7 @@ Not a crash of KOReader: at 22:52 and 23:43 Android closed it for lack of memory
 - **One term, one meaning.** One sheet stood for all the hours of prayer, with the text of one of them. Chapter scans and the search for duplicates now say that members of one system (hours, ranks, coins, measures) are separate terms, and that a definition gives today's equivalent (`termIdentityInstruction`, in English for every language). Entries already written are not changed, and scanning again does not split them: a new term whose name is an alias of an old entry is still filed in that entry (`mergeSequentialChapterDelta`). To do: give it an entry of its own and take the alias away, except for a plural or another spelling. The lookup of one word does not have the rule about today's equivalent yet.
 - **Hyphens.** A term in lower case joined to another word ("bas" in "là-bas") is not underlined; "demi-lieue" still is.
 - **Two switches (`xray_switches.lua`).** "Pause X-Ray" stops everything that starts by itself: underlines, scans, checks, exchanges. The list `AUTOMATIC` names those functions, and any new one belongs there. "Use X-Ray Companion" stops every exchange with the website (`companionConfigured`).
+- **A shorter request for each chapter.** The AI gets the full sheet line only of the entries the chapter names, and the bare name of all the others: about a quarter less text, and as many links in a trial on three chapters ([knowledge-graph.md](knowledge-graph.md), 4b). "Next chapter not scanned yet" is a new choice of the scan window.
 - **"Evolution"** is no longer offered on terms. People and places keep it.
 - **Looking up one word** shows a small notice in place of the panel, and the reader can go on reading.
 - **Merging duplicates** and sorting categories were seen working on the tablet.
@@ -468,7 +472,7 @@ To look into: let the scan give the equivalent of each measure or time it meets,
 | 13 | Closing the book, sleeping, or looking a word up ended the running AI request, which was sent and paid again | The request goes on and its answer is kept. See "An answer that was paid for is not thrown away" in section 4. Not yet seen on the tablet |
 | 9 | "Already scanned" depended on the page number | A chapter is also recognised by title and number |
 | 14 | People were recorded as known too early: 74 of 224, most of them as "volume 1". A spoiler when going back to an earlier volume | Each rebuild takes the dates from the volumes themselves (`xray_person_dates.lua`), so a wrong date no longer stays. Nobody is written into the list of a volume that does not contain them |
-| 11 | 182 tests failed on this PC, so the code that saves the data was changed without a safety net | All 1,798 tests pass and all test files are in the full run. One is skipped because it needs Linux. See "Running the tests" below |
+| 11 | 182 tests failed on this PC, so the code that saves the data was changed without a safety net | All 1,880 tests pass and all test files are in the full run. One is skipped because it needs Linux. See "Running the tests" below |
 | 10 | A book could lose part of its analysis unnoticed | A loss is noticed by name, a copy is kept, the reader is told, and an earlier version can be restored. See "When a book loses data" in section 3. What caused the loss of 29 December is still unknown |
 
 Also fixed the same day, found while using the plugin:

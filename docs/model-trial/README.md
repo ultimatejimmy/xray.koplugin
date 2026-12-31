@@ -49,3 +49,10 @@
 
 - **After an old copy is put back, a device needs a new name.** Under the same name, the two sides end up different and neither can tell.
 - **Joined people have no direction.** With "this one becomes that one", two opposite joins made at the same time would turn in circles.
+- **Changed afterwards:** in case 10, "one scan counts" would throw away good links, as two scans of a chapter find different ones. The model now keeps both. `sync_trial.py` still shows the first rule.
+
+## Which book is open: `reading_trial.py`
+
+*Added on 31 December, in the afternoon.* Thirteen questions about an earlier volume opened again, a volume left unfinished, a scan made ahead, and a collection read out of order.
+
+**First rule: 5 wrong, four of them spoilers. Corrected rule: none.** What is visible starts from the book that is open. `python reading_trial.py --draft` shows the first rule.

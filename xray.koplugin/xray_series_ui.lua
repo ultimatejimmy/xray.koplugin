@@ -167,6 +167,8 @@ function M:seriesPriorCacheStamps()
     if not ok_lfs or type(lfs) ~= "table" then ok_lfs, lfs = pcall(require, "lfs") end
     for _, p_idx in ipairs(prior_indices or {}) do
         local path = cache_data and cache_data.book_paths and cache_data.book_paths[p_idx]
+        local Library = require(plugin_path .. "xray_library")
+        local saved_at = path and Library.available() and Library.stamp(path)
         local cache_path = path and (path .. "") or nil
         if path and self.cache_manager and self.cache_manager.getCachePath then
             cache_path = self.cache_manager:getCachePath(path)
@@ -174,7 +176,9 @@ function M:seriesPriorCacheStamps()
             cache_path = path .. ".sdr/xray_cache.lua"
         end
         local stamp = 0
-        if cache_path and ok_lfs and lfs and lfs.attributes then
+        if saved_at then
+            stamps[tostring(p_idx)] = saved_at
+        elseif cache_path and ok_lfs and lfs and lfs.attributes then
             local attr = lfs.attributes(cache_path)
             stamp = tonumber(attr and attr.modification) or 0
             local size = tonumber(attr and attr.size) or 0

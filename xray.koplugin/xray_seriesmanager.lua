@@ -653,6 +653,13 @@ function SeriesManager:saveSeriesCache(slug, data)
         return false
     end
     
+    local Library = require(plugin_path .. "xray_library")
+    if Library.available() then
+        data.cached_at, data.cache_version = os.time(), "6.0"
+        if self._series_cache_mem then self._series_cache_mem:forget(slug) end
+        return Library.saveSeries(slug, data)
+    end
+
     local cache_file = self:getSeriesCachePath(slug)
     if not cache_file then return false end
     
@@ -716,6 +723,20 @@ function SeriesManager:loadSeriesCache(slug)
     if not cache_file then return nil end
 
     self._series_cache_mem = self._series_cache_mem or Memory.shelf()
+    local Library = require(plugin_path .. "xray_library")
+    if Library.available() then
+        local stamp = Library.seriesStamp(slug)
+        local known = stamp and self._series_cache_mem:get(slug, stamp)
+        if type(known) == "table" then return known end
+        -- What the old file knew besides the volumes: where the books are, summaries
+        if stamp and not Library.keepsSeries(slug) then
+            local old = utils.loadLuaTableFile and utils.loadLuaTableFile(cache_file)
+            if type(old) == "table" and old.cache_version == "6.0" then Library.saveSeries(slug, old) end
+        end
+        local data = Library.series(slug)
+        if data then self._series_cache_mem:put(slug, Library.seriesStamp(slug), data) end
+        if stamp then return data end
+    end
     local key = "0:0"
     if lfs then
         local attr = lfs.attributes(cache_file)
