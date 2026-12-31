@@ -26,7 +26,7 @@ The links stay where they are until the tree is computed. Moving them earlier wo
 
 ## 3. The steps
 
-**Where we are: steps 1 to 5 and 7 are done (31 December).** The library is the master. Step 6, writing both for a few days, was dropped by the reader: he is the only user, and prefers to test the real thing.
+**Where we are: steps 1 to 5, 7, 10 and 11 are done (31 December).** The library is the master. Step 6, writing both for a few days, was dropped by the reader: he is the only user, and prefers to test the real thing.
 
 ### A. Foundations. The plugin in use does not change
 
@@ -146,8 +146,8 @@ Both tools print numbers only, never a text. They compare chapters and places, n
 
 | File | Why, and when it goes |
 |---|---|
-| `series/<slug>.graph.lua` and `.mine` | Links and families. **Steps 10 and 11**: the tree is worked out, and the links become rows |
-| `series/<slug>.facts.lua`, `.corrections.lua` | Verified facts and the log of corrections, tied to the graph: step 11 |
+| `series/<slug>.graph.lua` | **Now only a picture** of the tree, quicker to read. Made again from the rows when it is missing, damaged or older. `.mine` and `.prev` are no longer written |
+| `series/<slug>.facts.lua`, `.corrections.lua` | Verified facts and the log of corrections, put on top of the tree each time it is read: step 14 |
 | `series/<slug>.ged`, `.xray.json`, `.zip` | What is sent to the website: step 13 |
 | `xray_cache.prior-*.lua` beside the book | Copies of earlier volumes for today's screens. Can be made again at any time. Gone when the screens read the view: step 14 |
 | `.stamp`, `.content` beside the book | A few bytes, to know that something changed: step 14 |
@@ -161,9 +161,28 @@ Both tools print numbers only, never a text. They compare chapters and places, n
 |---|---|
 | **8** | **Collections of stories.** Each story with its own people, position and events. Somebody met in several stories is shared. **Moved before the tree**, at the reader's wish: it needs the store only |
 | **9** | **The answer of the AI, completed.** A small addition, see section 4. Tried on two known chapters |
-| **10** | **Kinship worked out** from parents and unions, compared with today's tree. Degrees as paths, so that any language finds its word. Tried in French and in two languages that tell uncles apart |
-| **11** | **The links move to the store**, and the tree is made from them. A wrong merge can be undone. The word for both |
+| **10** (done) | **Kinship worked out** from parents and unions, compared with today's tree. Degrees as paths, so that any language finds its word. Tried in French and in two languages that tell uncles apart |
+| **11** (done) | **The links move to the store**, and the tree is made from them. A wrong merge can be undone. The word for both |
 | **12** | **Groups**, on the sheets and on the graph |
+
+**Steps 10 and 11, the tree** (`xray_tree.lua`, `xray_unmerge.lua`, 9 tests):
+
+- **A link is a row**: `parent`, `union`, `kin` (brothers and sisters without a known parent), `tie`, and `word` (a word for two people that no link says). Families are not stored: they are the children of the same parents. Two parents make a couple only when a union says so.
+- **Labels made from the links are never stored.**
+- **The tree is made again in 0.01 s from the rows**, 0.7 s with all the people of four volumes. Before: 11 to 15 s on the tablet, fed on top of the old one.
+- **What only the graph knew went into the sheets**: 74 occupations, birth dates, traits, names. A death without a place of its own is told at the end of what was read, not when somebody arrives.
+- **A merge can be undone**: Maintenance, Merged entries. Each one gets back its texts, its names and its own links; what was learnt since stays with the one that was kept.
+
+| Compared with the present graph, at chapter 16 | |
+|---|---|
+| People seen | 235 and 235 |
+| Couples, parents, ties | all of them |
+| Families | 44 for 45: one father stood in two |
+| Descriptions, roles | About forty differ: the old graph kept the longest text it had ever seen |
+
+**An error of the first import, repaired at the first opening:** two sheets of volume 1 carried an old number that now stands for somebody else, and had gone to that person.
+
+**Not done yet:** the three words of a link are asked from the AI in step 9. Uncles and in-laws are still named by `xray_kin_terms.lua`, with its tables for some languages: paths for any language come with step 9 too.
 
 ### E. Afterwards
 
@@ -173,7 +192,7 @@ Both tools print numbers only, never a text. They compare chapters and places, n
 | **14** | Old code and old formats removed, and the lists made for some languages only. **Without this step nothing has become cleaner** |
 | **15** | Readers of the original plugin; text packages; `.ged` |
 
-**Next: 10 and 11 (the tree), then 8, 9, 12, 13.** Work can stop after 7, 8, 11 or 13 and leave a plugin that is whole.
+**Next: 8, 9, 12, 13.** Work can stop after 7, 8, 11 or 13 and leave a plugin that is whole.
 
 ## 4. Found while reading everything again
 

@@ -11,7 +11,7 @@
 
 local M = {}
 
-M.VERSION = 1
+M.VERSION = 2
 
 local SYNC = {
     { "id", "TEXT PRIMARY KEY NOT NULL" },
@@ -109,6 +109,10 @@ M.tables = {
         { "word_both", "TEXT" },
         { "since", "TEXT" },
         { "until", "TEXT" },
+        { "said", "TEXT" },    -- the words of the text for the first side, when word_from sums them up
+        { "label", "TEXT" },
+        { "note", "TEXT" },
+        { "part_of", "TEXT" }, -- one of the words of a tie, with its own place
     }, indexes = { { "from_id" }, { "to_id" } } },
     { name = "event", rows = "added", known = true, said = true, columns = {
         { "part_of", "TEXT" },
@@ -187,6 +191,13 @@ function M.statements()
 end
 
 -- From version n to n + 1: M.upgrades[n] = list of statements
-M.upgrades = {}
+M.upgrades = {
+    [1] = {
+        'ALTER TABLE "link" ADD COLUMN "said" TEXT',
+        'ALTER TABLE "link" ADD COLUMN "label" TEXT',
+        'ALTER TABLE "link" ADD COLUMN "note" TEXT',
+        'ALTER TABLE "link" ADD COLUMN "part_of" TEXT',
+    },
+}
 
 return M

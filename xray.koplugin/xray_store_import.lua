@@ -244,6 +244,18 @@ function Import:noteFirst(entity, volume, place)
     if first.volume == volume and (not first.place or before(place, first.place)) then first.place = place end
 end
 
+-- Whether an entry and a person of the graph share a name. Without names to compare: yes.
+function M.isPerson(item, person)
+    if type(person) ~= "table" or not person.name then return true end
+    local names = { [fold(person.name)] = true }
+    for _, name in ipairs(person.aliases or {}) do names[fold(name)] = true end
+    if names[fold(item.name)] then return true end
+    -- The reader said that this name is that person: { [folded name] = true }
+    if person.merged and person.merged[require(plugin_path .. "xray_series_graph").foldName(item.name)] then return true end
+    for _, name in ipairs(item.aliases or {}) do if fold(name) == fold(person.name) then return true end end
+    return false
+end
+
 -- The entity of an entry: by the person of the family graph, else by its exact name. A name that is
 -- only close is not enough: the reader joins those, and can part them again.
 function Import:findEntity(volume, spec, item)
@@ -251,6 +263,10 @@ function Import:findEntity(volume, spec, item)
     local person = spec.kind == "person" and item.graph_id
     if person and self.graph_people and not self.graph_people[person] then
         self:count("notes", "person_not_in_graph")
+        person = nil
+    elseif person and self.graph_people and not M.isPerson(item, self.graph_people[person]) then
+        -- The number is from a time when it stood for somebody else
+        self:count("notes", "number_of_somebody_else")
         person = nil
     end
     local by_person, by_name = person and "graph:" .. person, spec.kind .. ":" .. fold(item.name)
@@ -525,6 +541,7 @@ function Import:entry(volume, spec, item)
         self:fact(volume, entity, RENAMED[field] or field, item[field], place)
     end
     local person = spec.kind == "person" and item.graph_id and self.graph_people and self.graph_people[item.graph_id]
+    if person and not M.isPerson(item, person) then person = nil end
     if person and present(person.sex) and not present(item.sex) and fresh then self:fact(volume, entity, "sex", person.sex, place) end
     for _, field in ipairs({ "lat", "lon", "geo_accuracy_km" }) do
         self:fact(volume, entity, RENAMED[field], item[field], place)
@@ -603,7 +620,8 @@ function Import:merges(volume, data)
     for _, merge in ipairs(data.entity_merges or {}) do
         local spec
         for _, one in ipairs(LISTS) do if one.list == merge.category then spec = one end end
-        local kept = spec and self.known[spec.kind .. ":" .. fold(merge.keep)]
+        -- keep: the entry before the merge. name: what it is called since. removed: the one that went into it.
+        local kept = spec and (self.known[spec.kind .. ":" .. fold(merge.name)] or self.known[spec.kind .. ":" .. fold(merge.keep)])
         if merge.graph_only then
             self:count("left_out", "merge_of_the_graph_only")
         elseif not kept then
@@ -611,12 +629,12 @@ function Import:merges(volume, data)
         else
             local item = merge.entity
             if not item then
-                item = { name = merge.name, aliases = merge.aliases, description = merge.description }
+                item = { name = merge.removed, aliases = merge.aliases }
                 self:count("notes", "merge_with_names_and_text_only")
             end
             local copy = {}
             for field, value in pairs(item) do copy[field] = value end
-            copy.name = copy.name or merge.name
+            copy.name = copy.name or merge.removed
             copy.graph_id, copy.is_series, copy.from_series, copy.source = nil, nil, nil, nil
             if not copy.visible_from and not filled(copy.states) and not filled(copy.history) then
                 local first = self.first_place[kept]
@@ -814,7 +832,7 @@ function M.run(store, volumes, options)
         volume.given.book, volume.given.story = volume.book, volume.story
         for _, merge in ipairs(volume.data.entity_merges or {}) do
             if not merge.graph_only then
-                self.merged_names[fold(merge.name)] = true
+                self.merged_names[fold(merge.removed)] = true
                 for _, name in ipairs(merge.aliases or {}) do self.merged_names[fold(name)] = true end
             end
         end

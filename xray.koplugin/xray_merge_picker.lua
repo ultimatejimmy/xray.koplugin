@@ -210,7 +210,9 @@ function M:confirmHandMerge(list, list_name, keep, chosen, on_merged)
     local dialog
     dialog = ButtonDialog:new{ modal = true,
         title = t(self, "merge_warn_title", "These may be different people:") .. "\n\n" .. table.concat(warnings, "\n")
-            .. "\n\n" .. t(self, "merge_warn_final", "A merge cannot be undone automatically."),
+            .. "\n\n" .. (require(plugin_path .. "xray_library").available()
+                and t(self, "merge_warn_undo", "You can undo it later: Maintenance, Merged entries.")
+                or t(self, "merge_warn_final", "A merge cannot be undone automatically.")),
         title_align = "left",
         buttons = { {
             { text = t(self, "cancel", "Cancel"), callback = function() UIManager:close(dialog) end },

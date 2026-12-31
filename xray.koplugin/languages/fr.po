@@ -4434,3 +4434,24 @@ msgstr "Recherche de « %s »… La lecture peut continuer."
 
 msgid "lookup_ready"
 msgstr "« %s » est prêt : toucher le mot pour ouvrir sa fiche."
+
+msgid "menu_merged_entries"
+msgstr "Fiches fusionnées"
+
+msgid "merged_entries_empty"
+msgstr "Aucune fusion à annuler dans ce livre."
+
+msgid "unmerge_confirm"
+msgstr "Refaire deux fiches de « %s » et « %s » ? Chacune garde ce qu’elle savait, et ses propres liens."
+
+msgid "unmerge_button"
+msgstr "Séparer"
+
+msgid "unmerge_done"
+msgstr "Ce sont de nouveau deux fiches."
+
+msgid "unmerge_failed"
+msgstr "Rien n’a été changé : cette fusion n’a pas pu être annulée."
+
+msgid "merge_warn_undo"
+msgstr "La fusion peut être annulée plus tard : Maintenance, Fiches fusionnées."

@@ -126,7 +126,7 @@ describe("xray_library", function()
         local otto, at = find(data, "Otto")
         table.remove(data.characters, at)
         table.insert(karl.aliases, "Otto")
-        data.entity_merges = { { category = "characters", keep = "Karl", name = "Otto", aliases = {}, entity = otto } }
+        data.entity_merges = { { category = "characters", keep = "Karl", name = "Karl", removed = "Otto", aliases = {}, entity = otto } }
         Library.save(BOOK, data)
         assert.are.equal(1, Library.last_report.merged)
         data = fresh()
@@ -140,6 +140,25 @@ describe("xray_library", function()
         Library.save(BOOK, data)
         assert.are.equal(1, Library.last_report.back)
         assert.are.equal(before, seen(fresh()))
+    end)
+
+    it("parts an old merge without taking a name another volume gave", function()
+        local one, two = book(), book()
+        one.title, one.series_index = "One", 1
+        one.characters = { person("Karl", 3, "Karl was young.", "page", { "Otto", "the Fox" }) }
+        local otto = table.remove(two.characters, 3)
+        two.characters[1].aliases = { "the Fox", "Otto" }
+        two.entity_merges = { { category = "characters", keep = "Karl", removed = "Otto", name = "Karl", aliases = {}, entity = otto } }
+        VolumeStore.loadFile = function(path) return { path = path, title = "Two", series_slug = "saga", series_index = 2, data = two } end
+        VolumeStore.filesOfSeries = function()
+            return { { path = "/books/one.epub", title = "One", series_index = 1, data = one }, { path = BOOK, title = "Two", series_index = 2, data = two } }
+        end
+        assert.are.equal(2, #fresh().characters)
+        assert.is_true(Library.unmerge(BOOK, Library.joined()["otto"], "saga", { removed = "Otto" }))
+        local data = fresh()
+        assert.are.equal(3, #data.characters)
+        assert.are.equal(1, #find(data, "Karl").aliases)
+        assert.are.equal(2, #Library.peek("/books/one.epub").characters[1].aliases)
     end)
 
     it("deletes, and brings back", function()
@@ -334,7 +353,7 @@ describe("xray_library", function()
                     local gone = table.remove(data.characters, math.random(#data.characters))
                     local keep = pick()
                     data.entity_merges = data.entity_merges or {}
-                    table.insert(data.entity_merges, { category = "characters", keep = keep.name, name = gone.name, aliases = gone.aliases, entity = gone })
+                    table.insert(data.entity_merges, { category = "characters", keep = keep.name, name = keep.name, removed = gone.name, aliases = gone.aliases, entity = gone })
                     local has = {}
                     for _, name in ipairs(keep.aliases) do has[name] = true end
                     for _, name in ipairs({ gone.name, unpack(gone.aliases) }) do if not has[name] then table.insert(keep.aliases, name) end end
@@ -343,6 +362,26 @@ describe("xray_library", function()
                 function() count = count + 1 table.insert(data.timeline, { chapter = "Part " .. count, chapter_index = count, chapter_pct = 1, event = "Told " .. count }) end,
                 function() data.terms[1].definition = "Meaning " .. math.random(1e6) end,
                 function() data = fresh() end, -- the book is closed and opened
+                function() -- a merge, undone at once
+                    if #data.characters < 3 then return end
+                    Library.save(BOOK, data)
+                    data = fresh()
+                    local before = seen(data)
+                    local gone = table.remove(data.characters, math.random(#data.characters))
+                    local keep = pick()
+                    for _, name in ipairs({ gone.name, unpack(gone.aliases) }) do table.insert(keep.aliases, name) end
+                    for _, one in ipairs(gone.states) do table.insert(keep.states, one) end
+                    keep.states[1].description = keep.states[1].description .. " And " .. gone.states[1].description
+                    keep.occupation = "Both"
+                    local old = data.entity_merges
+                    data.entity_merges = { unpack(old or {}) }
+                    table.insert(data.entity_merges, { category = "characters", keep = keep.name, name = keep.name, removed = gone.name, aliases = {}, entity = gone })
+                    Library.save(BOOK, data)
+                    assert.is_true(Library.unmerge(BOOK, gone.entity_id))
+                    data = fresh()
+                    if seen(data) ~= before then error("undone merge, seed " .. seed .. "\nBEFORE\n" .. before .. "\nAFTER\n" .. seen(data), 0) end
+                    data.entity_merges = old
+                end,
             }
             for step = 1, 60 do
                 local act = math.random(#acts)

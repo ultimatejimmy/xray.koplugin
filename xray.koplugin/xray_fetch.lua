@@ -3051,6 +3051,31 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
         return copy
     end
 
+    -- The library knows who is who, whatever name each volume uses: one person, one entry. The names of
+    -- the earlier volume come along, so that they are still recognised in the text.
+    local function sameEntity(existing, incoming)
+        if not incoming.entity_id or existing.entity_id ~= incoming.entity_id then return false end
+        if existing.source == "series_prior" then return true end
+        local known = { [utils.nameKey(existing.name)] = true }
+        for _, list in ipairs({ existing.aliases or {}, existing.rejected_aliases or {} }) do
+            for _, alias in ipairs(list) do if type(alias) == "string" then known[utils.nameKey(alias)] = true end end
+        end
+        for _, name in ipairs({ incoming.name, unpack(incoming.aliases or {}) }) do
+            if type(name) == "string" and not known[utils.nameKey(name)] then
+                known[utils.nameKey(name)] = true
+                existing.aliases = existing.aliases or {}
+                table.insert(existing.aliases, name)
+            end
+        end
+        return true
+    end
+    local function entityFirst(list, incoming)
+        for _, existing in ipairs(incoming.entity_id and list or {}) do
+            if existing and existing.name and sameEntity(existing, incoming) then return { existing } end
+        end
+        return list
+    end
+
     local prior_indices = SeriesManager.priorIndicesIn(cache_data.books, series_info.index or 1)
     for _, idx in ipairs(prior_indices) do
         local book_path_for_idx = cache_data.book_paths and cache_data.book_paths[idx]
@@ -3065,10 +3090,11 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
                 if new_char and new_char.name and new_char.name ~= "" then
                     local found = false
                     local lower_name = utils.nameKey(new_char.name)
-                    for _, existing_char in ipairs(self.characters) do
+                    for _, existing_char in ipairs(entityFirst(self.characters, new_char)) do
                         if existing_char and existing_char.name then
                             local matches = false
-                            if utils.nameKey(existing_char.name) == lower_name then
+                            if utils.nameKey(existing_char.name) == lower_name
+                                or (new_char.entity_id and existing_char.entity_id == new_char.entity_id) then
                                 matches = true
                             else
                                 for _, alias in ipairs(existing_char.aliases or {}) do
@@ -3119,9 +3145,10 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
                 if new_loc and new_loc.name and new_loc.name ~= "" then
                     local found = false
                     local lower_name = utils.nameKey(new_loc.name)
-                    for _, existing_loc in ipairs(self.locations) do
+                    for _, existing_loc in ipairs(entityFirst(self.locations, new_loc)) do
                         if existing_loc and existing_loc.name then
-                            if utils.nameKey(existing_loc.name) == lower_name then
+                            if utils.nameKey(existing_loc.name) == lower_name
+                                or (new_loc.entity_id and existing_loc.entity_id == new_loc.entity_id) then
                                 found = true
                                 existing_loc.is_series = true
                                 existing_loc.from_series = true
@@ -3159,9 +3186,10 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
                 if new_term and new_term.name and new_term.name ~= "" then
                     local found = false
                     local lower_name = utils.nameKey(new_term.name)
-                    for _, existing_term in ipairs(self.terms) do
+                    for _, existing_term in ipairs(entityFirst(self.terms, new_term)) do
                         if existing_term and existing_term.name then
-                            if utils.nameKey(existing_term.name) == lower_name then
+                            if utils.nameKey(existing_term.name) == lower_name
+                                or (new_term.entity_id and existing_term.entity_id == new_term.entity_id) then
                                 found = true
                                 existing_term.is_series = true
                                 existing_term.from_series = true

@@ -72,6 +72,8 @@ local function norm(s)
     return s
 end
 
+SeriesGraph.foldName = norm
+
 local function present(val)
     if type(val) ~= "string" then return false end
     local t = trim(val)
@@ -222,10 +224,43 @@ function SeriesGraph:dateImportedPeople(graph)
     end
 end
 
+-- The library, when the links of this series are kept there. The file is then only a picture of
+-- them, quicker to read: it is made again when it is missing, damaged or older.
+local function library()
+    local Library = require(plugin_path .. "xray_library")
+    return Library.available() and Library or nil
+end
+
+function SeriesGraph:make(slug)
+    local Library = library()
+    local graph = Library and Library.makeTree(slug, self)
+    if not graph then return nil end
+    self:cleanDescriptions(graph)
+    self:dateImportedPeople(graph)
+    self:applyReferenceFacts(slug, graph)
+    self:ensurePairLabels(graph, { language = graph.pair_language })
+    if XRayLogger then XRayLogger:log("SeriesGraph: the tree was made again from the library") end
+    return graph
+end
+
 function SeriesGraph:load(slug)
     local path = self:getGraphPath(slug)
     if not path then return nil end
     local key = graphFileKey(path)
+    local Library = library()
+    local kept_at = Library and Library.treeStamp(slug)
+    if kept_at then
+        local stamp = io.open(path .. ".stamp", "r")
+        local file_at = stamp and stamp:read("*l")
+        if stamp then stamp:close() end
+        if not key or file_at ~= kept_at then
+            local graph = self:make(slug)
+            if graph then
+                self:writePicture(path, graph)
+                return graph
+            end
+        end
+    end
     if not key then
         if SeriesGraph._load_mem then SeriesGraph._load_mem[path] = nil end
         return self:loadBackup(slug, path)
@@ -248,10 +283,20 @@ function SeriesGraph:load(slug)
         self:applyReferenceFacts(slug, data)
         Backup.loaded(path, data)
         SeriesGraph._load_mem[path] = { key = key, data = data }
+        -- The first time: the links go to the library
+        if Library and not kept_at then
+            data.updated_at = tonumber(data.updated_at) or os.time()
+            Library.saveTree(slug, data)
+        end
         return data
     end
     SeriesGraph._load_mem[path] = nil
     logger.warn("SeriesGraph: failed to load graph:", path)
+    local made = kept_at and self:make(slug)
+    if made then
+        self:writePicture(path, made)
+        return made
+    end
     return self:loadBackup(slug, path)
 end
 
@@ -283,13 +328,20 @@ function SeriesGraph:save(slug, graph)
     Backup.continueRestore(path, graph, self, graph.restore_final)
     graph.restore_final = nil
     self:applyReferenceFacts(slug, graph)
-    Backup.beforeSave(path, graph)
     graph.graph_version = self.VERSION
     graph.series_slug = slug
     graph.updated_at = os.time()
     if graph.built_book ~= nil then graph.built_book = tonumber(graph.built_book) or graph.built_book end
     if graph.built_chapter ~= nil then graph.built_chapter = tonumber(graph.built_chapter) or graph.built_chapter end
+    -- First the links themselves, then their picture. Without the books of the series in the library,
+    -- the file stays the only copy, with its safety copies.
+    local Library = library()
+    local kept = Library and Library.saveTree(slug, graph)
+    if not kept then Backup.beforeSave(path, graph) end
+    return self:writePicture(path, graph, not kept)
+end
 
+function SeriesGraph:writePicture(path, graph, only_copy)
     local chunks = { "-- X-Ray Series Character Graph v" .. tostring(self.VERSION) .. "\nreturn " }
     local function serialize(obj, indent, seen)
         seen = seen or {}
@@ -358,7 +410,8 @@ function SeriesGraph:save(slug, graph)
         if ok then
             touch_saved(path)
             if SeriesGraph._load_mem then SeriesGraph._load_mem[path] = nil end
-            local kept, why = pcall(Backup.afterSave, path, graph, self)
+            local kept, why = true, nil
+            if only_copy then kept, why = pcall(Backup.afterSave, path, graph, self) end
             if not kept then logger.warn("SeriesGraph: corrections not backed up:", why) end
         end
         return ok and true or false
@@ -434,6 +487,16 @@ end
 function SeriesGraph:storedIdFits(graph, sheet, person)
     local named = self:findPersonByPrimaryName(graph, sheet.name)
     return (named == nil or named == person) and not utils.isOtherNumber(sheet.name, person.name)
+end
+
+-- The people of the graph that these sheets stand for: { [number] = true }
+function SeriesGraph:peopleListed(graph, sheets)
+    local out = {}
+    for _, sheet in ipairs(sheets or {}) do
+        local person = type(sheet) == "table" and sheet.graph_id and graph.people and graph.people[sheet.graph_id]
+        if person and self:storedIdFits(graph, sheet, person) then out[person.id or sheet.graph_id] = true end
+    end
+    return out
 end
 
 function SeriesGraph:findPersonByName(graph, name)
@@ -2129,6 +2192,7 @@ function SeriesGraph:mergePairLabel(graph, a_id, b_id, label, ctx, is_between)
             end
         end
         if found then
+            if not (type(ctx) == "table" and ctx.made) then found.made = nil end
             if gate then
                 found.visible_from = earlier_gate(found.visible_from, gate) or found.visible_from or copy_gate(gate)
             end
@@ -2136,6 +2200,7 @@ function SeriesGraph:mergePairLabel(graph, a_id, b_id, label, ctx, is_between)
             table.insert(entry.aspects, {
                 text = text,
                 visible_from = gate and copy_gate(gate) or nil,
+                made = type(ctx) == "table" and ctx.made or nil, -- worked out from the links: never stored
             })
         end
     end
@@ -2824,6 +2889,19 @@ function SeriesGraph:relocalizeRelationLabels(graph, lang)
     return changed
 end
 
+-- Labels made here from the families. Never stored: see xray_tree.lua.
+SeriesGraph.FAMILY_PHRASES = {
+        "frères", "sœurs", "frère et sœur", "brothers", "sisters", "siblings",
+        "mari et femme", "husband and wife", "épouses", "wives", "époux", "spouses",
+        "père et fils", "père et fille", "mère et fils", "mère et fille", "parent et enfant",
+        "father and son", "father and daughter", "mother and son", "mother and daughter", "parent and child",
+}
+
+function SeriesGraph.isFamilyPhrase(text)
+    for _, phrase in ipairs(SeriesGraph.FAMILY_PHRASES) do if norm(phrase) == norm(text) then return true end end
+    return false
+end
+
 function SeriesGraph:ensurePairLabels(graph, ctx)
     if not graph then return 0 end
     ctx = ctx or {}
@@ -2839,16 +2917,11 @@ function SeriesGraph:ensurePairLabels(graph, ctx)
         if not a_id or not b_id or not present(label) then return end
         local key = pair_key(a_id, b_id)
         local before = graph.pair_labels and graph.pair_labels[key]
-        self:mergePairLabel(graph, a_id, b_id, label, { visible_from = gate })
+        self:mergePairLabel(graph, a_id, b_id, label, { visible_from = gate, made = true })
         if not before then added = added + 1 end
     end
     local family_phrases = {}
-    for _, phrase in ipairs({
-        "frères", "sœurs", "frère et sœur", "brothers", "sisters", "siblings",
-        "mari et femme", "husband and wife", "épouses", "wives", "époux", "spouses",
-        "père et fils", "père et fille", "mère et fils", "mère et fille", "parent et enfant",
-        "father and son", "father and daughter", "mother and son", "mother and daughter", "parent and child",
-    }) do
+    for _, phrase in ipairs(SeriesGraph.FAMILY_PHRASES) do
         family_phrases[norm(phrase)] = true
     end
     for _, entry in utils.sortedPairs(graph.pair_labels or {}) do

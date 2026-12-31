@@ -3463,3 +3463,24 @@ msgstr "Looking for “%s”… You can go on reading."
 
 msgid "lookup_ready"
 msgstr "“%s” is ready: tap the word to open its sheet."
+
+msgid "menu_merged_entries"
+msgstr "Merged entries"
+
+msgid "merged_entries_empty"
+msgstr "No merge can be undone in this book."
+
+msgid "unmerge_confirm"
+msgstr "Make “%s” and “%s” two entries again? Each keeps what it knew, and its own links."
+
+msgid "unmerge_button"
+msgstr "Separate"
+
+msgid "unmerge_done"
+msgstr "They are two entries again."
+
+msgid "unmerge_failed"
+msgstr "Nothing was changed: this merge could not be undone."
+
+msgid "merge_warn_undo"
+msgstr "You can undo it later: Maintenance, Merged entries."

@@ -6,6 +6,7 @@
     "union": { "from": ["person"], "to": ["person"], "natures": ["marriage", "engagement", "affair"], "both_ways": true },
     "kin": { "from": ["person"], "to": ["person"], "needs": ["degree"] },
     "tie": { "from": ["person", "group"], "to": ["person", "group"], "natures": ["alliance", "conflict", "authority", "service", "affection", "learning", "business", "other"] },
+    "word": { "from": ["person", "group"], "to": ["person", "group"], "needs": ["word_both"], "both_ways": true },
     "member": { "from": ["person", "group"], "to": ["group"], "natures": ["real", "believed"], "no_circle": ["real"] },
     "same": { "natures": ["mistake", "revealed", "not"], "same_kind": true, "both_ways": true }
   },

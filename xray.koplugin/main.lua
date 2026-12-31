@@ -72,6 +72,7 @@ safeRequireMixin("xray_temporal_gates")
 safeRequireMixin("xray_page_layout")
 safeRequireMixin("xray_crash_ui")
 safeRequireMixin("xray_book_versions")
+safeRequireMixin("xray_unmerge")
 safeRequireMixin("xray_chapter_people")
 safeRequireMixin("xray_person_lookup")
 safeRequireMixin("xray_name_correction")
@@ -769,6 +770,7 @@ function XRayPlugin:onReaderReady()
     self._cached_toc = nil
     self:clearPendingBackgroundFetch()
     -- The library hands out pages of the present layout for the book that is open
+    require(plugin_path .. "xray_library").open_path = self.ui.document.file
     require(plugin_path .. "xray_library").place_of = function(path)
         if self.destroyed or not self.ui or not self.ui.document or self.ui.document.file ~= path then return {} end
         local out = { page_of = function(chapter, at)
@@ -776,6 +778,10 @@ function XRayPlugin:onReaderReady()
             if ok and first and last then return math.floor(first + at * (last - first) + 0.5) end
             return math.floor(100 * (chapter + 1) + 99 * at + 0.5)
         end }
+        require(plugin_path .. "xray_library").page_share = function(story, chapter, number)
+            local first, last = self:getChapterPageBounds(chapter)
+            if first and last and last > first and number >= first and number <= last then return (number - first) / (last - first) end
+        end
         pcall(function()
             local page = self:getCurrentDocPage()
             local chapter = tonumber(self:getCurrentChapterIndex(page))

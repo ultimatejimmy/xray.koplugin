@@ -240,6 +240,7 @@ local specs = {
     "spec/xray_store_import_spec.lua",
     "spec/xray_store_draft_spec.lua",
     "spec/xray_library_spec.lua",
+    "spec/xray_tree_spec.lua",
     "spec/xray_named_entries_spec.lua",
     "spec/xray_menu_guard_spec.lua",
     "spec/xray_graph_analyze_spec.lua",

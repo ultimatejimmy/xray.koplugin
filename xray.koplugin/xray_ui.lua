@@ -1015,6 +1015,8 @@ function M:showCharacters()
             return store:visiblePeople(graph, ctx)
         end)
         if ok_people and graph_people then
+            -- The same person may have another name in this volume
+            if store.peopleListed then for id in pairs(store:peopleListed(graph, self.characters)) do seen_id[tostring(id)] = true end end
             for _, p in ipairs(graph_people) do
                 if not already_listed(p)
                     and not (self.isListedAsMerged and self:isListedAsMerged(p.name, self.characters)) then

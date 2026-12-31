@@ -32,6 +32,8 @@ local NOT_A_FIELD = { characters = true, historical_figures = true, locations = 
 -- What was handed out for each book, to know what changed. Texts are shared with it, not copied.
 local sessions = {}
 M.sessions = sessions
+-- Volumes handed out and still in use somewhere: a series does not need a second copy of them
+local given = {}
 M.options = {}      -- for tests: SQ3, path, wal, now
 M.place_of = nil    -- function(path): { chapter, at }, page_of(chapter, at) for the open book
 
@@ -155,7 +157,13 @@ local function exporter(store, book, path)
     options.page_of = options.page_of or function(chapter, at) return math.floor(100 * (chapter + 1) + 99 * at + 0.5) end
     return Export.open(store, book, options)
 end
-local function export(store, book, path) return exporter(store, book, path):volume() end
+local function export(store, book, path)
+    local data = exporter(store, book, path):volume()
+    -- The rows read for it are several times its size. Cleaned up now, before the next volume asks for
+    -- fresh memory: what is taken from the system is seldom given back.
+    if #data.characters + #data.terms > 100 then collectgarbage() end
+    return data
+end
 
 -- Brings the old files over, once: the whole series of this book
 function M.bringOver(store, path)
@@ -185,7 +193,8 @@ function M.bringOver(store, path)
         local full = utils.loadLuaTableFile(require("datastorage"):getSettingsDir() .. "/xray/series/" .. slug .. ".graph.lua")
         if type(full) == "table" and type(full.people) == "table" then
             graph = { people = {} }
-            for id, person in pairs(full.people) do graph.people[person.id or id] = { sex = person.sex } end
+            require(plugin_path .. "xray_tree").mergedNames(full)
+            for id, person in pairs(full.people) do graph.people[person.id or id] = { sex = person.sex, name = person.name, aliases = person.aliases, merged = person.merged } end
         end
     end
     local volumes = {}
@@ -220,8 +229,11 @@ function M.load(path)
         local data = export(store, book, path)
         data.cached_at = tonumber((aside(store, book.id, "saved_at") or ""):match("^%d+")) or os.time()
         data.path, data.saved_at = nil, nil
-        remember(path, book, data)
+        -- What is needed to save by differences is kept for the open book alone. For another volume it is
+        -- read again when it is saved, which is rare.
+        if not M.open_path or M.open_path == path then remember(path, book, data) end
         pcall(store.dailyCopy, store)
+        given[path] = { stamp = aside(store, book.id, "saved_at"), ref = setmetatable({ data = data }, { __mode = "v" }) }
         return data
     end)
 end
@@ -297,10 +309,15 @@ local function add_at(store, name, place, row)
     return store:add(name, row)
 end
 
-local function mark(merge) return tostring(merge.category) .. "\0" .. tostring(merge.name) .. "\0" .. tostring(merge.keep) end
+local function last_number(store) return store:find("device", { id = store.device })[1].received or 0 end
+
+-- Which rows a merge wrote on the entry that was kept: what an undoing takes back
+function M._noteMerge(store, removed, keep, first)
+    store:put("housekeeping", { owner = removed, key = "merged", value = json().encode({ keep = keep, device = store.device, first = first, last = last_number(store) }) })
+end
 
 -- Entries that left the lists, or came back
-function M._comeAndGo(store, session, data, present, gone)
+function M._comeAndGo(store, session, data, present, gone, first)
     local hidden = {}
     local withdrawn = {}
     for _, row in ipairs(store:find("decision", { kind = "withdrawn" })) do withdrawn[row.subject] = true end
@@ -332,17 +349,22 @@ function M._comeAndGo(store, session, data, present, gone)
         end
     end
     for id, one in pairs(gone) do
+        for _, row in ipairs(not present[id] and hidden[id] or {}) do
+            -- The tree has joined them a moment ago, before the sheets were written
+            if row.kind == "same" and not aside(store, id, "merged") then M._noteMerge(store, id, row.to_id, first) end
+        end
         if not hidden[id] and not present[id] then
             local keep
             for _, merge in ipairs(data.entity_merges or {}) do
                 local entity = merge.entity and merge.entity.entity_id
-                if merge.category == one.list and (entity == id or (not entity and Import.fold(merge.name) == Import.fold(one.item.name))) then
-                    keep = by_name[one.list .. "\0" .. Import.fold(merge.keep)] or keep
+                if merge.category == one.list and (entity == id or (not entity and Import.fold(merge.removed) == Import.fold(one.item.name))) then
+                    keep = by_name[one.list .. "\0" .. Import.fold(merge.name)] or by_name[one.list .. "\0" .. Import.fold(merge.keep)] or keep
                 end
             end
             if keep and keep ~= id then
                 add_at(store, "link", first_place(store, { id, keep }) or {}, { kind = "same", nature = "mistake", from_id = id, to_id = keep, source = "reader" })
                 merged = merged + 1
+                M._noteMerge(store, id, keep, first)
             else
                 local place = first_place(store, { id })
                 if place then
@@ -389,6 +411,7 @@ function M.save(path, data)
             for _, items in pairs(session.items) do for _ in pairs(items) do before = before + 1 end end
             if before > 0 and own == 0 then error("refused to replace an analysis with an empty one", 0) end
 
+            local first_number = last_number(store) + 1
             -- What changed
             local old_part, new_part, touched = {}, {}, {}
             local present, gone, fresh = {}, {}, {}
@@ -462,7 +485,7 @@ function M.save(path, data)
             end
             report.back, report.merged, report.deleted = 0, 0, 0
             if next(gone) or #returned > 0 then
-                report.back, report.merged, report.deleted = M._comeAndGo(store, session, data, present, gone)
+                report.back, report.merged, report.deleted = M._comeAndGo(store, session, data, present, gone, first_number)
             end
 
             -- The book itself, and what no screen shows
@@ -518,6 +541,89 @@ function M.save(path, data)
     return saved == true
 end
 
+-- Entries that were joined to another one: { [folded name] = id }
+function M.joined()
+    return M.with(function(store)
+        local withdrawn, out = {}, {}
+        for _, row in ipairs(store:find("decision", { kind = "withdrawn" })) do withdrawn[row.subject] = true end
+        for _, link in ipairs(store:find("link", { kind = "same" })) do
+            if not withdrawn[link.id] and link.nature ~= "not" then
+                for _, name in ipairs(store:find("name", { entity_id = link.from_id, kind = "main" })) do
+                    if not withdrawn[name.id] then out[name.key] = out[name.key] or link.from_id end
+                end
+            end
+        end
+        return out
+    end) or {}
+end
+
+--[[
+    Parts two entries that were joined. The one that went comes back with all it knew and its own links; the
+    one that was kept loses what the merge gave it, and nothing that was learnt since.
+    removed: the id of the entity that went. slug, names: to forget the merge in the family tree as well.
+]]
+function M.unmerge(path, removed, slug, names)
+    sessions[path] = nil
+    return M.with(function(store)
+        local done = false
+        store:write(function()
+            local withdrawn, taken = {}, {}
+            for _, row in ipairs(store:find("decision", { kind = "withdrawn" })) do withdrawn[row.subject] = true end
+            for _, row in ipairs(store:find("replaces")) do taken[row.old_id] = row.new_id end
+            local function withdraw(row)
+                if withdrawn[row.id] then return end
+                withdrawn[row.id] = true
+                store:add("decision", { kind = "withdrawn", subject = row.id, known_story = row.known_story, known_chapter = row.known_chapter, known_at = row.known_at })
+            end
+            local keep
+            for _, row in ipairs(store:find("link", { kind = "same", from_id = removed })) do
+                if not withdrawn[row.id] and not taken[row.id] and row.nature ~= "not" then
+                    keep, done = row.to_id, true
+                    withdraw(row)
+                end
+            end
+            if not done then return end
+            local note = decoded(aside(store, removed, "merged"))
+            local function of_merge(row) return note and row.made_on == note.device and row.number >= note.first and row.number <= note.last end
+            for _, name in ipairs({ "name", "fact" }) do
+                local theirs, rows = {}, store:find(name, { entity_id = keep })
+                local function says(row) return table.concat({ row.key or row.field, row.value or "", row.known_story }, "\0") end
+                for _, row in ipairs(store:find(name, { entity_id = removed })) do theirs[says(row)] = true end
+                local live = {}
+                for _, row in ipairs(rows) do if not withdrawn[row.id] and not taken[row.id] then live[row.id] = true end end
+                for _, row in ipairs(rows) do
+                    -- Brought by the import of an old merge: the same words, and nothing else to tell them by
+                    -- A name the kept one has in another volume is its own
+                    local borrowed = not note and name == "name" and row.named_as ~= nil and theirs[says(row)]
+                    if live[row.id] and (of_merge(row) or borrowed) then withdraw(row) end
+                end
+                for _, row in ipairs(rows) do
+                    -- What the merge had put aside, unless it was changed again since
+                    local new = taken[row.id]
+                    local by_merge = false
+                    for _, other in ipairs(rows) do if other.id == new and of_merge(other) and live[other.id] then by_merge = true end end
+                    local gone = false
+                    if note and withdrawn[row.id] and not live[row.id] and not new then
+                        for _, decision in ipairs(store:find("decision", { subject = row.id })) do if decision.kind == "withdrawn" and of_merge(decision) then gone = true end end
+                    end
+                    if by_merge or gone then
+                        local copy = {}
+                        for column, value in pairs(row) do copy[column] = value end
+                        copy.id, copy.made_on, copy.number, copy.made_at = nil, nil, nil, nil
+                        store:add(name, copy)
+                    end
+                end
+            end
+            if note then store:remove("housekeeping", { owner = removed, key = "merged" }) end
+            require(plugin_path .. "xray_tree").forgetMerge(store, slug, names or {})
+            local book = book_at(store, path)
+            M._count = (M._count or 0) + 1
+            if book then store:put("housekeeping", { owner = book.id, key = "saved_at", value = os.time() .. "." .. M._count }) end
+        end)
+        return done
+    end) == true
+end
+
 -- The reader cleared this book: it starts again from nothing. Its rows stay, out of every series.
 function M.clear(path)
     sessions[path] = nil
@@ -556,7 +662,18 @@ function M.series(slug)
             local number = tonumber(book.series_number)
             if number then
                 local path = aside(store, book.id, "path")
-                local entry = export(store, book, nil)
+                local one, entry = path and given[path], nil
+                local ready = one and path ~= M.open_path and one.stamp == aside(store, book.id, "saved_at") and one.ref.data
+                if ready then
+                    entry = {}
+                    for key, value in pairs(ready) do entry[key] = value end
+                    for _, list in ipairs(LISTS) do
+                        entry[list] = {}
+                        for _, item in ipairs(ready[list] or {}) do if is_own(item) then table.insert(entry[list], item) end end
+                    end
+                else
+                    entry = export(store, book, nil)
+                end
                 local old = books[number]
                 entry.source = "local_xray"
                 if type(old) == "table" and old.timeline_summarized then
@@ -580,6 +697,74 @@ end
 
 function M.keepsSeries(slug)
     return M.with(function(store) return aside(store, series_owner(slug), "file") ~= nil end) or false
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The family tree
+-- ---------------------------------------------------------------------------------------------
+
+-- When the links of this series were last written, or nil when they are not here yet
+function M.treeStamp(slug)
+    return slug and M.with(function(store) return aside(store, "tree:" .. slug, "updated_at") end)
+end
+
+-- Writes the links a graph holds. True when they are in the file.
+function M.saveTree(slug, graph)
+    local Tree = require(plugin_path .. "xray_tree")
+    return M.with(function(store)
+        if #store:find("book", { series_id = slug }) == 0 then return false end
+        local started = os.clock()
+        if not Tree.has(store, slug) then
+            local parted = Tree.partMistaken(store, slug, graph)
+            if parted > 0 then
+                sessions = {}
+                M.sessions = sessions
+                log(parted .. " sheets given back to the right person")
+            end
+        end
+        local rejoined = Tree.rejoinParted(store, slug, graph)
+        if rejoined > 0 then
+            sessions = {}
+            M.sessions = sessions
+            log(rejoined .. " sheets put back with the person a merge had named")
+        end
+        local report = Tree.save(store, slug, graph, M.page_share)
+        if report.added + report.replaced + report.withdrawn > 0 then
+            log(("tree saved in %.0f ms: %d added, %d replaced, %d withdrawn, %d same"):format((os.clock() - started) * 1000,
+                report.added, report.replaced, report.withdrawn, report.same))
+        end
+        M.last_tree_report = report
+        return true
+    end) == true
+end
+
+-- The graph made again from the rows alone: people from the sheets of every volume, families and ties
+-- from the links. `graphs`: the SeriesGraph object. Nil when the library holds no tree of this series.
+function M.makeTree(slug, graphs)
+    local Tree = require(plugin_path .. "xray_tree")
+    return M.with(function(store)
+        if not Tree.has(store, slug) then return nil end
+        local graph = graphs:emptyGraph(slug)
+        Tree.notes(store, slug, graph)
+        graph.people = Tree.people(store, slug)
+        for number in pairs(graph.people) do
+            graph.next_indi = math.max(graph.next_indi, (tonumber(tostring(number):match("%d+")) or 0) + 1)
+        end
+        local volumes = store:find("book", { series_id = slug })
+        table.sort(volumes, function(a, b) return (tonumber(a.series_number) or 0) < (tonumber(b.series_number) or 0) end)
+        for _, book in ipairs(volumes) do
+            local ctx = { slug = slug, series_name = slug, book_index = tonumber(book.series_number) }
+            if ctx.book_index then
+                local data = export(store, book, aside(store, book.id, "path"))
+                graphs:feedFromBook(graph, data, ctx)
+                graphs:feedChapterNarratives(graph, data, ctx)
+            end
+        end
+        local next_indi = graph.next_indi
+        Tree.fill(store, slug, graph)
+        graph.next_indi = math.max(next_indi, tonumber(graph.next_indi) or 1)
+        return graph
+    end)
 end
 
 -- Changes when a volume of the series does

@@ -611,6 +611,11 @@ function M:getSubMenuItems()
                 callback = function() self:showDeletedEntries() end,
             },
             {
+                text = _t(self, "menu_merged_entries", "Merged entries"),
+                keep_menu_open = true,
+                callback = function() self:showMergedEntries() end,
+            },
+            {
                 text = _t(self, "menu_book_versions", "Restore an earlier version of this book"),
                 keep_menu_open = true,
                 callback = function() self:showBookVersions() end,

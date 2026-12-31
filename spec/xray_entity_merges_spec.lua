@@ -65,6 +65,18 @@ describe("permanent merges", function()
         end
     end)
 
+    it("shows one entry for somebody the library knows under another name", function()
+        plugin.characters = { { name = "The banker", entity_id = "d:7", aliases = {}, description = "Of this volume." } }
+        series.books[1].characters = { { name = "Boccace", entity_id = "d:7", aliases = { "Carissimo" }, description = "A merchant." } }
+        import()
+        assert.are.equal(1, #plugin.characters)
+        local item = plugin.characters[1]
+        assert.are.equal("Boccace,Carissimo", table.concat(item.aliases, ","))
+        assert.truthy(item.description:find("A merchant.", 1, true))
+        import()
+        assert.are.equal(2, #plugin.characters[1].aliases)
+    end)
+
     it("lasts through a rebuild from the permanent record", function()
         merge("Boccace", "Signor Boccace", "One man.")
         plugin.book_data = VolumeStore.extract(plugin.book_data)

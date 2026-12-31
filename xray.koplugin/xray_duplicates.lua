@@ -313,8 +313,9 @@ function M:duplicateScanList(list, list_name)
         known[nameKey(item.name)] = true
     end
     local ok, people = pcall(store.visiblePeople, store, graph, ctx)
+    local listed = store.peopleListed and store:peopleListed(graph, list) or {}
     for _, person in ipairs(ok and people or {}) do
-        if not known[nameKey(person.name)] and not self:isListedAsMerged(person.name, list) then
+        if not listed[person.id] and not known[nameKey(person.name)] and not self:isListedAsMerged(person.name, list) then
             known[nameKey(person.name)] = true
             table.insert(all, self.characterFromGraphPerson(person))
         end
@@ -349,6 +350,8 @@ function M:mergeForGood(list, list_name, primary, secondary, ai_text, keep_name)
         aliases = copyOf(secondary.aliases or {}),
         graph_only = removed ~= secondary or nil,
         story_id = primary.story_id,
+        entity_id = secondary.entity_id, -- who went, and into whom: what an undoing needs
+        keep_id = primary.entity_id,
     }
     if removed == secondary and secondary.source ~= "series_prior" then merge.entity = copyOf(secondary) end
 
