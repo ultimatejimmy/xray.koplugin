@@ -416,11 +416,21 @@ function M:deduplicateByName(list, key, caller)
         return tostring(k_str)
     end
 
-    local function findCompatible(bucket, title)
+    -- A name that begins like another one is only a guess. The tree or the library may know that these
+    -- are two people: a mother and a daughter, for example.
+    local function knownApart(a, b)
+        for _, id in ipairs({ "entity_id", "graph_id" }) do
+            if a and b and a[id] and b[id] then return a[id] ~= b[id] end
+        end
+        return false
+    end
+
+    local function findCompatible(bucket, title, item)
         if not bucket then return nil end
         for _, it in ipairs(bucket) do
             local it_title = it._dedup_title
-            if it_title == nil or title == nil or it_title == title then
+            if item and knownApart(it, item) then -- somebody else
+            elseif it_title == nil or title == nil or it_title == title then
                 return it
             end
         end
@@ -452,7 +462,7 @@ function M:deduplicateByName(list, key, caller)
             -- A shared given name is not identity when another person already
             -- carries a different full name built on that given name.
             if not existing then
-                local alias_hit = findCompatible(alias_map[k], title)
+                local alias_hit = findCompatible(alias_map[k], title, item)
                 if alias_hit then
                     local existing_core = self:canonicalNameKey(alias_hit.name or "")
                     local bare = not raw_k:find(" ", 1, true)
@@ -479,7 +489,7 @@ function M:deduplicateByName(list, key, caller)
             if not existing then
                 local first = raw_k:match("^(%S+)")
                 if first and first ~= raw_k and #first >= 5 then
-                    local short_hit = findCompatible(alias_map[makeKey(first, item)], title)
+                    local short_hit = findCompatible(alias_map[makeKey(first, item)], title, item)
                     if short_hit then
                         local short_core = self:canonicalNameKey(short_hit.name or "")
                         if short_core == first then

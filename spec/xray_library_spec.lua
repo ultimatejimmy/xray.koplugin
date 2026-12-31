@@ -302,6 +302,23 @@ describe("xray_library", function()
             assert.are.equal(3, #fresh().characters)
         end)
 
+        it("wakes nobody when nothing changed, or only the page", function()
+            local data = book()
+            manager:saveCache(BOOK, data)
+            local before, written = Library.stamp(BOOK), 0
+            manager.writeCacheStamp = function() written = written + 1 end
+            manager:saveCache(BOOK, data)
+            data.reading_progress_page = 250
+            manager:saveCache(BOOK, data)
+            assert.are.equal(0, written)
+            assert.are.equal(before, Library.stamp(BOOK))
+            assert.are.equal(250, Library.peek(BOOK).reading_progress_page)
+            data.characters[1].states[1].description = "Karl, a spy."
+            manager:saveCache(BOOK, data)
+            assert.are.equal(1, written)
+            assert.are_not.equal(before, Library.stamp(BOOK))
+        end)
+
         it("keeps copies of earlier volumes out of the library", function()
             local data = book()
             table.insert(data.characters, 1, { name = "Old friend", source = "series_prior", description = "From before." })

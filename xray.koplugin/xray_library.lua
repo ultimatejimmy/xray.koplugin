@@ -28,6 +28,9 @@ local NOT_A_FIELD = { characters = true, historical_figures = true, locations = 
     chapter_narratives = true, title = true, author = true, book_title = true, book_author = true, series = true, series_slug = true,
     series_index = true, cached_at = true, cache_version = true, series_context_loaded = true, order = true, friezes = true,
     path = true, saved_at = true }
+-- Where the reader is, and how the text is laid out: written, but nothing is to be worked out again for it
+local ONLY_PLACE = { reading_progress_page = true, reading_furthest_page = true, page_markers = true, page_layout = true,
+    last_fetch_page = true, last_fetch_xpointer = true, prior_copies = true, series_prior_stamps = true }
 
 -- What was handed out for each book, to know what changed. Texts are shared with it, not copied.
 local sessions = {}
@@ -388,8 +391,9 @@ local function new_book(store, path, data)
 end
 
 --[[
-    Writes what changed since the book was loaded. All or nothing. Returns true, or false when nothing was
-    written, in which case the next save tries everything again.
+    Writes what changed since the book was loaded. All or nothing. Returns true, or false when it could not
+    be written, in which case the next save tries everything again. Then whether anything had changed that
+    the tree, the other volumes or the website should know.
 ]]
 function M.save(path, data)
     if not path or type(data) ~= "table" then return false end
@@ -489,9 +493,13 @@ function M.save(path, data)
             end
 
             -- The book itself, and what no screen shows
+            local news = changed > 0 or events or next(gone) ~= nil or #returned > 0
             local described = { id = book.id, title = data.book_title or data.title or book.title, author = data.author or data.book_author or book.author,
                 language = book.language, series_id = data.series_slug ~= "" and data.series_slug or nil, series_number = tonumber(data.series_index) }
-            if not same(described, book) then store:put("book", described) end
+            if not same(described, book) then
+                store:put("book", described)
+                news = true
+            end
             for number, title in pairs(places and places.titles or {}) do
                 store:put("chapter", { id = session.story .. "/" .. number, story_id = session.story, number = number, title = title })
             end
@@ -500,12 +508,14 @@ function M.save(path, data)
                     local clean = snapshot(value)
                     store:put("housekeeping", { owner = book.id, key = key, value = json().encode(clean) })
                     session.fields[key] = clean
+                    news = news or not ONLY_PLACE[key]
                 end
             end
             for key in pairs(session.fields) do
                 if data[key] == nil then
                     store:remove("housekeeping", { owner = book.id, key = key })
                     session.fields[key] = nil
+                    news = news or not ONLY_PLACE[key]
                 end
             end
             local order = {}
@@ -515,8 +525,12 @@ function M.save(path, data)
             order = table.concat(order, " ")
             if order ~= session.order then store:put("housekeeping", { owner = book.id, key = "order", value = order }) end
             session.order = order
-            M._count = (M._count or 0) + 1
-            store:put("housekeeping", { owner = book.id, key = "saved_at", value = os.time() .. "." .. M._count })
+            if news or not aside(store, book.id, "saved_at") then
+                M._count = (M._count or 0) + 1
+                store:put("housekeeping", { owner = book.id, key = "saved_at", value = os.time() .. "." .. M._count })
+                news = true
+            end
+            report.news = news
 
             session.pending = function()
                 for list, items in pairs(new_part) do
@@ -538,7 +552,7 @@ function M.save(path, data)
         return true
     end)
     if not saved then sessions[path] = nil end
-    return saved == true
+    return saved == true, saved == true and M.last_report ~= nil and M.last_report.news == true
 end
 
 -- Entries that were joined to another one: { [folded name] = id }

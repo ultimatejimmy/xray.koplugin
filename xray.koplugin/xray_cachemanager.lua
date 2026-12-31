@@ -468,15 +468,20 @@ function CacheManager:saveToLibrary(book_path, data)
     end
     if not cache_file or not self:ensureDirectory(cache_file) then return false end
     applyReferenceFacts(data)
-    data.cached_at = os.time()
+    data.cached_at = data.cached_at or os.time()
     data.cache_version = CURRENT_CACHE_VERSION
     local written, mark = self:setCopiesApart(cache_file, data, function(out, copies) self:serializeToFile(out, copies, "") end)
-    if not Library.save(book_path, written) then
+    local saved, news = Library.save(book_path, written)
+    if not saved then
         logger.warn("CacheManager: the library did not take", book_path)
         return false
     end
-    self:writeCacheStamp(cache_file, data.cached_at)
-    self:writeContentStamp(cache_file, data)
+    -- The stamps wake the tree, the word search and the website: only for something new
+    if news then
+        data.cached_at = os.time()
+        self:writeCacheStamp(cache_file, data.cached_at)
+        self:writeContentStamp(cache_file, data)
+    end
     PriorCopies.clean(lfs, cache_file, mark)
     -- A copy as text, once a day: what "Restore an earlier version" offers
     local meta = VolumeStore.meta(book_path)

@@ -77,6 +77,20 @@ describe("permanent merges", function()
         assert.are.equal(2, #plugin.characters[1].aliases)
     end)
 
+    it("does not take a daughter for her mother because of the beginning of her name", function()
+        local function names(list)
+            local out = {}
+            for i, item in ipairs(plugin:deduplicateByName(list, "name")) do out[i] = item.name end
+            return table.concat(out, ",")
+        end
+        local function two(a, b)
+            return { { name = "Eudora", aliases = { "Eudora" }, graph_id = a, entity_id = a }, { name = "Eudora the younger", aliases = {}, graph_id = b, entity_id = b } }
+        end
+        assert.are.equal("Eudora,Eudora the younger", names(two("I1", "I2")))
+        assert.are.equal("Eudora the younger", names(two(nil, nil)))
+        assert.are.equal("Eudora the younger", names(two("I1", "I1")))
+    end)
+
     it("lasts through a rebuild from the permanent record", function()
         merge("Boccace", "Signor Boccace", "One man.")
         plugin.book_data = VolumeStore.extract(plugin.book_data)
