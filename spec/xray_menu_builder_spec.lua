@@ -101,7 +101,7 @@ describe("xray_menu_builder", function()
             for k, v in pairs(require("xray_scan_dialog")) do plugin[k] = v end
             scans = {}
             plugin.scanRangeChapters = function(_, range)
-                return ({ new = {}, current = { {} }, next = { {} }, remaining = { {}, {}, {}, {} }, read = { {}, {} } })[range]
+                return ({ new = {}, unscanned = {}, current = { {} }, next = { {} }, remaining = { {}, {}, {}, {} }, read = { {}, {} } })[range]
             end
             plugin.forceScanChapterAndRelations = function(_, range, only) table.insert(scans, { range, only }) end
             plugin.updateFromAI = function() table.insert(scans, { "update" }) end
@@ -117,8 +117,9 @@ describe("xray_menu_builder", function()
             buttons()[3][1].callback() -- places off
             buttons()[4][2].callback()
             assert.is_false(buttons()[1][1].enabled) -- no new pages
-            assert.truthy(buttons()[4][1].text:find("to check and fix it — 2 chapters", 1, true))
-            assert.truthy(buttons()[5][1].text:find("about 2 AI requests", 1, true))
+            assert.is_false(buttons()[4][1].enabled) -- every chapter ahead is scanned
+            assert.truthy(buttons()[5][1].text:find("to check and fix it — 2 chapters", 1, true))
+            assert.truthy(buttons()[6][1].text:find("about 2 AI requests", 1, true))
             buttons()[2][1].callback()
             assert.are.equal("current", scans[1][1])
             assert.is_true(scans[1][2].terms)
@@ -134,8 +135,17 @@ describe("xray_menu_builder", function()
         it("keeps the complete scan when everything is selected", function()
             plugin:showForceScanDialog()
             buttons()[4][2].callback()
-            buttons()[5][1].callback()
+            buttons()[6][1].callback()
             assert.are.equal("book", scans[1][1])
+        end)
+
+        it("offers the next chapter not scanned yet", function()
+            plugin.scanRangeChapters = function(_, range) return range == "unscanned" and { {} } or {} end
+            plugin:showForceScanDialog()
+            buttons()[4][2].callback()
+            buttons()[4][1].callback()
+            assert.are.equal("unscanned", scans[1][1])
+            assert.is_nil(scans[1][2])
         end)
     end)
 end)

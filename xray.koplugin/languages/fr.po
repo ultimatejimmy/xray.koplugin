@@ -1364,6 +1364,10 @@ msgstr "Pages lues depuis le dernier scan"
 msgid "force_scan_range_next"
 msgstr "Chapitre suivant"
 
+# en-hash: 5f700fed0112e763a07c4c8b612bc72c
+msgid "force_scan_range_unscanned"
+msgstr "Prochain chapitre pas encore scanné"
+
 # en-hash: 99b790a191a3622e7a836dc5afb1ebb3
 msgid "force_scan_range_remaining"
 msgstr "Tous les chapitres pas encore scannés"

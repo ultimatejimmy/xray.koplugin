@@ -3745,30 +3745,30 @@ local function manifestCharLine(c, with_description)
     return "- " .. (c.name or "?") .. manifestCharSuffix(c, with_description)
 end
 
-function M:buildCompactEntityManifest(story_id)
+-- With `text`, the sheet line only of the entries it names, and the bare name of all the others: the
+-- AI still knows who exists already.
+function M:buildCompactEntityManifest(story_id, text)
     local lines = {}
+    local names_it = text and require(plugin_path .. "xray_named_entries").namer(text)
+    local function add(list, title, line_of, by_part)
+        if #list == 0 then return end
+        table.insert(lines, title)
+        local others = {}
+        for _, entry in ipairs(list) do
+            if not names_it or names_it(entry, by_part) then
+                table.insert(lines, line_of(entry))
+            elseif entry.name then
+                table.insert(others, entry.name)
+            end
+        end
+        if #others > 0 then table.insert(lines, "- Also known, by name only: " .. table.concat(others, "; ")) end
+    end
     local chars = story_entities(self, self.characters, story_id)
-    if #chars > 0 then
-        table.insert(lines, "CHARACTERS:")
-        local alike = M.confusablePeople(chars)
-        for _, c in ipairs(chars) do
-            table.insert(lines, manifestCharLine(c, alike[c]))
-        end
-    end
-    local locs = story_entities(self, self.locations, story_id)
-    if #locs > 0 then
-        table.insert(lines, "\nLOCATIONS:")
-        for _, l in ipairs(locs) do
-            table.insert(lines, "- " .. (l.name or "?") .. alias_suffix(l))
-        end
-    end
-    local terms = story_entities(self, self.terms, story_id)
-    if #terms > 0 then
-        table.insert(lines, "\nTERMS:")
-        for _, t in ipairs(terms) do
-            table.insert(lines, "- " .. (t.name or "?") .. alias_suffix(t))
-        end
-    end
+    local alike = #chars > 0 and M.confusablePeople(chars) or {}
+    add(chars, "CHARACTERS:", function(c) return manifestCharLine(c, alike[c]) end, true)
+    local function plain_line(entry) return "- " .. (entry.name or "?") .. alias_suffix(entry) end
+    add(story_entities(self, self.locations, story_id), "\nLOCATIONS:", plain_line, true)
+    add(story_entities(self, self.terms, story_id), "\nTERMS:", plain_line, false)
     local corrections = self.getReaderCorrections and self:getReaderCorrections(story_id) or ""
     if corrections ~= "" then table.insert(lines, "\n" .. corrections) end
     if #lines == 0 then return "None" end
@@ -5508,6 +5508,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
             local batch_text = {}
             for _, bi in ipairs(batch_items) do table.insert(batch_text, bi.text or "") end
             batch_items._notes = self.buildChapterPresenceNotes and self:buildChapterPresenceNotes(manifest_story_id, table.concat(batch_text, "\n")) or ""
+            batch_items._names = table.concat(batch_text, "\n")
             -- The rest of the request in another step, so that a page can be turned in between
             UIManager:scheduleIn(0, function()
                 if self.destroyed or self.active_sequential_cancelled or not self.is_sequential_scan_active then return end
@@ -5515,7 +5516,15 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
             end)
             return
         end
-        local manifest = self:buildCompactEntityManifest(manifest_story_id)
+        if batch_items._names then
+            batch_items._manifest, batch_items._names = self:buildCompactEntityManifest(manifest_story_id, batch_items._names), nil
+            UIManager:scheduleIn(0, function()
+                if self.destroyed or self.active_sequential_cancelled or not self.is_sequential_scan_active then return end
+                processNext(busy_retries)
+            end)
+            return
+        end
+        local manifest = batch_items._manifest
         local chapter_context = batch_items._notes
         if self.knownLinksNote then
             local ok_links, links = pcall(function() return self:knownLinksNote(batch_items) end)
@@ -6061,7 +6070,7 @@ function M:scanRangeChapters(range)
     local page = self.getReadingProgressPage and self:getReadingProgressPage()
         or (self.getCurrentDocPage and self:getCurrentDocPage()) or 1
     local since = tonumber(self.book_data and self.book_data.last_fetch_page) or 0
-    local group = {}
+    local group, wanted = {}, nil
     for i, ch in ipairs(toc) do
         local start_page = tonumber(ch.page)
         local readable = start_page
@@ -6074,6 +6083,11 @@ function M:scanRangeChapters(range)
             elseif range == "new" then
                 local next_page = toc[i + 1] and tonumber(toc[i + 1].page)
                 take = start_page <= page and page > since and (not next_page or next_page > since + 1)
+            elseif range == "unscanned" then
+                -- The first one ahead, with all its parts when it is a long one
+                local key = ch.parent_toc_index or ch.toc_index or i
+                if not wanted and start_page > page and not self:isChapterScanned(ch, i) then wanted = key end
+                take = wanted == key
             else
                 take = not self:isChapterScanned(ch, i)
             end
@@ -6113,7 +6127,7 @@ function M:forceScanChapterAndRelations(which, only)
                 or (self.loc and self.loc:t("pregeneration_already_up_to_date") or "All chapters are already up to date."))
             return
         end
-        notify(which == "next"
+        notify((which == "next" or which == "unscanned")
             and (self.loc and self.loc:t("force_scan_no_next") or "There is no next chapter to scan.")
             or (self.loc and self.loc:t("force_scan_no_current") or "The current chapter could not be found."))
         return
@@ -6150,7 +6164,7 @@ function M:forceScanChapterAndRelations(which, only)
                     notify((self.loc and self.loc:t("force_scan_corrected")
                         or "%d mistakes corrected. See Maintenance → Corrections made by the AI."):format(corrected), 10)
                 end
-                if which == "next" then
+                if which == "next" or which == "unscanned" then
                     notify(self.loc and self.loc:t("force_scan_done_next")
                         or "Next chapter scan finished. It stays hidden on the companion until you reach that chapter.", 8)
                 elseif published then

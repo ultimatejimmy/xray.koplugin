@@ -202,7 +202,11 @@ function M.genderKey(value) return fixedKey(GENDER_KEYS, value) end
 function M:utf8Lower(str)
     if not str then return "" end
     local res = str:lower()
-    
+    if not res:find("[\128-\255]") then return res end -- plain letters only: nothing below applies
+    if not res:find("[\196-\255]") then -- accents of western languages only, "É": the two lines below that change them
+        return (res:gsub("\195([\128-\150\152-\158])", function(b) return "\195" .. string.char(string.byte(b) + 32) end))
+    end
+
     -- Cyrillic UTF-8:
     -- А-П: \xD0\x90-\xD0\x9F -> \xD0\xB0-\xD0\xBF
     -- Р-Я: \xD0\xA0-\xD0\xAF -> \xD1\x80-\xD1\x8F

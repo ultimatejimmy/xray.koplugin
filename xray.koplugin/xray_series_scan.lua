@@ -1200,9 +1200,9 @@ function M:_seriesScanProcess(job)
         local props = (job.handle.document.getProps and job.handle.document:getProps()) or {}
         local title = props.title or book.title or "Book"
         local author = props.authors or props.author or book.author or "Author"
-        local manifest = self.buildCompactEntityManifest and self:buildCompactEntityManifest() or ""
         local texts = {}
         for _, item in ipairs(batch) do table.insert(texts, item.text or "") end
+        local manifest = self.buildCompactEntityManifest and self:buildCompactEntityManifest(nil, table.concat(texts, "\n")) or ""
         local context = self.buildChapterPresenceNotes and self:buildChapterPresenceNotes(nil, table.concat(texts, "\n")) or ""
         if self.knownLinksNote then
             local ok_links, links = pcall(function() return self:knownLinksNote(batch, book.index) end)

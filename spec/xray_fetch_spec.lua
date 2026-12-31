@@ -2240,6 +2240,21 @@ describe("xray_fetch", function()
             end
             assert.are.equal("II,III", titles("new"))
             assert.are.equal("II,III,IV", titles("remaining"))
+            assert.are.equal("IV", titles("unscanned")) -- ahead of the reader only
+            plugin.getReadingProgressPage = function() return 1 end
+            assert.are.equal("II", titles("unscanned"))
+            plugin.expandedScanToc = function()
+                return { { title = "I", page = 1 }, { title = "II (1/2)", page = 10, toc_index = 2, parent_toc_index = 2 },
+                    { title = "II (2/2)", page = 15, toc_index = 2, parent_toc_index = 2 }, { title = "III", page = 20 } }
+            end
+            assert.are.equal("II (1/2),II (2/2)", titles("unscanned")) -- a long chapter with all its parts
+            plugin.isChapterScanned = function() return true end
+            assert.are.equal("", titles("unscanned"))
+            plugin.isChapterScanned = require("xray_horizon").isChapterScanned
+            plugin.expandedScanToc = function()
+                return { { title = "I", page = 1 }, { title = "II", page = 10 }, { title = "III", page = 20 }, { title = "IV", page = 30 } }
+            end
+            plugin.getReadingProgressPage = function() return 22 end
             plugin.book_data.last_fetch_page = 22
             assert.are.equal("", titles("new"))
         end)

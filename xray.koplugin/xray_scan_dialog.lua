@@ -148,6 +148,9 @@ function M:showForceScanRangeDialog(selected)
             choice(t(self, "force_scan_range_next", "Next chapter"), count("next"), function()
                 self:forceScanChapterAndRelations("next", only)
             end),
+            choice(t(self, "force_scan_range_unscanned", "Next chapter not scanned yet"), count("unscanned"), function()
+                self:forceScanChapterAndRelations("unscanned", only)
+            end),
             choice(read_text, read_count, function()
                 self:forceScanChapterAndRelations("read", only)
             end),

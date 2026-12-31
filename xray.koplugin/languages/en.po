@@ -1040,6 +1040,9 @@ msgstr "Pages read since the last scan"
 msgid "force_scan_range_next"
 msgstr "Next chapter"
 
+msgid "force_scan_range_unscanned"
+msgstr "Next chapter not scanned yet"
+
 msgid "force_scan_range_remaining"
 msgstr "All chapters not scanned yet"
 
