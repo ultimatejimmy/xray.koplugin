@@ -467,19 +467,55 @@ function Import:entry(volume, spec, item)
     local text_field = spec.historical and "biography" or "description"
     local role_field, status_field = spec.historical and "public_role" or "role", spec.historical and "public_status" or "status"
     local states = sorted(item.states, places, place)
+    -- Emptied by the reader: nothing of it is said any more, up to there. What it was is kept for a reset.
+    local emptied, corrected = {}, {}
+    for _, one in ipairs(item.corrected or {}) do corrected[#corrected + 1] = one end
+    for _, edit in ipairs(item.user_edits or {}) do
+        for field, value in pairs(type(edit.fields) == "table" and edit.fields or {}) do
+            local named = field == "role" and role_field or field == "status" and status_field or RENAMED[field] or field
+            local at = places:of(edit) or place
+            if value == "" and field ~= "quotes" and not (emptied[named] and before(at, emptied[named].place)) then emptied[named] = { field = field, place = at, gate = edit } end
+        end
+    end
+    for _, edit in ipairs(item.user_edits or {}) do -- said again later: not empty any more
+        for field, value in pairs(type(edit.fields) == "table" and edit.fields or {}) do
+            local named = field == "role" and role_field or field == "status" and status_field or RENAMED[field] or field
+            if value ~= "" and emptied[named] and not before(places:of(edit) or place, emptied[named].place) then emptied[named] = nil end
+        end
+    end
+    local function gone(named, value, at, record)
+        local one = emptied[named]
+        if not one or before(one.place, at) then return false end
+        for _, old in ipairs(corrected) do if old.field == one.field and old.value == value and old.gate and record and old.gate.chapter_index == record.chapter_index and old.gate.chapter_pct == record.chapter_pct then return true end end
+        local gate = {}
+        for _, key in ipairs({ "chapter_index", "chapter_pct", "page_hint", "ch_start_page", "ch_end_page" }) do gate[key] = (record or item.visible_from or {})[key] end
+        corrected[#corrected + 1] = { field = one.field, value = value, gate = gate }
+        return true
+    end
     local role, status
+    -- Rows of what may be corrected from where it was first said: { { id, place }, ... } for each field
+    local made = {}
+    local function noted(field, id, at)
+        if not id then return end
+        made[field] = made[field] or {}
+        table.insert(made[field], { id = id, place = at })
+    end
     local function changing(state, at)
         local value = present(state.role) and state.role
-        if value and value ~= role then self:fact(volume, entity, role_field, value, at) role = value end
+        if value and value ~= role and gone(role_field, value, at, state) then role = value end
+        if value and value ~= role then noted(role_field, self:fact(volume, entity, role_field, value, at), at) role = value end
         value = present(state.status) and state.status
-        if value and value ~= status then self:fact(volume, entity, status_field, value, at) status = value end
+        if value and value ~= status and gone(status_field, value, at, state) then status = value end
+        if value and value ~= status then noted(status_field, self:fact(volume, entity, status_field, value, at), at) status = value end
         self:fact(volume, entity, "change", state.change, at)
     end
     local function text(value, at, passage, replaced)
         value = ownText(value)
         if not value then return end
         self.texts[entity .. "\0" .. fold(value)] = true
-        return self:fact(volume, entity, text_field, value, at, { passage = passage, replaced = replaced })
+        local id = self:fact(volume, entity, text_field, value, at, { passage = passage, replaced = replaced })
+        noted(text_field, id, at)
+        return id
     end
     local covered = {} -- texts of the older form that a state has replaced
     local first_state = states[1] and states[1].place
@@ -507,8 +543,8 @@ function Import:entry(volume, spec, item)
     end
     for _, value in ipairs(covered) do self:old(volume, entity, value) end
     if #states == 0 then
-        if not role then self:fact(volume, entity, role_field, item.role, place) end
-        if not status then self:fact(volume, entity, status_field, item.status, place) end
+        if not role and not (present(item.role) and gone(role_field, item.role, place)) then noted(role_field, self:fact(volume, entity, role_field, item.role, place), place) end
+        if not status then noted(status_field, self:fact(volume, entity, status_field, item.status, place), place) end
     elseif present(item.role) and not self.values[entity .. "\0role\0" .. fold(item.role)] then
         self:count("left_out", "base_role_never_shown")
     end
@@ -530,7 +566,8 @@ function Import:entry(volume, spec, item)
         if present(item[field]) then
             local where, at = detail_place(field)
             local sure = field:find("^birth_") and item.birth_verified
-            self:fact(where, entity, field, item[field], at, { source = sure and "verified" or nil })
+            local id = not (where == volume and gone(field, item[field], at, learnt[field])) and self:fact(where, entity, field, item[field], at, { source = sure and "verified" or nil }) or nil
+            if where == volume then noted(field, id, at) end
         end
     end
     if item.birth_estimated then
@@ -538,7 +575,7 @@ function Import:entry(volume, spec, item)
         self:fact(where, entity, "birth_estimated", "yes", at)
     end
     for _, field in ipairs(PLAIN) do
-        self:fact(volume, entity, RENAMED[field] or field, item[field], place)
+        if not (present(item[field]) and gone(RENAMED[field] or field, item[field], place)) then self:fact(volume, entity, RENAMED[field] or field, item[field], place) end
     end
     local person = spec.kind == "person" and item.graph_id and self.graph_people and self.graph_people[item.graph_id]
     if person and not M.isPerson(item, person) then person = nil end
@@ -575,10 +612,19 @@ function Import:entry(volume, spec, item)
         local at = places:of(edit) or place
         for field, value in pairs(edit.fields or {}) do
             local is_text = field == "description" or field == "definition" or field == "biography"
-            local always = field == "birth_date" or field == "birth_place" or field == "first_mention"
-            self:fact(volume, entity, is_text and text_field or field == "role" and role_field or field == "status" and status_field
-                or RENAMED[field] or field, value, always and place or at,
-                { source = "reader", replaced = is_text and hidden or nil })
+            local always = field == "birth_date" or field == "birth_place" or field == "first_mention" or field == "gender"
+            local named = is_text and text_field or field == "role" and role_field or field == "status" and status_field or RENAMED[field] or field
+            local where, replaced = always and place or at, {}
+            for _, id in ipairs(is_text and hidden or {}) do replaced[#replaced + 1] = id end
+            -- A mistake, corrected from where it was first said: what was said from there to here gives way
+            local since = not always and type(edit.since) == "table" and places:of(edit.since[field])
+            if since and not before(at, since) then
+                for _, one in ipairs(made[named] or {}) do
+                    if not before(one.place, since) and not before(at, one.place) then replaced[#replaced + 1] = one.id end
+                end
+                where = since
+            end
+            self:fact(volume, entity, named, value, where, { source = "reader", replaced = #replaced > 0 and replaced or nil })
             self:count("notes", "corrections_by_the_reader")
         end
     end
@@ -588,15 +634,23 @@ function Import:entry(volume, spec, item)
     if next(search) then self.store:put("housekeeping", { owner = entity, key = "place_search", value = json().encode(search) }) end
     -- What an undo of the reader needs, and the number of the person in the graph file
     local aside = {}
+    if #corrected > 0 then aside.corrected = corrected end
+    for named, one in pairs(emptied) do
+        local gate = {}
+        for _, key in ipairs({ "chapter_index", "chapter_pct", "page_hint", "ch_start_page", "ch_end_page" }) do gate[key] = one.gate[key] end
+        aside.emptied = aside.emptied or {}
+        aside.emptied[one.field] = gate
+        if self.store.emptied then self.store:emptied(entity, named) end
+    end
     for _, field in ipairs({ "name_backup", "ai_hidden", "graph_id", "id" }) do if filled(item[field]) then aside[field] = item[field] end end
-    if next(aside) then
-        self.store:put("housekeeping", { owner = entity, key = "aside " .. volume.story .. " " .. spec.list, value = json().encode(aside) })
+    if next(aside) or self.store.emptied then
+        self.store:put("housekeeping", { owner = entity, key = "aside " .. volume.story .. " " .. spec.list, value = next(aside) and json().encode(aside) or "{}" })
     end
     if twin then self:join(volume, entity, twin) end
     if item.sort_order then volume.order[#volume.order + 1] = { item.sort_order, entity } end
 
     local placed = { name = true, aliases = true, alias_visible_from = true, rejected_aliases = true, name_locked = true,
-        name_backup = true, graph_id = true, states = true, history = true, visible_from = true, description = true,
+        name_backup = true, corrected = true, graph_id = true, states = true, history = true, visible_from = true, description = true,
         definition = true, biography = true, role = true, status = true, rich_from = true, rich_visible_from = true,
         birth_verified = true, birth_estimated = true, quotes = true, events = true, pending_rich = true,
         user_edits = true, ai_hidden = true, lat = true, lon = true, geo_accuracy_km = true }

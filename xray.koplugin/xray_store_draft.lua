@@ -14,13 +14,15 @@ local Draft = {}
 Draft.__index = Draft
 
 function Draft.new(pause)
-    return setmetatable({ rows = {}, puts = {}, keys = {}, count = 0, pause = pause or function() end }, Draft)
+    return setmetatable({ rows = {}, puts = {}, keys = {}, empty = {}, count = 0, pause = pause or function() end }, Draft)
 end
 
 -- What the import asks of a store
 function Draft:write(work) return work() end
 function Draft:find() return {} end
 function Draft:entityKey(id, key) self.keys[id] = key end
+-- The reader emptied this field: what is withdrawn of it says so
+function Draft:emptied(entity, field) self.empty[#self.empty + 1] = { entity, field } end
 function Draft:put(name, row) self.puts[#self.puts + 1] = { name, row } end
 function Draft:add(name, row, replaced)
     self.count = self.count + 1
@@ -100,7 +102,8 @@ function Draft:apply(store, stories, part, find_only)
                 if owner or value ~= row.value then
                     local new = { owner = owner or row.owner, key = row.key, value = value }
                     local old = store:find("housekeeping", { owner = new.owner, key = new.key })[1]
-                    if not old or old.value ~= value then store:put("housekeeping", new) end
+                    -- "{}": nothing is put aside any more. Said only where something was
+                    if (old or value ~= "{}") and (not old or old.value ~= value) then store:put("housekeeping", new) end
                 end
             end
         end
@@ -185,10 +188,12 @@ function Draft:apply(store, stories, part, find_only)
             end
             -- After every match is known, a new row may take the place of one that is gone
             for _, one in ipairs(waiting) do self:_place(store, name, one, held, taken, ids, report, mine) end
+            local by_reader = {}
+            for _, one in ipairs(name == "fact" and self.empty or {}) do by_reader[(ids[one[1]] or one[1]) .. "\0" .. one[2]] = "reader" end
             for _, rows in pairs(held) do
                 for _, old in ipairs(rows) do
                     if not find_only and not old.found and not taken[old.id] and (not mine or mine[old.id]) then
-                        store:add("decision", { kind = "withdrawn", subject = old.id, known_story = old.known_story,
+                        store:add("decision", { kind = "withdrawn", subject = old.id, other = old.field and by_reader[old.entity_id .. "\0" .. old.field], known_story = old.known_story,
                             known_chapter = old.known_chapter, known_at = old.known_at })
                         report.withdrawn = report.withdrawn + 1
                     end

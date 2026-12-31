@@ -892,6 +892,9 @@ function M.makeTree(slug, graphs)
         graph.next_indi = math.max(next_indi, tonumber(graph.next_indi) or 1)
         -- The graph is right already: what follows only makes the rows say the same
         local fine, joined = pcall(Tree.joinSheets, store, slug, fed, open)
+        local kept, count = pcall(Tree.keepCorrections, store, slug, graph, here(store))
+        if not kept then log("corrections of the tree not kept: " .. tostring(count))
+        elseif count > 0 then log(count .. " corrections of the tree are rows now") end
         if not fine then log("sheets not joined: " .. tostring(joined))
         elseif joined > 0 then
             for path in pairs(sessions) do if path ~= M.open_path then sessions[path] = nil end end

@@ -3484,3 +3484,12 @@ msgstr "Nothing was changed: this merge could not be undone."
 
 msgid "merge_warn_undo"
 msgstr "You can undo it later: Maintenance, Merged entries."
+
+msgid "edit_since_question"
+msgstr "The old text comes from an earlier chapter. Was it a mistake, or is this new in the story?"
+
+msgid "edit_since_start"
+msgstr "Correct everywhere"
+
+msgid "edit_since_here"
+msgstr "From here on"

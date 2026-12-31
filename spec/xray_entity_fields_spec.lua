@@ -66,12 +66,17 @@ describe("xray_entity_edit field edits", function()
         assert.are.equal("Newer text", descAt(115))
     end)
 
-    it("gates gender and occupation, which have no history of their own", function()
+    it("gates a job, which has no history of its own, and corrects the gender everywhere: it never changes", function()
+        local typed = page
         plugin:applyFieldEdit(hero, "gender", "Female")
+        plugin:applyFieldEdit(hero, "occupation", "Judge")
         page = 10
-        assert.are.equal("Unknown", plugin:resolveEntityDetail(hero, "gender"))
-        page = 60
         assert.are.equal("Female", plugin:resolveEntityDetail(hero, "gender"))
+        assert.are.equal("Clerk", plugin:resolveEntityDetail(hero, "occupation"))
+        page = 60
+        assert.are.equal("Judge", plugin:resolveEntityDetail(hero, "occupation"))
+        page = typed
+        plugin:resetEntityEdits(hero)
         assert.are.equal("Clerk", plugin:resolveEntityDetail(hero, "occupation"))
     end)
 

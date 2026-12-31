@@ -368,7 +368,62 @@ function Context:corrections(graph, here)
                 count = count + 1
             end
         end
+        count = count + (entity and type(person.pins.aliases) == "table" and self:pinnedNames(entity, person.pins.aliases, here) or 0)
     end
+    return count
+end
+
+-- Names added and taken away in the tree. One taken away is hidden from the tree and the website only: in the
+-- book it still opens the sheet, as the reader wants it. A `refused` name would not.
+function Context:pinnedNames(entity, pin, here)
+    local rows, has, refused, hidden, count, first = {}, {}, {}, {}, 0, nil
+    for _, row in ipairs(self.store:find("name")) do
+        if self.inside[row.entity_id] and self:top(row.entity_id) == entity and not self.withdrawn[row.id] and not self.taken[row.id] then
+            rows[#rows + 1] = row
+            if row.kind == "refused" then refused[row.key] = true else has[row.key] = true end
+            local a, b = first and self.number_of[first.known_story], self.number_of[row.known_story]
+            if b and (not a or b < a or b == a and (row.known_chapter < first.known_chapter
+                or row.known_chapter == first.known_chapter and row.known_at < first.known_at)) then first = row end
+        end
+    end
+    if not first then return 0 end
+    for _, row in ipairs(self.store:find("decision", { kind = "name_hidden" })) do
+        if self:top(row.subject) == entity and not self.withdrawn[row.id] then hidden[Import.fold(row.other)] = row end
+    end
+    local function at(place) return { known_story = place.known_story, known_chapter = place.known_chapter, known_at = place.known_at } end
+    local wanted = {}
+    for _, name in ipairs(type(pin.drop) == "table" and pin.drop or {}) do
+        local key = Import.fold(name)
+        wanted[key] = true
+        if has[key] and not refused[key] and not hidden[key] then
+            local row = at(first)
+            row.kind, row.subject, row.other = "name_hidden", entity, name
+            self.store:add("decision", row)
+            hidden[key], count = row, count + 1
+        end
+    end
+    for key, row in pairs(hidden) do
+        if not wanted[key] and row.id and row.made_on == self.store.device then
+            M._withdraw(self.store, row)
+            count = count + 1
+        end
+    end
+    for _, name in ipairs(type(pin.add) == "table" and pin.add or {}) do
+        local key = Import.fold(name)
+        if not has[key] and not refused[key] then
+            local row = at(here or first)
+            row.entity_id, row.text, row.key, row.kind, row.source = entity, name, key, "alias", "reader"
+            self.store:add("name", row)
+            has[key], count = true, count + 1
+        end
+    end
+    return count
+end
+
+-- The same without the rest of the tree: those kept in the notes alone by an earlier version
+function M.keepCorrections(store, slug, graph, here)
+    local count = 0
+    store:write(function() count = context(store, slug):corrections(graph, here) end)
     return count
 end
 

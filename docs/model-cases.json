@@ -1,5 +1,5 @@
 {
- "answers_written_by_hand": 118,
+ "answers_written_by_hand": 133,
  "cases": [
   {
    "entities": {
@@ -575,10 +575,11 @@
    "why": "Nothing is known of a series that was never read here."
   },
   {
-   "entities": {"Hugo": "tablet:1", "Old name": "tablet:21", "Élodie": "tablet:8", "Œdipe": "tablet:26", "Иван": "tablet:12", "山田": "tablet:17"},
+   "entities": {"Hugo": "tablet:1", "Old name": "tablet:21", "Rosa": "tablet:32", "Élodie": "tablet:8", "Œdipe": "tablet:26", "Иван": "tablet:12", "山田": "tablet:17"},
    "name": "names",
    "questions": [
     {"answer": ["Œdipe", "Œdipe "], "ask": "names", "at": {"at": 0, "chapter": 1, "story": "n"}, "by_hand": true, "entity": "tablet:26", "ordered": true},
+    {"answer": ["Rosa", "Rosie", "Rose"], "ask": "names", "at": {"at": 0, "chapter": 9, "story": "n"}, "by_hand": true, "entity": "tablet:32", "ordered": true},
     {"answer": false, "ask": "known", "at": {"at": 0, "chapter": 0, "story": "n"}, "by_hand": true, "entity": "tablet:1"},
     {"answer": ["Hugo", "the Bear"], "ask": "names", "at": {"at": 0, "chapter": 1, "story": "n"}, "by_hand": true, "entity": "tablet:1", "ordered": true},
     {"answer": ["Hugo", "the Bear"], "ask": "names", "at": {"at": 0.4, "chapter": 5, "story": "n"}, "by_hand": true, "entity": "tablet:1", "ordered": true},
@@ -591,13 +592,20 @@
    ],
    "rows": {
     "book": [{"id": "book-n", "title": "n"}],
+    "decision": [
+     {"id": "tablet:38", "kind": "name_hidden", "known_at": 0, "known_chapter": 1, "known_story": "n", "made_at": 1798700038, "made_on": "tablet", "number": 38, "other": "madam", "subject": "tablet:32"},
+     {"id": "tablet:39", "kind": "name_hidden", "known_at": 0, "known_chapter": 1, "known_story": "n", "made_at": 1798700039, "made_on": "tablet", "number": 39, "other": "Rosa", "subject": "tablet:32"},
+     {"id": "tablet:40", "kind": "name_hidden", "known_at": 0, "known_chapter": 1, "known_story": "n", "made_at": 1798700040, "made_on": "tablet", "number": 40, "other": "Rose", "subject": "tablet:32"},
+     {"id": "tablet:41", "kind": "withdrawn", "known_at": 0, "known_chapter": 1, "known_story": "n", "made_at": 1798700041, "made_on": "tablet", "number": 41, "subject": "tablet:40"}
+    ],
     "entity": [
      {"id": "tablet:1", "made_at": 1798700001, "made_on": "tablet", "number": 1, "scope_id": "n", "scope_kind": "story"},
      {"id": "tablet:8", "made_at": 1798700008, "made_on": "tablet", "number": 8, "scope_id": "n", "scope_kind": "story"},
      {"id": "tablet:12", "made_at": 1798700012, "made_on": "tablet", "number": 12, "scope_id": "n", "scope_kind": "story"},
      {"id": "tablet:17", "made_at": 1798700017, "made_on": "tablet", "number": 17, "scope_id": "n", "scope_kind": "story"},
      {"id": "tablet:21", "made_at": 1798700021, "made_on": "tablet", "number": 21, "scope_id": "n", "scope_kind": "story"},
-     {"id": "tablet:26", "made_at": 1798700026, "made_on": "tablet", "number": 26, "scope_id": "n", "scope_kind": "story"}
+     {"id": "tablet:26", "made_at": 1798700026, "made_on": "tablet", "number": 26, "scope_id": "n", "scope_kind": "story"},
+     {"id": "tablet:32", "made_at": 1798700032, "made_on": "tablet", "number": 32, "scope_id": "n", "scope_kind": "story"}
     ],
     "fact": [
      {
@@ -675,6 +683,19 @@
       "made_at": 1798700028,
       "made_on": "tablet",
       "number": 28,
+      "source": "ai",
+      "value": "person"
+     },
+     {
+      "entity_id": "tablet:32",
+      "field": "kind",
+      "id": "tablet:34",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "n",
+      "made_at": 1798700034,
+      "made_on": "tablet",
+      "number": 34,
       "source": "ai",
       "value": "person"
      }
@@ -945,6 +966,62 @@
       "number": 31,
       "source": "ai",
       "text": "Œdipe "
+     },
+     {
+      "entity_id": "tablet:32",
+      "id": "tablet:33",
+      "key": "rosa",
+      "kind": "main",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "n",
+      "made_at": 1798700033,
+      "made_on": "tablet",
+      "number": 33,
+      "source": "ai",
+      "text": "Rosa"
+     },
+     {
+      "entity_id": "tablet:32",
+      "id": "tablet:35",
+      "key": "madam",
+      "kind": "alias",
+      "known_at": 0,
+      "known_chapter": 2,
+      "known_story": "n",
+      "made_at": 1798700035,
+      "made_on": "tablet",
+      "number": 35,
+      "source": "ai",
+      "text": "Madam"
+     },
+     {
+      "entity_id": "tablet:32",
+      "id": "tablet:36",
+      "key": "rosie",
+      "kind": "alias",
+      "known_at": 0,
+      "known_chapter": 3,
+      "known_story": "n",
+      "made_at": 1798700036,
+      "made_on": "tablet",
+      "number": 36,
+      "source": "ai",
+      "text": "Rosie"
+     },
+     {
+      "entity_id": "tablet:32",
+      "id": "tablet:37",
+      "key": "rose",
+      "kind": "alias",
+      "known_at": 0,
+      "known_chapter": 3,
+      "known_story": "n",
+      "made_at": 1798700037,
+      "made_on": "tablet",
+      "number": 37,
+      "source": "ai",
+      "text": "Rose"
      }
     ],
     "story": [{"book_id": "book-n", "id": "n", "number": 1}]
@@ -6790,6 +6867,523 @@
    "why": "Two devices, neither knowing of the other. No clock says who is right: the reader is asked, and both show the same meanwhile."
   },
   {
+   "entities": {"Clara": "tablet:10", "Hugo": "tablet:1", "Nora": "tablet:21", "Tom": "tablet:15"},
+   "name": "after an edit",
+   "questions": [
+    {"answer": "squire", "ask": "fact", "at": {"at": 0, "chapter": 5, "story": "u"}, "by_hand": true, "entity": "tablet:1", "field": "role", "row": "tablet:4"},
+    {"answer": "knight", "ask": "fact", "at": {"at": 0, "chapter": 6, "story": "u"}, "by_hand": true, "entity": "tablet:1", "field": "role", "row": "tablet:7"},
+    {"answer": "knight", "ask": "fact", "at": {"at": 0, "chapter": 9, "story": "u"}, "by_hand": true, "entity": "tablet:1", "field": "role", "row": "tablet:7"},
+    {"answer": "knight", "ask": "fact", "at": {"at": 0, "chapter": 16, "story": "u"}, "by_hand": true, "entity": "tablet:1", "field": "role", "row": "tablet:7"},
+    {"answer": "alive", "ask": "fact", "at": {"at": 0, "chapter": 12, "story": "u"}, "by_hand": true, "entity": "tablet:10", "field": "status", "row": "tablet:13"},
+    {"answer": "dead", "ask": "fact", "at": {"at": 0.5, "chapter": 12, "story": "u"}, "by_hand": true, "entity": "tablet:10", "field": "status", "row": "tablet:14"},
+    {"answer": false, "ask": "known", "at": {"at": 0, "chapter": 3, "story": "u"}, "by_hand": true, "entity": "tablet:15"},
+    {"answer": ["Tom"], "ask": "names", "at": {"at": 0, "chapter": 4, "story": "u"}, "by_hand": true, "entity": "tablet:15", "ordered": true},
+    {"answer": ["Tom", "the Heir"], "ask": "names", "at": {"at": 0, "chapter": 12, "story": "u"}, "by_hand": true, "entity": "tablet:15", "ordered": true},
+    {"answer": false, "ask": "known", "at": {"at": 0, "chapter": 8, "story": "u"}, "by_hand": true, "entity": "tablet:21"},
+    {"answer": ["Nora", "the Nurse"], "ask": "names", "at": {"at": 1, "chapter": 8, "story": "u"}, "by_hand": true, "entity": "tablet:21", "ordered": true},
+    {"answer_is_nothing": true, "ask": "fact", "at": {"at": 0, "chapter": 16, "story": "u"}, "by_hand": true, "entity": "tablet:1", "field": "occupation"}
+   ],
+   "rows": {
+    "book": [{"id": "book-u", "title": "u"}],
+    "decision": [
+     {"id": "tablet:19", "kind": "withdrawn", "known_at": 0, "known_chapter": 16, "known_story": "u", "made_at": 1798700019, "made_on": "tablet", "number": 19, "subject": "tablet:16"},
+     {"id": "tablet:25", "kind": "withdrawn", "known_at": 0, "known_chapter": 16, "known_story": "u", "made_at": 1798700025, "made_on": "tablet", "number": 25, "subject": "tablet:22"},
+     {"id": "tablet:26", "kind": "withdrawn", "known_at": 0, "known_chapter": 16, "known_story": "u", "made_at": 1798700026, "made_on": "tablet", "number": 26, "subject": "tablet:24"},
+     {"id": "tablet:31", "kind": "withdrawn", "known_at": 0, "known_chapter": 16, "known_story": "u", "made_at": 1798700031, "made_on": "tablet", "number": 31, "subject": "tablet:29"},
+     {"id": "tablet:32", "kind": "withdrawn", "known_at": 0, "known_chapter": 16, "known_story": "u", "made_at": 1798700032, "made_on": "tablet", "number": 32, "subject": "tablet:30"}
+    ],
+    "entity": [
+     {"id": "tablet:1", "made_at": 1798700001, "made_on": "tablet", "number": 1, "scope_id": "u", "scope_kind": "story"},
+     {"id": "tablet:10", "made_at": 1798700010, "made_on": "tablet", "number": 10, "scope_id": "u", "scope_kind": "story"},
+     {"id": "tablet:15", "made_at": 1798700015, "made_on": "tablet", "number": 15, "scope_id": "u", "scope_kind": "story"},
+     {"id": "tablet:21", "made_at": 1798700021, "made_on": "tablet", "number": 21, "scope_id": "u", "scope_kind": "story"}
+    ],
+    "fact": [
+     {
+      "entity_id": "tablet:1",
+      "field": "kind",
+      "id": "tablet:3",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "u",
+      "made_at": 1798700003,
+      "made_on": "tablet",
+      "number": 3,
+      "source": "ai",
+      "value": "person"
+     },
+     {
+      "entity_id": "tablet:1",
+      "field": "role",
+      "id": "tablet:4",
+      "known_at": 0,
+      "known_chapter": 2,
+      "known_story": "u",
+      "made_at": 1798700004,
+      "made_on": "tablet",
+      "number": 4,
+      "source": "ai",
+      "value": "squire"
+     },
+     {
+      "entity_id": "tablet:1",
+      "field": "role",
+      "id": "tablet:5",
+      "known_at": 0,
+      "known_chapter": 6,
+      "known_story": "u",
+      "made_at": 1798700005,
+      "made_on": "tablet",
+      "number": 5,
+      "source": "ai",
+      "value": "kinght"
+     },
+     {
+      "entity_id": "tablet:1",
+      "field": "role",
+      "id": "tablet:6",
+      "known_at": 0,
+      "known_chapter": 9,
+      "known_story": "u",
+      "made_at": 1798700006,
+      "made_on": "tablet",
+      "number": 6,
+      "source": "ai",
+      "value": "kinght"
+     },
+     {
+      "entity_id": "tablet:1",
+      "field": "role",
+      "id": "tablet:7",
+      "known_at": 0,
+      "known_chapter": 6,
+      "known_story": "u",
+      "made_at": 1798700007,
+      "made_on": "tablet",
+      "number": 7,
+      "source": "reader",
+      "value": "knight"
+     },
+     {
+      "entity_id": "tablet:10",
+      "field": "kind",
+      "id": "tablet:12",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "u",
+      "made_at": 1798700012,
+      "made_on": "tablet",
+      "number": 12,
+      "source": "ai",
+      "value": "person"
+     },
+     {
+      "entity_id": "tablet:10",
+      "field": "status",
+      "id": "tablet:13",
+      "known_at": 0,
+      "known_chapter": 3,
+      "known_story": "u",
+      "made_at": 1798700013,
+      "made_on": "tablet",
+      "number": 13,
+      "source": "ai",
+      "value": "alive"
+     },
+     {
+      "entity_id": "tablet:10",
+      "field": "status",
+      "id": "tablet:14",
+      "known_at": 0.5,
+      "known_chapter": 12,
+      "known_story": "u",
+      "made_at": 1798700014,
+      "made_on": "tablet",
+      "number": 14,
+      "source": "reader",
+      "value": "dead"
+     },
+     {
+      "entity_id": "tablet:15",
+      "field": "kind",
+      "id": "tablet:17",
+      "known_at": 0,
+      "known_chapter": 5,
+      "known_story": "u",
+      "made_at": 1798700017,
+      "made_on": "tablet",
+      "number": 17,
+      "source": "ai",
+      "value": "person"
+     },
+     {
+      "entity_id": "tablet:21",
+      "field": "kind",
+      "id": "tablet:23",
+      "known_at": 0,
+      "known_chapter": 2,
+      "known_story": "u",
+      "made_at": 1798700023,
+      "made_on": "tablet",
+      "number": 23,
+      "source": "ai",
+      "value": "person"
+     },
+     {
+      "entity_id": "tablet:1",
+      "field": "occupation",
+      "id": "tablet:29",
+      "known_at": 0,
+      "known_chapter": 3,
+      "known_story": "u",
+      "made_at": 1798700029,
+      "made_on": "tablet",
+      "number": 29,
+      "source": "ai",
+      "value": "weaver"
+     },
+     {
+      "entity_id": "tablet:1",
+      "field": "occupation",
+      "id": "tablet:30",
+      "known_at": 0,
+      "known_chapter": 7,
+      "known_story": "u",
+      "made_at": 1798700030,
+      "made_on": "tablet",
+      "number": 30,
+      "source": "ai",
+      "value": "smith"
+     }
+    ],
+    "name": [
+     {
+      "entity_id": "tablet:1",
+      "id": "tablet:2",
+      "key": "hugo",
+      "kind": "main",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "u",
+      "made_at": 1798700002,
+      "made_on": "tablet",
+      "number": 2,
+      "source": "ai",
+      "text": "Hugo"
+     },
+     {
+      "entity_id": "tablet:10",
+      "id": "tablet:11",
+      "key": "clara",
+      "kind": "main",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "u",
+      "made_at": 1798700011,
+      "made_on": "tablet",
+      "number": 11,
+      "source": "ai",
+      "text": "Clara"
+     },
+     {
+      "entity_id": "tablet:15",
+      "id": "tablet:16",
+      "key": "tom",
+      "kind": "main",
+      "known_at": 0,
+      "known_chapter": 5,
+      "known_story": "u",
+      "made_at": 1798700016,
+      "made_on": "tablet",
+      "number": 16,
+      "source": "ai",
+      "text": "Tom"
+     },
+     {
+      "entity_id": "tablet:15",
+      "id": "tablet:18",
+      "key": "the heir",
+      "kind": "alias",
+      "known_at": 0,
+      "known_chapter": 12,
+      "known_story": "u",
+      "made_at": 1798700018,
+      "made_on": "tablet",
+      "number": 18,
+      "source": "ai",
+      "text": "the Heir"
+     },
+     {
+      "entity_id": "tablet:15",
+      "id": "tablet:20",
+      "key": "tom",
+      "kind": "main",
+      "known_at": 1,
+      "known_chapter": 3,
+      "known_story": "u",
+      "made_at": 1798700020,
+      "made_on": "tablet",
+      "number": 20,
+      "source": "ai",
+      "text": "Tom"
+     },
+     {
+      "entity_id": "tablet:21",
+      "id": "tablet:22",
+      "key": "nora",
+      "kind": "main",
+      "known_at": 0,
+      "known_chapter": 2,
+      "known_story": "u",
+      "made_at": 1798700022,
+      "made_on": "tablet",
+      "number": 22,
+      "source": "ai",
+      "text": "Nora"
+     },
+     {
+      "entity_id": "tablet:21",
+      "id": "tablet:24",
+      "key": "the nurse",
+      "kind": "alias",
+      "known_at": 0,
+      "known_chapter": 4,
+      "known_story": "u",
+      "made_at": 1798700024,
+      "made_on": "tablet",
+      "number": 24,
+      "source": "ai",
+      "text": "the Nurse"
+     },
+     {
+      "entity_id": "tablet:21",
+      "id": "tablet:27",
+      "key": "nora",
+      "kind": "main",
+      "known_at": 1,
+      "known_chapter": 8,
+      "known_story": "u",
+      "made_at": 1798700027,
+      "made_on": "tablet",
+      "number": 27,
+      "source": "ai",
+      "text": "Nora"
+     },
+     {
+      "entity_id": "tablet:21",
+      "id": "tablet:28",
+      "key": "the nurse",
+      "kind": "alias",
+      "known_at": 1,
+      "known_chapter": 8,
+      "known_story": "u",
+      "made_at": 1798700028,
+      "made_on": "tablet",
+      "number": 28,
+      "source": "ai",
+      "text": "the Nurse"
+     }
+    ],
+    "replaces": [
+     {"id": "tablet:8", "made_at": 1798700008, "made_on": "tablet", "new_id": "tablet:7", "number": 8, "old_id": "tablet:5"},
+     {"id": "tablet:9", "made_at": 1798700009, "made_on": "tablet", "new_id": "tablet:7", "number": 9, "old_id": "tablet:6"}
+    ],
+    "story": [{"book_id": "book-u", "id": "u", "number": 1}]
+   },
+   "why": "What the rows of an edit look like, and what they show at each chapter: see docs/sync-both-ways.md, section 4."
+  },
+  {
+   "entities": {"Clara": "tablet:4", "Hugo": "tablet:1", "Tom": "tablet:7"},
+   "name": "emptied on one side",
+   "questions": [
+    {"answer": [{"emptied": "tablet:13", "entity": "Hugo", "field": "occupation", "rows": ["site:1"]}], "ask": "conflicts", "at": {"at": 0, "chapter": 9, "story": "y"}, "ordered": false},
+    {"answer": "dyer", "ask": "fact", "at": {"at": 0, "chapter": 9, "story": "y"}, "by_hand": true, "entity": "tablet:1", "field": "occupation", "row": "site:1"},
+    {"answer_is_nothing": true, "ask": "fact", "at": {"at": 0, "chapter": 5, "story": "y"}, "by_hand": true, "entity": "tablet:7", "field": "occupation"}
+   ],
+   "rows": {
+    "book": [{"id": "book-y", "title": "y"}],
+    "decision": [
+     {"id": "tablet:13", "kind": "withdrawn", "known_at": 0, "known_chapter": 2, "known_story": "y", "made_at": 1798700018, "made_on": "tablet", "number": 13, "other": "reader", "subject": "tablet:10"},
+     {"id": "tablet:14", "kind": "withdrawn", "known_at": 0, "known_chapter": 2, "known_story": "y", "made_at": 1798700019, "made_on": "tablet", "number": 14, "subject": "tablet:11"},
+     {"id": "tablet:15", "kind": "withdrawn", "known_at": 0, "known_chapter": 2, "known_story": "y", "made_at": 1798700020, "made_on": "tablet", "number": 15, "other": "reader", "subject": "tablet:12"}
+    ],
+    "entity": [
+     {"id": "tablet:1", "made_at": 1798700001, "made_on": "tablet", "number": 1, "scope_id": "y", "scope_kind": "story"},
+     {"id": "tablet:4", "made_at": 1798700004, "made_on": "tablet", "number": 4, "scope_id": "y", "scope_kind": "story"},
+     {"id": "tablet:7", "made_at": 1798700007, "made_on": "tablet", "number": 7, "scope_id": "y", "scope_kind": "story"}
+    ],
+    "fact": [
+     {
+      "entity_id": "tablet:1",
+      "field": "kind",
+      "id": "tablet:3",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "y",
+      "made_at": 1798700003,
+      "made_on": "tablet",
+      "number": 3,
+      "source": "ai",
+      "value": "person"
+     },
+     {
+      "entity_id": "tablet:4",
+      "field": "kind",
+      "id": "tablet:6",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "y",
+      "made_at": 1798700006,
+      "made_on": "tablet",
+      "number": 6,
+      "source": "ai",
+      "value": "person"
+     },
+     {
+      "entity_id": "tablet:7",
+      "field": "kind",
+      "id": "tablet:9",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "y",
+      "made_at": 1798700009,
+      "made_on": "tablet",
+      "number": 9,
+      "source": "ai",
+      "value": "person"
+     },
+     {
+      "entity_id": "tablet:1",
+      "field": "occupation",
+      "id": "tablet:10",
+      "known_at": 0,
+      "known_chapter": 2,
+      "known_story": "y",
+      "made_at": 1798700010,
+      "made_on": "tablet",
+      "number": 10,
+      "source": "ai",
+      "value": "weaver"
+     },
+     {
+      "entity_id": "tablet:4",
+      "field": "occupation",
+      "id": "tablet:11",
+      "known_at": 0,
+      "known_chapter": 2,
+      "known_story": "y",
+      "made_at": 1798700011,
+      "made_on": "tablet",
+      "number": 11,
+      "source": "ai",
+      "value": "nurse"
+     },
+     {
+      "entity_id": "tablet:7",
+      "field": "occupation",
+      "id": "tablet:12",
+      "known_at": 0,
+      "known_chapter": 2,
+      "known_story": "y",
+      "made_at": 1798700012,
+      "made_on": "tablet",
+      "number": 12,
+      "source": "ai",
+      "value": "smith"
+     },
+     {
+      "entity_id": "tablet:1",
+      "field": "occupation",
+      "id": "site:1",
+      "known_at": 0,
+      "known_chapter": 2,
+      "known_story": "y",
+      "made_at": 1798700013,
+      "made_on": "site",
+      "number": 1,
+      "source": "reader",
+      "value": "dyer"
+     },
+     {
+      "entity_id": "tablet:4",
+      "field": "occupation",
+      "id": "site:3",
+      "known_at": 0,
+      "known_chapter": 2,
+      "known_story": "y",
+      "made_at": 1798700015,
+      "made_on": "site",
+      "number": 3,
+      "source": "reader",
+      "value": "surgeon"
+     },
+     {
+      "entity_id": "tablet:7",
+      "field": "occupation",
+      "id": "site:5",
+      "known_at": 0,
+      "known_chapter": 9,
+      "known_story": "y",
+      "made_at": 1798700017,
+      "made_on": "site",
+      "number": 5,
+      "source": "reader",
+      "value": "baker"
+     }
+    ],
+    "name": [
+     {
+      "entity_id": "tablet:1",
+      "id": "tablet:2",
+      "key": "hugo",
+      "kind": "main",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "y",
+      "made_at": 1798700002,
+      "made_on": "tablet",
+      "number": 2,
+      "source": "ai",
+      "text": "Hugo"
+     },
+     {
+      "entity_id": "tablet:4",
+      "id": "tablet:5",
+      "key": "clara",
+      "kind": "main",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "y",
+      "made_at": 1798700005,
+      "made_on": "tablet",
+      "number": 5,
+      "source": "ai",
+      "text": "Clara"
+     },
+     {
+      "entity_id": "tablet:7",
+      "id": "tablet:8",
+      "key": "tom",
+      "kind": "main",
+      "known_at": 0,
+      "known_chapter": 1,
+      "known_story": "y",
+      "made_at": 1798700008,
+      "made_on": "tablet",
+      "number": 8,
+      "source": "ai",
+      "text": "Tom"
+     }
+    ],
+    "replaces": [
+     {"id": "site:2", "made_at": 1798700014, "made_on": "site", "new_id": "site:1", "number": 2, "old_id": "tablet:10"},
+     {"id": "site:4", "made_at": 1798700016, "made_on": "site", "new_id": "site:3", "number": 4, "old_id": "tablet:11"}
+    ],
+    "story": [{"book_id": "book-y", "id": "y", "number": 1}]
+   },
+   "why": "A value taken away by the reader, changed on another device that did not know. Said by \"reader\" in the column other of the decision."
+  },
+  {
    "entities": {"Duke": "tablet:4", "Hugo": "tablet:1"},
    "name": "a conflict settled",
    "questions": [
@@ -10232,7 +10826,7 @@
  ],
  "format": "xray-model-cases",
  "model_version": 2,
- "questions": 300,
+ "questions": 316,
  "rules": {
   "fixed_fields": ["kind", "sex", "gender", "birth_date", "birth_place", "death_date", "death_place", "latitude", "longitude"],
   "kinds": ["person", "place", "group", "term"],
@@ -10248,5 +10842,5 @@
   "sources": ["ai", "import", "verified", "reader"],
   "version": 1
  },
- "version": 4
+ "version": 7
 }

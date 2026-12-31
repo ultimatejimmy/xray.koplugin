@@ -6,8 +6,8 @@
 |---|---|
 | Made by | `luajit tools/make_model_cases.lua`, from the code of the plugin |
 | Kept true by | `spec/xray_model_cases_spec.lua`: it fails when the plugin no longer says what the file says |
-| Answers written by hand | 118 of 300 (`by_hand`). The plugin must agree with them before the file is written |
-| Tried by a third program | [`check_cases.py`](model-trial/check_cases.py), written from this page: the same 300 answers |
+| Answers written by hand | 133 of 316 (`by_hand`). The plugin must agree with them before the file is written |
+| Tried by a third program | [`check_cases.py`](model-trial/check_cases.py), written from this page: the same 316 answers |
 
 Everybody in it is invented. It may be published.
 
@@ -62,7 +62,7 @@ Everybody in it is invented. It may be published.
 
 **Known.** An entity is known when one of its names is in reach, and it was not deleted (`decision` of kind `deleted`).
 
-**Main name:** among the main names, the best source, then the latest. `refused` names are taken out. Names are compared without the space, tab and line breaks at their ends, and in small letters, in any script:
+**Main name:** among the main names, the best source, then the latest. `refused` names are taken out. So are those a `decision` of kind `name_hidden` names in `other`: hidden from the tree and the website, while the book may still say them. Never the main name. Names are compared without the space, tab and line breaks at their ends, and in small letters, in any script:
 
 - A no-break space at the end is kept: `trim()` in JavaScript would drop it.
 - Each letter by itself, from the Unicode table. `toLowerCase()` agrees, but for two: `İ` gives `i`, and `Σ` always gives `σ`, also at the end of a word.
@@ -91,6 +91,8 @@ The latest place: the open story after the earlier volumes, these after other st
 And they started from the same row: their chains of `replaces`, followed back to the first rows, meet. If neither replaces anything, they are a conflict too, except for `tie` and `word`: two people may have two ties.
 
 A deletion holds in `other` what its device had of the others, `device:number` with spaces between. A row of the reader about that entity with a greater number was not seen: a conflict too.
+
+A `withdrawn` decision with `reader` in `other` was asked by the reader, who emptied the field. If another device had put something else in the place of that value (their chains meet), it is a conflict: `emptied` is the decision, `rows` what stands.
 
 ## Not in the file yet
 

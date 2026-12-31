@@ -122,6 +122,33 @@ describe("xray_tree", function()
         assert.are.equal("notary", again().people.I3.occupation)
     end)
 
+    it("hides a name taken out of the tree there only: in the book it still opens the sheet", function()
+        local Pins = require("xray_person_pins")
+        local data = Library.load("/books/one.epub")
+        for _, item in ipairs(data.characters) do if item.name == "Hugo" then item.aliases = { "the Bear", "my lord" } end end
+        Library.save("/books/one.epub", data)
+        local graph = first_graph()
+        graph.people.I1.aliases = { "the Bear", "my lord" }
+        Pins.setAliases(graph.people.I1, { "the Bear", "Hugh" }, { "the Bear", "my lord" })
+        graphs:save(SLUG, graph)
+        local function decisions() return Library.with(function(store) return #store:find("decision", { kind = "name_hidden" }) end) end
+        assert.are.equal(1, decisions())
+        graphs:save(SLUG, again())
+        assert.are.equal(1, decisions())
+        for one in pairs(Library.sessions) do Library.sessions[one] = nil end
+        for _, item in ipairs(Library.load("/books/one.epub").characters) do
+            if item.name == "Hugo" then assert.is_not_nil(table.concat(item.aliases, "|"):find("my lord", 1, true)) end
+        end
+        for _, name in ipairs(again().people.I1.aliases) do assert.are_not.equal("my lord", name) end
+        Library.with(function(store)
+            local view = require("xray_view").new(store, { story = store:find("story")[1].id, chapter = 9 })
+            local id = store:find("name", { text = "Hugo" })[1].entity_id
+            local names = table.concat(view:names(id), "|")
+            assert.is_nil(names:find("my lord", 1, true))
+            assert.is_not_nil(names:find("Hugh", 1, true))
+        end)
+    end)
+
     it("shows what was changed on the website, in the tree as well", function()
         graphs:save(SLUG, first_graph())
         local ids, number, story, rows = {}, 0, nil, nil

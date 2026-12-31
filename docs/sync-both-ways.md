@@ -57,18 +57,22 @@ The same for the server.
 
 All with `source` = `reader`. **A row that corrects another takes the place of the row it replaces**, or the mistake would come back when the reader looks at an earlier chapter. Only something new takes the place of the reader.
 
+**A role, a job, a description: the reader says which** (decided on 31 December). When the old value was first said in an earlier chapter, both programs ask: "Correct everywhere" or "From here on". The first is a correction: it `replaces` the rows that say the old value, at the place of the first. The second is something new: a row at the place of the reader, that replaces nothing. No answer: from here on, so that nothing is told too early. In the same chapter: a correction, without asking. Nobody is asked about a death (news), being alive after all, or what never changes (`fixed_fields`): corrections.
+
 | Edit | Rows |
 |---|---|
-| A field: job, place of birth, description… | A `fact`. It `replaces` the rows whose value the page showed for that field |
-| A field emptied | `decision` of kind `withdrawn` for every row of that field in reach |
+| A field: job, place of birth, description… | A `fact`. It `replaces` the rows whose value the page showed for that field, all of them when a later scan said it again, and takes the place of the first |
+| A field emptied | `decision` of kind `withdrawn` for every row of that field in reach, with `reader` in `other` |
 | Several values: phrases | A `fact` for each new one, `withdrawn` for each one that went |
 | Main name | A `name` of kind `main`. The old one stays as a name, unless the reader takes it out |
 | A name added, taken out | `name` of kind `alias`; of kind `refused`. Added again: the `refused` row is withdrawn first |
-| Sex | `sex` = `M` or `F`. The word is chosen when it is shown, in the language of the page |
-| Alive, dead | `status` = `alive` or `dead`, and `death_date`, `death_place` when known |
+| Sex | `sex` = `M` or `F`; the rows of `gender` are withdrawn, or the two could disagree. The word is chosen when it is shown, in the language of the page |
+| Dead | News of the story: `status` = `dead` at the place of the reader, replaces nothing. `death_date`, `death_place` when known |
+| Alive after all | A correction: `status` = `alive`, and the date and place of death withdrawn |
 | A new person | An `entity` of the series, its `name`, and `fact` `kind` = `person` |
 | A person deleted | `decision` of kind `deleted`, with what the device held in `other` |
-| First appearance | The names in reach are withdrawn, and written again at the new place |
+| First appearance, earlier | Only the first name is withdrawn and written again at the new place: a name learnt at chapter 12 stays there |
+| First appearance, later | The names before the new place are withdrawn and written again there |
 | An event of a life | `event` with the note `life`: title, summary, date, passage. The person as `who`, the place as `where` |
 | A parent, a spouse, a brother or sister | `link` of kind `parent` (`birth`), `union` (`marriage`), `kin` (`sibling`) |
 | Another tie | One `link` of kind `tie`, with both words |
@@ -93,16 +97,16 @@ Today the tablet's newer value wins and the website shows the refused one. The r
 
 For E, the comparison should therefore look at **every field shown**, not only at who is there.
 
-Still open: names taken out in the tree. As `refused` rows they would no longer open the sheet from the book either. The reader is asked.
+**Names taken out in the tree. Decided by the reader on 31 December:** they go from the tree and the website, and still open the sheet when touched in the book. So they are not `refused`: a `decision` of kind `name_hidden`, with the person in `subject` and the name in `other`, at the first name of the person. Taken back by `withdrawn`. A name taken out on the website stays `refused`, as today: there it goes from the book too.
 
 ## 7. Where it stands, 31 December
 
 | | Plugin | Website |
 |---|---|---|
 | Rows in both directions | Done, on the tablet | Done, not deployed |
-| Both real programs, on copies | 17,878 rows, the same on both sides, an old copy put back on the tablet | |
+| Both real programs, on copies | 22 kinds of edits: each shows in the tree of the tablet, nothing else changes. Breaks, lost answers, an old copy put back on either side, 22 rounds of random changes: 18,757 rows, and the same view on both sides | |
 | Conflicts | Done, with cases | Done |
-| Edits as rows | Every kind reaches the sheet and the tree | Being written |
-| The place of a correction made on the tablet | **To do before E** | |
+| Edits as rows | Every kind reaches the sheet and the tree | Done, no page uses them yet |
+| The place of a correction | Done, the reader is asked | To do with E |
 
 Nothing changes for the reader until E.

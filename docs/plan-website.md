@@ -32,7 +32,7 @@
 | **A** (done, 31 December) | **The links in the library first** (steps 10 and 11 of the plugin). Sending half of the data by rows and the other half by files would give two masters | The tree of the website and of the tablet are worked out from the same rows |
 | **B** | The rules once, for both: `model_rules.json`, and a file of cases with the expected answers | The view in JavaScript gives the same answers as the one in Lua, on the same cases |
 | **C** | The server stores rows, beside its present files. **The tablet sends them, as a full copy beside the package; the server never makes any** | Both ways of making a page give the same page, for every chapter |
-| **D** | Sync by numbers, in both directions: [sync-both-ways.md](sync-both-ways.md). Edits go on by the old list until E | The two real programs, on copies: lost answers, breaks, old copies put back |
+| **D** (done, 31 December) | Sync by numbers, in both directions: [sync-both-ways.md](sync-both-ways.md). Edits go on by the old list until E | The two real programs, on copies: lost answers, breaks, old copies put back |
 | **E** | The page reads the new form. Edits become rows | An edit made while the tablet is off arrives, once |
 | **F** | The old addresses, files and `ged-patch.js` go. `.ged` becomes an export and an import | |
 
@@ -42,7 +42,7 @@
 
 | | Plugin | Website |
 |---|---|---|
-| **B** | **Done:** [model-cases.json](model-cases.json), 300 questions with their answers, and [how to use it](model-cases.md) | The view and the tree in JavaScript, tried on that file. It keeps a copy of the file and of the rules, with a test that compares the copies when both folders are there |
+| **B** | **Done:** [model-cases.json](model-cases.json), 316 questions with their answers, and [how to use it](model-cases.md) | The view and the tree in JavaScript, tried on that file. It keeps a copy of the file and of the rules, with a test that compares the copies when both folders are there |
 | **C** | Goes on sending the full package, and adds a full copy of its rows | The tables of `xray_store_schema.lua`, filled with these rows |
 | **D** | Sends rows by number, and takes those of the website | The address that receives and gives them |
 | **E, F** | Draws its own tree at the place of the reader (`Tree.at`), not from one picture for all volumes. Stops making `.ged` and `.xray.json`. **Then only does it stop reading the earlier volumes for the website** | The page on the new form |
@@ -53,6 +53,12 @@
 - Compared by the website, 100 chapters: the same people, parents, couples, siblings, ties and places at the place reached.
 - Found by that comparison: 12 sheets of earlier volumes with an entity of their own, where the graph showed one person. Their rows now go to that person whenever the tree is made (`Tree.joinSheets`).
 - For step E: a chapter may have several events, and a part with the note `journey` is a journey.
+
+### Step D, 31 December
+
+- Deployed. The real tablet and the real site exchange rows in both directions: 17,884 rows, every table the same.
+- Edits go on by the old list until E, as planned.
+- Before E: compare every field shown, not only who is there.
 
 ### Until then
 

@@ -246,6 +246,10 @@ function View:names(id)
     if self:_gone()[id] then return {} end
     local rows, refused, seen, out, main = self:_grouped("name")[id] or {}, {}, {}, {}, nil
     for _, row in ipairs(rows) do if row.kind == "refused" then refused[folded(row.text)] = true end end
+    -- Not in the list, but the book may still say it: the sheet opens under that name. Never the main one.
+    for _, row in ipairs(self:rows("decision")) do
+        if row.kind == "name_hidden" and row.other and self:one(row.subject) == id then refused[folded(row.other)] = true end
+    end
     local leaves = self:_same().leaves
     for _, row in ipairs(rows) do
         if row.kind == "main" then
@@ -484,6 +488,23 @@ function View:conflicts()
             for _, column in ipairs(LINK_SAYS) do if x[column] ~= y[column] then return true end end
             return false
         end, kind == "tie" or kind == "word")
+    end
+    -- Emptied on one side, changed on the other: the reader took a value away, and another device had put
+    -- something else in its place
+    for _, decision in ipairs(self:rows("decision")) do
+        local gone = decision.kind == "withdrawn" and decision.other == "reader" and self.store:find("fact", { id = decision.subject })[1]
+        if gone then
+            local roots, any = roots_of(gone.id)
+            if not any then roots = { [gone.id] = true } end
+            local ids = {}
+            for _, row in ipairs(self:rows("fact")) do
+                if row.source == "reader" and row.field == gone.field and row.made_on ~= decision.made_on and self:_owner(row, "entity_id") == self:_owner(gone, "entity_id") then
+                    for id in pairs((roots_of(row.id))) do if roots[id] then ids[#ids + 1] = row.id break end end
+                end
+            end
+            table.sort(ids)
+            if #ids > 0 then found[#found + 1] = { entity = self:_owner(gone, "entity_id"), field = gone.field, emptied = decision.id, rows = ids } end
+        end
     end
     -- Deleted on one side, changed on the other: the deletion says what its device held then
     for _, decision in ipairs(self:rows("decision")) do

@@ -244,8 +244,8 @@ function SeriesGraph:make(slug)
 end
 
 -- The way pictures are made. When it changes, those already there are made again, once.
--- 2, 3: the sheets of other volumes go to their person (Tree.joinSheets)
-local PICTURE = "3"
+-- 2, 3: the sheets of other volumes go to their person (Tree.joinSheets). 4: corrections become rows
+local PICTURE = "4"
 
 function SeriesGraph:load(slug)
     local path = self:getGraphPath(slug)

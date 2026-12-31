@@ -386,7 +386,8 @@ function M.placeRecord(location)
     if not M.alreadyResolved(location) then return nil end
     return {
         name = location.name,
-        aliases = location.aliases,
+        -- Left out when there is none: an empty Lua table is written {} in JSON, and the page expects a list
+        aliases = type(location.aliases) == "table" and #location.aliases > 0 and location.aliases or nil,
         description = location.description,
         lat = tonumber(location.lat),
         lon = tonumber(location.lon),
@@ -453,6 +454,8 @@ function M:collectCompanionPlaces(ctx)
         if not record then return end
         local book = tonumber(location.source_book) or tonumber(volume) or current_book
         if book > current_book then return end
+        -- The entries of an earlier volume no longer say it themselves
+        if book < current_book then record.source_book = record.source_book or book end
         -- A prefetched later chapter must not put its places on the companion map yet.
         if book == current_book and type(location.visible_from) == "table" then
             if not gate_reached(ctx, location.visible_from) then return end

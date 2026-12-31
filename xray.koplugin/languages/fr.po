@@ -4455,3 +4455,12 @@ msgstr "Rien n’a été changé : cette fusion n’a pas pu être annulée."
 
 msgid "merge_warn_undo"
 msgstr "La fusion peut être annulée plus tard : Maintenance, Fiches fusionnées."
+
+msgid "edit_since_question"
+msgstr "L’ancien texte date d’un chapitre précédent. Était-ce une erreur, ou est-ce nouveau dans l’histoire ?"
+
+msgid "edit_since_start"
+msgstr "Corriger partout"
+
+msgid "edit_since_here"
+msgstr "À partir d’ici"

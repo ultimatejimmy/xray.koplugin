@@ -671,6 +671,114 @@ function M:getCurrentPosition()
     return currentPosition(self)
 end
 
+-- Fields where only the reader knows whether an old value was a mistake or something changed in the story
+local MAY_CHANGE = { role = true, occupation = true, description = true }
+
+local function gateOf(record)
+    if type(record) ~= "table" or not tonumber(record.chapter_index) then return nil end
+    local gate = {}
+    for _, key in ipairs({ "chapter_index", "chapter_pct", "page_hint", "ch_start_page", "ch_end_page" }) do gate[key] = record[key] end
+    gate.page_hint = gate.page_hint or record.page
+    return gate
+end
+
+-- From where the value the reader sees was first said. Nil when nobody knows, or in another volume.
+function M:valueOrigin(item, field)
+    if item.source == "series_prior" then return nil end
+    local position = currentPosition(self)
+    local edit = self:getUserEdit(item, field, position.chapter_index, position.page_hint)
+    if edit then return gateOf(edit.since and edit.since[field] or edit) end
+    if field == "role" or field == "status" or field == "description" then
+        local first, value
+        for _, state in ipairs(item.states or {}) do
+            local said = state[field]
+            if said and said ~= "" and not self:isPositionAfter(state, position) then
+                if said ~= value then first, value = state, said end
+            end
+        end
+        if first then return gateOf(first) end
+        if item.history and #item.history > 0 then return nil end
+    else
+        local learnt = type(item.rich_from) == "table" and item.rich_from[field]
+        if learnt then return gateOf(learnt) end
+    end
+    return gateOf(item.visible_from)
+end
+
+-- The edit just typed corrects a mistake: it holds from where the old value was first said.
+function M:correctEverywhere(entity, field, origin)
+    local category, index = self:findEntityLocation(entity)
+    local item = category and self[category][index]
+    if not item or not origin then return false end
+    local position, record = currentPosition(self), nil
+    for _, edit in ipairs(item.user_edits or {}) do
+        if edit.fields and edit.fields[field] ~= nil and not self:isPositionAfter(edit, position) and (not record or self:isPositionAfter(edit, record)) then record = edit end
+    end
+    if not record or not self:isPositionAfter(record, origin) then return false end
+    record.since = record.since or {}
+    record.since[field] = origin
+    -- Kept for a reset: the library no longer shows what was corrected
+    item.corrected = item.corrected or {}
+    if field == "occupation" then
+        if item[field] then table.insert(item.corrected, { field = field, value = item[field], gate = origin }) end
+    else
+        for _, state in ipairs(item.states or {}) do
+            if state[field] and state[field] ~= "" and not self:isPositionAfter(origin, state) and not self:isPositionAfter(state, position) then
+                table.insert(item.corrected, { field = field, value = state[field], evidence = field == "description" and state.evidence or nil, gate = gateOf(state) })
+            end
+        end
+    end
+    if #item.corrected == 0 then item.corrected = nil end
+    self:afterEntriesChanged(category, true)
+    return true
+end
+
+--[[
+    Saves what the reader typed. A mistake is corrected from where it began; what is new in the story holds from
+    here on, or it would tell too early. Dying is news, being alive after all is a correction. For a role, a job
+    or a description only the reader knows: asked when the old value comes from an earlier chapter. Until the
+    answer, and without one, it holds from here.
+]]
+function M:saveFieldEdit(entity, field, value)
+    local category, index = self:findEntityLocation(entity)
+    local item = category and self[category][index]
+    if not item then return false end
+    local had = self:getFieldValue(item, field) ~= ""
+    local origin = had and (MAY_CHANGE[field] or field == "status") and self:valueOrigin(item, field) or nil
+    if not self:applyFieldEdit(entity, field, value) then return false end
+    if not origin then return true end
+    if field == "status" then
+        if xray_utils.statusKey(value) == "alive" then self:correctEverywhere(item, field, origin) end
+        return true
+    end
+    local here = currentPosition(self)
+    if origin.chapter_index >= here.chapter_index then
+        self:correctEverywhere(item, field, origin)
+        return true
+    end
+    local dialog
+    dialog = require("ui/widget/buttondialog"):new{
+        modal = true,
+        title = (self.loc:t("edit_since_question") or "The old text comes from an earlier chapter. Was it a mistake, or is this new in the story?"),
+        buttons = {
+            { {
+                text = self.loc:t("edit_since_start") or "Correct everywhere",
+                callback = function()
+                    UIManager:close(dialog)
+                    self:correctEverywhere(item, field, origin)
+                end,
+            } },
+            { {
+                text = self.loc:t("edit_since_here") or "From here on",
+                callback = function() UIManager:close(dialog) end,
+            } },
+        },
+    }
+    -- The page of the fields opens again right after a save: the question comes above it
+    if UIManager.nextTick then UIManager:nextTick(function() UIManager:show(dialog) end) else UIManager:show(dialog) end
+    return true
+end
+
 -- Remove every edit and bring back the AI data they hid
 function M:resetEntityEdits(entity)
     ensureBookData(self)
@@ -684,6 +792,24 @@ function M:resetEntityEdits(entity)
 
     if self.cancelEntityRebuild then self:cancelEntityRebuild() end
     item.pending_rebuild = nil
+    -- What a correction from the start had taken away
+    for _, one in ipairs(item.corrected or {}) do
+        if one.field == "occupation" then item.occupation = item.occupation or one.value
+        elseif one.gate then
+            local found
+            for _, state in ipairs(item.states or {}) do
+                if state.chapter_index == one.gate.chapter_index and math.abs((state.chapter_pct or 0) - (one.gate.chapter_pct or 0)) < 0.001 then found = state end
+            end
+            if not found then
+                found = gateOf(one.gate)
+                item.states = item.states or {}
+                table.insert(item.states, found)
+            end
+            found[one.field], found.evidence = one.value, found.evidence or one.evidence
+        end
+    end
+    if item.corrected and item.states then table.sort(item.states, function(a, b) return self:isPositionAfter(b, a) end) end
+    item.corrected = nil
     for _, key in ipairs({ "states", "history" }) do
         -- Drop what a rebuild wrote, then bring the original AI records back
         if item[key] then
@@ -839,7 +965,7 @@ function M:showFieldEditor(entity, field, on_done)
             get_current_func = function() return current and current.value end,
             save_func = function(chosen)
                 close()
-                if not current or chosen ~= current.value then self:applyFieldEdit(entity, field, chosen) end
+                if not current or chosen ~= current.value then self:saveFieldEdit(entity, field, chosen) end
                 if on_done then on_done() end
                 return true
             end,
@@ -851,7 +977,7 @@ function M:showFieldEditor(entity, field, on_done)
         title = field == "quotes" and (self.loc:t("edit_quotes_title") or "Quotes (one per line)") or title,
         input = value,
         long = LONG_FIELDS[field],
-        on_save = function(value) self:applyFieldEdit(entity, field, value) end,
+        on_save = function(value) self:saveFieldEdit(entity, field, value) end,
         on_done = on_done,
     })
 end

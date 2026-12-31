@@ -177,7 +177,7 @@ local ANSWERS = {
     conflicts = function(view)
         local out = {}
         for i, one in ipairs(view:conflicts()) do
-            out[i] = { entity = view:nameOf(one.entity) or one.entity, other = one.other and view:nameOf(one.other), field = one.field, link = one.link, deleted = one.deleted, rows = sorted(one.rows) }
+            out[i] = { entity = view:nameOf(one.entity) or one.entity, other = one.other and view:nameOf(one.other), field = one.field, link = one.link, deleted = one.deleted, emptied = one.emptied, rows = sorted(one.rows) }
         end
         table.sort(out, function(a, b) return encode(a, "") < encode(b, "") end)
         return list(out)
@@ -302,6 +302,12 @@ function M.make()
         c:entity("Old name", { "n", 1 }) c:name("Old name", { "n", 1 }, "My name", { kind = "main", source = "reader" }) c:name("Old name", { "n", 9 }, "Later name", { kind = "main" })
         c:entity("Œdipe", { "n", 1 }) c:name("Œdipe", { "n", 1 }, "œDIPE") c:name("Œdipe", { "n", 1 }, " \tŒDIPE ") c:name("Œdipe", { "n", 1 }, "Œdipe\194\160")
         c:ask({ "n", 1 }, "names", { entity = "Œdipe" }, { "Œdipe", "Œdipe\194\160" })
+        -- Taken out of the lists by the reader, for the tree and the website. The book may still say it. Never the main name
+        c:entity("Rosa", { "n", 1 }) c:name("Rosa", { "n", 2 }, "Madam") c:name("Rosa", { "n", 3 }, "Rosie") c:name("Rosa", { "n", 3 }, "Rose")
+        c:add("decision", { "n", 1 }, { kind = "name_hidden", subject = c.labels.Rosa, other = "madam" })
+        c:add("decision", { "n", 1 }, { kind = "name_hidden", subject = c.labels.Rosa, other = "Rosa" })
+        c:withdraw(c:add("decision", { "n", 1 }, { kind = "name_hidden", subject = c.labels.Rosa, other = "Rose" }), { "n", 1 })
+        c:ask({ "n", 9 }, "names", { entity = "Rosa" }, { "Rosa", "Rosie", "Rose" })
         c:ask({ "n", 0 }, "known", { entity = "Hugo" }, false)
         c:ask({ "n", 1 }, "names", { entity = "Hugo" }, { "Hugo", "the Bear" })
         c:ask({ "n", 5, 0.4 }, "names", { entity = "Hugo" }, { "Hugo", "the Bear" })
@@ -619,6 +625,59 @@ function M.make()
         c:ask({ "k", 9 }, "main_name", { entity = "Page" }, "nothing")
     end)
 
+    case("after an edit", "What the rows of an edit look like, and what they show at each chapter: see docs/sync-both-ways.md, section 4.", function(c)
+        c:book("u")
+        local reader = { source = "reader" }
+        -- A mistake said twice: one correction, from where it was first said
+        c:entity("Hugo", { "u", 1 })
+        c:fact("Hugo", { "u", 2 }, "role", "squire")
+        local six, nine = c:fact("Hugo", { "u", 6 }, "role", "kinght"), c:fact("Hugo", { "u", 9 }, "role", "kinght")
+        c:fact("Hugo", { "u", 6 }, "role", "knight", reader, { six, nine })
+        for _, one in ipairs({ { 5, "squire" }, { 6, "knight" }, { 9, "knight" }, { 16, "knight" } }) do c:ask({ "u", one[1] }, "fact", { entity = "Hugo", field = "role" }, one[2]) end
+        -- Dying is news, not a correction
+        c:entity("Clara", { "u", 1 })
+        c:fact("Clara", { "u", 3 }, "status", "alive") c:fact("Clara", { "u", 12, 0.5 }, "status", "dead", reader)
+        c:ask({ "u", 12 }, "fact", { entity = "Clara", field = "status" }, "alive")
+        c:ask({ "u", 12, 0.5 }, "fact", { entity = "Clara", field = "status" }, "dead")
+        -- First met earlier: only the first name moves
+        local tom = c:entity("Tom", { "u", 5 })
+        c:name("Tom", { "u", 12 }, "the Heir")
+        local first = c.store:find("name", { entity_id = tom, kind = "main" })[1].id
+        c:withdraw(first, { "u", 16 })
+        c:name("Tom", { "u", 3, 1 }, "Tom", { kind = "main" })
+        c:ask({ "u", 3 }, "known", { entity = "Tom" }, false)
+        c:ask({ "u", 4 }, "names", { entity = "Tom" }, { "Tom" })
+        c:ask({ "u", 12 }, "names", { entity = "Tom" }, { "Tom", "the Heir" })
+        -- First met later: the names before that place move to it
+        local nora = c:entity("Nora", { "u", 2 })
+        local alias = c:name("Nora", { "u", 4 }, "the Nurse")
+        c:withdraw(c.store:find("name", { entity_id = nora, kind = "main" })[1].id, { "u", 16 }) c:withdraw(alias, { "u", 16 })
+        c:name("Nora", { "u", 8, 1 }, "Nora", { kind = "main" }) c:name("Nora", { "u", 8, 1 }, "the Nurse")
+        c:ask({ "u", 8 }, "known", { entity = "Nora" }, false)
+        c:ask({ "u", 8, 1 }, "names", { entity = "Nora" }, { "Nora", "the Nurse" })
+        -- Emptied: every value goes, or the one before would come back
+        local one, two = c:fact("Hugo", { "u", 3 }, "occupation", "weaver"), c:fact("Hugo", { "u", 7 }, "occupation", "smith")
+        c:withdraw(one, { "u", 16 }) c:withdraw(two, { "u", 16 })
+        c:ask({ "u", 16 }, "fact", { entity = "Hugo", field = "occupation" }, "nothing")
+    end)
+
+    case("emptied on one side", "A value taken away by the reader, changed on another device that did not know. Said by \"reader\" in the column other of the decision.", function(c)
+        c:book("y")
+        for _, label in ipairs({ "Hugo", "Clara", "Tom" }) do c:entity(label, { "y", 1 }) end
+        local job, hers, his = c:fact("Hugo", { "y", 2 }, "occupation", "weaver"), c:fact("Clara", { "y", 2 }, "occupation", "nurse"), c:fact("Tom", { "y", 2 }, "occupation", "smith")
+        c:on("site")
+        c:fact("Hugo", { "y", 2 }, "occupation", "dyer", { source = "reader" }, { job })
+        c:fact("Clara", { "y", 2 }, "occupation", "surgeon", { source = "reader" }, { hers })
+        c:fact("Tom", { "y", 9 }, "occupation", "baker", { source = "reader" }) -- something new, not a change of that value
+        c:on("tablet")
+        c:add("decision", { "y", 2 }, { kind = "withdrawn", subject = job, other = "reader" })
+        c:withdraw(hers, { "y", 2 }) -- by the program: a scan no longer says it
+        c:add("decision", { "y", 2 }, { kind = "withdrawn", subject = his, other = "reader" })
+        c:ask({ "y", 9 }, "conflicts", {})
+        c:ask({ "y", 9 }, "fact", { entity = "Hugo", field = "occupation" }, "dyer")
+        c:ask({ "y", 5 }, "fact", { entity = "Tom", field = "occupation" }, "nothing")
+    end)
+
     case("a conflict settled", "The choice replaces both rows, and travels like any other. Two merges in opposite directions are no conflict: one group.", function(c)
         c:book("q")
         c:entity("Hugo", { "q", 1 }) c:entity("Duke", { "q", 1 })
@@ -666,7 +725,7 @@ function M.make()
 
     local count, by_hand = 0, 0
     for _, one in ipairs(cases) do for _, q in ipairs(one.questions) do count = count + 1 if q.by_hand then by_hand = by_hand + 1 end end end
-    return { format = "xray-model-cases", version = 4, model_version = Schema.VERSION, rules = Rules.data, cases = list(cases), questions = count, answers_written_by_hand = by_hand }
+    return { format = "xray-model-cases", version = 7, model_version = Schema.VERSION, rules = Rules.data, cases = list(cases), questions = count, answers_written_by_hand = by_hand }
 end
 
 -- "list" marks are for the encoder only

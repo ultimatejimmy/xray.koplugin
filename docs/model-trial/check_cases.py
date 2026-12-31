@@ -65,7 +65,7 @@ class View:
     def names(self, e):
         e = self.one(e)
         if e in self.gone: return []
-        rows = [n for n in self.rows("name") if self.owner(n) == e]; refused = {fold(n["text"]) for n in rows if n["kind"] == "refused"}
+        rows = [n for n in self.rows("name") if self.owner(n) == e]; refused = {fold(n["text"]) for n in rows if n["kind"] == "refused"} | {fold(d["other"]) for d in self.rows("decision") if d["kind"] == "name_hidden" and self.one(d["subject"]) == e}
         mains = [n for n in rows if n["kind"] == "main"]; main = None
         for n in mains:
             if main is None or (n["entity_id"] in self.leaves, 0) < (main["entity_id"] in self.leaves, 0) or ((n["entity_id"] in self.leaves) == (main["entity_id"] in self.leaves) and RANK[n["source"]] >= RANK[main["source"]]): main = n
@@ -142,6 +142,13 @@ def conflicts(v):
     for key, (differ, linked, rows) in groups.items():
         ids = sorted(a["id"] for a in rows if any(differ(a, b) and apart(a, b, linked) for b in rows if b is not a))
         if ids: out.append({**json.loads(key), "rows": ids})
+    facts = {f["id"]: f for f in v.r.get("fact", [])}
+    for d in v.rows("decision"):
+        gone = d["kind"] == "withdrawn" and d.get("other") == "reader" and facts.get(d["subject"])
+        if not gone: continue
+        first = roots(gone["id"]) or {gone["id"]}
+        ids = sorted(f["id"] for f in v.rows("fact") if f["source"] == "reader" and f["field"] == gone["field"] and f["made_on"] != d["made_on"] and v.owner(f) == v.owner(gone) and roots(f["id"]) & first)
+        if ids: out.append({"entity": v.owner(gone), "field": gone["field"], "emptied": d["id"], "rows": ids})
     for d in v.rows("decision"):
         if d["kind"] != "deleted": continue
         held = {k: int(n) for k, n in (x.rsplit(":", 1) for x in d.get("other", "").split())}

@@ -152,7 +152,7 @@ local function lower(text) return utils:utf8Lower(text) end
 function Export:sheet(id, list)
     local facts, names = self.facts[id] or {}, self.names[id] or {}
     local aside = self.aside[id] and self.aside[id][list] or {}
-    local item = { entity_id = id, graph_id = aside.graph_id, id = aside.id, name_backup = aside.name_backup, ai_hidden = aside.ai_hidden }
+    local item = { entity_id = id, graph_id = aside.graph_id, id = aside.id, name_backup = aside.name_backup, ai_hidden = aside.ai_hidden, corrected = aside.corrected }
     local historical = list == "historical_figures"
     local text_field = historical and "biography" or "description"
 
@@ -265,8 +265,25 @@ function Export:sheet(id, list)
     end
 
     local role, status, text
+    -- What was said before a correction is not said again after it: it would win over the correction
+    local corrected = {}
+    for _, edit in ipairs(edits) do
+        for field in pairs(edit.fields) do
+            field = (field == "description" or field == "definition" or field == "biography") and text_field or field
+            corrected[field] = corrected[field] or {}
+            table.insert(corrected[field], edit.row)
+        end
+    end
+    local said = {}
+    local function kept(field, old, one)
+        if one[field] then said[field] = one.row return one[field] end
+        for _, row in ipairs(old and corrected[field] or {}) do
+            if later(one.row, row) and not later(said[field], row) then return nil end
+        end
+        return old
+    end
     for _, one in ipairs(places) do
-        role, status, text = one.role or role, one.status or status, one[text_field] or text
+        role, status, text = kept("role", role, one), kept("status", status, one), kept(text_field, text, one)
         if text or list == "characters" then
             item.states = item.states or {}
             local state = self:gate(one.row)
@@ -275,6 +292,8 @@ function Export:sheet(id, list)
             table.insert(item.states, state)
         end
     end
+    -- The entry itself keeps the last words there were, for what reads it without a place
+    for i = #places, 1, -1 do role, status, text = role or places[i].role, status or places[i].status, text or places[i][text_field] end
     item.role, item.status = role, status
     if list == "terms" then item.definition = text elseif historical then item.biography = text end
     item.description = text
@@ -306,6 +325,17 @@ function Export:sheet(id, list)
         local record = self:gate(edit.row)
         record.fields = edit.fields
         table.insert(item.user_edits, record)
+    end
+    for field, gate in pairs(aside.emptied or {}) do
+        item.user_edits = item.user_edits or {}
+        local record
+        for _, one in ipairs(item.user_edits) do if one.chapter_index == gate.chapter_index and one.chapter_pct == gate.chapter_pct and one.fields[field] == nil then record = one end end
+        if not record then
+            record = { chapter_index = gate.chapter_index, chapter_pct = gate.chapter_pct, page_hint = gate.chapter_index and self.page_of(gate.chapter_index, gate.chapter_pct or 0) or gate.page_hint,
+                ch_start_page = gate.chapter_index and self.page_of(gate.chapter_index, 0), ch_end_page = gate.chapter_index and self.page_of(gate.chapter_index, 1), fields = {} }
+            table.insert(item.user_edits, record)
+        end
+        record.fields[field] = ""
     end
     for _, row in ipairs(self.life[id] or {}) do
         item.events = item.events or {}
