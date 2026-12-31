@@ -87,6 +87,7 @@ safeRequireMixin("xray_style_cards")
 safeRequireMixin("xray_menu_builder")
 safeRequireMixin("xray_timeline_summary")
 safeRequireMixin("xray_places")
+safeRequireMixin("xray_switches")
 
 
 function XRayPlugin:init()
@@ -2377,7 +2378,7 @@ function XRayPlugin:autoLoadCache()
                 -- Terms of earlier scans have no category. Once the book has settled, and only once
                 if self.auto_fetch_enabled then
                     UIManager:scheduleIn(60, function()
-                        if self.destroyed or not self.ui or not self.ui.document then return end
+                        if self.destroyed or not self.ui or not self.ui.document or self:isPaused() then return end
                         require(plugin_path .. "xray_term_category").sortInBackground(self)
                     end)
                 end
@@ -2402,5 +2403,7 @@ function XRayPlugin:autoLoadCache()
 end
 
 -- Extracted functions are now loaded via mixins (xray_data, xray_ui, xray_fetch, xray_mentions, xray_anthology, xray_booktype, xray_style_cards, xray_menu_builder)
+
+if XRayPlugin.guardAutomaticWork then XRayPlugin.guardAutomaticWork(XRayPlugin) end
 
 return XRayPlugin

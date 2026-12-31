@@ -117,6 +117,13 @@ end
 
 function M:forceCompanionSync()
     if self.destroyed then return false end
+    if self.isCompanionOn and not self:isCompanionOn() or self.isPaused and self:isPaused() then
+        local paused = self.isPaused and self:isPaused()
+        UIManager:show(require("ui/widget/infomessage"):new{ timeout = 5, text = paused
+            and t(self, "switch_paused_no_sync", "X-Ray is paused. End the pause in its menu to exchange with the companion.")
+            or t(self, "switch_companion_off_no_sync", "X-Ray Companion is switched off. Switch it on in its menu first.") })
+        return false
+    end
     if not self:companionConfigured() then
         self:showCompanionSettings()
         return false

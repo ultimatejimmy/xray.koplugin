@@ -81,13 +81,18 @@ describe("xray_menu_builder", function()
             end
         end
         assert.is_not_nil(companion)
-        for k, v in pairs(require("xray_companion")) do plugin[k] = v end
+        for _, name in ipairs({ "xray_companion", "xray_switches" }) do
+            for k, v in pairs(require(name)) do plugin[k] = v end
+        end
         plugin.ai_helper.settings.companion_pull_interval = 120
         local labels = texts(companion.sub_item_table_func())
-        assert.are.equal(5, #labels)
-        assert.are.equal("Open X-Ray Companion", labels[1])
-        assert.are.equal("Force Sync with X-Ray Companion", labels[2])
-        assert.truthy(labels[4]:find("2 min", 1, true))
+        assert.are.equal(6, #labels)
+        assert.are.equal("Use X-Ray Companion", labels[1])
+        assert.are.equal("Open X-Ray Companion", labels[2])
+        assert.are.equal("Force Sync with X-Ray Companion", labels[3])
+        assert.truthy(labels[5]:find("2 min", 1, true))
+        plugin.getForceScanMenuText = function() return "force_scan_menu" end
+        assert.is_true(contains(texts(items), "Pause X-Ray"))
     end)
 
     describe("Force AI scan", function()

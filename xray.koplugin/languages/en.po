@@ -1319,6 +1319,27 @@ msgstr "Underline “%s” again"
 msgid "underline_word_again_done"
 msgstr "“%s” is underlined again."
 
+msgid "switch_pause"
+msgstr "Pause X-Ray"
+
+msgid "switch_pause_help"
+msgstr "No underlines, no automatic analysis and no exchange with the companion until the pause ends. Lists and actions of this menu still work."
+
+msgid "switch_paused_status"
+msgstr "X-Ray is paused"
+
+msgid "switch_companion"
+msgstr "Use X-Ray Companion"
+
+msgid "switch_companion_help"
+msgstr "When this is off, nothing is sent to the website or read from it. The address and the token are kept."
+
+msgid "switch_paused_no_sync"
+msgstr "X-Ray is paused. End the pause in its menu to exchange with the companion."
+
+msgid "switch_companion_off_no_sync"
+msgstr "X-Ray Companion is switched off. Switch it on in its menu first."
+
 msgid "label_in_passage"
 msgstr "IN THIS PASSAGE"
 

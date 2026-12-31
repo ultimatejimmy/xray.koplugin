@@ -54,7 +54,9 @@ function M:companionSettings()
     }
 end
 
+-- An address and a token, and nothing switched off (see xray_switches.lua)
 function M:companionConfigured()
+    if self.isCompanionOn and not self:isCompanionOn() or self.isPaused and self:isPaused() then return false end
     local cfg = self:companionSettings()
     return cfg.url ~= "" and cfg.token ~= ""
 end

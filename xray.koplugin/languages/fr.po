@@ -1734,6 +1734,34 @@ msgstr "Souligner à nouveau « %s »"
 msgid "underline_word_again_done"
 msgstr "« %s » est à nouveau souligné."
 
+# en-hash: 83dbf6ab3e0881dd7d38d6f71cd81c1b
+msgid "switch_pause"
+msgstr "Mettre X-Ray en pause"
+
+# en-hash: df741d8192125cf29e4197cafe89ddf7
+msgid "switch_pause_help"
+msgstr "Plus de soulignements, d’analyse automatique ni d’échange avec le Companion jusqu’à la fin de la pause. Les listes et les actions de ce menu marchent toujours."
+
+# en-hash: 88a578993ae71af99f3ae00354049435
+msgid "switch_paused_status"
+msgstr "X-Ray est en pause"
+
+# en-hash: 1ff38bb344b010847df51b0c530503bb
+msgid "switch_companion"
+msgstr "Utiliser X-Ray Companion"
+
+# en-hash: d3cd11273ff371b5f6d40f7584f1ea5a
+msgid "switch_companion_help"
+msgstr "Une fois désactivé, rien n’est envoyé au site ni lu depuis le site. L’adresse et le jeton sont conservés."
+
+# en-hash: d58188412b696905afdaceb070c50ae1
+msgid "switch_paused_no_sync"
+msgstr "X-Ray est en pause. Il faut arrêter la pause dans son menu pour échanger avec le Companion."
+
+# en-hash: 3854fd6c56052d70238b220299b06e56
+msgid "switch_companion_off_no_sync"
+msgstr "X-Ray Companion est désactivé. Il faut d’abord l’activer dans son menu."
+
 # en-hash: 1ece1b0fde3b6f7fa9adb44752554985
 msgid "label_in_passage"
 msgstr "DANS CE PASSAGE"

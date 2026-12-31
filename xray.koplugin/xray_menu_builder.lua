@@ -92,7 +92,10 @@ function M:getSubMenuItems()
     })
 
     table.insert(items, {
-        text_func = function() return self.getScanStatusText and self:getScanStatusText() or "" end,
+        text_func = function()
+            if self.isPaused and self:isPaused() then return _t(self, "switch_paused_status", "X-Ray is paused") end
+            return self.getScanStatusText and self:getScanStatusText() or ""
+        end,
         keep_menu_open = true,
         callback = function() self:showScanStatus() end,
     })
@@ -114,6 +117,14 @@ function M:getSubMenuItems()
         text = _t(self, "menu_companion_settings", "X-Ray Companion"),
         keep_menu_open = true,
         sub_item_table_func = function() return self:getCompanionMenuItems() end,
+        separator = true,
+    })
+
+    table.insert(items, {
+        text = _t(self, "switch_pause", "Pause X-Ray"),
+        help_text = _t(self, "switch_pause_help", "No underlines, no automatic analysis and no exchange with the companion until the pause ends. Lists and actions of this menu still work."),
+        checked_func = function() return self:isPaused() end,
+        callback = function() self:setPaused(not self:isPaused()) end,
         separator = true,
     })
 
@@ -663,7 +674,15 @@ end
 
 
 function M:getCompanionMenuItems()
+    local function is_on() return self:isCompanionOn() end
     return {
+        {
+            text = _t(self, "switch_companion", "Use X-Ray Companion"),
+            help_text = _t(self, "switch_companion_help", "When this is off, nothing is sent to the website or read from it. The address and the token are kept."),
+            checked_func = is_on,
+            callback = function() self:setCompanionOn(not self:isCompanionOn()) end,
+            separator = true,
+        },
         {
             text = _t(self, "menu_open_companion", "Open X-Ray Companion"),
             keep_menu_open = true,
@@ -671,18 +690,20 @@ function M:getCompanionMenuItems()
         },
         {
             text = _t(self, "menu_force_sync_companion", "Force Sync with X-Ray Companion"),
+            enabled_func = is_on,
             keep_menu_open = true,
             callback = function() self:forceCompanionSync() end,
             separator = true,
         },
         {
             text = _t(self, "companion_auto_sync_menu", "X-Ray Companion Automatic Sync"),
+            enabled_func = is_on,
             checked_func = function() return self:companionAutoPullEnabled() end,
             callback = function() self:toggleCompanionAutoPull() end,
         },
         {
             text_func = function() return self:companionPullIntervalText() end,
-            enabled_func = function() return self:companionAutoPullEnabled() end,
+            enabled_func = function() return is_on() and self:companionAutoPullEnabled() end,
             keep_menu_open = true,
             callback = function(touchmenu)
                 self:cycleCompanionPullInterval()
