@@ -119,7 +119,8 @@ function M.rowsPlan(store, held, own)
     return plan
 end
 
--- The tables of the present state, as JSON. Of housekeeping, only the numbers of the people: the rest holds
+-- The tables of the present state, as JSON. Of housekeeping, only the numbers of the people and who is named in
+-- each chapter: the rest holds
 -- paths of files and what was put aside.
 function M.rowsCurrent(store)
     local out = {}
@@ -127,7 +128,11 @@ function M.rowsCurrent(store)
         local columns = columns_of(Schema.by_name[name])
         out[name] = packed(columns, store:find(name))
     end
-    out.housekeeping = packed(columns_of(Schema.by_name.housekeeping), store:find("housekeeping", { key = "person" }))
+    out.housekeeping = packed(columns_of(Schema.by_name.housekeeping), (function()
+        local rows = store:find("housekeeping", { key = "person" })
+        for _, row in ipairs(store:find("housekeeping", { key = "named" })) do rows[#rows + 1] = row end
+        return rows
+    end)())
     return object(out)
 end
 
@@ -272,6 +277,7 @@ function M:sendCompanionRows(on_done, again)
             return finish(false, "another version")
         end
         local own = type(there.own) == "string" and there.own or nil
+        self:noteRowsOnly(there.package == false)
         local function give()
             local plan, current, has
             Library.with(function(store)
@@ -335,6 +341,86 @@ function M:companionRowsOnContact(response)
     if self._companion_rows_told or os.time() - (self._companion_rows_tried or 0) < M.ROWS_RETRY then return end
     self._companion_rows_tried = os.time()
     self:sendCompanionRows()
+end
+
+-- The website says "package": false when it no longer needs the family tree and the sheets as files. Kept from one
+-- session to the next, and taken back as soon as it says otherwise: an older website put back gets its package.
+function M:companionTakesRowsOnly()
+    if self._companion_rows_only == nil then
+        local state = self.loadLiveSyncState and self:loadLiveSyncState() or {}
+        self._companion_rows_only = state.rows_only == true
+    end
+    return self._companion_rows_only
+end
+
+function M:noteRowsOnly(only)
+    if self:companionTakesRowsOnly() == only then return end
+    self._companion_rows_only = only
+    if not self.loadLiveSyncState or not self.saveLiveSyncState then return end
+    local state = self:loadLiveSyncState()
+    state.rows_only = only or nil
+    self:saveLiveSyncState(state)
+    self:log("XRayPlugin: the website " .. (only and "lives on the rows alone: no package any more" or "needs the package"))
+end
+
+-- In place of the package: who is named in the chapters reached, then the rows. finish(ok, reason)
+function M:sendRowsForPackage(finish)
+    local tries = 0
+    self:runInSteps(function(pause)
+        local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
+        local data_sig = self:companionDataSignature()
+        pause()
+        local met = self:companionPeopleMet(ctx)
+        pause()
+        local path = self.ui and self.ui.document and self.ui.document.file
+        local named
+        if path and self.peopleNamedByChapter then
+            local ok, err = pcall(function()
+                local store = self:getSeriesGraphStore()
+                local graph = ctx.slug and store:load(ctx.slug)
+                pause()
+                local people = graph and store:snapshotAt(graph, ctx).people
+                pause()
+                local by_chapter = people and self:peopleNamedByChapter(people, ctx)
+                if not by_chapter then return end
+                pause()
+                local places, kept = self:placesNamedByChapter(Library.placesAt(path, ctx.chapter_index, ctx.chapter_pct), ctx) or {}, {}
+                for chapter, list in pairs(by_chapter) do kept[chapter] = { people = list, places = places[chapter] } end
+                for chapter, list in pairs(places) do kept[chapter] = kept[chapter] or { places = list } end
+                Library.keepNamed(path, kept)
+                named = true
+            end)
+            if not ok then self:log("XRayPlugin: people named in the chapters: " .. tostring(err)) end
+        end
+        pause()
+        self:noteSyncStep("send", { chapter = ctx.chapter_index, book = ctx.book_index })
+        local function send()
+            if self.destroyed then return finish(false, "destroyed") end
+            self:sendCompanionRows(function(ok, reason)
+                if not ok and reason == "busy" and tries < 20 then
+                    tries = tries + 1
+                    require("ui/uimanager"):scheduleIn(1, send)
+                    return
+                end
+                if not ok then
+                    if reason == "unknown" then self:noteRowsOnly(false) end -- a website without rows is back
+                    self._companion_snapshot_retry_at = os.time() + 45
+                    return finish(false, tostring(reason))
+                end
+                self._companion_snapshot_retry_at = nil
+                self._companion_last_sync, self._companion_last_chapter = os.time(), ctx.chapter_index
+                self._companion_has_snapshot, self._companion_snapshot_pending_flag = true, false
+                ctx.met, ctx.named = met, named and self.NAMED_LISTS or nil
+                self._companion_last = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, page = ctx.page, data_sig = data_sig }
+                self._companion_snapshot_at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, met = met, named = ctx.named }
+                self:rememberCompanionPublish(ctx, data_sig)
+                finish(true, "rows")
+                -- The reader may have gone on meanwhile
+                self:syncCompanionPosition()
+            end)
+        end
+        send()
+    end, function(reason) finish(false, tostring(reason)) end)
 end
 
 return M

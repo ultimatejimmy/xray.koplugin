@@ -970,6 +970,15 @@ local function from_elsewhere(self, out)
     end
 end
 
+-- function(entity): the number of the person it is noted for, or nil
+function M.numbers(store, slug)
+    local self = context(store, slug)
+    return function(entity)
+        local top = self:top(entity)
+        return self.noted[entity] and self.persons[top] or self.noted[top]
+    end
+end
+
 -- The people of a graph, before the sheets fill them: { number = { id, name } }
 function M.people(store, slug)
     local self, out = context(store, slug), {}

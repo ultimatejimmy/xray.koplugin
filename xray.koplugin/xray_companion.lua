@@ -1646,6 +1646,15 @@ function M:scheduleCompanionSnapshot(on_done, opts)
 
     local function start()
         if self.destroyed or self._companion_snapshot_gen ~= gen then return end
+        -- A website that lives on the rows alone: no package, and no earlier volume read for it
+        if self.companionTakesRowsOnly and self:companionTakesRowsOnly() then
+            self:noteSyncStep("prepare")
+            self:afterCompanionCachesSaved(function()
+                if self.destroyed or self._companion_snapshot_gen ~= gen then return end
+                self:sendRowsForPackage(finish)
+            end)
+            return
+        end
         -- The graph rebuild reads cache files. A scan can finish while the
         -- cooperative cache write is still replacing those files.
         self:noteSyncStep("graph")

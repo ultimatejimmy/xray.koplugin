@@ -556,24 +556,23 @@ function SeriesGraph:resolvePersonRef(graph, ref)
     return self:findPersonByName(graph, ref)
 end
 
-local function person_has_children(graph, person_id)
-    for _, fam in utils.sortedPairs((graph and graph.families) or {}) do
-        if (fam.husb == person_id or fam.wife == person_id) and fam.children and #fam.children > 0 then
-            return true
-        end
-    end
-    return false
+local function birth_year(person)
+    local birth = person and (person.birth_date or type(person.birth) == "table" and person.birth.date)
+    return tonumber(tostring(birth or ""):match("%d%d%d+"))
 end
 
-local function sheet_looks_like_child(character)
-    local text = norm(table.concat({
-        tostring(character and character.role or ""),
-        tostring(character and character.description or ""),
-        tostring(character and character.biography or ""),
-    }, " "))
-    return text:find("fille de", 1, true) or text:find("fils de", 1, true)
-        or text:find("petite jeanne", 1, true) or text:find("enfant de", 1, true)
-        or text:find("daughter of", 1, true) or text:find("son of", 1, true)
+-- How well a sheet goes with one of several people of the same name. By what both know, never by the words of a
+-- language: other names, birth, the volumes, sex.
+local function likeness(character, person)
+    local score, known = 0, {}
+    for _, alias in ipairs(person.aliases or {}) do known[norm(alias)] = true end
+    for _, alias in ipairs(character.aliases or {}) do if known[norm(alias)] then score = score + 1 end end
+    local a, b = birth_year(character), birth_year(person)
+    -- Estimates of two scans differ by some years; a parent and a child of one name, by a generation
+    if a and b then score = score + (math.abs(a - b) <= 5 and 3 or math.abs(a - b) >= 12 and -3 or 0) end
+    local sex_a, sex_b = utils.genderKey(character.sex or character.gender), utils.genderKey(person.sex or person.gender)
+    if sex_a and sex_b and sex_a ~= sex_b then score = score - 3 end
+    return score
 end
 
 function SeriesGraph:findPersonForCharacter(graph, character)
@@ -585,20 +584,10 @@ function SeriesGraph:findPersonForCharacter(graph, character)
         for _, person in ipairs(matches) do
             if character.graph_id and person.id == character.graph_id then return person end
         end
-        local best, best_score = nil, -1
+        local best, best_score = nil, nil
         for _, person in ipairs(matches) do
-            local score = 0
-            local person_keys = {}
-            for _, alias in ipairs(person.aliases or {}) do person_keys[norm(alias)] = true end
-            for _, alias in ipairs(character.aliases or {}) do
-                if person_keys[norm(alias)] then score = score + 1 end
-            end
-            if sheet_looks_like_child(character) and not person_has_children(graph, person.id) then
-                score = score + 3
-            elseif not sheet_looks_like_child(character) and person_has_children(graph, person.id) then
-                score = score + 3
-            end
-            if score > best_score then
+            local score = likeness(character, person)
+            if not best or score > best_score or score == best_score and tostring(person.id) < tostring(best.id) then
                 best, best_score = person, score
             end
         end
@@ -694,20 +683,6 @@ function SeriesGraph:splitStolenPrimaryAliases(graph, characters)
         end
     end
     return split
-end
-
-local function alias_token_set(person)
-    local tokens = {}
-    local function absorb(text)
-        for word in norm(text):gmatch("%S+") do
-            if #word >= 3 then tokens[word] = true end
-        end
-    end
-    absorb(person and person.name or "")
-    for _, alias in ipairs((person and person.aliases) or {}) do
-        absorb(alias)
-    end
-    return tokens
 end
 
 local function is_ancestor(graph, ancestor_id, person_id, seen)
@@ -1056,62 +1031,6 @@ local function remove_child_from_parents(graph, parent_id, child_id)
     return removed
 end
 
--- "belle-fille de" and "petit-fils de" end like "fille de" and "fils de" but name
--- another relation, so they are taken out before looking for a stated parent.
-local function without_other_kin(text)
-    return (text:gsub("%f[%a]beaux?[%- ]%a+", "allie"):gsub("%f[%a]belles?[%- ]%a+", "alliee")
-        :gsub("%f[%a]petits?%-%a+", "descendant"):gsub("%f[%a]petites?%-%a+", "descendante")
-        :gsub("%a+[%- ]in[%- ]law", "relative"):gsub("%f[%a]grand%a+", "descendant"))
-end
-
-local function person_text(person)
-    return without_other_kin(norm(table.concat({
-        tostring(person and person.role or ""),
-        tostring(person and person.description or ""),
-    }, " ")))
-end
-
-local function lead_text(person)
-    local description = norm(person and person.description or "")
-    local sentence = description:match("^[^%.]+") or description
-    return without_other_kin(" " .. norm(person and person.role or "") .. " " .. sentence .. " ")
-end
-
-local function text_says_child(person)
-    local text = lead_text(person)
-    return text:find("%f[%a]fils%f[%A]") or text:find("%f[%a]fille%f[%A]")
-        or text:find("enfant de", 1, true) or text:find("son of", 1, true)
-        or text:find("daughter of", 1, true)
-end
-
-local function person_matches_hint(person, hint)
-    if not person or not present(hint) then return false end
-    local key = norm(hint)
-    if key == "" then return false end
-    if norm(person.name) == key then return true end
-    for _, alias in ipairs(person.aliases or {}) do
-        if norm(alias) == key then return true end
-    end
-    return false
-end
-
-local function stated_parent_ids(graph, person)
-    local text = person_text(person)
-    local hints = {}
-    for hint in text:gmatch("fils aine de ([^,%.]+)") do table.insert(hints, hint) end
-    for hint in text:gmatch("fils de ([^,%.]+)") do table.insert(hints, hint) end
-    for hint in text:gmatch("fille de ([^,%.]+)") do table.insert(hints, hint) end
-    for hint in text:gmatch("successeur de ([^,%.]+)") do table.insert(hints, hint) end
-    local ids = {}
-    for _, hint in ipairs(hints) do
-        hint = trim(hint)
-        for id, candidate in pairs(graph.people or {}) do
-            if person_matches_hint(candidate, hint) then ids[id] = true end
-        end
-    end
-    return ids
-end
-
 local function older_by_marriage(graph, older_id, younger_id)
     local younger_parents = parents_of_person(graph, younger_id)
     for spouse in utils.sortedPairs(spouse_ids(graph, older_id)) do
@@ -1129,6 +1048,8 @@ local function older_by_marriage(graph, older_id, younger_id)
     return false
 end
 
+-- Each parent of the other: birth says who is the child, or else who is married to a parent. Never the words of a
+-- sheet, which are in the language of the book.
 function SeriesGraph:breakImpossibleParentLinks(graph)
     if not graph then return 0 end
     local removed = self:dedupeFamilyChildren(graph)
@@ -1145,9 +1066,10 @@ function SeriesGraph:breakImpossibleParentLinks(graph)
                     local b = graph.people[b_id]
                     local drop_b_as_child_of_a = false
                     local drop_a_as_child_of_b = false
-                    if text_says_child(a) and not text_says_child(b) then
-                        drop_b_as_child_of_a = true
-                    elseif text_says_child(b) and not text_says_child(a) then
+                    local born_a, born_b = birth_year(a), birth_year(b)
+                    if born_a and born_b and born_a - born_b >= 12 then
+                        drop_b_as_child_of_a = true -- the younger one is the child
+                    elseif born_a and born_b and born_b - born_a >= 12 then
                         drop_a_as_child_of_b = true
                     else
                         if older_by_marriage(graph, b_id, a_id) then drop_b_as_child_of_a = true end
@@ -1158,24 +1080,6 @@ function SeriesGraph:breakImpossibleParentLinks(graph)
                     end
                     if drop_a_as_child_of_b then
                         removed = removed + remove_child_from_parents(graph, b_id, a_id)
-                    end
-                end
-            end
-        end
-    end
-    for child_id, child in pairs(graph.people or {}) do
-        local stated = stated_parent_ids(graph, child)
-        if next(stated) then
-            local allowed = {}
-            for pid in utils.sortedPairs(stated) do
-                allowed[pid] = true
-                for spouse in utils.sortedPairs(spouse_ids(graph, pid)) do allowed[spouse] = true end
-            end
-            for _, fam in utils.sortedPairs(graph.families or {}) do
-                if fam_has_child(fam, child_id) and (fam.husb or fam.wife) then
-                    local ok = (fam.husb and allowed[fam.husb]) or (fam.wife and allowed[fam.wife])
-                    if not ok then
-                        removed = removed + remove_child_from_parents(graph, fam.husb or fam.wife, child_id)
                     end
                 end
             end
@@ -1606,14 +1510,6 @@ local function log(...)
     if XRayLogger then
         XRayLogger:log("harvestCacheKinship:", ...)
     end
-end
-
-local function table_count(t)
-    local n = 0
-    if type(t) == "table" then
-        for _ in pairs(t) do n = n + 1 end
-    end
-    return n
 end
 
 local function narrativeMomentCount(narrative)
@@ -2319,299 +2215,6 @@ local KINSHIP_ALIAS_BLOCK = {
     frere = true, soeur = true, oncle = true, niece = true, neveu = true, veuve = true,
 }
 
-local function alias_is_safe(alias, person)
-    local key = norm(alias)
-    if not key:find(" ", 1, true) or #key < 8 then return false end
-    local first = norm(person and person.name or ""):match("^(%S+)")
-    if not first or not key:find(first, 1, true) then return false end
-    for word in key:gmatch("%S+") do
-        if KINSHIP_ALIAS_BLOCK[word] then return false end
-    end
-    return true
-end
-
-local function person_keys(person, alias_owner)
-    local keys, seen = {}, {}
-    local function add(name)
-        local key = norm(name)
-        local distinctive = key:find(" ", 1, true) or #key >= 10
-        if distinctive and not GENERIC_KINSHIP_NAMES[key] and not seen[key] then
-            seen[key] = true
-            table.insert(keys, key)
-        end
-    end
-    add(person and person.name)
-    local shortened = tostring(person and person.name or ""):match("^(.-) de ")
-    if shortened then add(shortened) end
-    for _, alias in ipairs((person and person.aliases) or {}) do
-        local key = norm(alias)
-        if alias_is_safe(alias, person) and (not alias_owner or alias_owner[key] == norm(person.name)) then
-            add(alias)
-        end
-    end
-    table.sort(keys, function(a, b) return #a > #b end)
-    return keys
-end
-
-local function unique_given_name(person, people, alias_owner)
-    local first = norm(person and person.name or ""):match("^(%S+)")
-    if not first or #first < 6 then return nil end
-    local count = 0
-    for _, other in ipairs(people or {}) do
-        local other_name = (other.person and other.person.name) or other.name or ""
-        if norm(other_name):match("^(%S+)") == first then count = count + 1 end
-    end
-    if count == 1 then return first end
-    -- Fall back: check if person has distinctive keys that uniquely identify them
-    local own_keys = person_keys(person, alias_owner or {})
-    if #own_keys > 0 then
-        for _, other in ipairs(people or {}) do
-            if other.person.id ~= person.id then
-                local other_keys = person_keys(other.person, alias_owner or {})
-                local shared = 0
-                for _, k in ipairs(own_keys) do
-                    for _, ok in ipairs(other_keys) do
-                        if k == ok then shared = shared + 1; break end
-                    end
-                end
-                if shared == 0 then return first end
-            end
-        end
-    end
-    return nil
-end
-
-local function mention_starts(folded, key)
-    local start_at = 1
-    while true do
-        local found = folded:find(key, start_at, true)
-        if not found then return nil end
-        local before = found > 1 and folded:sub(found - 1, found - 1) or " "
-        local after_at = found + #key
-        local after = after_at <= #folded and folded:sub(after_at, after_at) or " "
-        if not before:match("[%w]") and not after:match("[%w]") then
-            return found
-        end
-        start_at = found + 1
-    end
-end
-
-local function person_mention_prefix(folded, keys, given_name)
-    for _, key in ipairs(keys or {}) do
-        local start_at = mention_starts(folded, key)
-        if start_at then
-            local from = math.max(1, start_at - 36)
-            return folded:sub(from, start_at - 1)
-        end
-    end
-    if given_name then
-        local start_at = mention_starts(folded, given_name)
-        if start_at then
-            local after = folded:sub(start_at + #given_name):match("^%s+(%S+)")
-            local continued = after and after:match("^[%w']+$") and not after:match("^[%p]+$")
-            local from = math.max(1, start_at - 36)
-            local prefix = folded:sub(from, start_at - 1)
-            if not continued and (prefix:find(" de $") or prefix:find(" du $") or prefix:find(" of $")) then
-                return prefix
-            end
-        end
-    end
-    return nil
-end
-
-local function ends_with_kinship(text, pattern)
-    return text:find(pattern .. "$") ~= nil
-end
-
-local function kinship_from_sentence(folded, self_person, other, other_keys, given_name)
-    local text = person_mention_prefix(folded, other_keys, given_name)
-    if not text or text == "" then return nil end
-    text = text:gsub("%s+$", "")
-    if RelationLabels.inLawKind(text)
-        or text:find("demi-frere", 1, true) or text:find("demi frere", 1, true)
-        or text:find("demi-soeur", 1, true) or text:find("half-brother", 1, true)
-        or text:find("half-sister", 1, true) then
-        return nil
-    end
-    if text:find("grand%-mere") or text:find("grand mere", 1, true)
-        or text:find("grand%-pere") or text:find("grand pere", 1, true)
-        or text:find("grandmother", 1, true) or text:find("grandfather", 1, true) then
-        if text:find("sa grand", 1, true) or text:find("son grand", 1, true)
-            or text:find("her grand", 1, true) or text:find("his grand", 1, true) then
-            return { kind = "FAM", type = "grandparent", from = other.name, to = self_person.name }
-        end
-        return { kind = "FAM", type = "grandparent", from = self_person.name, to = other.name }
-    end
-    if ends_with_kinship(text, "petite%-fille de") or ends_with_kinship(text, "petit%-fils de")
-        or ends_with_kinship(text, "granddaughter of") or ends_with_kinship(text, "grandson of") then
-        return { kind = "FAM", type = "grandparent", from = other.name, to = self_person.name }
-    end
-    if ends_with_kinship(text, "niece de") or ends_with_kinship(text, "niece of")
-        or ends_with_kinship(text, "neveu de") or ends_with_kinship(text, "nephew of") then
-        return { kind = "FAM", type = "uncle", from = other.name, to = self_person.name }
-    end
-    if ends_with_kinship(text, "oncle de") or ends_with_kinship(text, "oncle du")
-        or ends_with_kinship(text, "uncle of") or ends_with_kinship(text, "tante de")
-        or ends_with_kinship(text, "aunt of") then
-        return { kind = "FAM", type = "uncle", from = self_person.name, to = other.name }
-    end
-    if ends_with_kinship(text, "soeur de") or ends_with_kinship(text, "soeur du")
-        or ends_with_kinship(text, "[^%-]frere de") or ends_with_kinship(text, "[^%-]frere du")
-        or ends_with_kinship(text, "^frere de") or ends_with_kinship(text, "sister of")
-        or ends_with_kinship(text, "brother of") then
-        return { kind = "FAM", type = "sibling", from = self_person.name, to = other.name }
-    end
-    if ends_with_kinship(text, "fille de") or ends_with_kinship(text, "fille du")
-        or ends_with_kinship(text, "fils de") or ends_with_kinship(text, "fils du")
-        or ends_with_kinship(text, "daughter of") or ends_with_kinship(text, "son of") then
-        return { kind = "FAM", type = "parent", from = other.name, to = self_person.name }
-    end
-    if ends_with_kinship(text, "pere de") or ends_with_kinship(text, "pere du")
-        or ends_with_kinship(text, "mere de") or ends_with_kinship(text, "mere du")
-        or ends_with_kinship(text, "father of") or ends_with_kinship(text, "mother of") then
-        return { kind = "FAM", type = "parent", from = self_person.name, to = other.name }
-    end
-    if ends_with_kinship(text, "epouse de") or ends_with_kinship(text, "epouse du")
-        or ends_with_kinship(text, "epoux de") or ends_with_kinship(text, "epoux du")
-        or ends_with_kinship(text, "veuve de") or ends_with_kinship(text, "veuve du")
-        or ends_with_kinship(text, "veuf de") or ends_with_kinship(text, "wife of")
-        or ends_with_kinship(text, "husband of") or ends_with_kinship(text, "widow of")
-        or text:find("epouse du roi$") or text:find("epoux de la reine$") then
-        return { kind = "FAM", type = "spouse", from = self_person.name, to = other.name }
-    end
-    return nil
-end
-
-local function character_kinship_text(character)
-    local bits = {}
-    for _, key in ipairs({ "role", "description", "biography" }) do
-        if present(character and character[key]) then
-            table.insert(bits, character[key])
-        end
-    end
-    for _, state in ipairs((character and character.states) or {}) do
-        if type(state) == "table" then
-            if present(state.role) then table.insert(bits, state.role) end
-            if present(state.description) then table.insert(bits, state.description) end
-        end
-    end
-    return table.concat(bits, ". ")
-end
-
--- Read explicit blood links from cached sheets. Both people must already be known.
-function SeriesGraph:harvestCacheKinship(graph, characters, ctx)
-    local relations = {}
-    if not graph or type(characters) ~= "table" then return relations end
-    ctx = ctx or {}
-    log("starting with", #characters, "characters")
-    local people = {}
-    for _, character in ipairs(characters) do
-        if character and character.name then
-            local person = self:findPersonForCharacter(graph, character)
-            if person and (ctx.full_book or self:isPersonVisible(person, ctx) or not person.visible_from) then
-                table.insert(people, { character = character, person = person })
-                log("found person for character:", character.name, "-> person id:", person.id, "person name:", person.name)
-            end
-        end
-    end
-    log("collected", #people, "people")
-    if self.sanitizePersonAliases then self:sanitizePersonAliases(graph) end
-    log("resolving aliases across", #graph.people or 0, "people")
-    local alias_owner, alias_clash = {}, {}
-    for _, person in pairs(graph.people or {}) do
-        local owner = norm(person.name)
-        for _, alias in ipairs(person.aliases or {}) do
-            local key = norm(alias)
-            if alias_owner[key] and alias_owner[key] ~= owner then
-                alias_clash[key] = true
-                log("alias clash detected for key:", key)
-            else
-                alias_owner[key] = owner
-            end
-        end
-    end
-    log("alias_owner has", table_count(alias_owner), "entries, alias_clash has", table_count(alias_clash), "keys")
-    for _, row in ipairs(people) do
-        local owner = norm(row.person.name)
-        for _, alias in ipairs(row.character.aliases or {}) do
-            local key = norm(alias)
-            if alias_owner[key] and alias_owner[key] ~= owner then
-                alias_clash[key] = true
-                log("row alias clash for key:", key, "person:", row.person.name, "character:", row.character.name)
-            elseif not alias_clash[key] then
-                alias_owner[key] = owner
-            end
-        end
-    end
-    for key in pairs(alias_clash) do alias_owner[key] = nil end
-    log("after clash resolution, alias_owner has", table_count(alias_owner), "entries")
-    for _, row in ipairs(people) do
-        row.keys = person_keys(row.character, alias_owner)
-        for _, key in ipairs(person_keys(row.person, alias_owner)) do
-            table.insert(row.keys, key)
-        end
-        row.given_name = unique_given_name(row.person, people, alias_owner) or unique_given_name(row.character, people, alias_owner)
-    end
-    log("person_keys collected for", #people, "people")
-    local seen = {}
-    for _, row in ipairs(people) do
-        local text = character_kinship_text(row.character)
-        if text ~= "" then
-            log("character kinship text for", row.character.name, "-> person:", row.person.name, ":", text:sub(1, 100))
-            log("  person keys:", table.concat(row.keys, ", "), "given_name:", row.given_name)
-            for sentence in (text .. "."):gmatch("([^%.%!%\n]+)") do
-                local folded = norm(sentence)
-                for _, other in ipairs(people) do
-                    if other.person.id ~= row.person.id then
-                        local rel = kinship_from_sentence(folded, row.person, other.person, other.keys, other.given_name)
-                        if rel then
-                            log("found relation:", rel.type, "from", rel.from, "to", rel.to, "ids", rel.from_id, rel.to_id)
-                            local key = table.concat({ rel.type, rel.from, rel.to }, "|")
-                            local flip = table.concat({ rel.type, rel.to, rel.from }, "|")
-                            if not seen[key] and not seen[flip] then
-                                seen[key] = true
-                                if norm(rel.from) == norm(row.person.name) then
-                                    rel.from_id, rel.to_id = row.person.id, other.person.id
-                                else
-                                    rel.from_id, rel.to_id = other.person.id, row.person.id
-                                end
-                                -- Respect user-deleted relationships so they are not re-harvested
-                                -- back into the graph on the next rebuild.
-                                local del_key = tostring(rel.from_id) .. "|" .. tostring(rel.to_id)
-                                local del_flip = tostring(rel.to_id) .. "|" .. tostring(rel.from_id)
-                                if not (graph.deleted_relationships
-                                    and (graph.deleted_relationships[del_key]
-                                         or graph.deleted_relationships[del_flip])) then
-                                    rel.quote = trim(sentence)
-                                    rel.note = trim(sentence)
-                                    rel.visible_from = copy_gate(row.character.visible_from) or {
-                                        book_index = ctx.book_index,
-                                        chapter_index = ctx.chapter_index,
-                                    }
-                                    if type(rel.visible_from) == "table"
-                                        and not tonumber(rel.visible_from.book_index)
-                                        and tonumber(ctx.book_index) then
-                                        rel.visible_from.book_index = tonumber(ctx.book_index)
-                                    end
-                                    table.insert(relations, rel)
-                                    log("inserted relation:", rel.type, "(", rel.from_id, "->", rel.to_id, ") from", row.person.name, "to other.person.name:", other.person.name)
-                                end
-                            end
-                            log("  rel.type:", rel.type, "rel.from_id:", rel.from_id, "rel.to_id:", rel.to_id)
-                        end
-                    end
-                end
-            end
-        end
-    end
-    log("finished with", #relations, "relations found")
-    log("relation summary:")
-    for _, rel in ipairs(relations) do
-        log("  -", rel.type, "(", rel.from_id, "->", rel.to_id, ") ", graph.people[rel.from_id] and graph.people[rel.from_id].name or "?", "->", graph.people[rel.to_id] and graph.people[rel.to_id].name or "?")
-    end
-    return relations
-end
-
 -- Drop a stored parent link when the child's own sheet names a different parent.
 -- Book caches often store a chapter gate without the volume number.
 -- A chapter 14 gate must not be compared with chapter 3 of a later volume.
@@ -2651,60 +2254,6 @@ function SeriesGraph:repairRelationBookGates(graph)
         end
     end
     return fixed
-end
-
-function SeriesGraph:repairContradictedParents(graph, characters, ctx)
-    if not graph then return 0 end
-    local harvested = self:harvestCacheKinship(graph, characters or {}, ctx or { full_book = true })
-    local stated, sheet = {}, {}
-    for _, character in ipairs(characters or {}) do
-        local person = character and self:findPersonByPrimaryName(graph, character.name)
-        if person then
-            sheet[person.id] = (sheet[person.id] or "") .. " " .. character_kinship_text(character)
-        end
-    end
-    for _, rel in ipairs(harvested) do
-        if rel.type == "parent" then
-            local parent = self:resolvePersonRef(graph, rel.from_id or rel.from)
-            local child = self:resolvePersonRef(graph, rel.to_id or rel.to)
-            if parent and child then
-                stated[child.id] = stated[child.id] or {}
-                stated[child.id][parent.id] = true
-            end
-        end
-    end
-    local removed = 0
-    for _, fam in utils.sortedPairs(graph.families or {}) do
-        local kept = {}
-        for _, child in ipairs(fam.children or {}) do
-            local cid = self:childId(child)
-            local parents = cid and stated[cid]
-            local drop = false
-            if parents and next(parents) then
-                local text = norm(sheet[cid] or "")
-                local function contradicted(pid)
-                    if not pid or parents[pid] then return false end
-                    local person = graph.people[pid]
-                    if not person then return false end
-                    if text:find(norm(person.name), 1, true) then return false end
-                    for _, alias in ipairs(person.aliases or {}) do
-                        if present(alias) and #norm(alias) >= 8 and text:find(norm(alias), 1, true) then
-                            return false
-                        end
-                    end
-                    return true
-                end
-                local stated_here = (fam.husb and parents[fam.husb]) or (fam.wife and parents[fam.wife])
-                if not stated_here and (contradicted(fam.husb) or contradicted(fam.wife)) then
-                    drop = true
-                    removed = removed + 1
-                end
-            end
-            if not drop then table.insert(kept, child) end
-        end
-        fam.children = kept
-    end
-    return removed
 end
 
 local function roles_same(a, b)

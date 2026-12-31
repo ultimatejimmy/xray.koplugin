@@ -733,6 +733,15 @@ function Import:deleted(volume, data)
     end
 end
 
+-- The AI describes a whole chapter at once, and its moments have no page. They come in order, each a little
+-- before its equal share of the chapter: the last one takes some room too. An event with a place of its own
+-- keeps it for its moments. The same estimate as xray_chapter_events.lua.
+M.PART_SHARE = 0.75
+function M.partPlace(head_at, position, count)
+    if head_at < 1 or count < 1 then return head_at end
+    return M.PART_SHARE * (position - 1) / count
+end
+
 -- Whoever is named in an event: recognised by an exact name, else only the words
 function Import:tookPart(volume, event, role, name, kind, place)
     if not present(name) then return end
@@ -753,8 +762,9 @@ function Import:timeline(volume, data)
     local known_fields = { chapter = true, chapter_index = true, chapter_pct = true, page = true, end_page = true, event = true,
         date = true, date_label = true, start = true, ["end"] = true, span_label = true, place = true, source_quote = true,
         moments = true, travels = true, note = true, story_id = true, story_title = true }
-    local function parts(event, list, at, travels)
+    local function parts(event, list, head, travels)
         for i, part in ipairs(list or {}) do
+            local at = { chapter = head.chapter, at = M.partPlace(head.at, i, #list) }
             local id = self.store:add("event", self:row("event", volume, at, { part_of = event, position = i, title = part.label,
                 summary = part.summary, date = part.at, note = travels and "journey" or nil, source = "import" }))
             self:count("rows", travels and "journeys" or "moments")

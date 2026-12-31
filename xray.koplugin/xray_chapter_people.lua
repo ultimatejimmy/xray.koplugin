@@ -364,6 +364,15 @@ function M:addNamedPeople(sidecar, people, ctx)
             end
         end
     end
+    -- The same for the library, which goes to the website by rows
+    local path = self.ui and self.ui.document and self.ui.document.file
+    local Library = require(plugin_path .. "xray_library")
+    if path and Library.available() then
+        local kept = {}
+        for chapter, list in pairs(named) do kept[chapter] = { people = list, places = places[chapter] } end
+        for chapter, list in pairs(places) do kept[chapter] = kept[chapter] or { places = list } end
+        pcall(Library.keepNamed, path, kept)
+    end
     return true
 end
 

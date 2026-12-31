@@ -84,6 +84,51 @@ local function current_keys(store)
     end)
 end
 
+-- Once: the moments of a chapter were all placed at its end. Each goes where it is told (Import.partPlace), so that
+-- they unlock while the chapter is read.
+local PARTS = "1"
+local function placed_parts(store)
+    if (store:find("housekeeping", { owner = "", key = "part_places" })[1] or {}).value == PARTS then return end
+    store:write(function()
+        local gone, heads, lists, count = {}, {}, {}, 0
+        for _, row in ipairs(store:find("decision", { kind = "withdrawn" })) do gone[row.subject] = true end
+        for _, row in ipairs(store:find("replaces")) do gone[row.old_id] = true end
+        for _, row in ipairs(store:find("event")) do
+            if not gone[row.id] then
+                if row.part_of then
+                    local key = row.part_of .. (row.note == "journey" and " journey" or "")
+                    lists[key] = lists[key] or {}
+                    table.insert(lists[key], row)
+                else
+                    heads[row.id] = row
+                end
+            end
+        end
+        for _, list in pairs(lists) do
+            local head = heads[list[1].part_of]
+            for _, row in ipairs(head and head.known_at == 1 and list or {}) do
+                local at = Import.partPlace(head.known_at, row.position or 1, #list)
+                if row.known_at ~= at then
+                    local function moved(name, old, change)
+                        local new = {}
+                        for column, value in pairs(old) do new[column] = value end
+                        new.id, new.made_on, new.number, new.made_at, new.known_at = nil, nil, nil, nil, at
+                        for column, value in pairs(change or {}) do new[column] = value end
+                        return store:add(name, new, { old.id })
+                    end
+                    local id = moved("event", row)
+                    for _, one in ipairs(store:find("event_entity", { event_id = row.id })) do
+                        if not gone[one.id] then moved("event_entity", one, { event_id = id }) end
+                    end
+                    count = count + 1
+                end
+            end
+        end
+        store:put("housekeeping", { owner = "", key = "part_places", value = PARTS })
+        if count > 0 then log(count .. " moments placed inside their chapter") end
+    end)
+end
+
 -- Runs work(store) with the file open. Nil and the reason when it cannot be opened: nothing is
 -- then read as empty, and nothing is written.
 function M.with(work)
@@ -112,7 +157,7 @@ function M.with(work)
     end
     local file, result = M.file(), nil
     if M._keys_of ~= file or happened then
-        local fine, why = pcall(current_keys, store)
+        local fine, why = pcall(function() current_keys(store) placed_parts(store) end)
         if fine then M._keys_of = file else log("keys of names: " .. tostring(why)) end
     end
     result = { pcall(work, store) }
@@ -874,11 +919,16 @@ function M.makeTree(slug, graphs)
         end
         local volumes = store:find("book", { series_id = slug })
         table.sort(volumes, function(a, b) return (tonumber(a.series_number) or 0) < (tonumber(b.series_number) or 0) end)
-        local fed, open = {}, nil
+        local fed, open, numbers = {}, nil, Tree.numbers(store, slug)
         for _, book in ipairs(volumes) do
             local ctx = { slug = slug, series_name = slug, book_index = tonumber(book.series_number) }
             if ctx.book_index then
                 local data = export(store, book, aside(store, book.id, "path"))
+                -- The library knows who each sheet is about: two people of one name are not guessed apart
+                for _, item in ipairs(data.characters or {}) do
+                    local number = item.entity_id and numbers(item.entity_id)
+                    if number and graph.people[number] then item.graph_id = number end
+                end
                 graphs:feedFromBook(graph, data, ctx)
                 graphs:feedChapterNarratives(graph, data, ctx)
                 if aside(store, book.id, "path") == M.open_path then open = book.id .. "#1" end
@@ -903,6 +953,53 @@ function M.makeTree(slug, graphs)
         end
         return graph
     end)
+end
+
+-- The places known at one place of a book, with all their names: { { name, aliases }, ... }
+function M.placesAt(path, chapter, share)
+    return M.with(function(store)
+        local book, out = book_at(store, path), {}
+        if not book then return out end
+        local view = require(plugin_path .. "xray_view").new(store, { story = book.id .. "#1", chapter = tonumber(chapter) or 0, at = tonumber(share) or 1 })
+        for i, id in ipairs(view:entities("place")) do
+            local names = view:names(id)
+            out[i] = { name = table.remove(names, 1), aliases = names }
+        end
+        return out
+    end) or {}
+end
+
+-- Who and what is named in each chapter reached, found in the text of the book: for the website, which has no text.
+-- named: { [chapter] = { people = { numbers }, places = { names } } }. By entity: a merge or a new name changes nothing.
+function M.keepNamed(path, named)
+    return M.with(function(store)
+        local book = book_at(store, path)
+        if not book then return 0 end
+        local by_number, by_name, kinds, count = {}, {}, {}, 0
+        for _, row in ipairs(store:find("housekeeping", { key = "person" })) do by_number[row.value] = by_number[row.value] or row.owner end
+        for _, row in ipairs(store:find("fact", { field = "kind", value = "place" })) do kinds[row.entity_id] = true end
+        for _, row in ipairs(store:find("name")) do
+            if kinds[row.entity_id] and row.kind ~= "refused" and (row.kind == "main" or not by_name[row.key]) then by_name[row.key] = row.entity_id end
+        end
+        store:write(function()
+            for chapter, one in pairs(named) do
+                local value = { people = {}, places = {} }
+                for _, number in ipairs(one.people or {}) do table.insert(value.people, by_number[(tostring(number):gsub("@", ""))]) end
+                for _, name in ipairs(one.places or {}) do table.insert(value.places, by_name[Import.fold(name)]) end
+                local parts = {}
+                for _, key in ipairs({ "people", "places" }) do
+                    for i, id in ipairs(value[key]) do value[key][i] = '"' .. id .. '"' end
+                    parts[#parts + 1] = '"' .. key .. '":[' .. table.concat(value[key], ",") .. "]" -- never {} for an empty list
+                end
+                local text, owner = "{" .. table.concat(parts, ",") .. "}", ("%s#1/%d"):format(book.id, chapter)
+                if aside(store, owner, "named") ~= text then
+                    store:put("housekeeping", { owner = owner, key = "named", value = text })
+                    count = count + 1
+                end
+            end
+        end)
+        return count
+    end) or 0
 end
 
 -- Verified dates the tree was just given

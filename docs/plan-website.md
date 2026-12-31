@@ -60,6 +60,10 @@
 - Edits go on by the old list until E, as planned.
 - Before E: compare every field shown, not only who is there.
 
+### The tree of the tablet, 31 December
+
+Not rewritten for now. Its one picture for all volumes already hides each link and each person until their place. It is wrong only for a link that changes later in the book, or two people revealed later to be one: the real library has none (11 links replaced, all at their own place; 26 joined people, all by mistake from the start), as nothing writes such changes yet. To be done with step 9, which will.
+
 ### Until then
 
 Fixed in the plugin on 31 December: everything was sent again at each opening, as the plugin compared before the book was read. Now the earlier volumes are read, and a package is sent, only when a chapter is begun or something has changed.

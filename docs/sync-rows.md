@@ -18,6 +18,7 @@ After a package was accepted, and once in each session at the first page turn th
 
 `held`: for each device, the greatest number and the `made_at` of that row. `[]` at the start.
 
+- **`"package": false`** in this answer (step F): the website no longer needs the `.ged` and the `.xray.json`. The tablet stops making them, reads no earlier volume for them, and sends its rows wherever it sent a package: a chapter begun, somebody met, a scan, a correction, a sync asked by the page. Kept from one session to the next. As soon as the answer no longer says it, or is a 404, the package comes back.
 - **404**: a server without this. The tablet does not ask again before KOReader is started again.
 - Another `format` or `schema`: the tablet sends nothing.
 
@@ -51,7 +52,9 @@ After a package was accepted, and once in each session at the first page turn th
 - The tables and their columns, as data: [store-schema.json](store-schema.json), made from `xray_store_schema.lua`.
 - `columns` once, then one list for each row. An empty column is `null`.
 - **`name.key` is not sent.** It is made from `text` and may be made again on the tablet. The table of the server has no such column.
-- `current` holds `series`, `book`, `story`, `chapter`, `reading`, `kin_word`, and of `housekeeping` only the rows whose `key` is `person`.
+- `current` holds `series`, `book`, `story`, `chapter`, `reading`, `kin_word`, and of `housekeeping` only the rows whose `key` is `person` or `named`.
+- `named`: owner = the id of a chapter row, value = `{ "people": [ids], "places": [ids] }`, entities named in the text of that chapter. Only chapters reached. Joined entities may be there under either id.
+- **Moments and journeys** (`event` rows with `part_of`) have a place inside their chapter: 0.75 × (rank − 1) / how many. An estimate, as the AI gives no page. Their event, which tells the whole chapter, stays at its end. So a part may be in reach before its event is, and a part that names somebody not known yet is to be left out.
 - A part holds 1,000 rows at most.
 
 **The server keeps the parts aside and writes them all in one transaction when `last` is true**, or none of them.

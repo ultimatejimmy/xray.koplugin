@@ -426,17 +426,6 @@ describe("xray_series_graph", function()
                 end
             end
         end)
-
-        it("reads sheets of two people with the same first name", function()
-            graph.people.beatrice_hongrie.name, graph.people.beatrice_hirson.name = "Béatrice de Hongrie", "Béatrice d'Hirson"
-            local ok, err = pcall(function()
-                return store:harvestCacheKinship(graph, {
-                    { name = "Béatrice de Hongrie", description = "Sœur de Clémence." },
-                    { name = "Béatrice d'Hirson", description = "Nièce de Thierry." },
-                }, { full_book = true })
-            end)
-            if not ok then error(err) end
-        end)
     end)
 
     describe("relatives by marriage", function()

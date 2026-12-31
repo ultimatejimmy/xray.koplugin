@@ -103,6 +103,51 @@ describe("xray_library", function()
         Library.place_of = before
     end)
 
+    it("places the moments of a chapter inside it, also those written before, and then writes nothing more", function()
+        local data = book()
+        data.timeline[1].chapter_pct = 1
+        for i = 2, 4 do data.timeline[1].moments[i] = { at = "1310", label = "Hour " .. i, summary = "Then " .. i .. ".", characters = { "Karl" } } end
+        Library.save(BOOK, data)
+        local function places() return Library.with(function(store)
+            local View, out = require("xray_view"), {}
+            local story = store:find("story")[1].id
+            local head = View.new(store, { story = story, chapter = 1, at = 1 }):events()[1]
+            for _, share in ipairs({ 0, 0.2, 0.4, 0.99 }) do out[#out + 1] = #View.new(store, { story = story, chapter = 1, at = share }):partsOf(head.id) end
+            local part = View.new(store, { story = story, chapter = 1, at = 1 }):partsOf(head.id)[2]
+            return table.concat(out, " ") .. " " .. View.new(store, { story = story, chapter = 1, at = 1 }):saidIn(part.id, "who")[1]
+        end) end
+        assert.equals("1 2 3 4 Karl", places())
+        -- As an earlier version had written them
+        Library.with(function(store) store:write(function()
+            store:_run('UPDATE "event" SET "known_at"=1 WHERE "part_of" IS NOT NULL', {}, 0)
+            store:_run('UPDATE "event_entity" SET "known_at"=1', {}, 0)
+            store:remove("housekeeping", { owner = "", key = "part_places" })
+        end) end)
+        Library._keys_of = nil
+        assert.equals("1 2 3 4 Karl", places())
+        local after = fresh()
+        assert.equals(4, #after.timeline[1].moments)
+        after.timeline[1].event = "It begins again."
+        Library.save(BOOK, after)
+        assert.equals("1 2 3 4 Karl", places())
+        assert.equals(4, #fresh().timeline[1].moments)
+    end)
+
+    it("keeps who and what is named in a chapter, by entity", function()
+        Library.save(BOOK, book())
+        local karl, port = Library.with(function(store)
+            local a, b = store:find("name", { text = "Karl" })[1].entity_id, store:find("name", { text = "Port" })[1].entity_id
+            store:put("housekeeping", { owner = a, key = "person", value = "I1" })
+            return a, b
+        end)
+        assert.equals(2, Library.keepNamed(BOOK, { [1] = { people = { "@I1@", "@I99@" }, places = { "port" } }, [2] = { people = {} } }))
+        assert.equals(0, Library.keepNamed(BOOK, { [2] = { people = {} } }))
+        local rows = Library.with(function(store) return store:find("housekeeping", { key = "named" }) end)
+        table.sort(rows, function(x, y) return x.owner < y.owner end)
+        assert.equals(('{"people":["%s"],"places":["%s"]}'):format(karl, port), rows[1].value)
+        assert.equals('{"people":[],"places":[]}', rows[2].value)
+    end)
+
     it("makes the keys of names again, once, when the way to make them has changed", function()
         Library.save(BOOK, book())
         local function keys(work) return Library.with(function(store)
