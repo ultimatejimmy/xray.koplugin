@@ -238,14 +238,16 @@ function SeriesGraph:make(slug)
     self:cleanDescriptions(graph)
     self:dateImportedPeople(graph)
     self:applyReferenceFacts(slug, graph)
+    Library.keepVerified(slug, graph)
     self:ensurePairLabels(graph, { language = graph.pair_language })
     if XRayLogger then XRayLogger:log("SeriesGraph: the tree was made again from the library") end
     return graph
 end
 
 -- The way pictures are made. When it changes, those already there are made again, once.
--- 2, 3: the sheets of other volumes go to their person (Tree.joinSheets). 4: corrections become rows
-local PICTURE = "4"
+-- 2, 3: the sheets of other volumes go to their person (Tree.joinSheets). 4: corrections become rows.
+-- 5: verified dates too
+local PICTURE = "5"
 
 function SeriesGraph:load(slug)
     local path = self:getGraphPath(slug)

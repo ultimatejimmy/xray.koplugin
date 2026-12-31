@@ -905,6 +905,13 @@ function M.makeTree(slug, graphs)
     end)
 end
 
+-- Verified dates the tree was just given
+function M.keepVerified(slug, graph)
+    local ok, count = pcall(M.with, function(store) return require(plugin_path .. "xray_tree").keepVerified(store, slug, graph) end)
+    if ok and (count or 0) > 0 then log(count .. " verified dates are rows now") end
+    return ok and count or 0
+end
+
 -- Changes when a volume of the series does
 function M.seriesStamp(slug)
     return slug and M.with(function(store)

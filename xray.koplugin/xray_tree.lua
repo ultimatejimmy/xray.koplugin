@@ -420,6 +420,48 @@ function Context:pinnedNames(entity, pin, here)
     return count
 end
 
+-- Dates of birth checked by the reader's lists (xray_reference_facts.lua, corrections): known to the tree
+-- alone until they are rows. True from the first time somebody is met.
+function Context:verified(graph)
+    local said, first, count = {}, {}, 0
+    for _, row in ipairs(self.store:find("fact", { field = "birth_date" })) do
+        if self.inside[row.entity_id] and not self.withdrawn[row.id] and not self.taken[row.id] then
+            local key = self:top(row.entity_id)
+            said[key] = said[key] or {}
+            if row.source == "reader" then said[key].reader = true
+            elseif row.source == "verified" then said[key][#said[key] + 1] = row end
+        end
+    end
+    for _, row in ipairs(self.store:find("name")) do
+        if self.inside[row.entity_id] and row.kind ~= "refused" and not self.withdrawn[row.id] and not self.taken[row.id] and self.number_of[row.known_story] then
+            local key = self:top(row.entity_id)
+            local a, b = first[key], { self.number_of[row.known_story], row.known_chapter, row.known_at }
+            local sooner = not a
+            for i = 1, a and 3 or 0 do if a.at[i] ~= b[i] then sooner = b[i] < a.at[i] break end end
+            if sooner then first[key] = { at = b, row = row } end
+        end
+    end
+    for id, person in utils.sortedPairs(graph.people or {}) do
+        local value = person.birth_verified and some(person.birth_date)
+        local entity = value and self.entities[id]
+        local held = entity and (said[entity] or {})
+        if entity and first[entity] and not held.reader and not (#held == 1 and held[1].value == value) then
+            local old, place = {}, first[entity].row
+            for i, row in ipairs(held) do old[i] = row.id end
+            self.store:add("fact", { entity_id = entity, field = "birth_date", value = value, source = "verified",
+                known_story = place.known_story, known_chapter = place.known_chapter, known_at = place.known_at }, old)
+            count = count + 1
+        end
+    end
+    return count
+end
+
+function M.keepVerified(store, slug, graph)
+    local count = 0
+    store:write(function() count = context(store, slug):verified(graph) end)
+    return count
+end
+
 -- The same without the rest of the tree: those kept in the notes alone by an earlier version
 function M.keepCorrections(store, slug, graph, here)
     local count = 0

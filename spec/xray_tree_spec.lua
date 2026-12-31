@@ -122,6 +122,23 @@ describe("xray_tree", function()
         assert.are.equal("notary", again().people.I3.occupation)
     end)
 
+    it("keeps a verified date as a row, once, from when somebody is first met", function()
+        graphs:save(SLUG, first_graph())
+        local graph = again()
+        graph.people.I3.birth_date, graph.people.I3.birth_verified = "1291", true
+        assert.are.equal(1, Library.keepVerified(SLUG, graph))
+        assert.are.equal(0, Library.keepVerified(SLUG, graph))
+        graph.people.I3.birth_date = "1292"
+        assert.are.equal(1, Library.keepVerified(SLUG, graph))
+        Library.with(function(store)
+            local view = require("xray_view").new(store, { story = store:find("story")[1].id, chapter = 9 })
+            local value, row = view:fact(store:find("name", { text = "Tom" })[1].entity_id, "birth_date")
+            assert.are.equal("1292", value)
+            assert.are.equal("verified", row.source)
+            assert.are.equal(2, row.known_chapter)
+        end)
+    end)
+
     it("hides a name taken out of the tree there only: in the book it still opens the sheet", function()
         local Pins = require("xray_person_pins")
         local data = Library.load("/books/one.epub")
