@@ -14,6 +14,7 @@ local utils = require(plugin_path .. "xray_utils")
 local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
 local Corrections = require(plugin_path .. "xray_correction_store")
 local ReaderWords = require(plugin_path .. "xray_reader_words")
+local Memory = require(plugin_path .. "xray_memory")
 local RichFields = require(plugin_path .. "xray_rich_fields")
 local VolumeStore = require(plugin_path .. "xray_volume_store")
 local PriorCopies = require(plugin_path .. "xray_prior_copies")
@@ -68,14 +69,12 @@ function CacheManager:new(o)
     setmetatable(o, self)
     self.__index = self
     o._active_saves = {}
-    o._loaded_caches = {}
+    o._loaded_caches = Memory.shelf()
     return o
 end
 
 function CacheManager:forgetLoadedCache(book_path)
-    if self._loaded_caches and book_path then
-        self._loaded_caches[book_path] = nil
-    end
+    if self._loaded_caches and book_path then self._loaded_caches:forget(book_path) end
 end
 
 function CacheManager:cancelAsyncSaves(flush)
@@ -1040,17 +1039,15 @@ function CacheManager:readCache(book_path)
     local mem_key = tostring(lua_mtime) .. ":" .. tostring(json_mtime)
         .. ":" .. file_stamp(lua_exists and cache_file or nil)
         .. ":" .. file_stamp(json_exists and json_file or nil)
-    local cached = self._loaded_caches and self._loaded_caches[book_path]
-    if cached and cached.key == mem_key and type(cached.data) == "table" then
-        return cached.data
-    end
+    self._loaded_caches = self._loaded_caches or Memory.shelf()
+    local cached = self._loaded_caches:get(book_path, mem_key)
+    if type(cached) == "table" then return cached end
 
     -- Prefer xray_cache.json when xray_cache.lua is absent or JSON has a newer modification time
     if json_exists and (not lua_exists or json_mtime > lua_mtime) then
         local json_data = self:loadJsonCache(json_file)
         if json_data then
-            self._loaded_caches = self._loaded_caches or {}
-            self._loaded_caches[book_path] = { key = mem_key, data = json_data }
+            self._loaded_caches:put(book_path, mem_key, json_data)
             return json_data
         end
         if not lua_exists then
@@ -1095,8 +1092,7 @@ function CacheManager:readCache(book_path)
         AIHelper:log("CacheManager: Cache age: " .. tostring(cache_age_days) .. " days")
     end
 
-    self._loaded_caches = self._loaded_caches or {}
-    self._loaded_caches[book_path] = { key = mem_key, data = data }
+    self._loaded_caches:put(book_path, mem_key, data)
     local content_file = io.open(cache_file .. ".content", "r")
     if content_file then
         content_file:close()

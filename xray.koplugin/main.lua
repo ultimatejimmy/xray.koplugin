@@ -843,6 +843,10 @@ function XRayPlugin:onReaderReady()
             self:scheduleReadingEnrichment()
         end
     end)
+    -- What opening a book leaves behind, once everything has settled
+    UIManager:scheduleIn(75, function()
+        if not self.destroyed then require(plugin_path .. "xray_memory").sweepSlowly() end
+    end)
 
     local settings = self.ai_helper and self.ai_helper.settings or {}
 

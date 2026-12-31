@@ -2,6 +2,8 @@
 local Device = require("device")
 local util = require("util")
 
+local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local Memory = require(plugin_path .. "xray_memory")
 local M = {}
 
 function M:isLowPowerDevice()
@@ -1058,6 +1060,9 @@ function M.loadLuaTableFile(path)
 
     local data, err = load_lua_table_text(text)
     if data then
+        local size = #text
+        text = nil
+        Memory.swept(size)
         return data
     end
 
