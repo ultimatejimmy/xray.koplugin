@@ -192,6 +192,24 @@ describe("xray_tree", function()
         end)
         Library._keys_of = nil
         assert.are.equal("miller", again().people.I3.occupation)
+        -- also when it had pushed the right one aside
+        Library.with(function(store)
+            store:add("fact", { entity_id = tom, field = "occupation", value = "miller (test)", source = "reader", known_story = story, known_chapter = 3, known_at = 1 }, { "site-a:2" })
+            store:remove("housekeeping", { owner = "", key = "no_echoes" })
+        end)
+        Library._keys_of = nil
+        graph = again()
+        assert.are.equal("miller", graph.people.I3.occupation)
+        -- A picture made by an earlier version still holds the old value: it is not said again
+        graph.people.I3.pins = { occupation = { value = "miller (test)", book_index = 1, chapter_index = 3, from_site = true } }
+        graphs:save(SLUG, graph)
+        assert.are.equal("miller", again().people.I3.occupation)
+        -- typed again by the reader, it is
+        graph = again()
+        require("xray_person_pins").set(graph.people.I3, "occupation", "miller (test)", { book_index = 1, chapter_index = 3, here = true })
+        graph.people.I3.pins.occupation.on_device = os.time() + 60
+        graphs:save(SLUG, graph)
+        assert.are.equal("miller (test)", again().people.I3.occupation)
     end)
 
     it("shows what was changed on the website, in the tree as well", function()

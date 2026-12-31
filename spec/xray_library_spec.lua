@@ -152,6 +152,28 @@ describe("xray_library", function()
         assert.equals(110, collectgarbage("setpause", before))
     end)
 
+    it("does not write once more, at every save, what is there twice", function()
+        Library.save(BOOK, book())
+        Library.with(function(store)
+            local karl = store:find("name", { text = "Karl" })[1]
+            for i = 1, 2 do
+                store:add("fact", { entity_id = karl.entity_id, field = "quote", value = "Never.", source = "import", known_story = karl.known_story, known_chapter = i, known_at = 0 })
+                store:add("name", { entity_id = karl.entity_id, text = "the Wolf", key = "the wolf", kind = "refused", source = "reader", known_story = karl.known_story, known_chapter = i, known_at = 0 })
+            end
+        end)
+        local counts = {}
+        for i = 1, 4 do
+            local data = fresh()
+            local karl = find(data, "Karl")
+            assert.equals(1, #karl.quotes)
+            assert.equals(1, #karl.rejected_aliases)
+            karl.touched = i
+            Library.save(BOOK, data)
+            counts[i] = Library.with(function(store) return #store:find("fact") + #store:find("name") end)
+        end
+        assert.equals(counts[2], counts[4])
+    end)
+
     it("keeps who and what is named in a chapter, by entity", function()
         Library.save(BOOK, book())
         local karl, port = Library.with(function(store)

@@ -184,8 +184,10 @@ function Export:sheet(id, list)
         table.insert(item.aliases, row.text)
         if later(row, first) then gates[key] = self:gate(row) end
     end
+    local refused = {} -- once each: said twice, it was written once more at every save
     for _, row in ipairs(names) do
-        if row.kind == "refused" then
+        if row.kind == "refused" and not refused[lower(row.text)] then
+            refused[lower(row.text)] = true
             item.rejected_aliases = item.rejected_aliases or {}
             table.insert(item.rejected_aliases, row.text)
             seen[lower(row.text)] = true
@@ -219,9 +221,15 @@ function Export:sheet(id, list)
             one.src[field] = value
         end
     end
+    local quoted = {}
     for _, row in ipairs(facts) do
         local field = row.field
-        if PUBLIC[field] then
+        if field == "quote" then
+            if quoted[row.value] then field = nil end -- the same words from two scans
+            quoted[row.value] = true
+        end
+        if not field then -- said already
+        elseif PUBLIC[field] then
             field = historical and PUBLIC[field] or "public"
         elseif historical and (field == "role" or field == "status") then
             field = "public"

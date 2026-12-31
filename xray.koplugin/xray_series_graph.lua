@@ -246,8 +246,8 @@ end
 
 -- The way pictures are made. When it changes, those already there are made again, once.
 -- 2, 3: the sheets of other volumes go to their person (Tree.joinSheets). 4: corrections become rows.
--- 5: verified dates too
-local PICTURE = "5"
+-- 5: verified dates too. 6: corrections come from the rows alone
+local PICTURE = "6"
 
 function SeriesGraph:load(slug)
     local path = self:getGraphPath(slug)

@@ -456,7 +456,13 @@ function Import:entry(volume, spec, item)
     for _, name in ipairs(item.aliases or {}) do
         alias(name, added[fold(name)] and "reader")
     end
-    for _, name in ipairs(item.rejected_aliases or {}) do self:name(volume, entity, name, "refused", place, "reader") end
+    local taken_out = {}
+    for _, name in ipairs(item.rejected_aliases or {}) do
+        if present(name) and not taken_out[fold(name)] then
+            taken_out[fold(name)] = true
+            self:name(volume, entity, name, "refused", place, "reader")
+        end
+    end
     if backup then
         local refused = {}
         for _, name in ipairs(item.rejected_aliases or {}) do refused[fold(name)] = true end
@@ -584,8 +590,10 @@ function Import:entry(volume, spec, item)
         self:fact(volume, entity, RENAMED[field], item[field], place)
     end
     if spec.historical then self:fact(volume, entity, "historical", "yes", place) end
+    local quoted = {}
     for _, quote in ipairs(item.quotes or {}) do
         local where, at = detail_place("quotes")
+        if quoted[quote] then quote = nil else quoted[quote] = true end
         self:fact(where, entity, "quote", quote, at)
     end
     self:events(volume, entity, item, place)

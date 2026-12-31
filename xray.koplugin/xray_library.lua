@@ -129,22 +129,41 @@ local function placed_parts(store)
     end)
 end
 
--- Once: until 1 January 2027 the tree said again, as its own, a correction made on the website, even after it had
--- been taken back there. Such a row replaces nothing and repeats one that is gone.
-local ECHOES = "1"
+-- Once: until 1 January 2027 the tree said again, as its own, a correction made on the website, even after it had been
+-- changed there. Such a row repeats one that is gone, a few seconds after the change. What it had pushed aside comes back.
+local ECHOES = "2"
 local function no_echoes(store)
     if (store:find("housekeeping", { owner = "", key = "no_echoes" })[1] or {}).value == ECHOES then return end
     store:write(function()
-        local gone, replacing, theirs = {}, {}, {}
+        local gone, aside_by, theirs, by_id = {}, {}, {}, {}
         for _, row in ipairs(store:find("decision", { kind = "withdrawn" })) do gone[row.subject] = true end
-        for _, row in ipairs(store:find("replaces")) do gone[row.old_id], replacing[row.new_id] = true, true end
+        for _, row in ipairs(store:find("replaces")) do
+            gone[row.old_id] = true
+            aside_by[row.new_id] = aside_by[row.new_id] or {}
+            table.insert(aside_by[row.new_id], row.old_id)
+        end
         local rows = store:find("fact", { source = "reader" })
         local function key(row) return row.entity_id .. "\0" .. row.field .. "\0" .. row.value end
-        for _, row in ipairs(rows) do if row.made_on ~= store.device and gone[row.id] then theirs[key(row)] = row end end
         for _, row in ipairs(rows) do
-            local first = row.made_on == store.device and not gone[row.id] and not replacing[row.id] and theirs[key(row)]
-            if first and row.made_at > first.made_at then
-                store:add("decision", { kind = "withdrawn", subject = row.id, known_story = row.known_story, known_chapter = row.known_chapter, known_at = row.known_at })
+            by_id[row.id] = row
+            if row.made_on ~= store.device and gone[row.id] then theirs[key(row)] = row end
+        end
+        for _, row in ipairs(rows) do
+            local first = row.made_on == store.device and not gone[row.id] and theirs[key(row)]
+            local pushed, only_theirs = nil, true
+            for _, id in ipairs(aside_by[row.id] or {}) do
+                local old = by_id[id]
+                if old and old.made_on ~= store.device then pushed = old else only_theirs = false end
+            end
+            if first and row.made_at > first.made_at and only_theirs then
+                if pushed then
+                    local back = {}
+                    for column, value in pairs(pushed) do back[column] = value end
+                    back.id, back.made_on, back.number, back.made_at = nil, nil, nil, nil
+                    store:add("fact", back, { row.id })
+                else
+                    store:add("decision", { kind = "withdrawn", subject = row.id, known_story = row.known_story, known_chapter = row.known_chapter, known_at = row.known_at })
+                end
             end
         end
         store:put("housekeeping", { owner = "", key = "no_echoes", value = ECHOES })

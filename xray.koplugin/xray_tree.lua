@@ -339,8 +339,12 @@ local FROM_THE_START = { sex = true, gender = true, birth_date = true, birth_pla
 -- What the reader corrected in the tree, as rows of the reader. Those of the sheets are there already.
 -- here: { known_story, known_chapter, known_at }, where the reader is. Returns how many were written.
 function Context:corrections(graph, here)
-    local said, standing, count = {}, {}, 0
+    local said, standing, taken_back, count = {}, {}, {}, 0
     for _, row in ipairs(self.store:find("fact", { source = "reader" })) do
+        if self.inside[row.entity_id] and (self.withdrawn[row.id] or self.taken[row.id]) then
+            local key = self:top(row.entity_id) .. "\0" .. row.field .. "\0" .. row.value
+            taken_back[key] = math.max(taken_back[key] or 0, row.made_at)
+        end
         if self.inside[row.entity_id] and not self.withdrawn[row.id] and not self.taken[row.id] then
             local key = self:top(row.entity_id) .. "\0" .. row.field
             said[key .. "\0" .. row.value] = true
@@ -354,6 +358,9 @@ function Context:corrections(graph, here)
             -- A pin made from a row is not said again: the row may have been taken back since, on another device
             local value = CORRECTED[field] and type(pin) == "table" and not pin.from_row and pin.value
             if type(value) == "number" then value = tostring(value) end
+            -- Said once, and changed since, here or elsewhere: said again only when it was typed again after that
+            local before = value and taken_back[entity .. "\0" .. field .. "\0" .. value]
+            if before and (tonumber(pin.on_device) or 0) <= before then value = nil end
             if value and some(value) and not said[entity .. "\0" .. field .. "\0" .. value] then
                 local place = self:place({ book_index = pin.book_index, chapter_index = pin.chapter_index })
                 if here and place.known_story == here.known_story and place.known_chapter == here.known_chapter then place.known_at = here.known_at end
