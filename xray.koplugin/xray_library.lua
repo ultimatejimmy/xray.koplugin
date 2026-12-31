@@ -855,6 +855,15 @@ function M.paths(slug)
     end) or {}
 end
 
+-- Whether this file is already that volume of that series here
+function M.keepsVolume(slug, index, path)
+    if not path then return false end
+    return M.with(function(store)
+        local book = aside(store, series_owner(slug), "file") ~= nil and book_at(store, path)
+        return book and book.series_id == slug and tonumber(book.series_number) == tonumber(index)
+    end) == true
+end
+
 function M.keepsSeries(slug)
     return M.with(function(store) return aside(store, series_owner(slug), "file") ~= nil end) or false
 end

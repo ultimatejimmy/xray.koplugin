@@ -1351,6 +1351,10 @@ function M:flushSeriesSync()
     local pending = self._pending_series_sync
     if not pending or not self.series_manager then return end
     self._pending_series_sync = nil
+    -- The library holds this volume under its number: the series is made from its rows, there is nothing to copy.
+    -- Comparing them read every volume again at each opening.
+    local Library = require(plugin_path .. "xray_library")
+    if Library.available() and Library.keepsVolume(pending.slug, pending.index, pending.doc_file) then return end
 
     local book_data = self.book_data
     if not book_data and pending.doc_file and self.cache_manager then

@@ -38,6 +38,16 @@ local function sizes()
 end
 M.sizes = sizes
 
+-- Lua cleans up once its memory has grown by so much since the last time: twice as much by default, and what was
+-- taken from the system is seldom given back. Measured on four volumes: the highest point goes from 47 to 33 MB, in
+-- the same time. A lower setting made by somebody else is left alone.
+M.PAUSE = 130
+function M.keepLow()
+    local before = collectgarbage("setpause", M.PAUSE)
+    if before < M.PAUSE then collectgarbage("setpause", before) end
+    return before
+end
+
 function M.swept(size)
     if (tonumber(size) or 0) >= BIG then collectgarbage() end
 end

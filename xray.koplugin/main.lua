@@ -767,6 +767,7 @@ function XRayPlugin:onLowMemory()
 end
 
 function XRayPlugin:onReaderReady()
+    require(plugin_path .. "xray_memory").keepLow()
     self._cached_toc = nil
     self:clearPendingBackgroundFetch()
     -- The library hands out pages of the present layout for the book that is open
