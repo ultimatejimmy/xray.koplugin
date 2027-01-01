@@ -3809,7 +3809,7 @@ function AIHelper:chapterDeltaRichFieldsInstruction(batch)
         "- If THIS chapter states a birth date or a precise age, record it. Search the chapter text for that fact even when it is only mentioned in passing.",
         "- When the chapter states an age, compute the birth year from the story date, mark birth.estimated true, and write it as ABT YYYY. Without a stated age or date, leave birth empty: never guess it from a role, a title, or words such as 'son' and 'young'.",
         "- Never change a birth date the manifest already gives, except through `corrections`.",
-        "- `death` only when the text of THIS chapter says that the person is dead. You may know from history when a real person died: never write it, not even a year. The reader has not got there.",
+        "- `death` only when the text of THIS chapter says that the person is dead.",
         "- Do not invent traits, quotes, or ages that the chapter does not support. An empty field is better than an invented one.",
         "- Add character_profiles only for people listed under MISSING SHEET FIELDS, and only for the missing fields this chapter supports. Do not repeat fields already stored.",
         "- For every new or updated location, add lat, lon, accuracy_km, approximate, wikipedia_title, and wikipedia_url when the place is real or can be placed approximately. Use decimal coordinates. If the exact spot is unknown but the area is clear, set approximate true and accuracy_km to the likely radius in kilometres. If it cannot be placed, omit coordinates.",
@@ -3851,6 +3851,24 @@ function AIHelper:evidenceAndCorrectionsInstruction(batch)
     }, "\n")
 end
 
+-- The notes may be about real people, whose lives the AI knows to the end. One rule for every field.
+function AIHelper:noHindsightInstruction(batch)
+    local chapter = batch and "the chapter being analyzed" or "this chapter"
+    return table.concat({
+        "YOU KNOW WHAT COMES NEXT, THE READER DOES NOT:",
+        "- This book may be about real people and real events. The reader discovers them page by page. Everything you remember from history, from other books or from films is a spoiler, even when it is true and well known.",
+        "- This holds for EVERY field: names, aliases, roles, occupations, descriptions, definitions, traits, statuses, dates, relations and their notes, events, places.",
+        "- Before you write anything, ask: which words of " .. chapter .. " say this? If there are none, leave it out. An empty field is right, a true fact from outside is wrong.",
+        "- `aliases`, and the `name` of somebody new: only names " .. chapter .. " prints, letter for letter. Somebody already in the notes keeps the name of the notes. Never add the number of a reign, a nickname or a title that somebody receives later or that only historians use. A program looks each alias up in the text and throws away the others.",
+        "- Never say or hint what somebody will become, whom they will marry, how or when they will die, who will win, or why they are remembered. No 'future', 'later', 'last of', 'known to history as'.",
+        "- Example: the chapter says \"young Edric, the duke's second son, rode in\". Right: role \"The duke's second son\", aliases []. Wrong: role \"Future king\", aliases [\"Edric IV\", \"Edric the Lame\"], death {\"date\":\"1422\"}.",
+        "- When the book itself announces what will happen, you may say it, on the page where it does.",
+        "- Only exception: the coordinates and the Wikipedia page of a place.",
+    }, "\n")
+end
+
+local NO_HINDSIGHT_REMINDER = "Reminder: write only what the text below says. What you know of these people from elsewhere is a spoiler."
+
 local function chapter_stable_instructions(helper, batch)
     return table.concat({
         helper:getTargetLanguageMandate(),
@@ -3860,6 +3878,7 @@ local function chapter_stable_instructions(helper, batch)
         helper:relationLanguageInstruction(),
         helper:chapterDeltaRichFieldsInstruction(batch),
         helper:chapterDeltaSpoilerFreeInstruction(batch),
+        helper:noHindsightInstruction(batch),
         helper:evidenceAndCorrectionsInstruction(batch),
     }, "\n\n")
 end
@@ -3900,6 +3919,7 @@ function AIHelper:buildChapterDeltaPrompt(title, author, chapter_title, manifest
         "CHAPTER TO ANALYZE: " .. tostring(chapter_title or "Current Chapter"),
         "Use this chapter title in timeline_event.chapter.",
         chapter_context or "",
+        NO_HINDSIGHT_REMINDER,
         chapter_text_value,
     }, "\n")
     local prompt, parts = split_cached_prompt(self:sanitize_utf8(stable), self:sanitize_utf8(variable))
@@ -3946,6 +3966,7 @@ function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, ma
         "CHAPTERS IN THIS BATCH: " .. (chapters_summary ~= "" and chapters_summary or "None"),
         "Use each chapter title in that chapter's timeline_event.chapter.",
         chapter_context or "",
+        NO_HINDSIGHT_REMINDER,
         combined_texts,
     }, "\n")
     local prompt, parts = split_cached_prompt(self:sanitize_utf8(stable), self:sanitize_utf8(variable))

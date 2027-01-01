@@ -61,18 +61,6 @@ function M.here(path, whole)
     return place and { chapter = place.chapter, at = place.at or 0, whole = whole or nil }
 end
 
--- The files of the volumes before this one
-function M.booksBefore(path)
-    return Library.with(function(store)
-        local out = {}
-        for _, row in ipairs(store:query({ "path" }, [[SELECT p.value FROM housekeeping h JOIN book b ON b.id = h.owner
-            JOIN book e ON e.series_id = b.series_id AND e.series_number < b.series_number
-            JOIN housekeeping p ON p.owner = e.id AND p.key = 'path'
-            WHERE h.key = 'path' AND h.value = ? ORDER BY e.series_number]], path)) do out[#out + 1] = row.path end
-        return out
-    end)
-end
-
 -- Let go of what is kept, when a book closes
 function M.forget() kept = nil end
 

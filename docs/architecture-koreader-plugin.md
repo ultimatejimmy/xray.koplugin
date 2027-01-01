@@ -467,7 +467,7 @@ To look into: let the scan give the equivalent of each measure or time it meets,
 | 13 | Closing the book, sleeping, or looking a word up ended the running AI request, which was sent and paid again | The request goes on and its answer is kept. See "An answer that was paid for is not thrown away" in section 4. Not yet seen on the tablet |
 | 9 | "Already scanned" depended on the page number | A chapter is also recognised by title and number |
 | 14 | People were recorded as known too early: 74 of 224, most of them as "volume 1". A spoiler when going back to an earlier volume | Each rebuild takes the dates from the volumes themselves (`xray_person_dates.lua`), so a wrong date no longer stays. Nobody is written into the list of a volume that does not contain them |
-| 11 | 182 tests failed on this PC, so the code that saves the data was changed without a safety net | All 1,939 tests pass and all test files are in the full run. One is skipped because it needs Linux. See "Running the tests" below |
+| 11 | 182 tests failed on this PC, so the code that saves the data was changed without a safety net | All 1,946 tests pass and all test files are in the full run. One is skipped because it needs Linux. See "Running the tests" below |
 | 10 | A book could lose part of its analysis unnoticed | A loss is noticed by name, a copy is kept, the reader is told, and an earlier version can be restored. See "When a book loses data" in section 3. What caused the loss of 29 December is still unknown |
 
 Also fixed the same day, found while using the plugin:

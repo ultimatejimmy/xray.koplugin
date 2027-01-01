@@ -17,6 +17,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
 local Evidence = require(plugin_path .. "xray_evidence")
+local Hindsight = require(plugin_path .. "xray_hindsight")
 local Store = require(plugin_path .. "xray_correction_store")
 local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
 local TextDialog = require(plugin_path .. "xray_text_dialog")
@@ -261,6 +262,12 @@ function M:checkChapterEvidence(delta, index, chapter_index, book_index)
         stats[kind] = stats[kind] + 1
         if self.log then self:log(("XRayPlugin: Not kept, %s: %s"):format(why, what)) end
     end
+
+    -- The log does not repeat what was left out: the reader may open it
+    local early = Hindsight.clean(delta, index, function(what, why)
+        if self.log then self:log(("XRayPlugin: Not kept, %s: %s"):format(why, what)) end
+    end)
+    stats.early = early
 
     local corrections, dropped = {}, {}
     for _, raw in ipairs(type(delta.corrections) == "table" and delta.corrections or {}) do

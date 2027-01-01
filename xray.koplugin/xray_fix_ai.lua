@@ -136,6 +136,9 @@ local function store_text(slug, book, chapters)
     os.rename(path .. ".tmp", path)
 end
 
+-- The text of a volume if it is kept already, nil if not: nothing is opened
+function M:storedVolumeChapters(slug, book) return slug and stored_text(slug, book) or nil end
+
 function M:earlierVolumes()
     local ctx, list = self:getSeriesGraphContext(), {}
     if not ctx.slug or not tonumber(ctx.book_index) then return list, ctx end

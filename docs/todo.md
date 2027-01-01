@@ -15,6 +15,8 @@ Pour chacun : **la page, le mot touché ou l'écran, ce qui s'affiche, ce qui é
 - **« Revenir à une copie de la bibliothèque »** : essayé sur ordinateur, jamais sur la tablette.
 - **Fiches qui mélangent deux personnes de même nom** : une mère et sa fille, et un surnom qui appartient à un oncle. À séparer avec l'accord du lecteur.
 - **Alias sur le site** : il ne sait pas encore où un nom apparaît dans le texte, donc il les montre tous.
+- **Tome 3** : son répertoire biographique avait été scanné comme un chapitre. Vérifier ce qu'il a laissé.
+- **Alias « Test Migration »** sur la fiche de Robert de Gamaches : reste d'un essai fait depuis le site, déjà refusé. Vérifier qu'il ne s'affiche plus.
 - **Traductions** : `tools/check_translations.py` signale 17 textes absents de `en.po`.
 
 ## 3. La refonte, après
@@ -43,6 +45,7 @@ Ce que les points 2 à 6 apportent : surtout un code plus propre. En mémoire, e
 
 # FAIT
 
+- **Ce que l'IA sait de l'Histoire** (1er janvier) : une seule règle dans les consignes, pour tous les champs. Au scan, le plugin écarte les alias absents du chapitre, les morts qu'il ne raconte pas et les phrases avec une année à venir (`xray_hindsight.lua`). À relire sur le prochain chapitre scanné.
 - **Alias connus par l'Histoire seulement** (1er janvier) : une fiche ne montre un autre nom que si le livre l'a déjà employé, à la page du lecteur ou avant.
 - **Morts annoncées trop tôt** (1er janvier) : l'IA donnait la date connue par l'Histoire. Elle ne s'affiche plus tant que l'histoire n'a pas raconté la mort.
 - Une seule bibliothèque SQLite, partagée avec le site dans les deux sens.

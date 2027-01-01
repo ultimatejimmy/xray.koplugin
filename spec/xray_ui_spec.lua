@@ -289,6 +289,7 @@ describe("xray_ui", function()
                 gender = "Female",
                 description = "A builder"
             }
+            plugin.entity_xp_matches = { { matched_text = "Bobby", page = 1 } } -- a name shows once the book has used it
             plugin:showCharacterDetails(char, { source = "in_text" })
             local last = _G.ui_tracker.last_shown
             assert.is_not_nil(last)

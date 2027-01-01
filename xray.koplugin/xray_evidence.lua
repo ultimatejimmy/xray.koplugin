@@ -88,19 +88,35 @@ function M.hasQuote(index, quote)
     return total >= MIN_WORDS and found / sequences >= MIN_SHARE
 end
 
--- Any word of the name long enough to mean something, with a little room for case endings.
+-- A long word without its last letters: room for case endings
+local function stem_of(word)
+    local stem = #word
+    if stem >= 6 then
+        stem = stem - (stem >= 9 and 3 or 2)
+        while stem > 4 and (word:byte(stem + 1) or 0) >= 0x80 and (word:byte(stem + 1) or 0) < 0xC0 do stem = stem - 1 end
+    end
+    return word:sub(1, stem)
+end
+
+-- Any word of the name long enough to mean something.
 local function word_of_name(index, name)
     for _, word in ipairs(words(name)) do
-        if #word >= 4 then
-            local stem = #word
-            if stem >= 6 then
-                stem = stem - (stem >= 9 and 3 or 2)
-                while stem > 4 and (word:byte(stem + 1) or 0) >= 0x80 and (word:byte(stem + 1) or 0) < 0xC0 do stem = stem - 1 end
-            end
-            if index:find(" " .. word:sub(1, stem), 1, true) then return true end
-        end
+        if #word >= 4 and index:find(" " .. stem_of(word), 1, true) then return true end
     end
     return false
+end
+
+-- Whether the chapter prints this very name, all its words in order. Short ones, such as a number, exactly.
+function M.printed(index, name)
+    if type(index) ~= "string" or type(name) ~= "string" then return false end
+    local list = words(name)
+    if #list == 0 then return false end
+    if has(index, table.concat(list, " ")) then return true end
+    for i, word in ipairs(list) do
+        local stem = stem_of(word)
+        list[i] = stem:gsub("%p", "%%%0") .. (stem ~= word and "[^ ]*" or "")
+    end
+    return index:find(" " .. table.concat(list, " ") .. " ") ~= nil
 end
 
 -- Whether the chapter names this person at all, by the full name, an alias or part of the name.
