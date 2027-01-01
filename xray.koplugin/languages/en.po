@@ -3424,3 +3424,9 @@ msgstr "Put back"
 
 msgid "copies_failed"
 msgstr "Nothing was changed: the copy cannot be read, or the present library could not be copied first."
+
+msgid "list_filter_count"
+msgstr "Filter: %s (%d)"
+
+msgid "list_page_count"
+msgstr "Page %d of %d"

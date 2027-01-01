@@ -3736,7 +3736,7 @@ end
 function AIHelper:chapterDeltaRelationsInstruction(batch)
     local scope = batch and "each chapter object in this batch" or "this chapter JSON object"
     return table.concat({
-        "RELATIONSHIPS ESTABLISHED IN THIS CHAPTER:",
+        "RELATIONSHIPS ESTABLISHED, CHANGED OR ENDED IN THIS CHAPTER:",
         "- Also extract FAM/ASSO relationships that THIS chapter text establishes or clearly confirms.",
         "- Only link people who are already in the known-entities manifest OR who appear in new_characters of the same JSON.",
         "- Do NOT invent people who are not already known or extracted in this chapter.",
@@ -3755,7 +3755,10 @@ function AIHelper:chapterDeltaRelationsInstruction(batch)
         "- Example FAM mutual: {\"kind\":\"FAM\",\"type\":\"spouse\",\"from\":\"Name A\",\"to\":\"Name B\",\"from_role\":\"\",\"to_role\":\"\",\"between\":\"married\",\"note\":\"\",\"quote\":\"\"}",
         "- Write one relation object per pair. Do not emit the reverse link as a second object.",
         "- Every relation needs a quote copied word for word from this chapter.",
-        "- Skip uncertain guesses. Other links are welcome only when they are real and evidenced. If this chapter establishes no relationship, return an empty relations array.",
+        "- Skip uncertain guesses. Other links are welcome only when they are real and evidenced. If this chapter establishes, changes and ends no relationship, return an empty relations array.",
+        "- LINKS THAT CHANGE: go through KNOWN LINKS one by one and ask whether it is still true at the end of this chapter. When somebody here breaks with, betrays, abandons, leaves the service of, or makes peace with another, even in secret or for a price, return that pair again: the roles say what they are to each other NOW, and `ends` lists the known words that no longer hold, copied exactly from KNOWN LINKS. If nothing takes the place of the old link, the roles say that it is over, like \"former ally\", in the output language.",
+        "- The quote of such a change is the passage where it happens. A link that this chapter does not mention, or that is only strained, has not ended. Family ties never end. Whenever an event, a description or a state update of your answer says that a link is broken, `relations` must say it too.",
+        "- Example of a change: the notes say `Anna Reed | other: ally | Tom Reed`, and in this chapter Anna sells Tom to his enemies. Return {\"kind\":\"ASSO\",\"type\":\"asso\",\"from\":\"Anna Reed\",\"to\":\"Tom Reed\",\"from_role\":\"traitor\",\"to_role\":\"victim\",\"between\":\"\",\"ends\":[\"ally\"],\"note\":\"\",\"quote\":\"...\"}. Leave `ends` out when nothing ends.",
         "- NAME DISAMBIGUATION: The manifest lists known characters with Age, Born, Role, and Aliases. If a name could match more than one known person, do NOT assume it is the same person. Check age, birth date, role, and existing relationships. If uncertain, do not create the link.",
         "- AGE & LOGIC CHECK: Before creating any FAM link, verify the relationship is logically possible given ages and known facts (e.g. a 35-year-old cannot be the father of a 60-year-old). If ages make a link impossible, skip it.",
         "- Add a `relations` array to " .. scope .. ":",

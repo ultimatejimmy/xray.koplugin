@@ -4395,3 +4395,11 @@ msgstr "Revenir à cette copie"
 
 msgid "copies_failed"
 msgstr "Rien n’a changé : la copie est illisible, ou la bibliothèque actuelle n’a pas pu être copiée avant."
+
+# en-hash: 58292ecdc76a54b14ba42acb9f4ae0c6
+msgid "list_filter_count"
+msgstr "Filtre : %s (%d)"
+
+# en-hash: b8065ad2628f1f82f3167af0947b3e43
+msgid "list_page_count"
+msgstr "Page %d sur %d"

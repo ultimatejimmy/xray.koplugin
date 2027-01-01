@@ -133,23 +133,40 @@ local function cut(text)
     return kept
 end
 
+-- What a word means, to know that two words say the same tie. Nil for an office or a word we do not know.
+function M.meaning(text)
+    local rank, meaning = weigh(trim(text))
+    return rank <= 2 and meaning or nil
+end
+
+-- Does this word still hold here? A link may end, and begin again: aspect.changes, in order, { { gate, ended } }
+function M.holds(aspect, reached)
+    local holds = true
+    for _, change in ipairs(not aspect.kept and aspect.changes or {}) do
+        if not reached or reached(change.gate) then holds = not change.ended end
+    end
+    return holds
+end
+
 local function order(gate)
     gate = type(gate) == "table" and gate or {}
     return (tonumber(gate.book_index) or 0) * 1e8 + (tonumber(gate.chapter_index) or 0) * 1e5
         + (tonumber(gate.page_hint or gate.page) or 0)
 end
 
--- aspects: { { text, visible_from, unknown (nobody knows when it was said), kept (the reader's) } }
+-- aspects: { { text, visible_from, unknown (nobody knows when it was said), kept (the reader's), changes } }
 -- opts.reached(gate): has the reader got there; opts.holder: the person the words describe;
 -- opts.pair: words for two people together, "brother and sister" stays whole.
 function M.short(aspects, opts)
     opts = opts or {}
     local holder = opts.holder
     local office_words = holder and fold(table.concat({ tostring(holder.occupation or ""), tostring(holder.role or "") }, " ")) or nil
-    local found, own, dated = {}, {}, false
+    local found, own, dated, over = {}, {}, false, {}
     for index, aspect in ipairs(aspects or {}) do
         if aspect.kept then
             own[#own + 1] = aspect.text
+        elseif not M.holds(aspect, opts.reached) then
+            over[M.meaning(aspect.text) or ""] = true
         elseif aspect.unknown or not opts.reached or opts.reached(aspect.visible_from) then
             for _, text in ipairs(opts.pair and { aspect.text } or pieces(aspect.text)) do
                 local rank, meaning, word = weigh(text, office_words)
@@ -200,7 +217,8 @@ function M.short(aspects, opts)
     for _, item in ipairs(chosen) do total = total + characters(item.text) end
     for _, item in ipairs(chosen) do
         local text = cut(item.text)
-        if item.rank == 2 and total > LONGEST then text = item.word end
+        -- "former political ally" is not an ally once that word has ended
+        if item.rank == 2 and total > LONGEST and not over[item.meaning] then text = item.word end
         own[#own + 1] = text
     end
     return table.concat(own, " / ")

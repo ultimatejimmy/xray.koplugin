@@ -1806,11 +1806,28 @@ local function is_later(gate, than)
 end
 
 -- `rela` holds every word used for a link, "Rival / Ally". `asso.aspects` says where each of them
--- was read: { text, visible_from, unknown, kept }. Without it, the words of later chapters would show
+-- was read: { text, visible_from, unknown, kept, changes }. Without it, the words of later chapters would show
 -- as soon as the first one does. `more`: words with their places, to add to what is known.
+-- `changes`: where the word stopped being true, and where it was again.
+local function add_change(aspect, gate, ended)
+    if not gate then return end
+    local list, at, before = {}, 1, nil
+    for i, change in ipairs(aspect.changes or {}) do
+        list[i] = change
+        if not is_later(change.gate, gate) then at, before = i + 1, change end
+    end
+    if before and (before.ended or false) == ended or not before and not ended then return end
+    -- Said again in the very chapter that ends it: it has ended
+    if before and not ended and not is_later(gate, before.gate) then return end
+    table.insert(list, at, { gate = copy_gate(gate), ended = ended })
+    -- Two that say the same one after the other: the first is enough
+    for i = #list, 2, -1 do if list[i].ended == list[i - 1].ended then table.remove(list, i) end end
+    aspect.changes = list
+end
+
 local function date_aspects(graph, asso, more)
     local parts = RelationText.parts(asso.rela)
-    if #parts < 2 and not more then
+    if #parts < 2 and not more and not (asso.aspects and asso.aspects[1] and asso.aspects[1].changes) then
         local only = asso.aspects and asso.aspects[1]
         asso.aspects = only and only.kept and { { text = asso.rela, kept = true } } or nil
         return
@@ -1819,9 +1836,12 @@ local function date_aspects(graph, asso, more)
     local out = {}
     for index, text in ipairs(parts) do
         local entry
+        local changes, said = {}, {}
         for _, source in ipairs({ asso.aspects or {}, more or {} }) do
             for _, aspect in ipairs(source) do
                 if same_word(aspect.text, text) then
+                    for _, change in ipairs(aspect.changes or {}) do changes[#changes + 1] = change end
+                    if not aspect.unknown and not aspect.kept then said[#said + 1] = aspect.visible_from end
                     if not entry then
                         entry = { text = text, visible_from = copy_gate(aspect.visible_from), unknown = aspect.unknown, kept = aspect.kept }
                     elseif aspect.kept then
@@ -1846,6 +1866,11 @@ local function date_aspects(graph, asso, more)
         if not entry then
             entry = { text = text, visible_from = copy_gate(asso.visible_from), unknown = index > 1 or nil }
         end
+        if #changes > 0 then
+            for _, change in ipairs(changes) do if change.ended then add_change(entry, change.gate, true) end end
+            for _, change in ipairs(changes) do if not change.ended then add_change(entry, change.gate, false) end end
+            for _, gate in ipairs(said) do add_change(entry, gate, false) end
+        end
         out[#out + 1] = entry
     end
     asso.aspects = out
@@ -1860,12 +1885,94 @@ local function words_of(asso)
     return out
 end
 
--- What the reader sees of a link here: its text, and what the other person is in return.
+local function of_pair(asso, a, b) return asso.from == a and asso.to == b or asso.from == b and asso.to == a end
+
+-- Is this one of the words of the pair that are no longer true here?
+local function has_ended(graph, a, b, text, reached)
+    if not present(text) then return false end
+    for _, asso in ipairs(graph and graph.associations or {}) do
+        if of_pair(asso, a, b) then
+            for _, aspect in ipairs(asso.aspects or {}) do
+                if not RelationText.holds(aspect, reached) and same_word(aspect.text, text) then return true end
+            end
+        end
+    end
+    return false
+end
+
+-- What the chapter at `gate` ends between these two: `ends`, words as the notes give them. Never what the
+-- reader wrote, nor a family tie. word_of(from, to): what they are now, said on each side that lost a word.
+function SeriesGraph:endWords(graph, a, b, ends, gate, word_of)
+    if type(ends) ~= "table" then ends = { ends } end
+    local wanted, left, count = {}, {}, 0
+    for _, text in ipairs(ends) do
+        for _, part in ipairs(type(text) == "string" and RelationText.parts(text) or {}) do
+            if not (same_word(part, word_of(a, b) or "") or same_word(part, word_of(b, a) or "")) then wanted[#wanted + 1] = part end
+        end
+    end
+    if #wanted == 0 or not gate then return 0 end
+    local function is_wanted(text)
+        local meaning = RelationText.meaning(text)
+        for _, part in ipairs(wanted) do
+            if same_word(part, text) or meaning and meaning == RelationText.meaning(part) then return true end
+        end
+        return false
+    end
+    for _, asso in ipairs(graph.associations or {}) do
+        if of_pair(asso, a, b) then
+            local words, touched = {}, false
+            -- The word for the two together is often the only one: it becomes a word of the link, which can end
+            local both = asso.between_label
+            if present(both) and is_wanted(both) and not RelationLabels.isKinship(both) then
+                local there = false
+                for _, aspect in ipairs(words_of(asso)) do if same_word(aspect.text, both) then there = true end end
+                if not there then
+                    local more = words_of(asso)
+                    more[#more + 1] = { text = both, visible_from = copy_gate(asso.visible_from) }
+                    asso.rela, asso.aspects = asso.rela .. " / " .. both, more
+                end
+            end
+            for i, aspect in ipairs(words_of(asso)) do
+                local kin = RelationLabels.isKinship(aspect.text)
+                words[i] = aspect
+                -- "former ally" holds the word "ally": what they are now does not end
+                local is_new = same_word(aspect.text, word_of(asso.from, asso.to) or "")
+                if not aspect.kept and not kin and not is_new and not is_later(aspect.visible_from, gate) and is_wanted(aspect.text) then
+                    add_change(aspect, gate, true)
+                    touched, count = true, count + 1
+                end
+            end
+            if touched then asso.aspects, left[#left + 1] = words, asso end
+        end
+    end
+    for _, asso in ipairs(left) do
+        local word = word_of(asso.from, asso.to)
+        if word then self:addAssociation(graph, asso.from, asso.to, word, nil, { visible_from = gate }) end
+    end
+    return count
+end
+
+-- The words of a link that hold at this place, all of them, for the notes the AI is given
+function SeriesGraph:standingWords(asso, ctx)
+    local out = {}
+    for _, aspect in ipairs(words_of(asso)) do
+        if RelationText.holds(aspect, function(gate) return self:isGateVisible(gate, ctx) end) then out[#out + 1] = aspect.text end
+    end
+    local both, there = asso.between_label, not present(asso.between_label)
+    for _, aspect in ipairs(words_of(asso)) do if same_word(aspect.text, both) then there = true end end
+    if not there then out[#out + 1] = both end
+    return #out > 0 and table.concat(out, " / ") or nil
+end
+
+-- What the reader sees of a link here: its text, and what the other person is in return. Nil when all of it has ended.
 function SeriesGraph:linkText(graph, asso, ctx)
     local function reached(gate) return self:isGateVisible(gate, ctx or {}) end
     local function text_of(link)
-        local label = RelationText.short(words_of(link), { reached = reached, holder = graph.people and graph.people[link.from] })
-        return label or (RelationText.parts(link.rela))[1] or link.rela
+        local words = words_of(link)
+        local label = RelationText.short(words, { reached = reached, holder = graph.people and graph.people[link.from] })
+        if label then return label end
+        for _, aspect in ipairs(words) do if RelationText.holds(aspect, reached) then return aspect.text end end
+        if #words == 0 then return link.rela end
     end
     local back
     if present(asso.to_role) then
@@ -1875,6 +1982,7 @@ function SeriesGraph:linkText(graph, asso, ctx)
                 break
             end
         end
+        if not back and has_ended(graph, asso.from, asso.to, asso.to_role, reached) then back = text_of(asso) end
         back = back or RelationText.short({ { text = asso.to_role } }, { holder = graph.people and graph.people[asso.to] }) or asso.to_role
     end
     return text_of(asso), back
@@ -2044,9 +2152,22 @@ function SeriesGraph:mergePairLabel(graph, a_id, b_id, label, ctx, is_between)
     return entry
 end
 
-function SeriesGraph:pairLabelAt(entry, ctx)
+function SeriesGraph:pairLabelAt(entry, ctx, graph)
     if type(entry) ~= "table" then return nil end
-    return RelationText.short(entry.aspects, { pair = true, reached = function(gate) return self:isGateVisible(gate, ctx or {}) end })
+    local function reached(gate) return self:isGateVisible(gate, ctx or {}) end
+    local aspects = {}
+    for _, aspect in ipairs(entry.aspects or {}) do
+        if not has_ended(graph, entry.a, entry.b, aspect.text, reached) then aspects[#aspects + 1] = aspect end
+    end
+    return RelationText.short(aspects, { pair = true, reached = reached })
+end
+
+-- The word that unites the two, unless the story has ended it: then the one that took its place, if any
+function SeriesGraph:betweenAt(graph, asso, ctx)
+    local between = asso and asso.between_label
+    if not present(between) then return nil end
+    if not has_ended(graph, asso.from, asso.to, between, function(gate) return self:isGateVisible(gate, ctx or {}) end) then return between end
+    return self:pairLabelAt(graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)], ctx, graph)
 end
 
 local function fam_type(raw)
@@ -2910,6 +3031,16 @@ function SeriesGraph:mergeAnalyzedRelations(graph, payload, ctx)
                         stats.added = stats.added + 1
                     end
                 end
+                if item.ends then
+                    local now, now_back = item.from_role, item.to_role
+                    if not present(now) then now = item.between end
+                    if not present(now_back) then now_back = item.between end
+                    local is_tie = kind == "ASSO" and not blood
+                    self:endWords(graph, from_p.id, to_p.id, item.ends, relation_ctx(ctx, item).visible_from, function(from)
+                        local word = from == from_p.id and now or from ~= from_p.id and now_back
+                        return is_tie and present(word) and trim(word) or nil
+                    end)
+                end
                 -- Merge pair label from `between` field (mutual/symmetric)
                 if present(item.between) then
                     local label_ctx = relation_ctx(ctx, item)
@@ -3218,17 +3349,19 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
             local kinship = kinship_asso_role(asso.rela)
             local shown_text, shown_back
             if asso.from == person_id or asso.to == person_id then shown_text, shown_back = self:linkText(graph, asso, ctx) end
-            if asso.from == person_id and visible_person(asso.to) then
+            local between = shown_text and self:betweenAt(graph, asso, ctx)
+            if not shown_text then -- somebody else's, or ended with nothing in its place
+            elseif asso.from == person_id and visible_person(asso.to) then
                 if kinship then
                     -- "from" is the uncle/cousin/… of "to", so the other person holds the inverse role.
                     emit_stated(KINSHIP_INVERSE[kinship], asso.to, asso)
                 else
                     local reverse = reverse_map[tostring(asso.to) .. "|" .. tostring(asso.from)]
-                    local mutual = (asso.between_label and present(asso.between_label)) or (reverse and reverse.between_label and present(reverse.between_label))
+                    local mutual = between or (reverse and self:betweenAt(graph, reverse, ctx))
                     local pair_label = nil
                     if mutual then
                         local entry = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
-                        pair_label = entry and self:pairLabelAt(entry, ctx) or asso.between_label or asso.rela
+                        pair_label = entry and self:pairLabelAt(entry, ctx, graph) or between or shown_text
                     end
                     emit({
                         kind = "asso",
@@ -3241,7 +3374,7 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                         pair_label = pair_label,
                         from_role = asso.from_role and shown_text,
                         to_role = shown_back,
-                        between_label = asso.between_label,
+                        between_label = between,
                     })
                     if mutual then mutual_pairs[tostring(asso.from) .. "|" .. tostring(asso.to)] = true end
                 end
@@ -3250,7 +3383,7 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                     emit_stated(KINSHIP_INVERSE[KINSHIP_INVERSE[kinship]], asso.from, asso)
                 else
                     local reverse = reverse_map[tostring(asso.to) .. "|" .. tostring(asso.from)]
-                    local mutual = (asso.between_label and present(asso.between_label)) or (reverse and reverse.between_label and present(reverse.between_label))
+                    local mutual = between or (reverse and self:betweenAt(graph, reverse, ctx))
                     local pair_key_str = tostring(asso.from) .. "|" .. tostring(asso.to)
                     local already_mutual = mutual_pairs[pair_key_str] or false
                     if mutual then
@@ -3265,7 +3398,7 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                         local pair_label = nil
                         if mutual then
                             local entry = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
-                            pair_label = entry and self:pairLabelAt(entry, ctx) or asso.between_label or asso.rela
+                            pair_label = entry and self:pairLabelAt(entry, ctx, graph) or between or shown_text
                         end
                         emit({
                             kind = "asso",
@@ -3278,7 +3411,7 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                             pair_label = pair_label,
                             from_role = asso.from_role and shown_text,
                             to_role = shown_back,
-                            between_label = asso.between_label,
+                            between_label = between,
                         })
                         if mutual then mutual_pairs[pair_key_str] = true end
                     end
@@ -3750,25 +3883,25 @@ function SeriesGraph:snapshotAt(graph, ctx)
     for _, asso in ipairs(graph.associations or {}) do
         if self:isGateVisible(asso.visible_from, ctx) and snap.people[asso.from] and snap.people[asso.to] then
             local rela, back = self:linkText(graph, asso, ctx)
-            table.insert(snap.associations, {
+            if rela then table.insert(snap.associations, {
                 from = asso.from,
                 to = asso.to,
                 rela = rela,
                 from_role = asso.from_role and rela,
                 to_role = back,
-                between_label = asso.between_label,
+                between_label = self:betweenAt(graph, asso, ctx),
                 label = asso.label,
                 note = asso.note,
                 quote = asso.quote,
                 visible_from = asso.visible_from,
-            })
+            }) end
         end
     end
     snap.deleted_relationships = graph.deleted_relationships
     snap.pair_labels = {}
     for _, entry in utils.sortedPairs(graph.pair_labels or {}) do
         if type(entry) == "table" and snap.people[entry.a] and snap.people[entry.b] then
-            local label = self:pairLabelAt(entry, ctx)
+            local label = self:pairLabelAt(entry, ctx, graph)
             if label then
                 table.insert(snap.pair_labels, {
                     a = entry.a,

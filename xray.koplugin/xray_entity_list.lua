@@ -200,6 +200,12 @@ local function createTextButton(opts)
     return item, btn_w
 end
 
+local function list_text(self, key, fallback)
+    local loc = self.plugin and self.plugin.loc
+    local text = loc and loc:t(key)
+    return text and text ~= key and text or fallback
+end
+
 local EntityListOverlay = InputContainer:extend{
     covers_fullscreen = true,
     modal = true,
@@ -3214,7 +3220,7 @@ function EntityListOverlay:buildUI()
 
     local title_left_widget
     if is_filtered then
-        local sub_info = "Filter: \"" .. self.search_query .. "\" (" .. tostring(#(self.items or {})) .. " matches)"
+        local sub_info = list_text(self, "list_filter_count", "Filter: %s (%d)"):format(self.search_query, #(self.items or {}))
         local sub_w = TextWidget:new{
             text = sub_info,
             face = Font:getFace("cfont", math.max(12, math.min(13, book_fs - 9))),
@@ -3673,7 +3679,7 @@ function EntityListOverlay:buildUI()
     }
 
     local page_label = TextWidget:new{
-        text = string.format("Page %d of %d", self.current_page, math.max(1, self.total_pages)),
+        text = list_text(self, "list_page_count", "Page %d of %d"):format(self.current_page, math.max(1, self.total_pages)),
         face = Font:getFace("cfont", math.max(13, math.min(15, book_fs - 8))),
         bold = true,
         fgcolor = Blitbuffer.COLOR_BLACK,

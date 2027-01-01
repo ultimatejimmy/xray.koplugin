@@ -79,11 +79,11 @@ end
 function M:knownLinksNote(items, book_index)
     local graph, _, store = graph_of(self)
     if not graph then return "" end
-    local indexes, text, book, last = {}, {}, tonumber(book_index) or book_of(self), 0
+    local indexes, text, book, last, first = {}, {}, tonumber(book_index) or book_of(self), 0, nil
     for _, item in ipairs(items or {}) do
         local chapter = tonumber(item.narrative_chapter or item.chapter_index or item.toc_index) or 0
         indexes[chapter] = Evidence.index(item.text)
-        last = math.max(last, chapter)
+        last, first = math.max(last, chapter), math.min(first or chapter, chapter)
         table.insert(text, item.text or "")
     end
     local index = Evidence.index(table.concat(text, "\n"))
@@ -121,8 +121,10 @@ function M:knownLinksNote(items, book_index)
     local shown = {}
     for _, asso in ipairs(graph.associations or {}) do
         local back = shown[asso.to .. "|" .. asso.from]
-        if not (back and (back[key_of(asso.to_role)] or back[key_of(asso.rela)] or back["> " .. key_of(asso.rela)])) then
-            add("other", asso.from, asso.to, asso, asso.rela .. (filled(asso.to_role) and " (the second is to the first: " .. asso.to_role .. ")" or ""))
+        -- As the chapters before these left it
+        local words = store:standingWords(asso, { book_index = book, chapter_index = first and first - 1 })
+        if words and not (back and (back[key_of(asso.to_role)] or back[key_of(asso.rela)] or back["> " .. key_of(asso.rela)])) then
+            add("other", asso.from, asso.to, asso, words .. (filled(asso.to_role) and " (the second is to the first: " .. asso.to_role .. ")" or ""))
         end
         local key = asso.from .. "|" .. asso.to
         shown[key] = shown[key] or {}

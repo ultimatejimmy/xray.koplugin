@@ -284,6 +284,10 @@ function M.linksOf(graph)
             link.parts = link.parts or {}
             table.insert(link.parts, { kind = "tie", from = tie.from, to = tie.to, word_from = aspect.text, gate = aspect.visible_from or tie.visible_from,
                 nature = aspect.kept and "kept" or aspect.unknown and "undated" or nil })
+            -- Where the word stops being true, and where it is again: rows of their own, after it
+            for _, change in ipairs(aspect.changes or {}) do
+                table.insert(link.parts, { kind = "tie", from = tie.from, to = tie.to, word_from = aspect.text, gate = change.gate, nature = change.ended and "ended" or nil })
+            end
         end
     end
     -- A word that unites two people. Those made from the families are worked out again each time.
@@ -1144,8 +1148,12 @@ function M.fill(store, slug, graph)
             label = row.label, note = row.note, quote = row.passage, visible_from = self:gate(row) }
         for _, part in ipairs(parts[row.id] or {}) do
             one.aspects = one.aspects or {}
-            table.insert(one.aspects, { text = part.word_from, visible_from = part.nature ~= "kept" and self:gate(part) or nil,
-                kept = part.nature == "kept" or nil, unknown = part.nature == "undated" or nil })
+            local last = one.aspects[#one.aspects]
+            if last and last.text == part.word_from and (part.nature == "ended" or last.changes) then
+                last.changes = last.changes or {}
+                table.insert(last.changes, { gate = self:gate(part), ended = part.nature == "ended" })
+            else table.insert(one.aspects, { text = part.word_from, visible_from = part.nature ~= "kept" and self:gate(part) or nil,
+                kept = part.nature == "kept" or nil, unknown = part.nature == "undated" or nil }) end
         end
         table.insert(graph.associations, one)
     end

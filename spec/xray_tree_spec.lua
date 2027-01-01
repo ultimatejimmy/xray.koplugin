@@ -102,6 +102,24 @@ describe("xray_tree", function()
         assert.are.equal(6, graph.associations[2].aspects[2].visible_from.chapter_index)
     end)
 
+    it("keeps where a word of a link ends and begins again", function()
+        local graph = first_graph()
+        graph.associations[2].aspects[1].changes = { { gate = gate(6, 0.5), ended = true }, { gate = gate(8), ended = false } }
+        graph.associations[1].aspects = { { text = "vassal", visible_from = gate(2), changes = { { gate = gate(5), ended = true } } } }
+        assert.is_true(graphs:save(SLUG, graph))
+        local back = again()
+        assert.are.equal(links(graph), links(back))
+        local changes = back.associations[2].aspects[1].changes
+        assert.are.equal(2, #back.associations[2].aspects)
+        assert.are.equal(2, #changes)
+        assert.is_true(changes[1].ended)
+        assert.are.equal(6, changes[1].gate.chapter_index)
+        assert.is_false(changes[2].ended)
+        assert.are.equal(5, back.associations[1].aspects[1].changes[1].gate.chapter_index)
+        assert.is_true(graphs:save(SLUG, back))
+        assert.are.equal(0, Library.last_tree_report.added) -- nothing is written twice
+    end)
+
     it("keeps what the reader corrected in the tree as rows of the reader, once", function()
         local Pins = require("xray_person_pins")
         local graph = first_graph()
