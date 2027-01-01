@@ -1268,105 +1268,121 @@ function M:findBookCharacterForPerson(person)
     return nil
 end
 
+-- What two people are to each other, on the page used for the sheets. Each change is kept at once.
 function M:editRelationDialog(character, other, row, person, graph, ctx, store, opts)
-    local Menu = require("ui/widget/menu")
     local InputDialog = require("ui/widget/inputdialog")
-    local asso = row.asso
-    if not asso then
+    if not row.asso then
         -- Parent, child, sibling and spouse links have a type and nothing else to edit.
         self:showRelationshipTypeDialog(character, person, other, graph, ctx, store, opts, row)
         return
     end
-
-    -- The words of the link the reader has reached, as everywhere else
-    local shown = {}
-    if store.linkText then
-        shown.rela, shown.to_role = store:linkText(graph, asso, ctx)
-        shown.from_role = asso.from_role and shown.rela
-    end
-
-    local function openField(field, label, hint)
-        local dlg
-        dlg = InputDialog:new{
-            title = label,
-            input = tostring(shown[field] or asso[field] or ""),
-            input_hint = hint,
-            buttons = {{
-                { text = t(self, "cancel", "Cancel"), callback = function() UIManager:close(dlg) end },
-                { text = t(self, "save", "Save"), is_enter_default = true, callback = function()
-                    local v = dlg:getInputText()
-                    UIManager:close(dlg)
-                    local function again() self:editRelationDialog(character, other, row, person, graph, ctx, store, opts) end
-                    local old = shown[field] or asso[field]
-                    if present(v) and present(old) and v ~= old and store.mayChangeFrom and store:mayChangeFrom(graph, asso, field, ctx) then
-                        local ask
-                        local function answer(text, change)
-                            return { { text = text, callback = function()
-                                UIManager:close(ask)
-                                change()
-                                again()
-                            end } }
-                        end
-                        ask = ButtonDialog:new{
-                            modal = true, dismissable = false,
-                            title = t(self, "edit_link_since_question", "This link was told in an earlier chapter. Was it a mistake, or did the story change it?"),
-                            buttons = {
-                                answer(t(self, "edit_since_start", "Correct everywhere"), function() store:editAssociation(graph, asso, field, v) end),
-                                answer(t(self, "edit_since_here", "From here on"), function()
-                                    if not store:changeWordFrom(graph, asso, field, v, ctx) then store:editAssociation(graph, asso, field, v) end
-                                end),
-                                answer(t(self, "cancel", "Cancel"), function() end),
-                            },
-                        }
-                        UIManager:show(ask)
-                        return
-                    end
-                    if v ~= nil then
-                        store:editAssociation(graph, asso, field, v)
-                    end
-                    again()
-                end },
-            }},
-        }
-        UIManager:show(dlg)
-        if dlg.onShowKeyboard then dlg:onShowKeyboard() end
-    end
-
-    local items = {}
-    table.insert(items, { text = t(self, "graph_edit_type", "Change to a family link…"), callback = function()
-        if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
-        self.active_graph_menu = nil
-        self:showRelationshipTypeDialog(character, person, other, graph, ctx, store, opts, row)
-    end })
-    table.insert(items, { text = t(self, "graph_edit_rela", "Relation: %s"):format(shown.rela or asso.rela or ""), callback = function() openField("rela", t(self, "graph_edit_rela", "Relation"), "spouse, parent, child, sibling…") end })
-    table.insert(items, { text = t(self, "graph_edit_from_role", "From role: %s"):format(shown.from_role or asso.from_role or ""), callback = function() openField("from_role", t(self, "graph_edit_from_role", "From role"), "wife, son, daughter…") end })
-    table.insert(items, { text = t(self, "graph_edit_to_role", "To role: %s"):format(shown.to_role or asso.to_role or ""), callback = function() openField("to_role", t(self, "graph_edit_to_role", "To role"), "husband, mother…") end })
-    table.insert(items, { text = t(self, "graph_edit_between", "Between label: %s"):format(asso.between_label or ""), callback = function() openField("between_label", t(self, "graph_edit_between", "Between label"), "siblings, cousins…") end })
-    table.insert(items, { text = t(self, "graph_edit_note", "Note: %s"):format(asso.note or ""), callback = function() openField("note", t(self, "graph_edit_note", "Note"), "optional note") end })
-    table.insert(items, { text = t(self, "graph_edit_quote", "Quote: %s"):format(asso.quote or ""), callback = function() openField("quote", t(self, "graph_edit_quote", "Quote"), "source quote") end })
-    table.insert(items, { text = t(self, "save", "Save"), callback = function()
-        store:save(ctx.slug, graph)
-        if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
-        trace("showCharacterRelationships from=edit_save person_id=" .. tostring(character and character.id or "?"))
-        self:showCharacterRelationships(character, opts)
-    end })
-    table.insert(items, { text = t(self, "close", "Close"), callback = function()
-        trace("showCharacterRelationships from=edit_close person_id=" .. tostring(character and character.id or "?"))
-        self:showCharacterRelationships(character, opts)
-    end })
-
     if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
     self.active_graph_menu = nil
-    local menu = Menu:new{
-        title = t(self, "graph_edit_title", "Edit relation: %s"):format(other and other.name or ""),
-        item_table = items,
-        is_borderless = true,
-        is_popout = false,
-        title_bar_fm_style = true,
-        close_callback = function() self.active_graph_menu = nil end,
+
+    local page
+    local asso = row.asso
+    local function current() -- keeping the tree may make its links again
+        for _, one in ipairs(graph.associations or {}) do if one == asso then return asso end end
+        for _, one in ipairs(graph.associations or {}) do
+            if one.from == asso.from and one.to == asso.to then asso = one break end
+        end
+        return asso
+    end
+    local function name(id) return graph.people[id] and graph.people[id].name or "?" end
+    -- The words of the link the reader has reached, as everywhere else
+    local function shown(field)
+        local link = current()
+        if field == "between_label" then return store:betweenAt(graph, link, ctx) end
+        if field == "note" then return store:noteAt(link, ctx) end
+        if field == "quote" then return link.quote end
+        local mine, back = store:linkText(graph, link, ctx)
+        if field == "rela" then return mine or "" end
+        return back
+    end
+    local function change(field, value, from_here)
+        local link = current()
+        if field == "note" then
+            -- The reason shown may be that of a later change of the link
+            local before = shown("note")
+            for _, aspect in ipairs(before ~= link.note and link.aspects or {}) do if aspect.note == before then aspect.note = value end end
+        end
+        if field == "note" and shown("note") == value then -- done just above
+        elseif not (from_here and store:changeWordFrom(graph, link, field, value, ctx)) then store:editAssociation(graph, link, field, value) end
+        store:save(ctx.slug, graph)
+        if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
+        page:refresh()
+    end
+    local function ask(field, value)
+        local dialog
+        local function answer(text, from_here)
+            return { { text = text, callback = function()
+                UIManager:close(dialog)
+                if from_here ~= nil then change(field, value, from_here) end
+            end } }
+        end
+        dialog = ButtonDialog:new{
+            modal = true, dismissable = false,
+            title = t(self, "edit_link_since_question", "This link was told in an earlier chapter. Was it a mistake, or did the story change it?"),
+            buttons = {
+                answer(t(self, "edit_since_start", "Correct everywhere"), false),
+                answer(t(self, "edit_since_here", "From here on"), true),
+                answer(t(self, "cancel", "Cancel")),
+            },
+        }
+        UIManager:show(dialog)
+    end
+    local function row_of(field, label, title, hint)
+        local value = shown(field)
+        return { label = label, value = value or "", callback = function()
+            local dialog
+            dialog = InputDialog:new{
+                title = title or label,
+                input = tostring(value or ""),
+                input_hint = hint,
+                allow_newline = false,
+                buttons = {{
+                    { text = t(self, "cancel", "Cancel"), callback = function() UIManager:close(dialog) end },
+                    { text = t(self, "save", "Save"), is_enter_default = true, callback = function()
+                        local typed = dialog:getInputText()
+                        UIManager:close(dialog)
+                        if typed == nil or typed == (value or "") then return end
+                        if present(typed) and present(value) and store:mayChangeFrom(graph, current(), field, ctx) then return ask(field, typed) end
+                        change(field, typed, false)
+                    end },
+                }},
+            }
+            UIManager:show(dialog)
+            if dialog.onShowKeyboard then dialog:onShowKeyboard() end
+        end }
+    end
+    local function word_row(field, one, two)
+        return row_of(field, t(self, "link_edit_is", "%s is"):format(one), t(self, "graph_asso_prompt", "%s is … of %s"):format(one, two),
+            t(self, "graph_asso_hint", "Ally, Rival, Mentor…"))
+    end
+
+    page = self:showEditPage{
+        title = t(self, "link_edit_title", "%s and %s"):format(person.name or "?", other and other.name or "?"),
+        rtl = self.isRTL and self:isRTL(),
+        content = function()
+            local link = current()
+            local from, to = name(link.from), name(link.to)
+            local fields = { word_row("rela", from, to), word_row("to_role", to, from) }
+            if link.to == person.id then fields[1], fields[2] = fields[2], fields[1] end -- whose sheet it is comes first
+            if present(shown("between_label")) then
+                table.insert(fields, row_of("between_label", t(self, "link_edit_together", "Together, they are")))
+            end
+            table.insert(fields, row_of("note", t(self, "link_edit_note", "Explanation")))
+            table.insert(fields, row_of("quote", t(self, "link_edit_quote", "Sentence of the book")))
+            return fields, nil, nil, { text = t(self, "graph_edit_type", "Change to a family link…"), callback = function()
+                page:close()
+                local now = {}
+                for key, value in pairs(row) do now[key] = value end
+                now.asso = current()
+                self:showRelationshipTypeDialog(character, person, other, graph, ctx, store, opts, now)
+            end }
+        end,
+        on_back = function() self:showCharacterRelationships(character, opts) end,
     }
-    self.active_graph_menu = menu
-    UIManager:show(menu)
 end
 
 function M:showAddRelationshipDialog(character, person, graph, ctx, store, opts)

@@ -4419,3 +4419,27 @@ msgstr "Cette page ne dit rien de plus sur %s que sa fiche."
 # en-hash: d361707dbf95b6746f4781552a66804c
 msgid "edit_link_since_question"
 msgstr "Ce lien vient d’un chapitre précédent. Était-ce une erreur, ou l’histoire l’a-t-elle changé ?"
+
+# en-hash: 56feabc69f21fc37113cb8a8379b041e
+msgid "graph_edit_relation"
+msgstr "Modifier la relation"
+
+# en-hash: 15fd4d0b221f644846168f217c6f9f9b
+msgid "link_edit_title"
+msgstr "%s et %s"
+
+# en-hash: 4105157a9c41e198e0c9ddb5906c094b
+msgid "link_edit_is"
+msgstr "%s est"
+
+# en-hash: 66560e10ea6edaca700b906e19971856
+msgid "link_edit_together"
+msgstr "Ensemble, ils sont"
+
+# en-hash: b72ac10807b29c77f5b7e4b80ea40414
+msgid "link_edit_note"
+msgstr "Explication"
+
+# en-hash: 6a0599c30bcf17e897c491fa074eb0db
+msgid "link_edit_quote"
+msgstr "Phrase du livre"

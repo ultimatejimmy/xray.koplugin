@@ -155,36 +155,59 @@ describe("links that end", function()
             assert.are.equal("enemy", (both(8)))
         end)
 
-        it("ask which of the two it is, and only for an earlier link", function()
+        it("change the word for the two of them at once", function()
+            say(2, { from_role = "ally", to_role = "ally", between = "allies" })
+            local asso = graph.associations[1]
+            assert.is_true(store:mayChangeFrom(graph, asso, "between_label", here(7)))
+            assert.is_true(store:changeWordFrom(graph, asso, "between_label", "enemies", here(7)))
+            assert.are.equal("enemies", store:betweenAt(graph, asso, here(7)))
+            assert.are.equal("allies", store:betweenAt(graph, asso, here(6)):lower())
+            assert.are.equal("enemies", (both(7)))
+            assert.are.equal("ally", (both(6)))
+        end)
+
+        it("are changed on a page that shows what they are, and ask which of the two it is", function()
             local UIManager, UI = require("ui/uimanager"), require("xray_graph_ui")
-            local InputDialog, ButtonDialog, Menu = require("ui/widget/inputdialog"), require("ui/widget/buttondialog"), require("ui/widget/menu")
-            local real = { UIManager.show, UIManager.close, InputDialog.new, ButtonDialog.new, Menu.new }
-            local shown_
-            UIManager.show = function(_, widget) shown_ = widget end
+            local InputDialog, ButtonDialog = require("ui/widget/inputdialog"), require("ui/widget/buttondialog")
+            local real = { UIManager.show, UIManager.close, InputDialog.new, ButtonDialog.new }
+            local dialog, args, typed, saved, drawn = nil, nil, "enemy", 0, 0
+            UIManager.show = function(_, widget) dialog = widget end
             UIManager.close = function() end
-            local function plain(_, o) o.getInputText = function() return "enemy" end return o end
-            InputDialog.new, ButtonDialog.new, Menu.new = plain, plain, plain
+            local function plain(_, o) o.getInputText = function() return typed end return o end
+            InputDialog.new, ButtonDialog.new = plain, plain
+            local save = store.save
+            store.save = function() saved = saved + 1 return true end
             local ok, why = pcall(function()
                 say(2, { from_role = "ally", to_role = "ally" })
-                local plugin = setmetatable({}, { __index = UI })
-                local function change(chapter)
+                local plugin = setmetatable({ showEditPage = function(_, a) args = a return { refresh = function() drawn = drawn + 1 end, close = function() end } end }, { __index = UI })
+                local function open(chapter)
                     plugin:editRelationDialog({}, graph.people.I2, { asso = graph.associations[1] }, graph.people.I1, graph, here(chapter), store, {})
-                    shown_.item_table[2].callback()
-                    shown_.buttons[1][2].callback()
-                    return shown_
+                    return args.content()
                 end
-                local ask = change(7)
-                assert.are.equal(3, #ask.buttons)
-                ask.buttons[3][1].callback()
-                assert.are.equal("ally", (both(7)))
-                change(7).buttons[2][1].callback()
-                assert.are.equal("enemy", (both(7)))
+                local fields, _, _, footer = open(7)
+                assert.are.equal("Anna Reed and Tom Cole", args.title)
+                assert.are.equal("Anna Reed is", fields[1].label)
+                assert.are.equal("ally", fields[1].value:lower())
+                assert.are.equal("Tom Cole is", fields[2].label)
+                assert.are.equal("ally", fields[2].value:lower())
+                assert.truthy(footer.text)
+                local function change() args.content()[1].callback() dialog.buttons[1][2].callback() return dialog end
+                change().buttons[3][1].callback()
+                assert.are.equal(0, saved)
+                change().buttons[2][1].callback()
+                assert.are.equal(1, saved)
+                assert.are.equal(1, drawn)
+                assert.are.equal("enemy", args.content()[1].value)
+                assert.are.equal("ally", args.content()[2].value:lower())
                 assert.are.equal("ally", (both(6)))
                 graph.associations = { { from = "I1", to = "I2", rela = "ally", visible_from = gate(7) } }
-                assert.truthy(change(7).item_table) -- no question: back on the list
+                open(7)
+                change() -- told in this very chapter: no question
+                assert.are.equal(2, saved)
                 assert.are.equal("enemy", graph.associations[1].rela)
             end)
-            UIManager.show, UIManager.close, InputDialog.new, ButtonDialog.new, Menu.new = real[1], real[2], real[3], real[4], real[5]
+            store.save = save
+            UIManager.show, UIManager.close, InputDialog.new, ButtonDialog.new = real[1], real[2], real[3], real[4]
             if not ok then error(why, 0) end
         end)
 

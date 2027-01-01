@@ -3781,6 +3781,10 @@ end
 
 -- May this word be changed "from here on"? Not when it was first said in this very chapter, nor a family tie.
 function SeriesGraph:mayChangeFrom(graph, asso, field, ctx)
+    if field == "between_label" then
+        return self:mayChangeFrom(graph, asso, "rela", ctx)
+            and (not side_of(self, graph, asso, "to_role", ctx) and not present(asso.to_role) or self:mayChangeFrom(graph, asso, "to_role", ctx))
+    end
     if field ~= "rela" and field ~= "from_role" and field ~= "to_role" then return false end
     local here, side = gate_here(ctx), side_of(self, graph, asso, field, ctx)
     if not here or not side and not present(asso.to_role) then return false end
@@ -3804,6 +3808,18 @@ function SeriesGraph:changeWordFrom(graph, asso, field, value, ctx)
     local here = gate_here(ctx)
     local wanted = RelationText.parts(value)
     if not here or #wanted == 0 then return false end
+    if field == "between_label" then
+        -- One word for the two: what each was to the other is over too
+        local one = self:changeWordFrom(graph, asso, "rela", value, ctx)
+        local two = self:changeWordFrom(graph, asso, "to_role", value, ctx)
+        if not one and not two then return false end
+        graph.pair_labels = graph.pair_labels or {}
+        local key = pair_key(asso.from, asso.to)
+        local entry = graph.pair_labels[key] or { a = key:match("^[^|]+"), b = key:match("[^|]+$"), aspects = {} }
+        graph.pair_labels[key] = entry
+        for _, text in ipairs(wanted) do table.insert(entry.aspects, { text = text, visible_from = copy_gate(here) }) end
+        return true
+    end
     local function reached(gate) return self:isGateVisible(gate, ctx) end
     local function is_wanted(text)
         for _, one in ipairs(wanted) do if norm(one) == norm(text) then return true end end
