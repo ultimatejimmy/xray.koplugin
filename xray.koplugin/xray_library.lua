@@ -207,7 +207,7 @@ function M.with(work)
         log("failed: " .. tostring(result[2]))
         return nil, result[2]
     end
-    return unpack(result, 2)
+    return unpack(result, 2, table.maxn(result)) -- the first may be nil, and the reason comes after
 end
 
 local function is_own(item)
@@ -426,7 +426,7 @@ local function last_number(store) return store:find("device", { id = store.devic
 
 -- What this device holds of each other one, "device:number ...". A deletion keeps it: what comes later from
 -- there about the same entry was not seen, and is a question for the reader (View:conflicts)
-local function held_then(store)
+function M.heldThen(store)
     local out = {}
     for _, row in ipairs(store:find("device")) do
         if row.id ~= store.device and row.received > 0 then out[#out + 1] = string.format("%s:%d", row.id, row.received) end
@@ -492,7 +492,7 @@ function M._comeAndGo(store, session, data, present, gone, first)
             else
                 local place = first_place(store, { id })
                 if place then
-                    add_at(store, "decision", place, { kind = "deleted", subject = id, other = held_then(store) })
+                    add_at(store, "decision", place, { kind = "deleted", subject = id, other = M.heldThen(store) })
                     deleted = deleted + 1
                 end
             end
@@ -792,6 +792,44 @@ function M.unmerge(path, removed, slug, names)
     end) == true
 end
 
+-- After rows were added: the books and trees they are about have changed, and somebody new gets a number
+local function wake(store, rows, stories, scopes)
+    for _, story in ipairs(store:find("story")) do
+        if stories[story.id] then
+            local book = store:find("book", { id = story.book_id })[1]
+            M._count = (M._count or 0) + 1
+            store:put("housekeeping", { owner = story.book_id, key = "saved_at", value = os.time() .. "." .. M._count })
+            if book and book.series_id then scopes[book.series_id] = true end
+        end
+    end
+    -- Somebody new has no sheet: the number is what the tree knows people by
+    local people, last = {}, 0
+    for _, row in ipairs(rows.fact or {}) do if row.field == "kind" and row.value == "person" then people[row.entity_id] = true end end
+    for _, row in ipairs(next(people) and store:find("housekeeping", { key = "person" }) or {}) do
+        people[row.owner] = nil
+        last = math.max(last, tonumber(row.value:match("%d+")) or 0)
+    end
+    for scope in pairs(scopes) do last = math.max(last, (tonumber(decoded(aside(store, "tree:" .. scope, "next_indi"))) or 1) - 1) end
+    for _, row in ipairs(rows.entity or {}) do
+        if people[row.id] then
+            last = last + 1
+            store:put("housekeeping", { owner = row.id, key = "person", value = ("I%04d"):format(last) })
+        end
+    end
+    for scope in pairs(scopes) do
+        if aside(store, "tree:" .. scope, "updated_at") then
+            M._count = (M._count or 0) + 1
+            store:put("housekeeping", { owner = "tree:" .. scope, key = "updated_at", value = os.time() .. "." .. M._count })
+        end
+    end
+end
+
+-- What a later save compares with is made again from the rows
+local function forget_sessions()
+    for path in pairs(sessions) do sessions[path] = nil end
+    for path in pairs(given) do given[path] = nil end
+end
+
 --[[
     Rows made elsewhere: { table = { row, ... } }. All of them or none. The volumes and the trees they are about
     are then older than the library: the next reading makes them again.
@@ -811,42 +849,44 @@ function M.take(rows)
                     end
                 end
             end
-            if count == 0 then return end
-            for _, story in ipairs(store:find("story")) do
-                if stories[story.id] then
-                    local book = store:find("book", { id = story.book_id })[1]
-                    M._count = (M._count or 0) + 1
-                    store:put("housekeeping", { owner = story.book_id, key = "saved_at", value = os.time() .. "." .. M._count })
-                    if book and book.series_id then scopes[book.series_id] = true end
-                end
-            end
-            -- Somebody new has no sheet: the number is what the tree knows people by
-            local people, last = {}, 0
-            for _, row in ipairs(rows.fact or {}) do if row.field == "kind" and row.value == "person" then people[row.entity_id] = true end end
-            for _, row in ipairs(next(people) and store:find("housekeeping", { key = "person" }) or {}) do
-                people[row.owner] = nil
-                last = math.max(last, tonumber(row.value:match("%d+")) or 0)
-            end
-            for scope in pairs(scopes) do last = math.max(last, (tonumber(decoded(aside(store, "tree:" .. scope, "next_indi"))) or 1) - 1) end
-            for _, row in ipairs(rows.entity or {}) do
-                if people[row.id] then
-                    last = last + 1
-                    store:put("housekeeping", { owner = row.id, key = "person", value = ("I%04d"):format(last) })
-                end
-            end
-            for scope in pairs(scopes) do
-                if aside(store, "tree:" .. scope, "updated_at") then
-                    M._count = (M._count or 0) + 1
-                    store:put("housekeeping", { owner = "tree:" .. scope, key = "updated_at", value = os.time() .. "." .. M._count })
-                end
-            end
+            if count > 0 then wake(store, rows, stories, scopes) end
         end)
         if count > 0 then
-            for path in pairs(sessions) do sessions[path] = nil end
-            for path in pairs(given) do given[path] = nil end
+            forget_sessions()
             log(count .. " rows taken from another device")
         end
         return count
+    end)
+end
+
+--[[
+    What the reader or the AI does, as rows: work(store, add), all of it or nothing. add(name, row,
+    replaced) is Store:add. An error() of a table { refused = code } gives back nil and the code.
+    See xray_writer.lua.
+]]
+function M.change(work)
+    return M.with(function(store)
+        local rows, stories, scopes, count = { entity = {}, fact = {} }, {}, {}, 0
+        local function add(name, row, replaced)
+            if name == "name" then row.key = Import.fold(row.text) end
+            local id = store:add(name, row, replaced)
+            count = count + 1
+            if row.known_story then stories[row.known_story] = true end
+            if row.scope_id then scopes[row.scope_id] = true end
+            if name == "entity" then table.insert(rows.entity, { id = id }) elseif name == "fact" then table.insert(rows.fact, row) end
+            return id
+        end
+        local done = { pcall(store.write, store, function()
+            local out = work(store, add)
+            if count > 0 then wake(store, rows, stories, scopes) end
+            return out
+        end) }
+        if not done[1] then
+            if type(done[2]) == "table" and done[2].refused then return nil, done[2].refused end
+            error(done[2], 0)
+        end
+        if count > 0 then forget_sessions() end
+        return done[2] or true, count
     end)
 end
 

@@ -1,6 +1,6 @@
 # The screens on the library
 
-*1 January 2027. A plan: nothing of it is built. The library is described in [data-model.md](data-model.md), the cleaning done so far in [plan-implementation.md](plan-implementation.md), step 14.*
+*1 January 2027. Steps 1 and 2 are built; no screen uses the doors yet. The library is described in [data-model.md](data-model.md), the cleaning done so far in [plan-implementation.md](plan-implementation.md), step 14.*
 
 ## 1. Where the old entries still are
 
@@ -41,8 +41,8 @@ Each one ends with a plugin that works, a commit, and a few days of use. Old ent
 
 | | What | Size | Done when |
 |---|---|---|---|
-| **1** | **The net.** A record of what every screen shows, at several places of the four volumes | Small | The same record after each step, or a difference that is explained |
-| **2** | **The two doors**, with the cases of the website | Medium | They answer as `xray_view` and `edits.js` do |
+| **1** (done) | **The net.** A record of what every screen shows, at several places of the four volumes | Small | The same record after each step, or a difference that is explained |
+| **2** (done) | **The two doors**, with the cases of the website | Medium | They answer as `xray_view` and `edits.js` do |
 | **3** | **The sheet of a character** and the small window under a touched word read from the door | Medium | Same record. The most used screen, so the best trial |
 | **4** | **Lists, places and map, terms, timeline** | Medium | Same record |
 | **5** | **Corrections, names, merges, deletions** write through the door | Large | An edit on the tablet makes the same rows as on the website |
@@ -51,6 +51,23 @@ Each one ends with a plugin that works, a commit, and a few days of use. Old ent
 | **8** | **Remove** the old entries and what served them | Medium | No `self.characters` left |
 
 Reading comes before writing: a screen that reads wrongly shows it at once and harms nothing.
+
+### What steps 1 and 2 left
+
+- `tools/screen_record.lua <library>`: today's screens against `xray_reader.lua`, for every entry at places of every chapter; `--record` and `--against` tell whether a change moved anything. One volume at a time (`--volume=n`), on copies, to run four at once.
+- `View:about(id)` and `View:light(fields)` read the rows of one entity, or a few fields of all. On the library of the reader, on a PC: a sheet takes 6 ms and 0.14 MB, instead of 88 ms and 6 MB. 20,064 answers compared with those of the whole view: none differs.
+- `xray_writer.lua` against `model/edits.js` of the website: 2,410 random edits, the same rows.
+
+Where the door does not answer as the screen of today, for step 3:
+
+| | |
+|---|---|
+| Somebody known from an earlier volume only | The door knows them; the screen asks the tree |
+| Traits, job, birth said in an earlier volume | Given by the door, not by the sheet of the volume |
+| Two entries joined | One text, the latest of both; the screen shows that of the entry that was kept |
+| Somebody dead in a later chapter, with no status before | The screen says it already (a spoiler); the door does not |
+| A figure of history with two sheets | The door gives what the story says first |
+| Date of birth said twice | The door takes the best source (`fixed_fields`), the screen the one of the volume |
 
 ## 5. What goes at the end
 

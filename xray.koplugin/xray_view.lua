@@ -72,6 +72,17 @@ function View:_findReach()
     end
 end
 
+function View:bookOf(story)
+    local row = self.store:find("story", { id = story })[1]
+    return row and self.store:find("book", { id = row.book_id })[1]
+end
+
+-- Below zero when a is told before b, zero at the same place
+function View:comparePlace(a, b)
+    if self:_later(a, b) then return 1 end
+    return self:_later(b, a) and -1 or 0
+end
+
 -- Is a the later one? Falls back on the numbers of the rows, so that every device answers the same.
 function View:_later(a, b)
     if a.known_story ~= b.known_story then
@@ -103,16 +114,38 @@ local ENTITY_COLUMNS = { name = { "entity_id" }, fact = { "entity_id" }, link = 
 -- Rows of one table within reach, without those whose place was taken by another row within reach.
 function View:rows(name)
     local kept = self.cache[name]
-    if kept then return kept end
+    if not kept then
+        local only = self.only and self.only[name]
+        kept = self:_read(name, only and only.sql, only and only.values)
+        self.cache[name] = kept
+    end
+    return kept
+end
+
+-- Whether a row that was not read, as it is not one of those asked for, is within reach
+function View:_isReached(name, id)
+    local row = self.store:find(name, { id = id })[1]
+    local reach = row and self.reach[row.known_story]
+    if not reach then return false end
+    local limit = reach.limit
+    if row.known_chapter > limit.chapter or (row.known_chapter == limit.chapter and row.known_at > limit.at) then return false end
+    for _, column in ipairs(reach.shared and ENTITY_COLUMNS[name] or {}) do
+        if not row[column] or not reach.shared[self:_scopes()[row[column]]] then return false end
+    end
+    return not reach.shared or ENTITY_COLUMNS[name] ~= nil
+end
+
+-- where, values: a condition on `t`, to read only some of them
+function View:_read(name, where, values)
     local Schema = require(plugin_path .. "xray_store_schema")
     local columns = Schema.by_name[name].names
     local sql = "SELECT " .. listed(columns, "t.") .. ' FROM "' .. name .. '" t WHERE t.known_story = ?'
-        .. " AND (t.known_chapter < ? OR (t.known_chapter = ? AND t.known_at <= ?)) ORDER BY t.rowid"
+        .. " AND (t.known_chapter < ? OR (t.known_chapter = ? AND t.known_at <= ?))" .. (where and " AND " .. where or "") .. " ORDER BY t.rowid"
     local all, here = {}, {}
     for story, reach in pairs(self.reach) do
         local limit = reach.limit
         local chapter = limit.chapter == math.huge and 1e9 or limit.chapter
-        for _, row in ipairs(self.store:query(columns, sql, story, chapter, chapter, limit.at)) do
+        for _, row in ipairs(self.store:query(columns, sql, story, chapter, chapter, limit.at, unpack(values or {}))) do
             local allowed = true
             if reach.shared then
                 local ends = ENTITY_COLUMNS[name]
@@ -138,10 +171,10 @@ function View:rows(name)
         for _, row in ipairs(self.store:find("decision", { kind = "withdrawn" })) do withdrawn[row.subject] = true end
         self.cache.taken, self.cache.withdrawn = taken, withdrawn
     end
-    kept = {}
+    local kept = {}
     for _, row in ipairs(all) do
         local gone = self.cache.withdrawn[row.id] or false
-        for _, new in ipairs(self.cache.taken[row.id] or {}) do if here[new] then gone = true end end
+        for _, new in ipairs(self.cache.taken[row.id] or {}) do if here[new] or (where and not gone and self:_isReached(name, new)) then gone = true end end
         if not gone then kept[#kept + 1] = row end
     end
     table.sort(kept, function(a, b)
@@ -150,31 +183,68 @@ function View:rows(name)
         if later == nil then return madeLater(b, a) end
         return later
     end)
-    self.cache[name] = kept
     return kept
+end
+
+--[[
+    The same answers about one entity, reading its own rows only: the whole library is several
+    megabytes, too much to open a sheet on a tablet. names, fact, facts and factByStory of that entity;
+    what is asked about another one is an error, never a wrong answer.
+]]
+function View:about(id)
+    local same = self:_same()
+    id = same.top(id)
+    local wanted, ids, waiting = {}, {}, { id }
+    for other in pairs(same.joined) do if same.top(other) == id then waiting[#waiting + 1] = other end end
+    while #waiting > 0 do
+        local one = table.remove(waiting)
+        if not wanted[one] then
+            wanted[one], ids[#ids + 1] = true, one
+            -- After an undone merge, the rows of one may be those of the other: see _owner
+            for _, pair in ipairs(same.parted) do
+                if pair[1] == one then waiting[#waiting + 1] = pair[2] elseif pair[2] == one then waiting[#waiting + 1] = pair[1] end
+            end
+        end
+    end
+    local only = { sql = "t.entity_id IN (?" .. (",?"):rep(#ids - 1) .. ")", values = ids }
+    return self:_part({ name = only, fact = only }, id)
+end
+
+-- The same answers about everybody, but for these fields only: what a list needs
+function View:light(fields)
+    return self:_part({ fact = { sql = "t.field IN (?" .. (",?"):rep(#fields - 1) .. ")", values = fields } })
+end
+
+function View:_part(only, id)
+    self:rows("decision")
+    self:_gone()
+    local cache = self.cache
+    return setmetatable({ store = self.store, position = self.position, reach = self.reach, order = self.order, only = only, subject = id,
+        cache = { same = cache.same, gone = cache.gone, taken = cache.taken, withdrawn = cache.withdrawn, scopes = cache.scopes, decision = cache.decision } }, View)
 end
 
 -- Entities that are one, seen from here. The smallest id stands for all, whatever the direction of
 -- the links, so that every device chooses the same. Its name is the one the links lead to.
 function View:_same()
     if self.cache.same then return self.cache.same end
-    local above, parted, leaves = {}, {}, {}
+    local above, parted, leaves, joined = {}, {}, {}, {}
     local function top(id)
         while above[id] do id = above[id] end
         return id
     end
-    for _, row in ipairs(self:rows("link")) do
+    for _, row in ipairs(self.cache.link or self:_read("link", "t.kind = 'same'")) do
         if row.kind == "same" then
             if row.nature == "not" then
                 parted[#parted + 1] = { row.from_id, row.to_id }
             else
                 leaves[row.from_id] = true
+                joined[row.from_id], joined[row.to_id] = true, true
                 local a, b = top(row.from_id), top(row.to_id)
                 if a < b then above[b] = a elseif b < a then above[a] = b end
             end
         end
     end
-    self.cache.same = { top = top, parted = parted, leaves = leaves }
+    self.cache.same = { top = top, parted = parted, leaves = leaves, joined = joined }
     return self.cache.same
 end
 
@@ -182,6 +252,7 @@ function View:one(id) return self:_same().top(id) end
 
 -- For any script: string.lower() only knows the letters of English
 local function folded(text) return (utils:utf8Lower(tostring(text or "")):gsub("^%s+", ""):gsub("%s+$", "")) end
+View.folded = folded
 
 -- When a wrong merge has been undone, what was learnt in the meantime sits on the wrong entity. The
 -- name the text used says whose it is. Nothing is rewritten: it is worked out here.
@@ -229,6 +300,9 @@ function View:_grouped(name)
     return self.cache[key]
 end
 
+-- The rows of one table that are about this entity, the earliest first
+function View:rowsOf(name, id) return self:_grouped(name)[self:one(id)] or {} end
+
 function View:_gone()
     if not self.cache.gone then
         local gone = {}
@@ -240,17 +314,10 @@ function View:_gone()
     return self.cache.gone
 end
 
--- Main name first, then the others in the order the reader met them. Empty: not known here.
-function View:names(id)
-    id = self:one(id)
-    if self:_gone()[id] then return {} end
-    local rows, refused, seen, out, main = self:_grouped("name")[id] or {}, {}, {}, {}, nil
-    for _, row in ipairs(rows) do if row.kind == "refused" then refused[folded(row.text)] = true end end
-    -- Not in the list, but the book may still say it: the sheet opens under that name. Never the main one.
-    for _, row in ipairs(self:rows("decision")) do
-        if row.kind == "name_hidden" and row.other and self:one(row.subject) == id then refused[folded(row.other)] = true end
-    end
-    local leaves = self:_same().leaves
+-- The row that gives the main name
+function View:mainRow(id)
+    local leaves, main = self:_same().leaves, nil
+    local rows = self:rowsOf("name", id)
     for _, row in ipairs(rows) do
         if row.kind == "main" then
             local better = not main or (leaves[main.entity_id] and not leaves[row.entity_id])
@@ -260,7 +327,28 @@ function View:names(id)
             if better then main = row end
         end
     end
-    main = main or rows[1]
+    return main or rows[1]
+end
+
+-- Decisions to leave a name out of the lists, although the book still uses it for this one
+function View:hiddenNames(id)
+    local out = {}
+    id = self:one(id)
+    for _, row in ipairs(self:rows("decision")) do
+        if row.kind == "name_hidden" and row.other and self:one(row.subject) == id then out[#out + 1] = row end
+    end
+    return out
+end
+
+-- Main name first, then the others in the order the reader met them. Empty: not known here.
+function View:names(id)
+    id = self:one(id)
+    if self.subject and self.subject ~= id then error("view: this one is about another entity", 0) end
+    if self:_gone()[id] then return {} end
+    local rows, refused, seen, out, main = self:rowsOf("name", id), {}, {}, {}, self:mainRow(id)
+    for _, row in ipairs(rows) do if row.kind == "refused" then refused[folded(row.text)] = true end end
+    -- Not in the list, but the book may still say it: the sheet opens under that name. Never the main one.
+    for _, row in ipairs(self:hiddenNames(id)) do refused[folded(row.other)] = true end
     if main then
         out[1] = main.text
         seen[folded(main.text)] = true
@@ -390,6 +478,24 @@ function View:tookPart(event_id, role)
         if id and row.event_id == event_id and (not role or row.role == role) and not seen[id] and self:isKnown(id) then
             seen[id] = true
             out[#out + 1] = id
+        end
+    end
+    return out
+end
+
+-- The events of a person's life, which are not those of the timeline, each with its place
+function View:lifeEvents(id)
+    local out = {}
+    id = self:one(id)
+    for _, row in ipairs(self:rows("event")) do
+        if row.note == "life" then
+            for _, who in ipairs(self:tookPart(row.id, "who")) do
+                if who == id then
+                    local event = { place = self:saidIn(row.id, "where")[1] }
+                    for column, value in pairs(row) do event[column] = value end
+                    out[#out + 1] = event
+                end
+            end
         end
     end
     return out
