@@ -10,14 +10,6 @@ local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 
 local M = {}
 
-local function _t(self, key, default)
-    if self and self.loc and self.loc.t then
-        local res = self.loc:t(key)
-        if res and res ~= key then return res end
-    end
-    return default
-end
-
 local findUnitConverterMenuPath
 
 local function _isTouchDevice()

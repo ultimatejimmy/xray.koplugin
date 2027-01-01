@@ -51,6 +51,15 @@ describe("xray_utils", function()
             assert.is_true(utils:isGenericNameWord(""))
         end)
 
+        it("knows a title alone from a name", function()
+            for _, w in ipairs({ "Princesse", "comte", "Évêque", "L'abbesse", "l’abbé", "La reine", "Le Régent", "the Duke", "König" }) do
+                assert.is_true(utils:isTitleAlone(w), w)
+            end
+            for _, w in ipairs({ "Princesse Anna", "Reine d'Angleterre", "Le barbier", "Victoria", "La Rochelle", "Lancelot", "l'Italien" }) do
+                assert.is_false(utils:isTitleAlone(w), w)
+            end
+        end)
+
         it("does not treat real names as generic", function()
             for _, w in ipairs({ "Martha", "Cratchit", "Hiss", "Onesimus", "Zo\195\171" }) do
                 assert.is_false(utils:isGenericNameWord(w), w)
@@ -483,5 +492,28 @@ describe("xray_utils", function()
 
             assert.is_true(utils:isSilentNetworkAvailable())
         end)
+    end)
+
+    it("quotes reserved Lua keys and repairs unloadable cache files", function()
+        assert.is_false(utils.isSafeLuaKey("end"))
+        assert.is_true(utils.isSafeLuaKey("start"))
+        assert.are.equal('["end"]', utils.luaKeyLiteral("end"))
+        local repaired, changed = utils.repairLuaReservedKeys("return {\n  end = \"1314-03-15T18:00:00\",\n}\n")
+        assert.is_true(changed)
+        assert.truthy(repaired:find('["end"]', 1, true))
+        local path = "/tmp/xray_reserved_key.lua"
+        local f = io.open(path, "w")
+        f:write("return {\n  end = \"soir\",\n  start = \"matin\",\n}\n")
+        f:close()
+        local data = utils.loadLuaTableFile(path)
+        assert.are.equal("soir", data["end"])
+        assert.are.equal("matin", data.start)
+        local rewritten = io.open(path, "r"):read("*a")
+        assert.truthy(rewritten:find('["end"]', 1, true))
+        os.remove(path)
+
+        local memory = utils.loadLuaTableText("return {\n  end = \"soir\",\n  start = \"matin\",\n}\n")
+        assert.are.equal("soir", memory["end"])
+        assert.are.equal("matin", memory.start)
     end)
 end)

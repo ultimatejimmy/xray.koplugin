@@ -11,10 +11,10 @@ return {
     custom1_endpoint = "",
     custom1_model = "",
     custom1_format = "",
+    custom1_headers = "",
     custom2_api_key = "",
     custom2_endpoint = "",
     custom2_model = "",
     custom2_format = "",
     custom2_headers = "",
-    custom1_headers = "",
 }

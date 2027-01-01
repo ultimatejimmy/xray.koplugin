@@ -1,7 +1,27 @@
 local squashfs_root = os.getenv("SQUASHFS_ROOT") or "/home/jimmy/squashfs-root"
 package.path = package.path .. ";" .. squashfs_root .. "/usr/lib/koreader/common/?.lua;" .. squashfs_root .. "/usr/lib/koreader/?.lua;xray.koplugin/?.lua;?.lua"
 
-local stats = { passed = 0, failed = 0, errors = {} }
+local windows = dofile("spec/support/windows.lua")
+
+-- XRAY_LIBRARY=1: as on a device, where KOReader brings SQLite. Without it the older files are used.
+-- These four test the older files themselves
+local about_files = arg and arg[1] and (arg[1]:find("cachemanager_spec") or arg[1]:find("prior_copies_spec")
+    or arg[1]:find("seriesmanager_spec") or arg[1]:find("volume_store_spec"))
+if os.getenv("XRAY_LIBRARY") and not about_files then
+    package.preload["lua-ljsqlite3/init"] = function() return dofile("spec/support/sqlite.lua") end
+end
+-- Each test begins with an empty library of its own
+local library_file = os.getenv("XRAY_LIBRARY") and os.tmpname() .. ".sqlite3"
+local function empty_library()
+    if not library_file then return end
+    local ok, library = pcall(require, "xray_library")
+    if not ok then return end
+    for _, suffix in ipairs({ "", "-journal", "-wal", "-shm", ".day", ".day2" }) do os.remove(library_file .. suffix) end
+    for path in pairs(library.sessions) do library.sessions[path] = nil end
+    library.options.path = library.options.path or library_file
+end
+
+local stats = { passed = 0, failed = 0, skipped = {}, errors = {} }
 local before_each_stack = {}
 local after_each_stack = {}
 local current_describe = {}
@@ -43,6 +63,7 @@ end
 _G.it = function(name, fn)
     local full_name = table.concat(current_describe, " -> ") .. " -> " .. name
     local test_err = nil
+    empty_library()
     
     -- Run all before_each
     for _, level in ipairs(before_each_stack) do
@@ -80,6 +101,11 @@ _G.it = function(name, fn)
         print("[FAIL] " .. full_name)
         print("       " .. tostring(test_err))
     end
+end
+
+-- A test this computer cannot run. It is listed at the end, never counted as passed.
+_G.skip = function(name, reason)
+    table.insert(stats.skipped, table.concat(current_describe, " -> ") .. " -> " .. name .. " (" .. reason .. ")")
 end
 
 _G.setup = function(fn)
@@ -164,6 +190,11 @@ _G.assert = {
         end
     }
 }
+-- Program files call assert() as well
+setmetatable(_G.assert, { __call = function(_, value, message, ...)
+    if not value then error(message or "assertion failed!", 2) end
+    return value, message, ...
+end })
 _G.assert.equals = _G.assert.are.equal
 _G.assert.same = _G.assert.are.same
 _G.assert.is_falsy = _G.assert.falsy
@@ -173,6 +204,7 @@ _G.assert.is_truthy = _G.assert.truthy
 local specs = {
     "spec/xray_utils_spec.lua",
     "spec/xray_cachemanager_spec.lua",
+    "spec/xray_volume_store_spec.lua",
     "spec/xray_chapteranalyzer_spec.lua",
     "spec/xray_mention_pages_spec.lua",
     "spec/xray_mention_worker_spec.lua",
@@ -193,6 +225,67 @@ local specs = {
     "spec/xray_aihelper_spec.lua",
     "spec/xray_terms_spec.lua",
     "spec/xray_seriesmanager_spec.lua",
+    "spec/xray_series_graph_spec.lua",
+    "spec/xray_kin_terms_spec.lua",
+    "spec/xray_relation_text_spec.lua",
+    "spec/xray_prior_copies_spec.lua",
+    "spec/xray_ai_wait_spec.lua",
+    "spec/xray_old_units_spec.lua",
+    "spec/xray_term_category_spec.lua",
+    "spec/xray_reader_words_spec.lua",
+    "spec/xray_switches_spec.lua",
+    "spec/xray_memory_spec.lua",
+    "spec/xray_store_spec.lua",
+    "spec/xray_view_spec.lua",
+    "spec/xray_store_import_spec.lua",
+    "spec/xray_store_draft_spec.lua",
+    "spec/xray_library_spec.lua",
+    "spec/xray_tree_spec.lua",
+    "spec/xray_letters_spec.lua",
+    "spec/xray_model_cases_spec.lua",
+    "spec/xray_companion_rows_spec.lua",
+    "spec/xray_namesakes_spec.lua",
+    "spec/xray_rows_only_spec.lua",
+    "spec/xray_correct_everywhere_spec.lua",
+    "spec/xray_package_shape_spec.lua",
+    "spec/xray_rows_both_ways_spec.lua",
+    "spec/xray_companion_opening_spec.lua",
+    "spec/xray_named_entries_spec.lua",
+    "spec/xray_menu_guard_spec.lua",
+    "spec/xray_graph_analyze_spec.lua",
+    "spec/xray_series_scan_spec.lua",
+    "spec/xray_menu_builder_spec.lua",
+    "spec/xray_rich_fields_spec.lua",
+    "spec/xray_companion_spec.lua",
+    "spec/xray_live_sync_spec.lua",
+    "spec/xray_companion_edits_spec.lua",
+    "spec/xray_companion_open_spec.lua",
+    "spec/xray_corrections_spec.lua",
+    "spec/xray_passages_spec.lua",
+    "spec/xray_duplicate_finder_spec.lua",
+    "spec/xray_merge_picker_spec.lua",
+    "spec/xray_graph_backup_spec.lua",
+    "spec/xray_chapter_marks_spec.lua",
+    "spec/xray_ai_queue_spec.lua",
+    "spec/xray_kept_answers_spec.lua",
+    "spec/xray_adopt_people_spec.lua",
+    "spec/xray_given_name_spec.lua",
+    "spec/xray_person_dates_spec.lua",
+    "spec/xray_person_status_spec.lua",
+    "spec/xray_book_versions_spec.lua",
+    "spec/xray_chapter_people_spec.lua",
+    "spec/xray_page_turn_spec.lua",
+    "spec/xray_wasted_work_spec.lua",
+    "spec/xray_sheet_selection_spec.lua",
+    "spec/xray_chapter_events_spec.lua",
+    "spec/xray_extract_budget_spec.lua",
+    "spec/xray_places_spec.lua",
+    "spec/xray_sheet_spec.lua",
+    "spec/xray_page_layout_spec.lua",
+    "spec/xray_crash_recorder_spec.lua",
+    "spec/xray_later_text_spec.lua",
+    "spec/xray_note_description_spec.lua",
+    "spec/xray_fix_ai_spec.lua",
     "spec/xray_book_picker_spec.lua",
     "spec/xray_units_spec.lua",
     "spec/xray_crypto_spec.lua",
@@ -204,8 +297,10 @@ local specs = {
     "spec/xray_book_type_spec.lua",
     "spec/xray_low_memory_guard_spec.lua",
     "spec/xray_horizon_spec.lua",
+    "spec/xray_reading_position_spec.lua",
     "spec/xray_page_gate_spec.lua",
     "spec/xray_evolution_spec.lua",
+    "spec/xray_reference_facts_spec.lua",
     "spec/xray_anthology_spec.lua",
     "spec/xray_story_groups_spec.lua",
     "spec/xray_anthology_detection_spec.lua",
@@ -218,6 +313,8 @@ local specs = {
     "spec/xray_log_viewer_spec.lua",
     "spec/xray_temporal_gates_spec.lua",
     "spec/xray_architecture_contract_spec.lua",
+    "spec/xray_graph_ui_spec.lua",
+    "spec/xray_entity_merges_spec.lua",
 }
 
 if arg and arg[1] then
@@ -245,6 +342,11 @@ end
 print("\n=== Test Results ===")
 print("Passed: " .. stats.passed)
 print("Failed: " .. stats.failed)
+if #stats.skipped > 0 then
+    print("Skipped: " .. #stats.skipped)
+    for _, name in ipairs(stats.skipped) do print("  * " .. name) end
+end
+if windows then windows.finish() end
 
 if stats.failed > 0 then
     print("\nFailures:")

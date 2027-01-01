@@ -393,8 +393,6 @@ FORMAT JSON YANG DIPERLUKAN:
     chapter_delta = [[
 Buku: %s
 Penulis: %s
-Menganalisis Bab: %s
-
 TUGAS: Analisis HANYA satu bab ini saja. Identifikasi entitas BARU yang diperkenalkan dalam bab ini, serta PEMBARUAN DELTA (transisi status) untuk entitas yang sudah ada.
 Hasilkan HANYA objek JSON yang valid.
 
@@ -469,6 +467,7 @@ FORMAT JSON YANG DIPERLUKAN:
   "new_terms": [
     {
       "name": "Nama Istilah",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Definisi awal saat pertama kali disebutkan.",
       "page": 99,
@@ -486,7 +485,7 @@ FORMAT JSON YANG DIPERLUKAN:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Ringkasan peristiwa dalam bab ini"
   }
 }
@@ -498,8 +497,6 @@ TEKS BAB:
     batch_chapter_delta = [[
 Buku: %s
 Penulis: %s
-Bab dalam Batch ini: %s
-
 TUGAS: Analisis batch bab berurutan yang disediakan secara terurut.
 Untuk SETIAP bab dalam batch, identifikasi:
 1. Entitas BARU yang diperkenalkan dalam bab tersebut (karakter, lokasi, istilah).
@@ -586,6 +583,7 @@ FORMAT JSON YANG DIPERLUKAN:
       "new_terms": [
         {
           "name": "Nama Istilah",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Definisi awal saat pertama kali disebutkan.",
           "page": 99,

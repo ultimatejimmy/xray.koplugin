@@ -33,6 +33,7 @@ local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local XRayLogger = require(plugin_path .. "xray_logger")
 local Trapper = require("ui/trapper")
 local utils = require(plugin_path .. "xray_utils")
+local Kept = require(plugin_path .. "xray_kept_answers")
 
 -- Series index for prompts: 3 -> "3", 2.5 -> "2.5"
 local function formatSeriesIndex(index)
@@ -441,9 +442,58 @@ function AIHelper:getTargetLanguageMandate()
     local code = self:getEffectiveOutputLanguage()
     local label = self:getTargetLanguageLabel(code)
     return string.format(
-        "CRITICAL OUTPUT LANGUAGE REQUIREMENT:\n- Write ALL human-readable JSON string values (including descriptions, roles, occupations, genders, biographies, definitions, expansions, categories, timeline events, state-change notes, reasons, and error messages) STRICTLY in %s (%s).\n- Keep JSON object keys, boolean values, and machine enum codes (such as `book_type` and `status` values) exact as specified.",
-        label, code
+        "CRITICAL OUTPUT LANGUAGE REQUIREMENT:\n- Write ALL human-readable JSON string values (including descriptions, roles, occupations, genders, biographies, definitions, expansions, categories, timeline events, state-change notes, reasons, error messages, and relationship labels) STRICTLY in %s (%s).\n- Relationship fields `rela`, `reciprocal`, and `label` are human-readable and must use %s. Do not write them in English unless %s is English.\n- Keep JSON object keys, boolean values, and machine enum codes (such as `book_type`, `status`, and FAM `type` values) exact as specified.",
+        label, code, label, label
     )
+end
+
+function AIHelper:relationLanguageInstruction()
+    local code = self:getEffectiveOutputLanguage()
+    local label = self:getTargetLanguageLabel(code)
+    return table.concat({
+        "RELATION LABEL LANGUAGE:",
+        "- Write every human-readable relation string strictly in " .. label .. " (" .. code .. ").",
+        "- This includes `rela`, `reciprocal`, `label`, and any pair phrase.",
+        "- Do not write relation labels in English unless the output language is English.",
+        "- Do not copy English example words such as Ally, Rival, Mentor, Servant, Uncle, Aunt, or Grandparent into the JSON.",
+        "- FAM `type` stays a machine code: spouse, parent, child, sibling, grandparent, grandchild, uncle, aunt, niece, nephew, cousin.",
+        self:kinshipRulesInstruction(),
+    }, "\n")
+end
+
+-- Sent with every request that can return relations.
+function AIHelper:kinshipRulesInstruction()
+    return table.concat({
+        "BLOOD RELATIVES AND RELATIVES BY MARRIAGE (CRITICAL):",
+        "- parent, child, and sibling mean blood only. Use them only when the text shows that the person was born of that parent, or that both people were born of the same parent.",
+        "- Mother-in-law, father-in-law, son-in-law, daughter-in-law, brother-in-law, and sister-in-law are NOT blood. Always return them as kind=ASSO, type=asso, with `from_role` and `to_role` naming the exact in-law role of each person in the output language. Do the same for step-parents and stepchildren.",
+        "- The application works out in-laws, step-parents, uncles, nephews, cousins and grandparents from marriages, parents and siblings. So when the text proves the steps behind such a word (whose wife she is, whose brother he is), also return those FAM spouse, parent, or sibling links. Do not guess a step the text leaves out: then the word alone is enough.",
+        "- Example: {\"kind\":\"ASSO\",\"type\":\"asso\",\"from\":\"Wife's mother\",\"to\":\"Husband\",\"from_role\":\"mother-in-law\",\"to_role\":\"son-in-law\"} (roles written in the output language).",
+        "- People, especially in medieval and historical settings, often call a mother-in-law 'mother', a father-in-law 'father', a brother-in-law 'brother', or a sister-in-law 'sister'. Allies, clergy, and sovereigns also say 'brother', 'father', 'son', or 'cousin' as a courtesy. A form of address is never proof of blood.",
+        "- Before returning parent, child, or sibling, check both people's known spouses. If the link exists only through a marriage, it is an in-law link.",
+        "- A marriage links only the two spouses (FAM spouse). Never make a wife's parents, brothers, or sisters the blood relatives of her husband, or a husband's those of his wife. Spouses are never siblings.",
+        "- Return only the parent the text states. Do not add that parent's spouse as the other parent unless the text says so: a child may come from another marriage or from outside marriage.",
+        "- If you cannot tell whether a link is by blood or by marriage, do not return a FAM link.",
+        "- Engaged, betrothed, promised, or lovers is NOT spouse. Return kind=ASSO with that exact role until the text says they are married.",
+        "- A companion, friend, brother-in-arms, vassal, godfather, or predecessor of someone's father is not a relative of that person. Read whose father, son, or uncle the sentence speaks about before naming the two people.",
+        "- Use the kinship word the text uses. Never turn a cousin into an uncle, a nephew into a son, or a grandson into a son. 'Descendant' and 'ancestor' are not parent or child.",
+        "- When no FAM type names the exact degree the text gives (great-uncle, great-niece, half-brother, second cousin, foster child, godmother), do not round it to the nearest one. Return kind=ASSO with the exact word in `from_role` and `to_role`. A known link with a rounded degree is a mistake to correct.",
+        self:nameIdentityInstruction(),
+    }, "\n")
+end
+
+-- Kept in English for every language, next to the kinship rules: the two mistakes come together.
+function AIHelper:nameIdentityInstruction()
+    return table.concat({
+        "WHO IS WHO (CRITICAL, CHECK BEFORE EVERY ALIAS AND EVERY RELATION):",
+        "- The number after a ruler's name is part of the identity. Edric III, Edric IV, and Edric V are three people. Never list one of them as an alias of another.",
+        "- An epithet can name a different person from the ruler of the moment: the reigning Edric V is not 'Saint Edric', his ancestor. A dead ancestor who is only remembered or invoked is not the living person of the same name.",
+        "- Titles and bare given names pass from one person to the next: 'the king', 'King Edric', 'my lord', 'the Count of Northmarch', 'Lady Mira'. Decide from the date, the generation, and the sentence who holds it here. Do not store such a title as an alias when several known people could bear it.",
+        "- Parents, children, and spouses belong to one person only. Before writing a FAM link, compare it with that person's known birth date, parents, and spouse. If it does not fit, the name means somebody else: find the right person or skip the link.",
+        "- A parent is at least 12 years older than the child, and a grandparent at least 25 years older. If the known birth dates say otherwise, the link or the person is wrong. Skip it.",
+        "- In `from` and `to`, write the full name exactly as the known list spells it. Never write a bare given name or a title there.",
+        "- If you still hesitate between two people, leave the link and the alias out. A missing link can be added later. A wrong one spreads to the whole family.",
+    }, "\n")
 end
 
 function AIHelper:getSystemInstructionText()
@@ -458,7 +508,19 @@ function AIHelper:getSystemInstructionText()
     return base
 end
 
-function AIHelper:buildComprehensiveRequest(title, author, context, prompt_override)
+function AIHelper:extractionThinkingConfig(model)
+    model = tostring(model or "")
+    if model:find("gemini%-3") or model:find("gemini%-4") then
+        return { includeThoughts = false, thinkingLevel = "low" }
+    end
+    if model:find("2%.5") or model:find("flash") then
+        return { includeThoughts = false, thinkingBudget = 1024 }
+    end
+    return nil
+end
+
+function AIHelper:buildComprehensiveRequest(title, author, context, prompt_override, opts)
+    opts = opts or {}
     local prompt = prompt_override or self:createPrompt(title, author, context, "comprehensive_xray")
     local primary = self.settings.primary_ai or DEFAULT_AI.primary
     local secondary = self.settings.secondary_ai or DEFAULT_AI.secondary
@@ -508,6 +570,10 @@ function AIHelper:buildComprehensiveRequest(title, author, context, prompt_overr
                             thinkingBudget = budget 
                         }
                     end
+                elseif opts.extraction then
+                    -- Structured extraction does not need the model's default medium thinking.
+                    -- An explicit reasoning_effort setting still wins above.
+                    gen_config.thinkingConfig = self:extractionThinkingConfig(model)
                 end
                 
                 body = json.encode({
@@ -636,14 +702,25 @@ function AIHelper:buildComprehensiveRequest(title, author, context, prompt_overr
                 body = json.encode(req_body)
             end
             self:applyExtraHeaders(headers, config)
-            table.insert(requests, {
+            local request = {
                 url = url,
                 headers = headers,
                 body = body,
                 provider = ai.provider,
                 model = resolved_model or ai.model,
                 stream_format = stream_format,
-            })
+            }
+            if ai.provider == "gemini" and opts.extraction and opts.cache_prefix and opts.cache_variable then
+                local ok_ds, DataStorage = pcall(require, "datastorage")
+                if ok_ds and DataStorage and DataStorage.getSettingsDir then
+                    request.cache_file = DataStorage:getSettingsDir() .. "/xray/gemini_prompt_cache.json"
+                end
+                request.cache_prefix = opts.cache_prefix
+                request.cache_variable = opts.cache_variable
+                request.cache_system = self:getSystemInstructionText()
+                request.full_body = body
+            end
+            table.insert(requests, request)
         end
     end
     
@@ -848,8 +925,170 @@ function AIHelper:normalizeOpenRouterStream(response_text, stream_format)
     })
 end
 
--- Fork a child process to perform the HTTP request. Returns true if started.
-function AIHelper:makeRequestAsync(request_params, result_file)
+-- One request runs at a time. Its answer waits in a file until whoever asked reads it, also
+-- when the next request has started in the meantime: it was paid for.
+function AIHelper:_ownsAsyncResult(result_file, pid)
+    if self._async_child_pid == pid and self._async_result_file == result_file then return true end
+    return self._async_unread ~= nil and self._async_unread[result_file] == pid
+end
+
+local WAITER_LEFT = 30 -- seconds without a question from its owner
+
+-- The place of a waiting request in the line, or nil. Forgets those nobody asks about.
+function AIHelper:_waitingPlace(ticket)
+    local line, now = self._async_line or {}, os.time()
+    for i = #line, 1, -1 do
+        if line[i].ticket ~= ticket and now - line[i].asked > WAITER_LEFT then table.remove(line, i) end
+    end
+    for i, waiting in ipairs(line) do if waiting.ticket == ticket then return i, waiting end end
+end
+
+-- Whether the request behind `pid` is still waiting for its turn.
+function AIHelper:isRequestWaiting(pid)
+    return type(pid) == "string" and not (self._async_tickets and self._async_tickets[pid]) and self:_waitingPlace(pid) ~= nil
+end
+
+-- ── answers that outlive whoever asked ───────────────────────────────────────
+
+local function answer_dir()
+    return require("datastorage"):getSettingsDir() .. "/xray/"
+end
+
+local function answer_process_alive(helper)
+    return function(pid)
+        pid = tonumber(pid)
+        if not pid then return false end
+        local own = helper._own_children and helper._own_children[pid]
+        if own == "ended" then return false end
+        if own then return not helper:_isAsyncChildDone(pid) end
+        if not process_ffi then return false end
+        local ok, there = pcall(function() return process_ffi.C.kill(pid, 0) == 0 end)
+        if ok and there then return nil end
+        return false
+    end
+end
+
+function AIHelper:keptAnswers()
+    local ok, list = pcall(function() return Kept.list(answer_dir(), answer_process_alive(self)) end)
+    return ok and list or {}
+end
+
+-- What the answer was about is saved now, so it is not needed again.
+function AIHelper:answerUsed(key)
+    for _, entry in ipairs(key and self:keptAnswers() or {}) do
+        if entry.key == key then Kept.remove(answer_dir(), entry.file) end
+    end
+end
+
+-- Whatever `fn` cancels goes on in the background, and its answer is kept.
+function AIHelper:keepAnswers(fn)
+    self._keeping = (self._keeping or 0) + 1
+    local ok, err = pcall(fn)
+    self._keeping = self._keeping - 1
+    if not ok then self:log("AIHelper: keepAnswers: " .. tostring(err)) end
+    return ok
+end
+
+-- Nobody reads `result_file` any more, but its answer stays. False when it was not a kept one.
+function AIHelper:_letGo(result_file)
+    local real = result_file and self._async_real and self._async_real[result_file]
+    if not real then return false end
+    if self._async_parse and self._async_parse.result_file == result_file then
+        if self._async_parse.pid then self:_terminateAsyncProcess(self._async_parse.pid, true) end
+        self._async_parse = nil
+    end
+    if Kept.exists(result_file) then os.rename(result_file, real.dir .. real.file) end
+    os.remove(result_file .. ".parsed")
+    self._async_real[result_file] = nil
+    return true
+end
+
+-- A child nobody waits for must still be collected when it ends.
+function AIHelper:_collectLater(pid)
+    local ok, UIManager = pcall(require, "ui/uimanager")
+    if not ok or not UIManager.scheduleIn then return end
+    local tries = 0
+    local function look()
+        tries = tries + 1
+        if self._own_children and self._own_children[pid] == "ended" then return end
+        if self:_isAsyncChildDone(pid) then
+            self._own_children[pid] = "ended"
+            self:log("AIHelper: The kept request of PID " .. tostring(pid) .. " has ended")
+        elseif tries < 120 then
+            UIManager:scheduleIn(15, look)
+        end
+    end
+    UIManager:scheduleIn(15, look)
+end
+
+-- Returns true when the answer is in `result_file`, nil while it is not there.
+function AIHelper:_checkKept(token, kept)
+    if kept.ready then return true end
+    local dir = answer_dir()
+    local state = Kept.state(dir, kept.entry, answer_process_alive(self))
+    if state == "running" then return nil end
+    if state == "ready" then
+        os.remove(kept.result_file)
+        if os.rename(dir .. kept.entry.file, kept.result_file) then
+            kept.ready = true
+            self._async_unread = self._async_unread or {}
+            self._async_unread[kept.result_file] = token
+            self._async_real = self._async_real or {}
+            self._async_real[kept.result_file] = { dir = dir, file = kept.entry.file, hold = kept.opts.hold }
+            self:log("AIHelper: Using the answer that was already received (" .. tostring(kept.entry.file) .. ")")
+            return true
+        end
+    end
+    -- It never came: ask for real
+    Kept.remove(dir, kept.entry.file)
+    self:log("AIHelper: The earlier request ended without an answer; asking again")
+    local pid = self:makeRequestAsync(kept.request, kept.result_file,
+        { wait = true, key = kept.opts.key, meta = kept.opts.meta, hold = kept.opts.hold, fresh = true })
+    self._kept_tickets[token] = nil
+    if not pid then return false end
+    self._async_tickets = self._async_tickets or {}
+    self._async_tickets[token] = pid
+    return nil
+end
+
+-- Fork a child process to perform the HTTP request. Returns its process id if started.
+-- opts.key: what the question is about. The same key finds an answer nobody has read, even when
+-- the prompt changed a little since; without it, the same prompt does.
+-- opts.meta: kept with the answer. opts.hold: keep it until answerUsed(key) is called.
+-- opts.wait: when another request is running, wait in line instead of failing. The ticket
+-- returned stands for the process id, and the request starts while its result is asked for.
+function AIHelper:makeRequestAsync(request_params, result_file, opts)
+    opts = opts or {}
+    local key = opts.key or Kept.requestKey(request_params)
+    if key and result_file and not opts.fresh then
+        local ok_kept, entry = pcall(function() return Kept.find(answer_dir(), key, answer_process_alive(self)) end)
+        if ok_kept and entry then
+            self._kept_count = (self._kept_count or 0) + 1
+            local token = "kept:" .. self._kept_count
+            self._kept_tickets = self._kept_tickets or {}
+            self._kept_tickets[token] = { entry = entry, request = request_params, result_file = result_file,
+                opts = { key = key, meta = opts.meta, hold = opts.hold } }
+            self:log("AIHelper: This was already asked; its answer is " .. tostring(entry.state))
+            return token
+        end
+    end
+    self:_waitingPlace(nil) -- those that gave up leave the line
+    local line = self._async_line or {}
+    local busy = self._async_child_pid and not self:_isAsyncChildDone(self._async_child_pid)
+    if opts and opts.wait and (busy or #line > 0) then
+        self._async_ticket_count = (self._async_ticket_count or 0) + 1
+        local ticket = "waiting:" .. self._async_ticket_count
+        self._async_line = line
+        table.insert(line, { ticket = ticket, request = request_params, result_file = result_file, asked = os.time(),
+            opts = { key = key, meta = opts.meta, hold = opts.hold, fresh = true } })
+        self:log("AIHelper: Another request is running; this one is number " .. #line .. " in line")
+        return ticket
+    end
+    if self._async_child_pid and not busy and self._async_result_file then
+        self._async_unread = self._async_unread or {}
+        self._async_unread[self._async_result_file] = self._async_child_pid
+        self:_clearAsyncChildState(self._async_child_pid)
+    end
     if self._async_child_pid and not self:_reapAsyncChild(self._async_child_pid) then
         self:log("AIHelper: Cannot start async request while PID " .. tostring(self._async_child_pid) .. " is still active")
         return nil, "error_busy", "Another AI request is already in progress. Please wait for it to finish."
@@ -859,10 +1098,38 @@ function AIHelper:makeRequestAsync(request_params, result_file)
         pcall(function() os.remove(result_file) end)
     end
 
+    -- The child writes to a file of its own: whoever asked can go away and clean up behind them.
+    local real
+    if key and result_file then
+        local ok_dir, dir = pcall(answer_dir)
+        if ok_dir then
+            self._kept_count = (self._kept_count or 0) + 1
+            real = { dir = dir, file = "answer_" .. os.time() .. "_" .. self._kept_count .. ".json", hold = opts.hold }
+        end
+    end
+    local function started(pid)
+        -- Until the answer is read. A request goes on for minutes at most.
+        pcall(function()
+            require(plugin_path .. "xray_keep_awake").whileBusy("ai", function()
+                return self._async_child_pid ~= nil or self._async_parse ~= nil
+            end)
+        end)
+        self._own_children = self._own_children or {}
+        self._own_children[pid] = true
+        self._async_real = self._async_real or {}
+        self._async_real[result_file or ""] = real
+        if real then
+            local ok_add, err_add = pcall(Kept.add, real.dir, { file = real.file, key = key, asked = os.time(), pid = pid, meta = opts.meta })
+            if not ok_add then self:log("AIHelper: request not noted: " .. tostring(err_add)) end
+        end
+    end
+
     local ffiutil = getFFIUtil()
     local ok_ffi = ffiutil ~= nil
     
     local function child_logic(pid, write_fd)
+        local final_file = real and (real.dir .. real.file) or result_file
+        local result_file = final_file and (final_file .. ".tmp") -- luacheck: ignore
         local child_ok, child_err = pcall(function()
             collectgarbage("collect")
             self:log("AIHelper Child: Started background process")
@@ -880,6 +1147,25 @@ function AIHelper:makeRequestAsync(request_params, result_file)
             local success_found = false
             for i, req in ipairs(requests) do
                 self:log(string.format("AIHelper Child: Sending request %d/%d to %s (%s)", i, #requests, req.provider, req.model or "default"))
+
+                if req.cache_prefix and req.cache_variable then
+                    local ok_cache, GeminiCache = pcall(require, plugin_path .. "xray_gemini_cache")
+                    if ok_cache and GeminiCache then
+                        local function cache_post(url, headers, body)
+                            local response_body = {}
+                            local request = {
+                                url = url,
+                                method = "POST",
+                                headers = headers or {},
+                                source = ltn12_req.source.string(body or ""),
+                                sink = socketutil_req.table_sink(response_body),
+                            }
+                            local _, code = http_req.request(request)
+                            return code, table.concat(response_body)
+                        end
+                        pcall(GeminiCache.prepare, req, cache_post, function(msg) self:log(msg) end)
+                    end
+                end
                 
                 local ok, code, response_headers, status, response_text, code_num
                 local attempts = 0
@@ -906,6 +1192,24 @@ function AIHelper:makeRequestAsync(request_params, result_file)
                     else
                         break
                     end
+                end
+
+                if req.full_body and req.body ~= req.full_body and code_num ~= 200 then
+                    self:log("AIHelper Child: Cached Gemini request failed (" .. tostring(code) .. "); retrying with the full prompt.")
+                    local ok_cache, GeminiCache = pcall(require, plugin_path .. "xray_gemini_cache")
+                    if ok_cache and GeminiCache then GeminiCache.forget(req.cache_file) end
+                    req.body = req.full_body
+                    local response_body = {}
+                    local retry = {
+                        url = req.url,
+                        method = "POST",
+                        headers = req.headers or {},
+                        source = ltn12_req.source.string(req.body or ""),
+                        sink = socketutil_req.table_sink(response_body),
+                    }
+                    ok, code, response_headers, status = http_req.request(retry)
+                    response_text = table.concat(response_body)
+                    code_num = tonumber(code)
                 end
 
                 -- Mirror the content-length completeness check from makeRequest (lines 167-170)
@@ -1159,6 +1463,9 @@ function AIHelper:makeRequestAsync(request_params, result_file)
             end
         end
 
+        -- Under its name only once complete
+        if final_file then os.rename(result_file, final_file) end
+
         -- Close write_fd if provided by runInSubProcess
         if process_ffi and write_fd and write_fd > 0 then
             pcall(function()
@@ -1195,6 +1502,7 @@ function AIHelper:makeRequestAsync(request_params, result_file)
             self._async_child_pid = pid
             self._async_child_uses_process_group = true
             self._async_result_file = result_file
+            started(pid)
             return pid
         end
     end
@@ -1225,6 +1533,7 @@ function AIHelper:makeRequestAsync(request_params, result_file)
             self._async_child_pid = pid
             self._async_child_uses_process_group = false
             self._async_result_file = result_file
+            started(pid)
             return pid
         end
     end
@@ -1233,15 +1542,202 @@ function AIHelper:makeRequestAsync(request_params, result_file)
     return false
 end
 
+local function async_result_file_exists(path)
+    if not path then return false end
+    local f = io.open(path, "r")
+    if not f then return false end
+    f:close()
+    return true
+end
+
+local function parsed_async_result_path(result_file)
+    return tostring(result_file) .. ".parsed"
+end
+
+-- `ok`: the answer could be read
+function AIHelper:_finishAsyncResultCleanup(result_file, expected_pid, ok)
+    local real = self._async_real and self._async_real[result_file]
+    if real then
+        self._async_real[result_file] = nil
+        if ok and real.hold and Kept.exists(result_file) then
+            os.rename(result_file, real.dir .. real.file)
+            Kept.used(real.dir, real.file)
+        else
+            Kept.remove(real.dir, real.file)
+        end
+    end
+    pcall(function() os.remove(result_file) end)
+    pcall(function() os.remove(parsed_async_result_path(result_file)) end)
+    if self._async_unread then self._async_unread[result_file] = nil end
+    local tracked_pid = self._async_child_pid
+    local owns_result = not self._async_result_file or self._async_result_file == result_file
+    if tracked_pid and owns_result and (not expected_pid or expected_pid == tracked_pid) then
+        if not self:_reapAsyncChild(tracked_pid) then
+            self:_clearAsyncChildState(tracked_pid)
+            if not self:_scheduleAsyncChildReap(tracked_pid) then
+                self:log("AIHelper: Could not schedule collection of completed child PID " .. tostring(tracked_pid))
+            end
+        end
+    end
+    if self._async_parse and self._async_parse.result_file == result_file then
+        self._async_parse = nil
+    end
+end
+
+function AIHelper:_readParsedAsyncResult(result_file, expected_pid)
+    local parsed_file = parsed_async_result_path(result_file)
+    local f = io.open(parsed_file, "r")
+    if not f then return nil end
+    local status = f:read("*l")
+    local payload = f:read("*a") or ""
+    f:close()
+    self:_finishAsyncResultCleanup(result_file, expected_pid, status == "OK")
+    if status == "OK" then
+        local ok, data = pcall(json.decode, payload)
+        if ok and type(data) == "table" then
+            return data
+        end
+        return false, "error_parse", "Parsed AI result was not valid JSON"
+    end
+    local err_code, err_msg = payload:match("^([^\n]*)\n?(.*)$")
+    return false, err_code ~= "" and err_code or "error_parse", err_msg or "AI parse failed"
+end
+
+function AIHelper:_writeParsedAsyncResult(result_file, data, err_code, err_msg)
+    local parsed_file = parsed_async_result_path(result_file)
+    local tmp = parsed_file .. ".tmp"
+    local f = io.open(tmp, "w")
+    if not f then return false end
+    if type(data) == "table" then
+        local ok, encoded = pcall(json.encode, data)
+        if not ok or not encoded then
+            f:write("ERR\nerror_parse\nCould not encode parsed AI result")
+        else
+            f:write("OK\n")
+            f:write(encoded)
+        end
+    else
+        f:write("ERR\n")
+        f:write(tostring(err_code or "error_parse"))
+        f:write("\n")
+        f:write(tostring(err_msg or "AI parse failed"))
+    end
+    f:close()
+    pcall(os.remove, parsed_file)
+    local renamed = os.rename(tmp, parsed_file)
+    if not renamed then
+        pcall(os.remove, tmp)
+        return false
+    end
+    return true
+end
+
+function AIHelper:_canParseAsyncOffThread()
+    if _G.XRAY_DISABLE_AI_PARSE_SUBPROCESS then return false end
+    local ffiutil = getFFIUtil()
+    return ffiutil and ffiutil.runInSubProcess ~= nil
+end
+
+function AIHelper:_startAsyncResultParse(result_file, expected_pid)
+    if self._async_parse and self._async_parse.result_file == result_file then
+        return true
+    end
+    local ffiutil = getFFIUtil()
+    if not ffiutil or not ffiutil.runInSubProcess then return false end
+    local helper = self
+    local child_logic = function()
+        local data, err_code, err_msg = helper:_parseAsyncResultNow(result_file, nil, true)
+        helper:_writeParsedAsyncResult(result_file, data, err_code, err_msg)
+        if process_ffi then
+            pcall(function() process_ffi.C._exit(0) end)
+        end
+        os.exit(0)
+    end
+    local pid = ffiutil.runInSubProcess(child_logic, true)
+    if not pid or pid <= 0 then return false end
+    self._async_parse = {
+        result_file = result_file,
+        expected_pid = expected_pid,
+        pid = pid,
+        started = os.time(),
+        failures = (self._async_parse and self._async_parse.failures) or 0,
+    }
+    self:log("AIHelper: Parsing AI response off the UI thread (PID " .. tostring(pid) .. ")")
+    return true
+end
+
 -- Check if the async result file exists and parse it. Returns:
 --   nil (still pending)
 --   book_data table (success)
 --   false, error_code, error_msg (failed)
+-- Large responses are parsed in a subprocess so page turns stay responsive.
 function AIHelper:checkAsyncResult(result_file, expected_pid)
+    local kept = self._kept_tickets and self._kept_tickets[expected_pid]
+    if kept then
+        local there = self:_checkKept(expected_pid, kept)
+        if there == false then return false, "error_start", "Failed to start background process" end
+        if not there then return nil end
+    elseif type(expected_pid) == "string" then
+        local started = self._async_tickets and self._async_tickets[expected_pid]
+        if not started then
+            local place, waiting = self:_waitingPlace(expected_pid)
+            if not place then return false, "error_stale", "The request is no longer in line" end
+            waiting.asked = os.time()
+            if place > 1 or (self._async_child_pid and not self:_isAsyncChildDone(self._async_child_pid)) then return nil end
+            table.remove(self._async_line, 1)
+            local pid, code, message = self:makeRequestAsync(waiting.request, waiting.result_file, waiting.opts)
+            if not pid then return false, code or "error_start", message or "Failed to start background process" end
+            self._async_tickets = self._async_tickets or {}
+            self._async_tickets[expected_pid] = pid
+            return nil
+        end
+        if type(started) == "string" then return self:checkAsyncResult(result_file, started) end
+        expected_pid = started
+    end
     if expected_pid then
-        local owns_expected_request = self._async_child_pid == expected_pid
-            and self._async_result_file == result_file
-        if not owns_expected_request then
+        if not self:_ownsAsyncResult(result_file, expected_pid) then
+            self:log("AIHelper: Ignoring stale async result poll for PID " .. tostring(expected_pid))
+            return false, "error_stale", "Async result belongs to a different request"
+        end
+    end
+
+    if async_result_file_exists(parsed_async_result_path(result_file)) then
+        return self:_readParsedAsyncResult(result_file, expected_pid)
+    end
+
+    local parse_job = self._async_parse
+    if parse_job and parse_job.result_file == result_file then
+        if self:_isAsyncChildDone(parse_job.pid) and not async_result_file_exists(parsed_async_result_path(result_file)) then
+            self._async_parse_failures = (self._async_parse_failures or 0) + 1
+            self._async_parse = nil
+            if self._async_parse_failures >= 2 then
+                self:log("AIHelper: Off-thread AI parse failed twice; parsing on the caller thread")
+                self._async_parse_failures = 0
+                return self:_parseAsyncResultNow(result_file, expected_pid, false)
+            end
+        else
+            return nil
+        end
+    end
+
+    local real = self._async_real and self._async_real[result_file]
+    if real and not async_result_file_exists(result_file) and Kept.exists(real.dir .. real.file) then
+        os.rename(real.dir .. real.file, result_file)
+    end
+    if not async_result_file_exists(result_file) then return nil end
+
+    -- One answer is read at a time as well.
+    if parse_job and parse_job.result_file ~= result_file and not self:_isAsyncChildDone(parse_job.pid) then return nil end
+
+    if self:_canParseAsyncOffThread() and self:_startAsyncResultParse(result_file, expected_pid) then
+        return nil
+    end
+    return self:_parseAsyncResultNow(result_file, expected_pid, false)
+end
+
+function AIHelper:_parseAsyncResultNow(result_file, expected_pid, keep_files)
+    if expected_pid then
+        if not self:_ownsAsyncResult(result_file, expected_pid) then
             self:log("AIHelper: Ignoring stale async result poll for PID " .. tostring(expected_pid))
             return false, "error_stale", "Async result belongs to a different request"
         end
@@ -1252,19 +1748,15 @@ function AIHelper:checkAsyncResult(result_file, expected_pid)
 
     local content = f:read("*a")
     f:close()
-    os.remove(result_file)
+    if not keep_files then
+        os.remove(result_file)
+    end
 
     -- Reap only the child that owns this result. A stale poll from an older
-    -- request must never clear the PID of a newer request.
-    local tracked_pid = self._async_child_pid
-    local owns_result = not self._async_result_file or self._async_result_file == result_file
-    if tracked_pid and owns_result and (not expected_pid or expected_pid == tracked_pid) then
-        if not self:_reapAsyncChild(tracked_pid) then
-            self:_clearAsyncChildState(tracked_pid)
-            if not self:_scheduleAsyncChildReap(tracked_pid) then
-                self:log("AIHelper: Could not schedule collection of completed child PID " .. tostring(tracked_pid))
-            end
-        end
+    -- request must never clear the PID of a newer request. The parse child
+    -- leaves the original request files for the parent to collect.
+    if not keep_files then
+        self:_finishAsyncResultCleanup(result_file, expected_pid)
     end
 
     -- Parse: first line = code, second line = provider, rest = response body
@@ -1381,7 +1873,49 @@ function AIHelper:checkAsyncResult(result_file, expected_pid)
     end
 end
 
+-- Kills the request and forgets its answer. Inside keepAnswers it only stops waiting for it.
 function AIHelper:cancelAsyncChild(expected_pid)
+    local keeping = (self._keeping or 0) > 0
+    local kept = self._kept_tickets and self._kept_tickets[expected_pid]
+    if kept then
+        self._kept_tickets[expected_pid] = nil
+        if self._async_unread then self._async_unread[kept.result_file] = nil end
+        if keeping then
+            self:_letGo(kept.result_file)
+        else
+            if self._own_children and self._own_children[kept.entry.pid] == true then
+                self:_terminateAsyncProcess(kept.entry.pid, true)
+            end
+            if self._async_real then self._async_real[kept.result_file] = nil end
+            Kept.remove(answer_dir(), kept.entry.file)
+        end
+        return true
+    end
+    if type(expected_pid) == "string" then
+        local started = self._async_tickets and self._async_tickets[expected_pid]
+        if not started then
+            local place = self:_waitingPlace(expected_pid)
+            if place then table.remove(self._async_line, place) end
+            return place ~= nil
+        end
+        self._async_tickets[expected_pid] = nil
+        if type(started) == "string" then return self:cancelAsyncChild(started) end
+        expected_pid = started
+    end
+    for file, pid in pairs(expected_pid and self._async_unread or {}) do
+        if pid == expected_pid then
+            self._async_unread[file] = nil
+            local real = self._async_real and self._async_real[file]
+            if keeping and self:_letGo(file) then return true end
+            if real then
+                self._async_real[file] = nil
+                Kept.remove(real.dir, real.file)
+            end
+            pcall(os.remove, file)
+            pcall(os.remove, file .. ".parsed")
+            return true
+        end
+    end
     local pid = self._async_child_pid
     if not pid then return false end
     if expected_pid and expected_pid ~= pid then
@@ -1389,8 +1923,14 @@ function AIHelper:cancelAsyncChild(expected_pid)
         return false
     end
 
-    self:log("AIHelper: Cancelling async child process PID " .. tostring(pid))
     local result_file = self._async_result_file
+    if keeping and self:_letGo(result_file) then
+        self:log("AIHelper: PID " .. tostring(pid) .. " goes on without us; its answer will be kept")
+        self:_clearAsyncChildState(pid)
+        self:_collectLater(pid)
+        return true
+    end
+    self:log("AIHelper: Cancelling async child process PID " .. tostring(pid))
     -- Signal the process group without first calling a helper that may reap
     -- the child. Also signal the PID in case cancellation happens before the
     -- child creates its process group.
@@ -1405,8 +1945,19 @@ function AIHelper:cancelAsyncChild(expected_pid)
     end
 
     self:_clearAsyncChildState(pid)
+    local real = result_file and self._async_real and self._async_real[result_file]
+    if real then
+        self._async_real[result_file] = nil
+        Kept.remove(real.dir, real.file)
+    end
     if result_file then
         pcall(function() os.remove(result_file) end)
+        pcall(function() os.remove(result_file .. ".parsed") end)
+        pcall(function() os.remove(result_file .. ".parsed.tmp") end)
+    end
+    if self._async_parse and (not result_file or self._async_parse.result_file == result_file) and self._async_parse.pid then
+        self:_terminateAsyncProcess(self._async_parse.pid, true)
+        self._async_parse = nil
     end
     if not self:_isAsyncChildDone(pid) and not self:_scheduleAsyncChildReap(pid) then
         self:log("AIHelper: Could not schedule collection of cancelled child PID " .. tostring(pid))
@@ -1756,6 +2307,16 @@ function AIHelper:loadSettings()
     if not settings.default_book_mode  then settings.default_book_mode  = "auto"   end
     if not settings.terms_visibility   then settings.terms_visibility   = "always" end
     if settings.series_context_enabled == nil then settings.series_context_enabled = true end
+    -- One chapter ahead, analyzed in the background and hidden until the reader arrives.
+    if settings.prefetch_horizon_default_v1 == nil then
+        if settings.prefetch_horizon_chapters == nil or tonumber(settings.prefetch_horizon_chapters) == 0 then
+            settings.prefetch_horizon_chapters = 1
+        end
+        settings.prefetch_horizon_default_v1 = true
+        migrated = true
+    elseif settings.prefetch_horizon_chapters == nil then
+        settings.prefetch_horizon_chapters = 1
+    end
     
     -- Migration to unified Primary and Secondary AI logic
     if type(settings.primary_ai) ~= "table" then
@@ -2305,6 +2866,7 @@ function AIHelper:createPrompt(title, author, context, section_name, targeted_wo
     end
     if not success then final_prompt = string.format("Extract %s data.", section_name) end
     if #extra_context > 0 then final_prompt = final_prompt .. extra_context end
+    if context and context.person_rules then final_prompt = final_prompt .. "\n\n" .. context.person_rules end
 
     -- Inject dynamic description-length placeholders.
     -- These replace {MAX_CHAR_DESC}, {NUM_CHARS}, etc. in all prompt templates so
@@ -2427,11 +2989,6 @@ function AIHelper:getBookDataSection(title, author, provider_name, context, sect
     return self:executeUnifiedRequest(prompt)
 end
 
-function AIHelper:getAuthorData(title, author, provider_name, context)
-    local prompt = self:createPrompt(title, author, context, "author_only")
-    return self:executeUnifiedRequest(prompt)
-end
-
 function AIHelper:getMoreCharacters(title, author, provider_name, context)
     return self:getBookDataSection(title, author, provider_name, context, "more_characters")
 end
@@ -2462,18 +3019,74 @@ function AIHelper:startAIRequest(title, author, context, section_name, targeted_
     return pid, result_file
 end
 
-function AIHelper:lookupSingleWord(text, context)
-    local prompt = self:createPrompt(nil, nil, context, "single_word_lookup", text)
-    return self:executeUnifiedRequest(prompt)
+-- The same as executeUnifiedRequest, without stopping the reader: `pause` is called until the answer
+-- is there. Returns the answer, or nil with an error. `gone()`: nobody waits any more.
+function AIHelper:askInBackground(prompt, result_file, pause, gone)
+    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt, { extraction = true })
+    if not requests then return nil, error_code, error_msg end
+    local pid, start_code, start_msg = self:makeRequestAsync(requests, result_file, { wait = true })
+    if not pid then return nil, start_code or "error_start", start_msg end
+    local asked = os.time()
+    while true do
+        pause()
+        if gone() or os.time() - asked > 300 then
+            self:cancelAsyncChild(pid)
+            return nil, "error_timeout", "No answer"
+        end
+        local data, code, message = self:checkAsyncResult(result_file, pid)
+        if data then return data end
+        if data == false then return nil, code, message end
+    end
 end
 
 function AIHelper:lookupSingleWordAsync(text, context, result_file)
     local prompt = self:createPrompt(nil, nil, context, "single_word_lookup", text)
-    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt)
+    -- The reader is waiting, and the answer is in the passage: no long thinking
+    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt, { extraction = true })
     if not requests then return nil, error_code, error_msg end
     
     local pid = self:makeRequestAsync(requests, result_file)
     return pid
+end
+
+function AIHelper:mentionCorrectionPrompt(selected, rejected_name, context_text, known_names, user_hint, person_rules)
+    local known = known_names or "None"
+    local hint_line = ""
+    if type(user_hint) == "string" and user_hint:match("%S") then
+        hint_line = "Reader hint (trust this for identity): \"" .. user_hint .. "\""
+    end
+    local prompt = table.concat({
+        "The reader says the selected wording does NOT refer to the entry X-Ray opened.",
+        "Selected wording: \"" .. tostring(selected or "") .. "\"",
+        "Rejected entry: \"" .. tostring(rejected_name or "") .. "\"",
+        hint_line,
+        "Use ONLY the passage below. Do not use later chapters or outside knowledge.",
+        "Identify what this passage actually names: a person, a place, or something else.",
+        "If that person is already in the known list under a different full name, return that full name.",
+        "If this is a different person from the rejected one, return a distinguishing full name taken from the passage: parent, title, place, or role.",
+        "Do not return the rejected person's name unless the passage can only mean that person. In that case set same_person to true.",
+        "Do not attach the selected wording to another unrelated known person. If the passage names a different individual, return their distinguishing full name or create one from the passage.",
+        "Fill the sheet from this passage: role, description, gender, occupation, age, birth if stated, and relations this passage establishes.",
+        "If the passage or reader hint gives an age at the story date, birth_date must match that age at the story date (use ABT YYYY only when the year is estimated).",
+        "Relations use the same shape as chapter analysis: kind FAM or ASSO, from, to, rela, reciprocal, label, note, quote.",
+        self:kinshipRulesInstruction(),
+        "Known people:",
+        known,
+        "PASSAGE:",
+        tostring(context_text or ""),
+        "Return ONLY JSON:",
+        '{"same_person":false,"item":{"name":"","aliases":[],"role":"","description":"","gender":"","occupation":"","age":""},"relations":[]}',
+        person_rules or "",
+        self:getTargetLanguageMandate(),
+    }, "\n")
+    return self:sanitize_utf8(prompt)
+end
+
+function AIHelper:mentionCorrectionAsync(selected, rejected_name, context_text, known_names, result_file, user_hint, person_rules)
+    local prompt = self:mentionCorrectionPrompt(selected, rejected_name, context_text, known_names, user_hint, person_rules)
+    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt)
+    if not requests then return nil, error_code, error_msg end
+    return self:makeRequestAsync(requests, result_file)
 end
 
 function AIHelper:mergeDescriptionsWithAI(primary_desc, secondary_desc)
@@ -2490,6 +3103,17 @@ function AIHelper:mergeDescriptionsWithAI(primary_desc, secondary_desc)
         return result.merged_description
     end
     self:log("AIHelper: mergeDescriptionsWithAI failed: " .. tostring(err_msg))
+    return nil
+end
+
+-- The same without making the reader wait, see askInBackground
+function AIHelper:mergeDescriptionsInBackground(primary_desc, secondary_desc, result_file, pause, gone)
+    if not self.prompts then self:loadLanguage() end
+    local template = self.prompts and self.prompts.merge_descriptions
+    if not template then return nil end
+    local result, err_code, err_msg = self:askInBackground(string.format(template, primary_desc or "", secondary_desc or ""), result_file, pause, gone)
+    if result and type(result.merged_description) == "string" and result.merged_description ~= "" then return result.merged_description end
+    self:log("AIHelper: descriptions not joined: " .. tostring(err_msg or err_code))
     return nil
 end
 
@@ -2869,7 +3493,7 @@ end
 function AIHelper:validateAndCleanData(data)
     if not data then return nil end
     -- Pass-through for single-word lookup results or duplicate review results
-    if data.is_valid ~= nil or data.duplicate_pairs ~= nil or data.DuplicatePairs ~= nil then return data end
+    if data.is_valid ~= nil or data.duplicate_pairs ~= nil or data.DuplicatePairs ~= nil or data.term_categories ~= nil then return data end
     
     local strings = self:getFallbackStrings()
     local function _truncateSafe(text, limit)
@@ -2975,6 +3599,13 @@ function AIHelper:setUnifiedModel(type, provider, model)
     return true
 end
 
+local function cut_text(text, size)
+    text = tostring(text or ""):gsub("%s+", " ")
+    if #text <= size then return text end
+    while size > 0 and (text:byte(size + 1) or 0) >= 0x80 and (text:byte(size + 1) or 0) < 0xC0 do size = size - 1 end
+    return text:sub(1, size)
+end
+
 function AIHelper:buildDuplicateListText(entities, scope_story_id)
     local lines = {}
     local has_out_of_scope = false
@@ -2987,20 +3618,26 @@ function AIHelper:buildDuplicateListText(entities, scope_story_id)
         if e.aliases and type(e.aliases) == "table" and #e.aliases > 0 then
             line = line .. " (aka: " .. table.concat(e.aliases, ", ") .. ")"
         end
-        local desc = e.description or e.biography or ""
-        if #desc > 0 then
-            line = line .. ": " .. desc:sub(1, 100)
+        local facts = {}
+        for _, field in ipairs({ "gender", "role", "birth_date" }) do
+            if type(e[field]) == "string" and e[field] ~= "" and e[field] ~= "---" then
+                table.insert(facts, (field == "birth_date" and "born " or "") .. cut_text(e[field], 60))
+            end
         end
+        if #facts > 0 then line = line .. " [" .. table.concat(facts, "; ") .. "]" end
+        local desc = e.definition or e.description or e.biography or ""
+        if type(desc) == "string" and #desc > 0 then line = line .. ": " .. cut_text(desc, 110) end
         table.insert(lines, line)
     end
     return table.concat(lines, "\n"), has_out_of_scope
 end
 
-function AIHelper:findDuplicates(title, author, entities, entity_type_label, reading_percent, book_text, scope_story_id)
+-- `different`: pairs the reader said are not the same, as "A / B".
+-- `fresh`: names that no check has seen. The others were compared with each other already.
+function AIHelper:duplicatesPrompt(title, author, entities, entity_type_label, reading_percent, scope_story_id, different, fresh)
     if not self.prompts then self:loadLanguage() end
     local template = self.prompts.find_duplicates
-    if not template then return nil, "no_prompt", "find_duplicates prompt missing" end
-
+    if not template then return nil end
     local list_text, has_out_of_scope = self:buildDuplicateListText(entities, scope_story_id)
     local p = reading_percent or 100
     local prompt = string.format(template,
@@ -3008,19 +3645,32 @@ function AIHelper:findDuplicates(title, author, entities, entity_type_label, rea
         p, entity_type_label or "entities",
         list_text, p
     )
-
     if has_out_of_scope then
         prompt = prompt .. "\n\nNOTE: Entries marked [from: ...] are recurring entities from earlier stories in this collection. Pair one with a current-story entry only if the text clearly refers to the same entity."
     end
-    prompt = prompt .. "\n\nNOTE: Possessive or relational entries (e.g., \"Nick\" and \"Nicks Dad\" or \"Nick's Dad\") refer to DISTINCT people and must NEVER be flagged as duplicates."
-    prompt = prompt .. "\n\n" .. self:getTargetLanguageMandate()
-
-    prompt = self:sanitize_utf8(prompt)
-
-    if book_text and #book_text > 0 then
-        prompt = prompt .. "\n\nBOOK TEXT (READ SO FAR — use this to judge what the reader knows):\n" .. book_text
+    prompt = prompt .. table.concat({
+        "",
+        "HOW TO DECIDE:",
+        "- Compare what the entries say: gender, birth, role, family, place, and what they do. The same name is not enough, and different names can be one entity (a title, a married name, a nickname, another spelling, singular and plural of one term).",
+        "- Relatives, successors to a title, and rulers with different numbers are DISTINCT. So are a person and somebody described through them, such as \"Nick\" and \"Nick's Dad\".",
+        "- A place and a part of it (a castle and its chapel, a city and one of its streets) are DISTINCT. So are a thing and an event or a group named after it.",
+        "- Members of one system (the hours of a day, ranks, coins, measures) are DISTINCT, even when their definitions look alike. So are such a member and the entry about the whole system.",
+        "- In `reason`, name the facts in the two entries that show they are one. If you can only say that the names look alike, do not return the pair.",
+        "- Copy both names exactly as they are written in the list.",
+    }, "\n")
+    if type(fresh) == "table" and #fresh > 0 and #fresh < #(entities or {}) then
+        prompt = prompt .. "\n\nNEW ENTRIES. All the others were already compared with each other: return only pairs in which at least one of these is.\n- "
+            .. table.concat(fresh, "\n- ")
     end
+    if type(different) == "table" and #different > 0 then
+        prompt = prompt .. "\n\nTHE READER ALREADY SAID THESE ARE DISTINCT (never return them):\n- " .. table.concat(different, "\n- ")
+    end
+    return self:sanitize_utf8(prompt .. "\n\n" .. self:getTargetLanguageMandate())
+end
 
+function AIHelper:findDuplicates(title, author, entities, entity_type_label, reading_percent, scope_story_id, different)
+    local prompt = self:duplicatesPrompt(title, author, entities, entity_type_label, reading_percent, scope_story_id, different)
+    if not prompt then return nil, "no_prompt", "find_duplicates prompt missing" end
     local result, err_code, err_msg = self:executeUnifiedRequest(prompt)
     if result and type(result.duplicate_pairs) == "table" then
         return result.duplicate_pairs
@@ -3028,35 +3678,13 @@ function AIHelper:findDuplicates(title, author, entities, entity_type_label, rea
     return nil, err_code or "error_parse", err_msg or "No duplicate_pairs in response"
 end
 
-function AIHelper:findDuplicatesAsync(title, author, entities, entity_type_label, reading_percent, result_file, book_text, scope_story_id)
-    if not self.prompts then self:loadLanguage() end
-    local template = self.prompts.find_duplicates
-    if not template then return nil, "no_prompt", "find_duplicates prompt missing" end
-
-    local list_text, has_out_of_scope = self:buildDuplicateListText(entities, scope_story_id)
-    local p = reading_percent or 100
-    local prompt = string.format(template,
-        title or "Unknown", author or "Unknown",
-        p, entity_type_label or "entities",
-        list_text, p
-    )
-
-    if has_out_of_scope then
-        prompt = prompt .. "\n\nNOTE: Entries marked [from: ...] are recurring entities from earlier stories in this collection. Pair one with a current-story entry only if the text clearly refers to the same entity."
-    end
-    prompt = prompt .. "\n\nNOTE: Possessive or relational entries (e.g., \"Nick\" and \"Nicks Dad\" or \"Nick's Dad\") refer to DISTINCT people and must NEVER be flagged as duplicates."
-    prompt = prompt .. "\n\n" .. self:getTargetLanguageMandate()
-
-    prompt = self:sanitize_utf8(prompt)
-
-    if book_text and #book_text > 0 then
-        prompt = prompt .. "\n\nBOOK TEXT (READ SO FAR — use this to judge what the reader knows):\n" .. book_text
-    end
-
-    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt)
+function AIHelper:findDuplicatesAsync(title, author, entities, entity_type_label, reading_percent, result_file, scope_story_id, different, fresh)
+    local prompt = self:duplicatesPrompt(title, author, entities, entity_type_label, reading_percent, scope_story_id, different, fresh)
+    if not prompt then return nil, "no_prompt", "find_duplicates prompt missing" end
+    local requests, error_code, error_msg = self:buildComprehensiveRequest(nil, nil, nil, prompt, { extraction = true })
     if not requests then return nil, error_code or "error_build", error_msg or "Failed to build request" end
 
-    local pid = self:makeRequestAsync(requests, result_file)
+    local pid = self:makeRequestAsync(requests, result_file, { wait = true })
     return pid
 end
 
@@ -3105,7 +3733,146 @@ function AIHelper:detectAnthologyAsync(title, author, subjects, description, toc
     return pid
 end
 
-function AIHelper:buildChapterDeltaPrompt(title, author, chapter_title, manifest_text, chapter_text)
+function AIHelper:chapterDeltaRelationsInstruction(batch)
+    local scope = batch and "each chapter object in this batch" or "this chapter JSON object"
+    return table.concat({
+        "RELATIONSHIPS ESTABLISHED IN THIS CHAPTER:",
+        "- Also extract FAM/ASSO relationships that THIS chapter text establishes or clearly confirms.",
+        "- Only link people who are already in the known-entities manifest OR who appear in new_characters of the same JSON.",
+        "- Do NOT invent people who are not already known or extracted in this chapter.",
+        "- Blood and family links are mandatory whenever this chapter states or clearly confirms them, including relatives who are only mentioned and do not appear in the scene.",
+        "- Distinguish blood/family (kind=FAM) from other links (kind=ASSO).",
+        "- FAM type must be one of: spouse, parent, child, sibling, grandparent, grandchild, uncle, aunt, niece, nephew, cousin.",
+        "- For parent, `from` is the parent and `to` is the child.",
+        "- For child, `from` is the child and `to` is the parent.",
+        "- For grandparent, `from` is the grandparent and `to` is the grandchild.",
+        "- For uncle or aunt, `from` is the uncle or aunt and `to` is the niece or nephew.",
+        "- ASSO needs `from_role`: the role of `from` toward `to`, and `to_role`: the role of `to` toward `from`, both written in the output language. Name roles such as ally, rival, mentor, or servant in that language, never as English words unless the output language is English.",
+        "- Keep every role SHORT: one word when possible, three at most, never two roles joined by a slash, a comma or \"and\". It says what the person IS TO THE OTHER ONE (protector, debtor, lord), never their own title, office, trade or what they just did or became. Put such details in `note`.",
+        "- For mutual/symmetric relationships (e.g. married, friends, siblings), use `between`: one short shared label for the pair, written in the output language.",
+        "- For directed relationships where each person has a different role toward the other, set `from_role` and `to_role` separately and leave `between` empty.",
+        "- Example ASSO: {\"kind\":\"ASSO\",\"type\":\"asso\",\"from\":\"Name A\",\"to\":\"Name B\",\"from_role\":\"what A is to B\",\"to_role\":\"what B is to A\",\"between\":\"\",\"note\":\"\",\"quote\":\"\"}",
+        "- Example FAM mutual: {\"kind\":\"FAM\",\"type\":\"spouse\",\"from\":\"Name A\",\"to\":\"Name B\",\"from_role\":\"\",\"to_role\":\"\",\"between\":\"married\",\"note\":\"\",\"quote\":\"\"}",
+        "- Write one relation object per pair. Do not emit the reverse link as a second object.",
+        "- Every relation needs a quote copied word for word from this chapter.",
+        "- Skip uncertain guesses. Other links are welcome only when they are real and evidenced. If this chapter establishes no relationship, return an empty relations array.",
+        "- NAME DISAMBIGUATION: The manifest lists known characters with Age, Born, Role, and Aliases. If a name could match more than one known person, do NOT assume it is the same person. Check age, birth date, role, and existing relationships. If uncertain, do not create the link.",
+        "- AGE & LOGIC CHECK: Before creating any FAM link, verify the relationship is logically possible given ages and known facts (e.g. a 35-year-old cannot be the father of a 60-year-old). If ages make a link impossible, skip it.",
+        "- Add a `relations` array to " .. scope .. ":",
+        '"relations":[{"kind":"ASSO","type":"asso","from":"Name A","to":"Name B","from_role":"what A is to B","to_role":"what B is to A","between":"","note":"","quote":""},{"kind":"FAM","type":"spouse","from":"Name A","to":"Name B","from_role":"","to_role":"","between":"married","note":"","quote":""}]',
+    }, "\n")
+end
+
+function AIHelper:chapterDeltaIdentityInstruction(batch)
+    local scope = batch and "each chapter" or "this chapter"
+    return table.concat({
+        "NAMED PEOPLE IN THIS CHAPTER:",
+        "- Keep every person who is named in " .. scope .. ", including a person mentioned only once, by a title, or by a given name.",
+        "- A named person who is not already in the known-entities manifest MUST appear in new_characters, with a sheet: full distinguishing name, role, and what this chapter says about them.",
+        "- An already-known person who is named in this chapter does not need a character_profiles entry unless MISSING SHEET FIELDS lists that person. Then fill only the listed fields that this chapter supports.",
+        "- Write a character_state_updates entry only when this chapter changes role, status, identity, or another lasting fact. Appearance alone is not a state update.",
+        "- Do not drop a named person because they seem minor, absent from the scene, or mentioned only as a relative.",
+        "- A shared given name is not identity. If the sentence gives an age, a parent, a title, a spouse, or a place that does not fit the known person, create a distinct character.",
+        "- Give that distinct character a distinguishing full name taken from this chapter, such as a parent, title, or place. Do not reuse the known person's sheet.",
+        "- Put the bare given name in aliases only when this chapter uses it for that person.",
+        "- Then write the relations this chapter states for every such person, including relatives who are only mentioned.",
+    }, "\n")
+end
+
+-- In English for every language, so that nothing about one language or period is written in the code
+function AIHelper:termIdentityInstruction()
+    return table.concat({
+        "ONE TERM, ONE MEANING:",
+        "- A term's aliases are only other ways to write or say that very term: a spelling, a plural, a synonym, an abbreviation.",
+        "- Members of one system are DISTINCT terms, however close: the hours of a day, the days or feasts of a calendar, ranks, coins, weights, distances, degrees, weapons of one family. Each gets its own entry and its own definition, never the definition of another member.",
+        "- A general entry about the whole system does not carry the names of its members as aliases.",
+        "- When a term names a time, a measure or a sum that a reader of today would not know, its definition says roughly what it corresponds to now.",
+    }, "\n")
+end
+
+function AIHelper:chapterDeltaSpoilerFreeInstruction(batch)
+    return table.concat({
+        "SPOILER-FREE BASE FIELDS:",
+        "- For NEW characters, the base `description` and `role` must contain ONLY information available at the character's first introduction in this chapter.",
+        "- Do NOT include future revelations, secrets, plot twists, or later developments in the base `description` or `role`.",
+        "- Any new information revealed later in the chapter or book must go into `character_state_updates` with a proper `page` marker, not into the base fields.",
+        "- The base `role` must reflect only the character's role at first introduction (e.g. 'Stranger', 'Merchant'), not later status changes (e.g. 'father of a male child').",
+        "- State updates carry the evolving role/description gated by `page`. The base fields stay as intro-only information.",
+    }, "\n")
+end
+
+function AIHelper:chapterDeltaRichFieldsInstruction(batch)
+    local scope = batch and "each chapter object in this batch" or "this chapter JSON object"
+    return table.concat({
+        "RICHER CHARACTER AND CHAPTER FIELDS:",
+        "- For NEW characters, state updates, and already-known people who appear in this chapter, also fill any of these fields established by THIS chapter text: gender, occupation, physical_traits, mental_traits, opinions (general views the character holds: political, emotional, moral, social, or other), decisive_actions, first_mention, quotes (important spoken phrases), birth {date, place, estimated}, death {date, place}, age (only if the text states it), events [{type, date, place, note, quote}].",
+        "- If THIS chapter states a birth date or a precise age, record it. Search the chapter text for that fact even when it is only mentioned in passing.",
+        "- When the chapter states an age, compute the birth year from the story date, mark birth.estimated true, and write it as ABT YYYY. Without a stated age or date, leave birth empty: never guess it from a role, a title, or words such as 'son' and 'young'.",
+        "- Never change a birth date the manifest already gives, except through `corrections`.",
+        "- Do not invent traits, quotes, or ages that the chapter does not support. An empty field is better than an invented one.",
+        "- Add character_profiles only for people listed under MISSING SHEET FIELDS, and only for the missing fields this chapter supports. Do not repeat fields already stored.",
+        "- For every new or updated location, add lat, lon, accuracy_km, approximate, wikipedia_title, and wikipedia_url when the place is real or can be placed approximately. Use decimal coordinates. If the exact spot is unknown but the area is clear, set approximate true and accuracy_km to the likely radius in kilometres. If it cannot be placed, omit coordinates.",
+        "- Always return timeline_event with date or date_label, place, start, end, span_label, location, note, source_quote, 3 to 7 moments [{at, label, summary, place, characters}], and travels [{from, to, characters, label, summary}] for movements between places in this chapter.",
+        "- Each moment must name the place where that scene happens. Each travel must use place names that match known or newly extracted locations.",
+        "- When the chapter gives a day, use ISO-like times for start, end, and moment.at: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS. If only a part of the day is known, keep the calendar date and space the moments in order.",
+        "- Keep moments and travels spoiler-safe and limited to this chapter. Character names in moments and travels must match known or newly extracted people.",
+        "- The JSON example earlier may show timeline_event as a short string or as an object with only chapter and event. That example is incomplete. Never return timeline_event as a plain string.",
+        "- Return timeline_event as this object: {\"chapter\":\"...\",\"event\":\"...\",\"date\":\"YYYY-MM-DD\",\"date_label\":\"...\",\"place\":\"...\",\"start\":\"YYYY-MM-DDTHH:MM:SS\",\"end\":\"YYYY-MM-DDTHH:MM:SS\",\"span_label\":\"...\",\"location\":\"...\",\"note\":\"...\",\"source_quote\":\"...\",\"moments\":[{\"at\":\"YYYY-MM-DDTHH:MM:SS\",\"label\":\"...\",\"summary\":\"...\",\"place\":\"...\",\"characters\":[\"...\"]}],\"travels\":[{\"from\":\"...\",\"to\":\"...\",\"characters\":[\"...\"],\"label\":\"...\",\"summary\":\"...\"}]}",
+        "- On every new character, character state update, and character profile, also include gender, occupation, physical_traits, mental_traits, opinions, decisive_actions, first_mention, quotes, birth, death, age, and events when this chapter supports them.",
+        "- On every new or updated location, include lat, lon, accuracy_km, approximate, wikipedia_title, and wikipedia_url when the place can be positioned.",
+        "- Include a relations array on " .. scope .. ", even when it is empty.",
+        "- Add these fields to " .. scope .. ".",
+    }, "\n")
+end
+
+-- What counts as proof, and how to report a mistake in the notes. English for every language.
+function AIHelper:evidenceAndCorrectionsInstruction(batch)
+    local scope = batch and "each chapter object in this batch" or "this chapter JSON object"
+    return table.concat({
+        "PROOF (CHECKED BY A PROGRAM):",
+        "- Every relation needs `quote`, every new character needs `evidence`, and every correction needs `quote`. Copy 5 to 30 consecutive words of the chapter EXACTLY as printed, in the language of the book. Never translate, shorten, or reword them. This is the only exception to the output language rule.",
+        "- A program looks each quote up in the chapter text and throws the item away when it is not there. Choose the passage that shows the link itself, not just the two names.",
+        "- Return a link only when the passage makes it certain who both people are. Do not return a link that merely seems likely.",
+        "",
+        "CORRECTIONS TO THE NOTES:",
+        "- The known entities and KNOWN LINKS come from earlier scans and can contain mistakes. When THIS chapter proves that one of them was wrong all along, report it in `corrections`. Do not quietly contradict it elsewhere in the answer.",
+        "- A mistake is not a development of the story. A marriage, a death, a new title, a revealed secret, or a broken friendship is a change: use state updates and relations for it, never a correction.",
+        "- A note this chapter does not mention is not wrong. Notes can come from other chapters. A note that is only worded differently, incomplete, or recorded twice is not wrong either.",
+        "- Types:",
+        '  {"type":"remove_link","link":"parent|spouse|sibling|other","from":"","to":"","rela":"","quote":"","reason":""} : these two are not linked that way. For parent, `from` is the parent. For other, copy the known text into `rela`. Give the right link in `relations`. A known link marked NO PROOF FOUND may be removed with an empty quote when this chapter does not support it.',
+        '  {"type":"remove_alias","name":"","alias":"","belongs_to":"","quote":"","reason":""} : the sheet of `name` also holds somebody else\'s name. Put the person it belongs to in `belongs_to`, and in new_characters if unknown.',
+        '  {"type":"same_person","name":"","other":"","quote":"","reason":""} : two sheets describe one person. `name` is the sheet to keep. Similar names are not proof.',
+        '  {"type":"not_a_person","name":"","quote":"","reason":""} : the sheet describes a thing, a place, or nobody.',
+        '  {"type":"fix_fact","name":"","field":"birth_date|death_date|gender|occupation","value":"","quote":"","reason":""} : dates as YYYY, YYYY-MM-DD, or ABT YYYY.',
+        "- Example: the notes say `Anna Reed | parent | Tom Reed`, and the chapter says \"Tom, her younger brother, was waiting\". Return remove_link parent Anna Reed to Tom Reed with that quote, and the sibling link in `relations`.",
+        "- Names in `name`, `other`, `from`, and `to` must be spelled as in the notes. Never correct what is marked as the reader's correction.",
+        "- If in doubt, correct nothing. Add a `corrections` array to " .. scope .. ", empty when there is nothing to correct.",
+    }, "\n")
+end
+
+local function chapter_stable_instructions(helper, batch)
+    return table.concat({
+        helper:getTargetLanguageMandate(),
+        helper:chapterDeltaIdentityInstruction(batch),
+        helper:termIdentityInstruction(),
+        helper:chapterDeltaRelationsInstruction(batch),
+        helper:relationLanguageInstruction(),
+        helper:chapterDeltaRichFieldsInstruction(batch),
+        helper:chapterDeltaSpoilerFreeInstruction(batch),
+        helper:evidenceAndCorrectionsInstruction(batch),
+    }, "\n\n")
+end
+
+local function split_cached_prompt(stable, variable)
+    stable = stable or ""
+    variable = variable or ""
+    return stable .. "\n\n" .. variable, {
+        cache_prefix = stable,
+        cache_variable = variable,
+    }
+end
+
+function AIHelper:buildChapterDeltaPrompt(title, author, chapter_title, manifest_text, chapter_text, chapter_context)
     if not self.prompts then self:loadLanguage() end
     local template = self.prompts and self.prompts.chapter_delta
     if not template then
@@ -3116,19 +3883,29 @@ function AIHelper:buildChapterDeltaPrompt(title, author, chapter_title, manifest
         return nil, "no_prompt", "chapter_delta prompt missing"
     end
 
-    local prompt = string.format(template,
+    local formatted = string.format(template,
         title or "Unknown",
         author or "Unknown",
-        chapter_title or "Current Chapter",
         manifest_text or "None",
-        chapter_title or "Current Chapter",
         chapter_text or ""
     )
-    prompt = prompt .. "\n\n" .. self:getTargetLanguageMandate()
-    return self:sanitize_utf8(prompt)
+    local chapter_text_value = chapter_text or ""
+    local stable_body = formatted
+    if chapter_text_value ~= "" and formatted:sub(-#chapter_text_value) == chapter_text_value then
+        stable_body = formatted:sub(1, #formatted - #chapter_text_value)
+    end
+    local stable = chapter_stable_instructions(self, false) .. "\n\n" .. stable_body
+    local variable = table.concat({
+        "CHAPTER TO ANALYZE: " .. tostring(chapter_title or "Current Chapter"),
+        "Use this chapter title in timeline_event.chapter.",
+        chapter_context or "",
+        chapter_text_value,
+    }, "\n")
+    local prompt, parts = split_cached_prompt(self:sanitize_utf8(stable), self:sanitize_utf8(variable))
+    return prompt, nil, parts
 end
 
-function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, manifest_text)
+function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, manifest_text, chapter_context)
     if not self.prompts then self:loadLanguage() end
     local template = self.prompts and self.prompts.batch_chapter_delta
     if not template then
@@ -3143,7 +3920,7 @@ function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, ma
     local summary_parts = {}
     local text_blocks = {}
     for _, ch in ipairs(batch_chapters) do
-        local ch_idx = ch.toc_index or ch.chapter_index or 1
+        local ch_idx = ch.narrative_chapter or ch.chapter_index or ch.toc_index or 1
         local ch_title = ch.title or ("Chapter " .. tostring(ch_idx))
         table.insert(summary_parts, string.format("[%d] %s", ch_idx, ch_title))
         local block = string.format("=== CHAPTER %d: %s ===\n%s", ch_idx, ch_title, ch.text or "")
@@ -3153,14 +3930,61 @@ function AIHelper:buildBatchChapterDeltaPrompt(title, author, batch_chapters, ma
     local chapters_summary = table.concat(summary_parts, ", ")
     local combined_texts = table.concat(text_blocks, "\n\n")
 
-    local prompt = string.format(template,
+    local formatted = string.format(template,
         title or "Unknown",
         author or "Unknown",
-        chapters_summary ~= "" and chapters_summary or "None",
         manifest_text or "None",
         combined_texts
     )
-    prompt = prompt .. "\n\n" .. self:getTargetLanguageMandate()
+    local stable_body = formatted
+    if combined_texts ~= "" and formatted:sub(-#combined_texts) == combined_texts then
+        stable_body = formatted:sub(1, #formatted - #combined_texts)
+    end
+    local stable = chapter_stable_instructions(self, true) .. "\n\n" .. stable_body
+    local variable = table.concat({
+        "CHAPTERS IN THIS BATCH: " .. (chapters_summary ~= "" and chapters_summary or "None"),
+        "Use each chapter title in that chapter's timeline_event.chapter.",
+        chapter_context or "",
+        combined_texts,
+    }, "\n")
+    local prompt, parts = split_cached_prompt(self:sanitize_utf8(stable), self:sanitize_utf8(variable))
+    return prompt, nil, parts
+end
+
+function AIHelper:buildCompanionRepairPrompt(title, author, chapter_title, manifest_text, chapter_text, needs)
+    needs = needs or {}
+    local want_relations = needs.relations ~= false
+    local want_frieze = needs.frieze ~= false
+    local tasks = {}
+    if want_relations then
+        table.insert(tasks, "relations")
+    end
+    if want_frieze then
+        table.insert(tasks, "timeline_event with date, place, moments, and travels")
+    end
+    local prompt = table.concat({
+        self:getTargetLanguageMandate(),
+        self:relationLanguageInstruction(),
+        "COMPANION REPAIR:",
+        "This chapter was already extracted. Do not rewrite character, location, or term sheets.",
+        "Book: " .. tostring(title or "Unknown"),
+        "Author: " .. tostring(author or "Unknown"),
+        "Chapter: " .. tostring(chapter_title or "Current Chapter"),
+        "Return ONLY a JSON object with: " .. table.concat(tasks, "; ") .. ".",
+        "Analyze ONLY the chapter text below. Do not use later chapters or outside knowledge.",
+        "KNOWN NAMES:",
+        manifest_text or "None",
+        want_relations and self:chapterDeltaRelationsInstruction(false) or "",
+        want_relations and self:evidenceAndCorrectionsInstruction(false) or "",
+        want_frieze and table.concat({
+            "FRIEZE:",
+            "- Return timeline_event as an object with chapter, event, date or date_label, place, start, end, moments, and travels.",
+            "- Each moment names the place of that scene. Travels use known place names.",
+            "- Keep the frieze limited to this chapter.",
+        }, "\n") or "",
+        "CHAPTER TEXT:",
+        chapter_text or "",
+    }, "\n\n")
     return self:sanitize_utf8(prompt)
 end
 

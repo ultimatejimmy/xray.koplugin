@@ -158,6 +158,25 @@ package.loaded["ui/widget/confirmbox"] = {
 package.loaded["ui/widget/textviewer"] = {
     new = function(a, b) return { type = "TextViewer", args = b or a } end
 }
+package.loaded["ui/widget/scrollhtmlwidget"] = {
+    new = function(a, b)
+        local args = b or a
+        return { type = "ScrollHtmlWidget", args = args, html_body = args and args.html_body }
+    end
+}
+package.loaded["ui/widget/htmlboxwidget"] = {
+    new = function(a, b)
+        local args = b or a or {}
+        local box = { type = "HtmlBoxWidget", args = args, dimen = args.dimen, page_count = 1 }
+        box.setContent = function(self, body, css, default_font_size)
+            self.html_body = body
+            self.css = css
+            self.default_font_size = default_font_size
+        end
+        box.getSinglePageHeight = function() return 40 end
+        return box
+    end
+}
 package.loaded["ui/widget/menu"] = {
     new = function(a, b) return { type = "Menu", args = b or a } end
 }
@@ -441,12 +460,7 @@ package.loaded["util"] = {
 }
 local json_lib = nil
 pcall(function() json_lib = require("dkjson") end)
-if not json_lib then
-    json_lib = {
-        encode = function(t) return "{}" end,
-        decode = function(s) return {} end
-    }
-end
+json_lib = json_lib or dofile("spec/support/json.lua")
 package.loaded["json"] = json_lib
 
 function _G.createMockPlugin()

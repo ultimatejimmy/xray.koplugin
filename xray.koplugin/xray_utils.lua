@@ -2,6 +2,8 @@
 local Device = require("device")
 local util = require("util")
 
+local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local Memory = require(plugin_path .. "xray_memory")
 local M = {}
 
 function M:isLowPowerDevice()
@@ -115,34 +117,95 @@ end
 
 -- Fast UTF-8 lowercasing in pure Lua covering ASCII, Cyrillic (ru, uk, sr, bg, mk, be),
 -- Latin-1 Supplement & Extended (de, fr, es, it, pt, pl, tr, hu, nl, etc.), and Greek.
+-- Books print "O’Brien" and AI answers often say "O'Brien": one name, two apostrophes.
+function M.foldApostrophes(text)
+    if type(text) ~= "string" then return text end
+    return (text:gsub("\226\128[\152\153]", "'"):gsub("\202\188", "'"))
+end
+
+-- Key for comparing names.
+function M.nameKey(name)
+    if type(name) ~= "string" then return "" end
+    return (M.foldApostrophes(name):lower():gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
+end
+
+-- Kings and popes: "edric" and "iv" for "Edric IV of Northmarch", nil for a name without a number.
+local function regnal(name)
+    local words = {}
+    for word in M.nameKey(name):gmatch("[^%s,%(%)]+") do table.insert(words, word) end
+    for i = 2, #words do
+        local number = words[i] == "ier" and "i" or words[i]
+        if number:match("^[ivx]+$") then return words[i - 1], number end
+    end
+    return nil
+end
+
+-- True when two names cannot be one person: Edric III and Edric IV.
+function M.isOtherNumber(a, b)
+    local given_a, number_a = regnal(a)
+    local given_b, number_b = regnal(b)
+    return given_a ~= nil and given_a == given_b and number_a ~= nil and number_b ~= nil and number_a ~= number_b
+end
+
+-- pairs() in a fixed order, numbers by value ("4:9" before "4:10"). Plain pairs() may give
+-- another order each time, and the first quote or label found is often the one that is kept.
+function M.sortedPairs(t)
+    local keys, rank = {}, {}
+    for key in pairs(t or {}) do
+        keys[#keys + 1] = key
+        rank[key] = tostring(key):gsub("%d+", function(n) return ("0"):rep(8 - #n) .. n end)
+    end
+    table.sort(keys, function(a, b)
+        if rank[a] ~= rank[b] then return rank[a] < rank[b] end
+        return tostring(a) < tostring(b)
+    end)
+    local i = 0
+    return function()
+        while true do
+            i = i + 1
+            local key = keys[i]
+            if key == nil then return nil end
+            if t[key] ~= nil then return key, t[key] end -- skip what the loop removed
+        end
+    end
+end
+
+-- `text` written with each apostrophe; just `text` when it has none.
+function M.apostropheVariants(text)
+    local straight = M.foldApostrophes(text)
+    if type(straight) ~= "string" or not straight:find("'", 1, true) then return { text } end
+    return { straight, (straight:gsub("'", "\226\128\153")) }
+end
+
+-- One key per meaning: AI answers use "dead", "Deceased", "masculin", "Male"...
+local STATUS_KEYS = {
+    alive = "alive", living = "alive", vivant = "alive", vivante = "alive",
+    dead = "dead", deceased = "dead", mort = "dead", morte = "dead",
+    ["décédé"] = "dead", ["décédée"] = "dead", ["Décédé"] = "dead", ["Décédée"] = "dead",
+}
+local GENDER_KEYS = {
+    f = "female", female = "female", woman = "female", femme = "female", feminin = "female", ["féminin"] = "female",
+    m = "male", male = "male", man = "male", homme = "male", masculin = "male",
+}
+
+local function fixedKey(keys, value)
+    if type(value) ~= "string" then return nil end
+    value = value:match("^%s*(.-)%s*$")
+    return keys[value:lower()] or keys[value]
+end
+
+-- "alive", "dead", or nil for anything else
+function M.statusKey(value) return fixedKey(STATUS_KEYS, value) end
+-- "female", "male", or nil for anything else
+function M.genderKey(value) return fixedKey(GENDER_KEYS, value) end
+
 function M:utf8Lower(str)
     if not str then return "" end
     local res = str:lower()
-    
-    -- Cyrillic UTF-8:
-    -- А-П: \xD0\x90-\xD0\x9F -> \xD0\xB0-\xD0\xBF
-    -- Р-Я: \xD0\xA0-\xD0\xAF -> \xD1\x80-\xD1\x8F
-    res = res:gsub("\208([\144-\159])", function(b)
-        return "\208" .. string.char(string.byte(b) + 32)
-    end)
-    res = res:gsub("\208([\160-\175])", function(b)
-        return "\209" .. string.char(string.byte(b) - 32)
-    end)
-    res = res:gsub("\208\129", "\209\145") -- Ё -> ё
-    res = res:gsub("\208\130", "\209\146") -- Ђ -> ђ (sr)
-    res = res:gsub("\208\131", "\209\147") -- Ѓ -> ѓ (mk)
-    res = res:gsub("\208\132", "\209\148") -- Є -> є (uk)
-    res = res:gsub("\208\133", "\209\149") -- Ѕ -> ѕ (mk)
-    res = res:gsub("\208\134", "\209\150") -- І -> і (uk/be)
-    res = res:gsub("\208\135", "\209\151") -- Ї -> ї (uk)
-    res = res:gsub("\208\136", "\209\152") -- Ј -> ј (sr/mk)
-    res = res:gsub("\208\137", "\209\153") -- Љ -> љ (sr/mk)
-    res = res:gsub("\208\138", "\209\154") -- Њ -> њ (sr/mk)
-    res = res:gsub("\208\139", "\209\155") -- Ћ -> ћ (sr)
-    res = res:gsub("\208\140", "\209\156") -- Ќ -> ќ (mk)
-    res = res:gsub("\208\142", "\209\158") -- Ў -> ў (be)
-    res = res:gsub("\208\143", "\209\159") -- Џ -> џ (sr/mk)
-    res = res:gsub("\210\144", "\210\145") -- Ґ -> ґ (uk)
+    if not res:find("[\128-\255]") then return res end -- plain letters only: nothing below applies
+    if not res:find("[\196-\255]") then -- accents of western languages only, "É": the two lines below that change them
+        return (res:gsub("\195([\128-\150\152-\158])", function(b) return "\195" .. string.char(string.byte(b) + 32) end))
+    end
 
     -- Latin-1 Supplement accented characters (À-Ö, Ø-Þ -> à-ö, ø-þ)
     -- \xC3\x80-\x96 -> \xC3\xA0-\xB6
@@ -153,37 +216,11 @@ function M:utf8Lower(str)
     res = res:gsub("\195([\152-\158])", function(b)
         return "\195" .. string.char(string.byte(b) + 32)
     end)
-    
-    -- Latin Extended:
-    res = res:gsub("\196\176", "i")          -- İ -> i (Turkish dotted capital I)
-    res = res:gsub("\197\129", "\197\130")   -- Ł -> ł (Polish)
-    res = res:gsub("\196\132", "\196\133")   -- Ą -> ą (Polish)
-    res = res:gsub("\196\134", "\196\135")   -- Ć -> ć (Polish)
-    res = res:gsub("\196\152", "\196\153")   -- Ę -> ę (Polish)
-    res = res:gsub("\197\131", "\197\132")   -- Ń -> ń (Polish)
-    res = res:gsub("\197\154", "\197\155")   -- Ś -> ś (Polish)
-    res = res:gsub("\197\185", "\197\186")   -- Ź -> ź (Polish)
-    res = res:gsub("\197\187", "\197\188")   -- Ż -> ż (Polish)
-    res = res:gsub("\197\144", "\197\145")   -- Ő -> ő (Hungarian)
-    res = res:gsub("\197\176", "\197\177")   -- Ű -> ű (Hungarian)
-    res = res:gsub("\196\140", "\196\141")   -- Č -> č (Serbian/Czech)
-    res = res:gsub("\197\160", "\197\161")   -- Š -> š (Serbian/Czech)
-    res = res:gsub("\197\189", "\197\190")   -- Ž -> ž (Serbian/Czech)
-    res = res:gsub("\196\144", "\196\145")   -- Đ -> đ (Serbian)
-    res = res:gsub("\196\142", "\196\143")   -- Ď -> ď (Czech/Slovak)
-    res = res:gsub("\197\164", "\197\165")   -- Ť -> ť (Czech/Slovak)
-    res = res:gsub("\197\135", "\197\136")   -- Ň -> ň (Czech/Slovak)
-    res = res:gsub("\196\189", "\196\190")   -- Ľ -> ľ (Slovak)
-    res = res:gsub("\196\185", "\196\186")   -- Ĺ -> ĺ (Slovak)
-    res = res:gsub("\197\148", "\197\149")   -- Ŕ -> ŕ (Slovak)
-    res = res:gsub("\197\152", "\197\153")   -- Ř -> ř (Czech)
-    res = res:gsub("\197\174", "\197\175")   -- Ů -> ů (Czech)
-    res = res:gsub("\196\154", "\196\155")   -- Ě -> ě (Czech)
-    res = res:gsub("\196\130", "\196\131")   -- Ă -> ă (Romanian)
-    res = res:gsub("\197\158", "\197\159")   -- Ş -> ş (Romanian/Turkish)
-    res = res:gsub("\197\162", "\197\163")   -- Ţ -> ţ (Romanian)
-    res = res:gsub("\200\152", "\200\153")   -- Ș -> ș (Romanian)
-    res = res:gsub("\200\154", "\200\155")   -- Ț -> ț (Romanian)
+
+    -- Every other script that has capitals
+    if not M._small_letters then M._small_letters = require(plugin_path .. "xray_letters") end
+    res = res:gsub("[\196-\214][\128-\191]", M._small_letters)
+    res = res:gsub("\225[\184-\191][\128-\191]", M._small_letters)
     
     -- Greek:
     -- Α-Ο: \xCE\x91-\xCE\x9F -> \xCE\xB1-\xCE\xBF
@@ -840,6 +877,21 @@ M.PERSON_HONORIFICS = wordSet([[
     madam madame mistress monsieur herr frau
 ]])
 
+-- Titles that name nobody alone either. Kept apart: a "Countess of X" still competes for the
+-- family name X (see _aliasClaimedByAnother), which a mere "Mrs X" does not.
+M.PERSON_TITLES = wordSet([[
+    duke duchess count countess viscount viscountess marquess marchioness baron baroness
+    emperor empress regent pope cardinal archbishop bishop abbot abbess chancellor consul
+    roi reine princesse duc duchesse comte comtesse vicomte vicomtesse marquis marquise
+    baronne empereur impératrice régent régente dauphin dauphine connétable chancelier
+    pape archevêque évêque abbé abbesse chevalier écuyer sire seigneur messire
+    monseigneur mademoiselle maître maîtresse frère sœur père mère oncle tante cousine
+    docteur capitaine colonel général
+    rey reina príncipe princesa duque duquesa conde condesa marqués marquesa señor señora
+    könig königin prinz prinzessin herzog herzogin graf gräfin kaiser kaiserin freiherr
+    principe principessa duca duchessa conte contessa marchese signor signore signora
+]])
+
 M.PERSON_STOP_WORDS = wordSet([[
     the of and in at to for from with by on old young little great first second third
     ghost spirit man woman boy girl child yet come present past future
@@ -852,11 +904,26 @@ M.PERSON_STOP_WORDS = wordSet([[
     gli suo sua uno uma seu het een zijn haar hun
 ]])
 
+local ARTICLES = wordSet("the le la les el los las il lo der die das")
+
 -- True for a lone word that is a title, pronoun, number or similar filler
 function M:isGenericNameWord(word)
     if type(word) ~= "string" then return true end
-    local low = word:gsub("['’][sS]$", ""):gsub("^%p+", ""):gsub("%p+$", ""):lower()
-    return low == "" or M.PERSON_HONORIFICS[low] == true or M.PERSON_STOP_WORDS[low] == true
+    local low = M:utf8Lower(word:gsub("['’][sS]$", ""):gsub("^%p+", ""):gsub("%p+$", ""))
+    low = low:gsub("^[ld]'", ""):gsub("^[ld]’", "") -- "l'abbesse"
+    return low == "" or M.PERSON_HONORIFICS[low] == true or M.PERSON_TITLES[low] == true or M.PERSON_STOP_WORDS[low] == true
+end
+
+-- True for a title that names nobody by itself, with or without its article: "la reine"
+function M:isTitleAlone(text)
+    if type(text) ~= "string" then return true end
+    local word = text:match("^%s*(%S+)%s*$")
+    if not word then
+        local article
+        article, word = text:match("^%s*(%a+)%s+(%S+)%s*$")
+        if not article or not ARTICLES[article:lower()] then return false end
+    end
+    return self:isGenericNameWord(word)
 end
 
 -- True when `word` was written in lower case: such a part of a name ("one" in
@@ -864,6 +931,118 @@ end
 function M:isLowerCaseWord(word)
     local first = type(word) == "string" and word:gsub("^%p+", ""):sub(1, 1) or ""
     return first:match("%l") ~= nil
+end
+
+local LUA_RESERVED = {
+    ["and"] = true, ["break"] = true, ["do"] = true, ["else"] = true, ["elseif"] = true,
+    ["end"] = true, ["false"] = true, ["for"] = true, ["function"] = true, ["goto"] = true,
+    ["if"] = true, ["in"] = true, ["local"] = true, ["nil"] = true, ["not"] = true,
+    ["or"] = true, ["repeat"] = true, ["return"] = true, ["then"] = true, ["true"] = true,
+    ["until"] = true, ["while"] = true,
+}
+
+function M.isSafeLuaKey(key)
+    return type(key) == "string" and key:match("^[%a_][%w_]*$") ~= nil and not LUA_RESERVED[key]
+end
+
+function M.luaKeyLiteral(key)
+    if type(key) == "number" then
+        return "[" .. tostring(key) .. "]"
+    end
+    if M.isSafeLuaKey(key) then
+        return tostring(key)
+    end
+    return "[" .. string.format("%q", tostring(key)) .. "]"
+end
+
+function M.repairLuaReservedKeys(text)
+    if type(text) ~= "string" or text == "" then return text, false end
+    local changed = false
+    local function quote_if_reserved(prefix, key, eq)
+        if LUA_RESERVED[key] then
+            changed = true
+            return prefix .. "[" .. string.format("%q", key) .. "]" .. eq
+        end
+        return prefix .. key .. eq
+    end
+    local repaired = text:gsub("([\r\n])([ \t]*)([%a_][%w_]*)([ \t]*=)", function(nl, indent, key, eq)
+        return quote_if_reserved(nl .. indent, key, eq)
+    end)
+    repaired = repaired:gsub("([,{])([ \t]*)([%a_][%w_]*)([ \t]*=)", function(sep, indent, key, eq)
+        return quote_if_reserved(sep .. indent, key, eq)
+    end)
+    return repaired, changed
+end
+
+local function load_lua_table_text(text)
+    if type(text) ~= "string" or text == "" then
+        return nil, "empty lua"
+    end
+    local chunk, err
+    if loadstring then
+        chunk, err = loadstring(text)
+    elseif load then
+        chunk, err = load(text)
+    end
+    if not chunk then
+        return nil, err or "invalid lua"
+    end
+    local ok, data = pcall(chunk)
+    if ok and type(data) == "table" then
+        return data
+    end
+    return nil, data or "invalid lua"
+end
+
+function M.loadLuaTableText(text)
+    local data, err = load_lua_table_text(text)
+    if data then return data end
+    local repaired, changed = M.repairLuaReservedKeys(text)
+    if not changed then
+        return nil, err or "invalid lua"
+    end
+    return load_lua_table_text(repaired)
+end
+
+function M.loadLuaTableFile(path)
+    if not path then return nil, "missing path" end
+    local f = io.open(path, "r")
+    if not f then return nil, "unreadable" end
+    local text = f:read("*a")
+    f:close()
+
+    local data, err = load_lua_table_text(text)
+    if data then
+        local size = #text
+        text = nil
+        Memory.swept(size)
+        return data
+    end
+
+    local repaired, changed = M.repairLuaReservedKeys(text)
+    if not changed then
+        return nil, err or "invalid lua"
+    end
+
+    local repaired_data, repair_err = load_lua_table_text(repaired)
+    if not repaired_data then
+        return nil, repair_err or err or "repair failed"
+    end
+
+    -- Persist the readable form when possible, but still return the loaded
+    -- table if the rewrite cannot replace the original file.
+    local tmp = path .. ".repair"
+    local out = io.open(tmp, "w")
+    if out then
+        out:write(repaired)
+        out:close()
+        os.remove(path)
+        local renamed = os.rename(tmp, path)
+        if not renamed then
+            os.remove(tmp)
+        end
+    end
+    return repaired_data
 end
 
 return M

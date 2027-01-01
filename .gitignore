@@ -1,8 +1,0 @@
-similar/
-xray.koplugin.zip
-scratch/
-.wrangler/
-*.log
-*.log.old
-__pycache__/
-*.pyc

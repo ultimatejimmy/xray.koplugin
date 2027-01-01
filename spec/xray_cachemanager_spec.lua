@@ -50,6 +50,29 @@ describe("xray_cachemanager", function()
             assert.are.equal(50, loaded.last_fetch_page)
         end)
 
+        it("reloads a cache whose reserved key end was written bare", function()
+            local f = io.open(test_cache, "w")
+            f:write("-- X-Ray Cache v6.1\nreturn {\n  cache_version = \"6.1\",\n  last_fetch_page = 12,\n  characters = {},\n  chapter_narratives = {\n    [1] = {\n      start = \"1314-03-15T14:00:00\",\n      end = \"1314-03-15T18:00:00\",\n    },\n  },\n}\n")
+            f:close()
+            local loaded = cache_manager:loadCache(test_book)
+            assert.is_not_nil(loaded)
+            assert.are.equal("1314-03-15T18:00:00", loaded.chapter_narratives[1]["end"])
+        end)
+
+        it("saves the reserved key end in a reloadable form", function()
+            local data = {
+                characters = {},
+                chapter_narratives = {
+                    [1] = { start = "matin", ["end"] = "soir" },
+                },
+            }
+            assert.is_true(cache_manager:saveCache(test_book, data))
+            local raw = io.open(test_cache, "r"):read("*a")
+            assert.truthy(raw:find('["end"]', 1, true))
+            local loaded = cache_manager:loadCache(test_book)
+            assert.are.equal("soir", loaded.chapter_narratives[1]["end"])
+        end)
+
         it("saves and loads data correctly using asyncSaveCache fallback", function()
             local data = {
                 characters = {
@@ -139,8 +162,8 @@ describe("xray_cachemanager", function()
                 cb1_called = res
             end)
             assert.is_true(s1)
-            -- Coroutine is scheduled in queue, file is open
-            assert.are.equal(1, #queue)
+            -- Scheduled: the copy to the permanent record, then this save, whose file is open
+            assert.are.equal(2, #queue)
 
             -- Second async save is requested while first is active -> gets queued as pending
             local s2 = cache_manager:asyncSaveCache(test_book, data2, function(res)

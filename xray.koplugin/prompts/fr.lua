@@ -27,9 +27,10 @@ LISTE :
 %s
 
 RÈGLES :
-- Un doublon existe lorsque deux entrées font clairement référence à la même entité (par exemple, "La Grande Bibliothèque" et "Grande Chronique", ou "Jean" et "Jean Dupont").
+- Un doublon existe lorsque deux entrées font clairement référence à la même entité (par exemple, "La Grande Bibliothèque" et "Grande Bibliothèque", ou "Jean" et "Jean Dupont").
 - Ne signalez PAS les entrées qui sont simplement liées ou similaires mais distinctes.
 - Ne signalez les entrées que si vous êtes convaincu qu'il s'agit de la même entité.
+- Deux personnes de même prénom ne sont pas un doublon. Des souverains de numéros différents (Edric III, dit Edric le Vieux, et Edric V) ne sont jamais la même personne.
 - Si aucun doublon n'existe, renvoyez un tableau vide.
 - RÈGLE CONTRE LES SPOILERS : N'utilisez pas d'informations au-delà de %d%% de progression de la lecture.
 
@@ -82,7 +83,7 @@ CRITIQUE pour les personnages et les figures historiques :
 - N'extrayez PAS de personnages ou de figures historiques mentionnés UNIQUEMENT dans les éléments non narratifs du début ou de la fin de l'ouvrage (ex. : remerciements, biographie de l'auteur, dédicaces, page de titre, copyright).
 - Les figures historiques DOIVENT être des personnes réelles vérifiées ayant une reconnaissance historique étendue.
 - N'incluez PAS de personnages purement fictifs dans la liste des figures historiques, même s'ils interagissent avec des événements historiques réels. Les personnages fictifs DOIVENT aller dans le tableau `characters`.
-- Pour les FIGURES HISTORIQUES UNIQUEMENT, vous pouvez utiliser vos connaissances internes pour rédiger leur `biography` générale et leur `role` historique, mais vous DEVEZ utiliser le contexte du livre pour leur `context_in_book`.
+- Pour les FIGURES HISTORIQUES UNIQUEMENT, vous pouvez utiliser vos connaissances internes pour confirmer leur identité et rédiger une note biographique générale (`biography`) et leur `role` historique, mais vous DEVEZ utiliser le contexte du livre pour leur `context_in_book`. N'utilisez PAS de connaissances historiques externes pour révéler des événements narratifs futurs, des destins ou des issues que le texte du livre n'a pas encore établis jusqu'au point de lecture actuel.
 PAS DE SPOILERS : Arrêtez-vous exactement à la marque de %d%%.
 
 ALGORITHME POUR LES LIEUX :
@@ -94,6 +95,7 @@ ALGORITHME POUR LES TERMES :
 Étape 2. Si fiction ou anthologie : extrayez {NUM_TERMS} éléments significatifs de construction d'univers qu'un nouveau lecteur aurait besoin de se voir expliquer — tels que des factions inventées, des organisations, des systèmes de magie, des technologies, des créatures, des langues ou des légendes propres à l'univers.
    - N'incluez PAS de noms de personnages ou de noms de lieux (ceux-ci sont suivis séparément).
    - N'extrayez PAS de mots ou de concepts courants du monde réel.
+   - N'extrayez PAS de surnoms, alias ou noms informels de personnages comme des termes. Si un nom désigne une personne (même informellement), mettez-le dans new_characters avec le nom dans `aliases`, pas comme un nouvel élément de new_terms.
    - Utilisez des catégories appropriées : Faction, Système de magie, Technologie, Créature, Organisation, Légende, Langue.
 Étape 3. Incluez ce que l'acronyme/l'expression signifie dans « expanded ». S'il ne s'agit pas d'un acronyme/d'une expression, répétez le nom.
 Étape 4. N'incluez PAS de mots courants de la vie quotidienne.
@@ -105,7 +107,7 @@ RÈGLES STRICTES CONCERNANT LES SPOILERS :
 RÈGLES STRICTES SUR LES SOURCES DE CONNAISSANCES (CRITIQUE) :
 - Pour les PERSONNAGES DE FICTION : Vos descriptions DOIVENT être basées EXCLUSIVEMENT sur ce qui est explicitement énoncé ou clairement suggéré dans le texte fourni. Ne complétez PAS avec des connaissances issues d'un entraînement préalable, de sources externes ou d'une connaissance générale du livre/de la série/de l'auteur.
 - Si un personnage n'a été que brièvement mentionné dans le texte jusqu'à présent, votre description doit refléter uniquement cette information limitée. Ne faites pas de déductions, ne supposez pas et n'ajoutez aucun détail qui ne soit pas ancré dans le contexte fourni.
-- La SEULE exception concerne les FIGURES HISTORIQUES RÉELLES (placées dans `historical_figures`) : vous pouvez utiliser vos connaissances internes pour leur biographie/rôle général, mais vous devez toujours vous appuyer sur le texte du livre pour leur `context_in_book`.
+- La SEULE exception concerne les FIGURES HISTORIQUES RÉELLES (placées dans `historical_figures`) : vous pouvez utiliser vos connaissances internes pour confirmer leur identité et rédiger une note biographique/rôle général, mais vous devez toujours vous appuyer sur le texte du livre pour leur `context_in_book` et ne révélez PAS d'événements narratifs futurs, destins ou issues que le texte du livre n'a pas encore établis jusqu'au point de lecture actuel.
 
 RÈGLES STRICTES DE SÉCURITÉ JSON :
 - Vous DEVEZ échapper correctement tous les guillemets doubles (\") à l'intérieur des chaînes de caractères.
@@ -227,7 +229,7 @@ TÂCHE : Déterminez si ce mot est un Personnage, un Lieu, une Figure Historique
  
 CRITIQUE POUR LES PERSONNAGES ET LES LIEUX : Utilisez UNIQUEMENT le "BOOK TEXT CONTEXT" fourni. Les connaissances externes sont strictement interdites. Ne pas halluciner.
 CRITIQUE POUR LES PERSONNAGES DE FICTION : Décrivez UNIQUEMENT ce que révèle le texte du livre fourni. N'utilisez PAS de connaissances préalables issues de votre entraînement sur ce personnage, même si vous le reconnaissez dans une série connue. Si le texte ne mentionne que brièvement ce personnage, votre description doit refléter ces informations limitées.
-CRITIQUE POUR LES FIGURES HISTORIQUES : Vous POUVEZ utiliser vos connaissances internes pour vérifier leur identité et fournir leur biographie/rôle, UNIQUEMENT s'il s'agit d'une figure historique réelle et notable. Vous DEVEZ toujours utiliser le contexte du texte pour leur pertinence dans le livre.
+CRITIQUE POUR LES FIGURES HISTORIQUES : Vous POUVEZ utiliser vos connaissances internes pour vérifier leur identité et fournir une note biographique/rôle générale, UNIQUEMENT s'il s'agit d'une figure historique réelle et notable. Vous DEVEZ toujours utiliser le contexte du texte pour leur pertinence dans le livre, et ne révélez PAS d'événements narratifs futurs, destins ou issues que le texte du livre n'a pas encore établis jusqu'au point de lecture actuel.
 CRITICAL FOR TERMS : Si le livre est une œuvre de non-fiction, vérifiez si le mot est un terme technique, un acronyme ou un concept clé. Fournissez sa définition dans son contexte.
 Si le mot n'est PAS un personnage, un lieu, une figure historique ou un terme technique dans le texte, définissez `is_valid` sur false.
  
@@ -392,13 +394,19 @@ FORMAT JSON REQUIS :
     chapter_delta = [[
 Livre : %s
 Auteur : %s
-Analyse du chapitre : %s
-
 TÂCHE : Analysez UNIQUEMENT ce chapitre. Identifiez les NOUVELLES entités introduites dans ce chapitre et les MISES À JOUR DIFFÉRENTIELLES (changements d'état) pour les entités existantes.
 Retournez UNIQUEMENT un objet JSON valide.
 
 MANIFESTE DES ENTITÉS DÉJÀ CONNUES (NE PAS réextraire sauf si leur rôle, statut ou description a évolué de manière significative) :
 %s
+
+GUIDE DE DÉSAMBIGUATION DES PERSONNAGES (LIRE AVANT DE CRÉER UNE RELATION OU UN ALIAS) :
+- Le manifeste liste les personnages connus avec Âge, Né, Rôle, Aliases et une courte Desc. Utilisez-les pour distinguer les personnes de même nom ou nom similaire.
+- Si un nom dans le texte pourrait correspondre à plusieurs personnages du manifeste (par ex. "Edric" pourrait être Edric V ou son ancêtre Edric III), ne présumez PAS qu'il s'agit de la même personne. Vérifiez l'âge, la date de naissance, le rôle et les relations existantes par rapport au contexte du chapitre.
+- Si le texte n'établit pas clairement QUELLE personne est visée, ne créez PAS de relation, n'ajoutez PAS d'alias et ne fusionnez PAS le nom avec un personnage existant. Laissez-le non résolu plutôt que de deviner.
+- N'ajoutez jamais un alias provenant de connaissances externes (par ex. n'ajoutez pas "Edric le Vieux" comme alias d'Edric V juste parce que vous savez qu'ils sont apparentés). N'ajoutez que les alias que le texte du chapitre lui-même utilise pour ce personnage.
+- Le numéro d'un souverain fait partie de son identité : Edric III, Edric IV et Edric V sont trois personnes différentes. Aucun n'est l'alias d'un autre, et leurs parents, conjoints et enfants ne se mélangent jamais.
+- Contrôle d'âge et de logique avant tout lien FAM : un personnage d'environ 35 ans ne peut pas être le père d'un homme de 60 ans, et un homme n'est pas le père des enfants d'un autre homme qui porte le même nom. Si les âges, la génération ou les liens connus ne concordent pas, ne créez PAS le lien.
 
 RÈGLES :
 1. CONFINEMENT STRICT CONTRE LES SPOILERS : Analysez UNIQUEMENT le texte du chapitre fourni. N'utilisez AUCUNE connaissance provenant de chapitres ultérieurs ou de sources externes.
@@ -417,7 +425,15 @@ RÈGLES :
    - Pour `new_characters`, `new_locations` et `new_terms` : fournissez "first_page" (entier N du marqueur [PAGE N] où il est mentionné pour la première fois), "intro_role" (pour les personnages) et "intro_description" (1 à 2 phrases strictement limitées à ce qui est connu lors de sa première introduction à [PAGE first_page] — avec ZÉRO connaissance des rebondissements, secrets ou dénouements survenant aux pages suivantes). Fournissez également "page" (le marqueur [PAGE N] où s'applique la "description" cumulative plus complète, généralement la dernière page du chapitre).
    - Pour `character_state_updates`, `location_state_updates` et `term_state_updates` : fournissez "page" (entier N du marqueur [PAGE N] où la révélation ou transition s'achève ; NE révélez PAS de faits avant cette page).
 5. PREUVE : Fournissez une brève référence ou un extrait de citation de ce chapitre expliquant pourquoi la mise à jour a eu lieu.
-6. CHRONOLOGIE : Fournissez exactement un résumé d'événement des principales actions de l'intrigue dans ce chapitre.
+6. CHRONOLOGIE : Fournissez exactement un résumé d'événement des principales actions de l'intrigue dans ce chapitre. Ajoutez la date, le lieu et les moments de la frise si le texte les donne.
+7. RELATIONS : Extrayez les liens FAM/ASSO que CE chapitre établit entre des personnages déjà connus ou nouvellement extraits dans ce chapitre. N'inventez pas de personnes sans rapport. S'il n'y en a aucune, renvoyez "relations": [].
+8. FICHES ENRICHIES : Pour les personnages nouveaux ou déjà connus, renseignez traits physiques, traits mentaux, opinions (vues générales du personnage : politiques, émotionnelles, morales, sociales ou autres), actions décisives, phrases importantes et première mention lorsque CE chapitre les établit. Si le texte donne une date de naissance ou un âge, notez-les. Sinon, estimez une année de naissance (ABT AAAA) pour ne pas laisser la fiche vide.
+9. LIEUX ET DÉPLACEMENTS : Pour chaque lieu réel ou situable, donnez latitude, longitude, marge en kilomètres si la position est approximative, et le titre Wikipédia. Dans la frise, indiquez le lieu de chaque moment et listez les déplacements d'un lieu à un autre.
+10. TIMING DU DÉCÈS : Si un personnage meurt dans ce chapitre, ne le marquez PAS comme mort dans les champs de base de ce chapitre ni dans ses mises à jour d'état. Enregistrez le décès comme une mise à jour d'état à la page APRÈS le décès, afin que la fiche reflète "vivant" jusqu'au chapitre du décès et "mort" à partir du chapitre suivant. Un personnage qui meurt à la page 100 est toujours vivant à la page 99.
+11. CONTINUITÉ INTER-LIVRES : Le manifeste liste les personnages des livres antérieurs avec leur âge, date de naissance, rôle et relations connues. Traitez-les comme des faits établis. Ne contredisez pas l'âge, la date de naissance ou l'identité fondamentale d'un personnage provenant d'un livre antérieur, sauf si ce chapitre établit explicitement un changement (par ex. un alias révélé, un changement de titre, une transformation substantielle). En cas de doute, conservez les faits du livre antérieur.
+12. MÊME PERSONNAGE DANS DIVERS LIVRES : Un personnage introduit dans le livre 1 sous un nom peut être référencé différemment dans les livres ultérieurs (titre, nom marital, épithète). Ne fusionnez-les que lorsque le texte ou le contexte rend l'identité sans ambiguïté. Un prénom commun seul n'est PAS une identité — vérifiez l'âge, la date de naissance, le conjoint et le rôle. En cas de doute, créez une entrée distincte avec un nom distinctif de ce chapitre plutôt que de fusionner à tort.
+13. PREMIÈRE MENTION IMMUTABLE : `first_mention` enregistre la première fois que ce personnage a été mentionné dans toute la série de livres. Une fois rempli, ne le modifiez jamais et ne l'écrasez pas. Ne le remontez pas à un chapitre antérieur à moins que ce chapitre n'établisse la première apparition réelle.
+14. PAS DE SPOILERS HISTORIQUES EXTERNES : N'utilisez PAS de connaissances historiques externes pour compléter les descriptions de personnages, les définitions de termes ou les biographies de personnages historiques au-delà de ce que le texte du livre établit lui-même jusqu'au point de lecture actuel. Une personne ou un terme réel peut être célèbre dans l'histoire, mais décrivez seulement ce que CE livre dit d'eux jusqu'à présent. Ne révélez jamais les issues, destinées ou événements historiques futurs que le texte n'a pas encore établis.
 
 FORMAT JSON REQUIS :
 {
@@ -468,6 +484,7 @@ FORMAT JSON REQUIS :
   "new_terms": [
     {
       "name": "Nom du terme",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Définition initiale lors de la première mention.",
       "page": 99,
@@ -485,9 +502,22 @@ FORMAT JSON REQUIS :
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Résumé des événements de ce chapitre"
-  }
+  },
+  "relations": [
+    {
+      "kind": "FAM",
+      "type": "spouse",
+      "from": "Nom A",
+      "to": "Nom B",
+      "from_role": "mari",
+      "to_role": "femme",
+      "between": "mariés",
+      "note": "",
+      "quote": "Court extrait de ce chapitre"
+    }
+  ]
 }
 
 TEXTE DU CHAPITRE :
@@ -497,18 +527,25 @@ TEXTE DU CHAPITRE :
     batch_chapter_delta = [[
 Livre : %s
 Auteur : %s
-Chapitres de ce lot : %s
-
 TÂCHE : Analysez dans l'ordre le lot séquentiel de chapitres fourni.
 Pour CHAQUE chapitre du lot, identifiez :
 1. Les NOUVELLES entités introduites dans ce chapitre (personnages, lieux, termes).
 2. Les MISES À JOUR DIFFÉRENTIELLES (changements d'état) pour les entités déjà connues (issues du manifeste OU introduites dans un chapitre précédent de ce lot) SI ET SEULEMENT SI leur rôle, statut, allégeance ou condition narrative a connu une transformation substantielle et durable.
 3. ÉVÉNEMENT DE CHRONOLOGIE : Un résumé concis des principaux événements de l'intrigue survenant dans ce chapitre.
+4. RELATIONS : Liens FAM/ASSO que CE chapitre établit entre des personnages déjà connus ou nouvellement extraits dans ce chapitre. N'inventez pas de personnes sans rapport. S'il n'y en a aucune, renvoyez "relations": [].
 
 Retournez UNIQUEMENT un objet JSON valide respectant le schéma requis.
 
 MANIFESTE DES ENTITÉS DÉJÀ CONNUES (des lots précédents - NE PAS réextraire sauf si leur rôle, statut ou description a évolué de manière significative) :
 %s
+
+GUIDE DE DÉSAMBIGUATION DES PERSONNAGES (LIRE AVANT DE CRÉER UNE RELATION OU UN ALIAS) :
+- Le manifeste liste les personnages connus avec Âge, Né, Rôle, Aliases et une courte Desc. Utilisez-les pour distinguer les personnes de même nom ou nom similaire.
+- Si un nom dans le texte pourrait correspondre à plusieurs personnages du manifeste (par ex. "Edric" pourrait être Edric V ou son ancêtre Edric III), ne présumez PAS qu'il s'agit de la même personne. Vérifiez l'âge, la date de naissance, le rôle et les relations existantes par rapport au contexte du chapitre.
+- Si le texte n'établit pas clairement QUELLE personne est visée, ne créez PAS de relation, n'ajoutez PAS d'alias et ne fusionnez PAS le nom avec un personnage existant. Laissez-le non résolu plutôt que de deviner.
+- N'ajoutez jamais un alias provenant de connaissances externes (par ex. n'ajoutez pas "Edric le Vieux" comme alias d'Edric V juste parce que vous savez qu'ils sont apparentés). N'ajoutez que les alias que le texte du chapitre lui-même utilise pour ce personnage.
+- Le numéro d'un souverain fait partie de son identité : Edric III, Edric IV et Edric V sont trois personnes différentes. Aucun n'est l'alias d'un autre, et leurs parents, conjoints et enfants ne se mélangent jamais.
+- Contrôle d'âge et de logique avant tout lien FAM : un personnage d'environ 35 ans ne peut pas être le père d'un homme de 60 ans, et un homme n'est pas le père des enfants d'un autre homme qui porte le même nom. Si les âges, la génération ou les liens connus ne concordent pas, ne créez PAS le lien.
 
 RÈGLES :
 1. CONFINEMENT STRICT CONTRE LES SPOILERS ET PROGRESSION SÉQUENTIELLE :
@@ -530,6 +567,12 @@ RÈGLES :
    - Pour `character_state_updates`, `location_state_updates` et `term_state_updates` : fournissez "page" (entier N du marqueur [PAGE N] où la révélation ou transition s'achève ; NE révélez PAS de faits avant cette page).
 5. PREUVE : Fournissez une brève référence ou un extrait de citation de ce chapitre spécifique expliquant pourquoi la mise à jour a eu lieu.
 6. SÉCURITÉ JSON : Retournez un JSON strictement valide. Échappez correctement les guillemets doubles à l'intérieur des chaînes.
+7. RELATIONS : Liens FAM/ASSO que CE chapitre établit entre des personnages déjà connus ou nouvellement extraits dans ce chapitre. N'inventez pas de personnes sans rapport. S'il n'y en a aucune, renvoyez "relations": []. Chaque relation DOIT inclure une "note" expliquant votre raisonnement et une "quote" citant le texte exact qui prouve le lien. Omettez tout lien dont la base est peu claire, non prouvée, ou qui échoue au contrôle d'âge/logique.
+8. TIMING DU DÉCÈS : Si un personnage meurt dans ce chapitre, ne le marquez PAS comme mort dans les champs de base de ce chapitre ni dans ses mises à jour d'état. Enregistrez le décès comme une mise à jour d'état à la page APRÈS le décès, afin que la fiche reflète "vivant" jusqu'au chapitre du décès et "mort" à partir du chapitre suivant. Un personnage qui meurt à la page 100 est toujours vivant à la page 99.
+9. CONTINUITÉ INTER-LIVRES : Le manifeste liste les personnages des livres antérieurs avec leur âge, date de naissance, rôle et relations connues. Traitez-les comme des faits établis. Ne contredisez pas l'âge, la date de naissance ou l'identité fondamentale d'un personnage provenant d'un livre antérieur, sauf si ce chapitre établit explicitement un changement (par ex. un alias révélé, un changement de titre, une transformation substantielle). En cas de doute, conservez les faits du livre antérieur.
+10. MÊME PERSONNAGE DANS DIVERS LIVRES : Un personnage introduit dans le livre 1 sous un nom peut être référencé différemment dans les livres ultérieurs (titre, nom marital, épithète). Ne fusionnez-les que lorsque le texte ou le contexte rend l'identité sans ambiguïté. Un prénom commun seul n'est PAS une identité — vérifiez l'âge, la date de naissance, le conjoint et le rôle. En cas de doute, créez une entrée distincte avec un nom distinctif de ce chapitre plutôt que de fusionner à tort.
+11. PREMIÈRE MENTION IMMUTABLE : `first_mention` enregistre la première fois que ce personnage a été mentionné dans toute la série de livres. Une fois rempli, ne le modifiez jamais et ne l'écrasez pas. Ne le remontez pas à un chapitre antérieur à moins que ce chapitre n'établisse la première apparition réelle.
+12. PAS DE SPOILERS HISTORIQUES EXTERNES : N'utilisez PAS de connaissances historiques externes pour compléter les descriptions de personnages, les définitions de termes ou les biographies de personnages historiques au-delà de ce que le texte du livre établit lui-même jusqu'au point de lecture actuel. Une personne ou un terme réel peut être célèbre dans l'histoire, mais décrivez seulement ce que CE livre dit d'eux jusqu'à présent. Ne révélez jamais les issues, destinées ou événements historiques futurs que le texte n'a pas encore établis.
 
 FORMAT JSON REQUIS :
 {
@@ -585,6 +628,7 @@ FORMAT JSON REQUIS :
       "new_terms": [
         {
           "name": "Nom du terme",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Définition initiale lors de la première mention.",
           "page": 99,
@@ -599,6 +643,19 @@ FORMAT JSON REQUIS :
           "change": "Une courte phrase précisant ce qui a changé dans la compréhension ou l'usage",
           "description": "Définition mise à jour",
           "evidence": "Bref extrait"
+        }
+      ],
+      "relations": [
+        {
+          "kind": "FAM",
+          "type": "spouse",
+          "from": "Nom A",
+          "to": "Nom B",
+          "from_role": "mari",
+          "to_role": "femme",
+          "between": "mariés",
+          "note": "",
+          "quote": "Court extrait de ce chapitre"
         }
       ]
     }

@@ -531,7 +531,9 @@ function M:_filterNamesOnScreen(names)
     text = _squash(text)
     local found = {}
     for _, name in ipairs(names) do
-        if text:find(_squash(name), 1, true) then table.insert(found, name) end
+        for _, spelling in ipairs(xray_utils.apostropheVariants(name)) do
+            if text:find(_squash(spelling), 1, true) then table.insert(found, spelling) end
+        end
     end
     return found
 end
@@ -713,7 +715,11 @@ function M:highlightMentionsOnPage(page, entity)
 
         -- Paginated documents: whole-document search, boxes come with the hits
         local combined_res = {}
+        local spellings = {}
         for _, name in ipairs(names_to_search) do
+            for _, spelling in ipairs(xray_utils.apostropheVariants(name)) do table.insert(spellings, spelling) end
+        end
+        for _, name in ipairs(spellings) do
             if self.log then self:log("XRayPlugin: highlightMentionsOnPage searching for name/alias: " .. tostring(name)) end
             local res = self.ui.document:findAllText(name, true, 0, 500, false)
             if res and #res > 0 then

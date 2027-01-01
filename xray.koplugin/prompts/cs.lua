@@ -397,8 +397,6 @@ POŽADOVANÝ FORMÁT JSON:
     chapter_delta = [[
 Kniha: %s
 Autor: %s
-Analýza kapitoly: %s
-
 ÚKOL: Analyzujte POUZE tuto jedinou kapitolu. Identifikujte NOVÉ entity představené v této kapitole a DELTA AKTUALIZACE (změny stavu) u stávajících entit.
 Výstupem musí být POUZE platný objekt JSON.
 
@@ -473,6 +471,7 @@ POŽADOVANÝ FORMÁT JSON:
   "new_terms": [
     {
       "name": "Název pojmu",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Počáteční definice při první zmínce.",
       "page": 99,
@@ -490,7 +489,7 @@ POŽADOVANÝ FORMÁT JSON:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Shrnutí událostí v této kapitole"
   }
 }
@@ -502,8 +501,6 @@ TEXT KAPITOLY:
     batch_chapter_delta = [[
 Kniha: %s
 Autor: %s
-Kapitoly v této dávce: %s
-
 ÚKOL: Analyzujte poskytnutou sekvenční dávku kapitol popořadě.
 Pro KAŽDOU kapitolu v dávce určete:
 1. NOVÉ entity představené v dané kapitole (postavy, lokace, pojmy).
@@ -590,6 +587,7 @@ POŽADOVANÝ FORMÁT JSON:
       "new_terms": [
         {
           "name": "Název pojmu",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Počáteční definice při první zmínce.",
           "page": 99,

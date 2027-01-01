@@ -390,8 +390,6 @@ OBAVEZNI JSON FORMAT:
     chapter_delta = [[
 Knjiga: %s
 Autor: %s
-Analiziranje poglavlja: %s
-
 ZADATAK: Analizirajte ISKLJUČIVO ovo jedno poglavlje. Identifikujte NOVE entitete uvedene u ovom poglavlju i DELTA AŽURIRANJA (promene stanja) za postojeće entitete.
 Dajte ISKLJUČIVO važeći JSON objekat kao izlaz.
 
@@ -466,6 +464,7 @@ ZAHTEVANI JSON FORMAT:
   "new_terms": [
     {
       "name": "Naziv pojma",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Početna definicija pri prvom pominjanju.",
       "page": 99,
@@ -483,7 +482,7 @@ ZAHTEVANI JSON FORMAT:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Sažetak događaja u ovom poglavlju"
   }
 }
@@ -495,8 +494,6 @@ TEKST POGLAVLJA:
     batch_chapter_delta = [[
 Knjiga: %s
 Autor: %s
-Poglavlja u ovoj grupi: %s
-
 ZADATAK: Analizirajte priloženu uzastopnu grupu poglavlja po redu.
 Za SVAKO poglavlje u grupi identifikujte:
 1. NOVE entitete uvedene u tom poglavlju (likove, lokacije, termine).
@@ -583,6 +580,7 @@ ZAHTEVANI JSON FORMAT:
       "new_terms": [
         {
           "name": "Naziv termina",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Početna definicija pri prvom pominjanju.",
           "page": 99,

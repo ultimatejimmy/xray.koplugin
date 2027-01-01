@@ -206,7 +206,7 @@ function M:getTimelineEventPages(event)
         end
     end
     local full_book = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting == "full_book"
-    local reading = tonumber(self:getCurrentDocPage())
+    local reading = tonumber(self.getReadingProgressPage and self:getReadingProgressPage() or self:getCurrentDocPage())
     if not full_book and reading and reading >= start and reading < stop then stop = reading end
     return start, math.max(start, stop)
 end
@@ -265,7 +265,7 @@ function M:regenerateTimelineEvent(event, on_done)
     local InfoMessage = require("ui/widget/infomessage")
     local job = {}
     job.result_file = require("datastorage"):getSettingsDir() .. "/xray/event_" .. tostring(os.time()) .. ".json"
-    job.pid = helper:makeRequestAsync(request, job.result_file)
+    job.pid = helper:makeRequestAsync(request, job.result_file, { wait = true })
     if not job.pid then
         notify(self.loc:t("regenerate_busy") or "X-Ray is busy with another request. Try again shortly.")
         return false

@@ -5,6 +5,93 @@ local xray_ui = require("xray_ui")
 describe("xray_ui", function()
     local plugin
 
+    it("compiles every submodule it mixes in", function()
+        -- safeRequireSubModule tolerates a broken file, which silently drops its methods.
+        local f = io.open("xray.koplugin/xray_ui.lua", "r")
+        local source = f:read("*a")
+        f:close()
+        local count = 0
+        for name in source:gmatch('\nsafeRequireSubModule%("([%w_]+)"%)') do
+            count = count + 1
+            local chunk, err = loadfile("xray.koplugin/" .. name .. ".lua")
+            if not chunk then error(err) end
+        end
+        assert.is_true(count > 0)
+    end)
+
+    it("exposes the series graph accessors showCharacters depends on", function()
+        assert.are.equal("function", type(xray_ui.getSeriesGraphStore))
+        assert.are.equal("function", type(xray_ui.getSeriesGraphContext))
+    end)
+
+    it("opens a relative's sheet from the series graph when the book does not list them", function()
+        plugin = createMockPlugin()
+        for k, v in pairs(xray_ui) do plugin[k] = v end
+        local store = require("xray_series_graph"):new()
+        local graph = store:emptyGraph("rois", "Rois")
+        graph.people = {
+            I1 = { id = "I1", name = "Clémence" },
+            I2 = { id = "I2", name = "Louis X", description = "Roi", residence = "Paris", aliases = { "Le Roi" },
+                states = { { book_index = 5, description = "Mort" } } },
+        }
+        graph.families = { F1 = { id = "F1", husb = "I2", wife = "I1", children = {} } }
+        plugin.characters = { { name = "Clémence" }, { name = "Philippe", aliases = { "Le Roi" } }, { name = "Jean", aliases = { "Le Roi" } } }
+        plugin.ensureSeriesGraphPerson = function() return graph.people.I1, graph, { book_index = 4, slug = "rois" }, store end
+        local opened
+        plugin.showCharacterDetails = function(_, character) opened = character end
+        plugin:showCharacterRelationships(plugin.characters[1], {})
+        local items = plugin.active_graph_menu.args.item_table
+        assert.is_false(items[1].select_enabled)
+        items[2].callback()
+        assert.are.equal("Louis X", opened.name)
+        assert.are.equal("Roi", opened.description)
+        assert.are.equal("I2", opened.graph_id)
+        assert.are.equal("series_graph", opened.source)
+    end)
+
+    it("separates recorded links from deduced ones, which only explain themselves", function()
+        plugin = createMockPlugin()
+        for k, v in pairs(xray_ui) do plugin[k] = v end
+        local store = require("xray_series_graph"):new()
+        store.save = function() return true end
+        local graph = store:emptyGraph("rois", "Rois")
+        for _, id in ipairs({ "ego", "father", "grandpa", "friend" }) do graph.people[id] = { id = id, name = id } end
+        graph.families = {
+            F1 = { id = "F1", husb = "father", children = { "ego" } },
+            F2 = { id = "F2", husb = "grandpa", children = { "father" } },
+        }
+        graph.associations = { { from = "friend", to = "ego", rela = "Ally" } }
+        plugin.ensureSeriesGraphPerson = function() return graph.people.ego, graph, { full_book = true, slug = "rois" }, store end
+        plugin:showCharacterRelationships({ name = "ego" }, {})
+        local headers, links = 0, {}
+        for _, item in ipairs(plugin.active_graph_menu.args.item_table) do
+            if item.select_enabled == false then headers = headers + 1
+            elseif item.hold_callback then table.insert(links, item) end
+        end
+        assert.are.equal(3, headers)
+        assert.are.equal(3, #links)
+        links[1].hold_callback()
+        assert.are.equal("ButtonDialog", _G.ui_tracker.last_shown.type)
+        links[2].hold_callback()
+        assert.are.equal("InfoMessage", _G.ui_tracker.last_shown.type)
+    end)
+
+    it("offers Relationships on the bottom sheet of a graph-only character", function()
+        plugin = createMockPlugin()
+        for k, v in pairs(xray_ui) do plugin[k] = v end
+        plugin.characters = { { name = "Alice" } }
+        local function has_button(entity)
+            plugin:showBottomPopup(entity, { source = "menu" })
+            for _, button in ipairs(_G.ui_tracker.last_shown.active_button_defs or {}) do
+                if button.label:lower():find("relationships") then return true end
+            end
+            return false
+        end
+        assert.is_true(has_button({ id = "I1", graph_id = "I1", name = "Bob", source = "series_graph" }))
+        assert.is_true(has_button({ name = "Alice" }))
+        assert.is_false(has_button({ name = "Paris" }))
+    end)
+
     before_each(function()
         plugin = createMockPlugin()
         -- Mix in UI methods
@@ -56,6 +143,7 @@ describe("xray_ui", function()
     describe("showCharacters", function()
         it("should show EntityListOverlay even if no characters", function()
             plugin.characters = {}
+            plugin.getSeriesGraphStore = function() return nil end -- no tree left by another test
             plugin:showCharacters()
             local last = _G.ui_tracker.last_shown
             assert.are.equal("InputContainer", last.type)
@@ -75,6 +163,36 @@ describe("xray_ui", function()
                 if (item.name or ""):find("Alice") then found = true; break end
             end
             assert.is_true(found)
+        end)
+
+        it("lists visible series-graph people without mutating the book character cache", function()
+            plugin.characters = { { id = "alice", name = "Alice", description = "Test" } }
+            plugin._series_graph = { series_slug = "rois", people = {} }
+            plugin.getSeriesGraphContext = function()
+                return { slug = "rois", series_name = "Rois" }
+            end
+            plugin.getSeriesGraphStore = function()
+                return {
+                    load = function() return plugin._series_graph end,
+                    visiblePeople = function()
+                        return {
+                            { id = "alice", name = "Alice", description = "From graph" },
+                            { id = "bob", name = "Bob", description = "Series only" },
+                        }
+                    end,
+                }
+            end
+            plugin:showCharacters()
+            local last = _G.ui_tracker.last_shown
+            assert.are.equal(1, #plugin.characters)
+            assert.are.equal("Alice", plugin.characters[1].name)
+            local names = {}
+            for _, item in ipairs(last.raw_items or {}) do
+                names[item.name] = true
+            end
+            assert.is_true(names["Alice"])
+            assert.is_true(names["Bob"])
+            assert.are.equal(2, #last.raw_items)
         end)
     end)
 
@@ -159,7 +277,7 @@ describe("xray_ui", function()
             assert.is_nil(plugin.ai_helper.settings.entity_ui_mode)
         end)
 
-        it("should format attributes horizontally without labels, except Alias", function()
+        it("should show each sheet field under its own label", function()
             -- 1. Test modern footnote popup layout
             plugin.ai_helper.settings.ui_popup_intext = true
             plugin.ai_helper.settings.ui_popup_menu = true
@@ -199,18 +317,15 @@ describe("xray_ui", function()
             end
 
             local texts = find_texts(last)
-            local combined_found = false
-            local aliases_found = false
-            for _, t in ipairs(texts) do
-                if t:find("Protagonist | Detective | Female") then combined_found = true end
-                if t:find("label_aliases: Bobby") then aliases_found = true end
-                -- Verify individual labels are NOT present
-                assert.is_nil(t:find("ROLE:"))
-                assert.is_nil(t:find("GENDER:"))
-                assert.is_nil(t:find("OCCUPATION:"))
-            end
-            assert.is_true(combined_found)
-            assert.is_true(aliases_found)
+            local joined = table.concat(texts, "\n")
+            assert.is_truthy(joined:find("Bobby", 1, true))
+            assert.is_truthy(joined:find("Protagonist", 1, true))
+            assert.is_truthy(joined:find("Detective", 1, true))
+            assert.is_truthy(joined:find("Female", 1, true))
+            assert.is_truthy(joined:find("label_role", 1, true) or joined:find("ROLE", 1, true))
+            assert.is_truthy(joined:find("label_sex", 1, true) or joined:find("SEX", 1, true) or joined:find("label_gender", 1, true) or joined:find("GENDER", 1, true))
+            assert.is_truthy(joined:find("label_occupation", 1, true) or joined:find("OCCUPATION", 1, true))
+            assert.is_nil(joined:find("Protagonist | Detective | Female", 1, true))
 
             -- 2. Test classic full-screen dialog details view layout
             plugin.ai_helper.settings.ui_popup_menu = false
@@ -220,24 +335,71 @@ describe("xray_ui", function()
             assert.are.equal("ButtonDialog", dialog.type)
             
             local texts_classic = find_texts(dialog)
-            local combined_found_classic = false
-            local aliases_found_classic = false
-            for _, t in ipairs(texts_classic) do
-                if t:find("Protagonist | Detective | Female") then combined_found_classic = true end
-                if t:find("label_aliases: Bobby") then aliases_found_classic = true end
-                -- Verify individual labels are NOT present
-                assert.is_nil(t:find("ROLE:"))
-                assert.is_nil(t:find("GENDER:"))
-                assert.is_nil(t:find("OCCUPATION:"))
+            local joined_classic = table.concat(texts_classic, "\n")
+            assert.is_truthy(joined_classic:find("Bobby", 1, true))
+            assert.is_truthy(joined_classic:find("Protagonist", 1, true))
+            assert.is_truthy(joined_classic:find("Detective", 1, true))
+            assert.is_truthy(joined_classic:find("Female", 1, true))
+            assert.is_nil(joined_classic:find("Protagonist | Detective | Female", 1, true))
+            assert.is_truthy(joined:find("A builder", 1, true))
+            assert.is_truthy(joined:find("label_description", 1, true) or joined:find("DESCRIPTION", 1, true))
+            local role_at = joined:find("Protagonist", 1, true)
+            local desc_at = joined:find("A builder", 1, true)
+            local alias_at = joined:find("Bobby", 1, true)
+            assert.is_true(role_at < desc_at and desc_at < alias_at)
+        end)
+
+        it("shows the full description on the sheet without a read-more button", function()
+            plugin.ai_helper.settings.ui_popup_intext = true
+            plugin.ai_helper.settings.ui_popup_menu = true
+            local ending = "FIN_DESCRIPTION_COMPLETE"
+            local char = {
+                name = "Bob",
+                role = "Protagonist",
+                description = string.rep("Phrase longue. ", 40) .. ending,
+                quotes = { "Une phrase dite." },
+            }
+            plugin:showCharacterDetails(char, { source = "in_text" })
+            local popup = plugin.active_details_dialog
+            assert.is_not_nil(popup)
+            for _, def in ipairs(popup.active_button_defs or {}) do
+                assert.is_nil(tostring(def.label):find("read_more", 1, true))
+                assert.is_nil(tostring(def.label):find("Read More", 1, true))
+                assert.is_nil(tostring(def.label):find("Lire la suite", 1, true))
             end
-            assert.is_true(combined_found_classic)
-            assert.is_true(aliases_found_classic)
+            local function find_texts(w)
+                local texts = {}
+                local seen = {}
+                local function traverse(node)
+                    if not node or type(node) ~= "table" or seen[node] then return end
+                    seen[node] = true
+                    if node.type == "TextBoxWidget" and node.args and node.args.text then
+                        table.insert(texts, node.args.text)
+                    end
+                    for k, v in pairs(node) do
+                        if type(v) == "table" and k ~= "parent" then traverse(v) end
+                    end
+                    if node.args and type(node.args) == "table" then
+                        for _, v in ipairs(node.args) do
+                            if type(v) == "table" then traverse(v) end
+                        end
+                    end
+                end
+                traverse(w)
+                return texts
+            end
+            local joined = table.concat(find_texts(popup), "\n")
+            assert.is_truthy(joined:find(ending, 1, true))
+            assert.is_truthy(joined:find("Une phrase dite.", 1, true))
+            assert.is_nil(joined:find("...", 1, true))
         end)
     end)
 
     describe("showMergeFlow", function()
-        it("should show primary picker dialog with modal = true and support back navigation", function()
+        it("keeps the two-step dialogs for the stories of an anthology", function()
             plugin.characters = { { name = "A" }, { name = "B" } }
+            plugin.isAnthologyMode = function() return true end
+            plugin.getCurrentStory = function() return nil end
             plugin:showMergeFlow(plugin.characters, "characters")
             local primary = _G.ui_tracker.last_shown
             assert.are.equal("ButtonDialog", primary.type)
@@ -300,6 +462,9 @@ describe("xray_ui", function()
             }
             plugin.ui.getCurrentPage = function() return 10 end
             plugin.book_data = {}
+            local store, refused = require("xray_correction_store"), {}
+            store.load = function() return refused end
+            store.save = function(_, list) refused = list; return true end
             local loc_xray = require("localization_xray")
             plugin.loc = {
                 t = function(self, key, ...)
@@ -311,19 +476,18 @@ describe("xray_ui", function()
         it("should show ButtonDialog for duplicate pairs and support Reject", function()
             plugin:showAIFindDuplicatesFlow(plugin.characters, "characters", "characters")
             local last = _G.ui_tracker.last_shown
-            assert.are.equal("ButtonDialog", last.type)
+            assert.are.equal("TextViewer", last.type)
             assert.is_true(last.args.modal)
             
-            -- Verify buttons: Merge, Skip, Reject, Stop
-            local buttons = last.args.buttons[1]
-            assert.are.equal(4, #buttons)
-            assert.are.equal("Merge", buttons[1].text)
-            assert.are.equal("Skip", buttons[2].text)
-            assert.are.equal("Reject", buttons[3].text)
-            assert.are.equal("Stop", buttons[4].text)
+            local buttons = last.args.buttons_table
+            assert.are.equal("Merge", buttons[1][1].text)
+            assert.are.equal("Swap", buttons[1][2].text)
+            assert.are.equal("Not the same", buttons[2][1].text)
+            assert.are.equal("Skip", buttons[2][2].text)
+            assert.are.equal("Stop", buttons[2][3].text)
 
             -- Tap Reject
-            local reject_cb = buttons[3].callback
+            local reject_cb = buttons[2][1].callback
             reject_cb()
 
             -- Verify it added the pair to rejected_merge_pairs in book_data
@@ -336,8 +500,8 @@ describe("xray_ui", function()
             
             -- Only Alice vs Bob should be shown
             local dialog = _G.ui_tracker.last_shown
-            assert.are.equal("ButtonDialog", dialog.type)
-            assert.truthy(dialog.args.title:find("Alice") and dialog.args.title:find("Bob"))
+            assert.are.equal("TextViewer", dialog.type)
+            assert.truthy(dialog.args.text:find("Alice") and dialog.args.text:find("Bob"))
         end)
 
         it("should walk pre-scanned duplicate pairs directly without calling AI", function()
@@ -354,8 +518,8 @@ describe("xray_ui", function()
             
             assert.is_false(called_ai)
             local last = _G.ui_tracker.last_shown
-            assert.are.equal("ButtonDialog", last.type)
-            assert.truthy(last.args.title:find("Jon") and last.args.title:find("John"))
+            assert.are.equal("TextViewer", last.type)
+            assert.truthy(last.args.text:find("Jon") and last.args.text:find("John"))
         end)
     end)
 
@@ -524,7 +688,7 @@ describe("xray_ui", function()
         end)
     end)
 
-    describe("clearCache and clearSeriesCache", function()
+    describe("clearCache", function()
         it("should reset all in-memory tables and flags on clearCache", function()
             plugin.characters = { { name = "Vin" } }
             plugin.locations = { { name = "Luthadel" } }
@@ -560,28 +724,6 @@ describe("xray_ui", function()
             assert.are.same({}, plugin.book_data)
         end)
 
-        it("should clear series cache file and flags on clearSeriesCache", function()
-            plugin.series_manager = {
-                detectSeries = function()
-                    return { name = "Mistborn", index = 2, slug = "mistborn" }
-                end,
-                getSeriesCachePath = function(self_sm, slug)
-                    return "/tmp/koreader/settings/xray/series/mistborn.lua"
-                end
-            }
-            plugin.book_data = {
-                series_context_loaded = true,
-                series_context_dismissed = true,
-                series_slug = "mistborn"
-            }
-            plugin.series_context_loaded = true
-
-            plugin:clearSeriesCache()
-
-            assert.is_false(plugin.series_context_loaded)
-            assert.is_nil(plugin.book_data.series_context_loaded)
-            assert.is_nil(plugin.book_data.series_context_dismissed)
-        end)
     end)
 
     describe("scanBookForUnits", function()
@@ -2727,6 +2869,73 @@ describe("xray_ui", function()
             assert.is_true(has_p11)
         end)
 
+        it("localizes prior book chronology labels and nearby English headers", function()
+            local mock_plugin = {
+                loc = {
+                    t = function(_, key)
+                        local map = {
+                            series_book_n_title = "Livre %s : %s",
+                            series_book_n = "Livre %s",
+                            series_prior_book = "Livre précédent",
+                            series_recap_badge = "Récap.",
+                            series_current_book_header = "Livre actuel : %s",
+                            series_prior_books_header = "── Livres précédents ──",
+                        }
+                        return map[key] or key
+                    end,
+                },
+                book_data = { book_title = "La Loi Des Mâles" },
+            }
+            local overlay = EntityListOverlay:new{
+                plugin = mock_plugin,
+                mode = "timeline",
+                raw_items = {
+                    { chapter = "[Book 1: Le Roi de fer]", event = "Philippe règne", page = -999, source = "series_prior", source_book = 1 },
+                    { chapter = "PROLOGUE", event = "Opening scene", page = 4 },
+                },
+                prior_collapsed = false,
+                is_touch_device = false,
+            }
+
+            assert.is_true(overlay.current_page_items[3].is_current_header)
+            assert.are.equal("Livre actuel : La Loi Des Mâles", overlay.current_page_items[3].title)
+
+            local prior_widget = overlay:renderRow(overlay.current_page_items[2], 600, 64, false, 2)
+            local function collectTexts(w, out, visited)
+                out = out or {}
+                visited = visited or {}
+                if not w or type(w) ~= "table" or visited[w] then return out end
+                visited[w] = true
+                if w.text and type(w.text) == "string" then
+                    table.insert(out, w.text)
+                end
+                if w.args and type(w.args) == "table" then
+                    if w.args.text and type(w.args.text) == "string" then
+                        table.insert(out, w.args.text)
+                    end
+                    collectTexts(w.args, out, visited)
+                end
+                for k, v in pairs(w) do
+                    if k ~= "overlay" and k ~= "parent" and type(v) == "table" then
+                        collectTexts(v, out, visited)
+                    end
+                end
+                return out
+            end
+            local prior_texts = collectTexts(prior_widget)
+            local found_fr = false
+            local found_recap = false
+            local found_en = false
+            for _, txt in ipairs(prior_texts) do
+                if txt == "Livre 1 : Le Roi de fer" then found_fr = true end
+                if txt == "Récap." then found_recap = true end
+                if txt:find("Book 1") then found_en = true end
+            end
+            assert.is_true(found_fr)
+            assert.is_true(found_recap)
+            assert.is_false(found_en)
+        end)
+
         it("hides prior book cards and current book header when collapsed", function()
             local mock_plugin = {
                 loc = { t = function(self, k) return nil end },
@@ -2813,7 +3022,8 @@ describe("xray_ui", function()
                 return old_new(self_btn, args)
             end
             local ok, err = pcall(function()
-                plugin.ai_helper = { settings = { ui_popup_intext = true } }
+                plugin.ai_helper = { settings = { ui_popup_intext = true, mentions_enabled = true, linked_entries_enabled = true } }
+                plugin.findRelatedEntities = function() return { { name = "Related" } } end
                 plugin:showCharacterDetails({ name = "Alice", description = string.rep("Long text. ", 80) },
                     { source = "in_text" })
                 local popup = plugin.active_details_dialog
@@ -2828,6 +3038,54 @@ describe("xray_ui", function()
             end)
             Button.new = old_new
             if not ok then error(err) end
+        end)
+    end)
+
+    describe("XRayBottomPopup action row", function()
+        local function open(source)
+            plugin.ai_helper = { settings = { ui_popup_intext = true, ui_popup_menu = true, mentions_enabled = true, linked_entries_enabled = true } }
+            local alice = { name = "Alice", description = "Une amie.", states = { { description = "a" }, { description = "b" } } }
+            plugin.characters = { alice }
+            plugin.book_data = { characters = plugin.characters }
+            plugin.findRelatedEntities = function() return { { name = "Related" } } end
+            plugin.correctMentionIdentity = function() end
+            plugin.correctCharacterSheet = function() end
+            plugin:showCharacterDetails(alice, { source = source })
+            local popup, texts, icons = plugin.active_details_dialog, {}, {}
+            for _, def in ipairs(popup.active_button_defs) do table.insert(def.icon and icons or texts, def.icon or def.label) end
+            return popup, table.concat(texts, ","), table.concat(icons, ","), alice
+        end
+
+        it("keeps two main actions and puts the others behind More", function()
+            local popup, texts, icons = open("in_text")
+            assert.are.equal("graph_relationships,past_evolution,more_actions", texts)
+            assert.are.equal("edit-3.svg,trash-2.svg,x.svg", icons)
+            popup.active_button_defs[3].cb()
+            local menu = _G.ui_tracker.last_shown
+            assert.are.equal("ButtonDialog", menu.type)
+            local labels = {}
+            for _, row in ipairs(menu.args and menu.args.buttons or menu.buttons) do table.insert(labels, row[1].text) end
+            assert.are.equal("linked_entries,not_this_person,find_mentions", table.concat(labels, ","))
+        end)
+
+        it("opens the edit page from the pencil, with the AI fix on it", function()
+            local popup, _, _, alice = open("in_text")
+            local page
+            local original = plugin.showEditPage
+            plugin.showEditPage = function(_, args)
+                page = { args = args, close = function() page.closed = true end }
+                return page
+            end
+            for _, def in ipairs(popup.active_button_defs) do if def.icon == "edit-3.svg" then def.cb() end end
+            plugin.showEditPage = original
+            local _, _, _, footer = page.args.content()
+            assert.is_not_nil(footer)
+            local asked, options
+            plugin.correctCharacterSheet = function(_, who, opts) asked, options = who, opts end
+            footer.callback()
+            assert.is_true(page.closed)
+            assert.are.equal(alice, asked)
+            assert.are.equal("function", type(options.on_cancel))
         end)
     end)
 
@@ -2859,9 +3117,53 @@ describe("xray_ui", function()
             plugin.confirmDeleteEntry = nil
         end)
 
-        it("is not offered when opened from the page text", function()
-            local labels = openPopup("in_text")
-            assert.is_nil(labels[deleteLabel()])
+        it("is offered when opened from the page text too", function()
+            local labels, item = openPopup("in_text")
+            assert.is_not_nil(labels[deleteLabel()])
+            local asked
+            plugin.confirmDeleteEntry = function(_, entity) asked = entity end
+            labels[deleteLabel()]()
+            assert.are.equal(item, asked)
+            plugin.confirmDeleteEntry = nil
+        end)
+
+        it("is offered for places, terms and people known only from the series graph", function()
+            plugin.ai_helper = { settings = { ui_popup_intext = true, ui_popup_menu = true } }
+            plugin.characters, plugin.historical_figures = {}, {}
+            plugin.locations = { { name = "Vincennes", description = "Château" } }
+            plugin.terms = { { name = "Hutin", definition = "Querelleur" } }
+            plugin.book_data = { locations = plugin.locations, terms = plugin.terms }
+            for _, entity in ipairs({ plugin.locations[1], plugin.terms[1],
+                { id = "I1", graph_id = "I1", name = "Bob", source = "series_graph" } }) do
+                plugin:showBottomPopup(entity, { source = "in_text" })
+                local found = false
+                for _, def in ipairs(plugin.active_details_dialog.active_button_defs) do
+                    if def.label == deleteLabel() then found = true end
+                end
+                assert.is_true(found)
+            end
+        end)
+    end)
+
+    describe("XRayBottomPopup close button", function()
+        it("offers an X that closes the character sheet", function()
+            plugin.ai_helper = { settings = { ui_popup_intext = true } }
+            plugin:showCharacterDetails({ name = "Clémence de Hongrie", description = "Reine de France." },
+                { source = "in_text" })
+            local popup = plugin.active_details_dialog
+            assert.is_not_nil(popup)
+            local close_def
+            for _, def in ipairs(popup.active_button_defs or {}) do
+                if def.icon == "x.svg" then close_def = def end
+            end
+            assert.is_not_nil(close_def)
+            assert.are.equal(plugin.loc:t("close") or "Close", close_def.label)
+            close_def.cb()
+            local closed = false
+            for _, widget in ipairs(_G.ui_tracker.closed or {}) do
+                if widget == popup then closed = true end
+            end
+            assert.is_true(closed)
         end)
     end)
 
@@ -2872,7 +3174,7 @@ describe("xray_ui", function()
             }
             local log_count = 0
             plugin.log = function(self, msg)
-                log_count = log_count + 1
+                if tostring(msg):find("fail") then log_count = log_count + 1 end
             end
 
             local item = {
@@ -3808,6 +4110,109 @@ describe("xray_ui", function()
             local related = plugin:findRelatedEntities(alice.description, "Alice", alice)
             assert.are.equal(1, #related)
             assert.are.equal("Bob", related[1].item.name)
+        end)
+    end)
+
+    describe("character sheet name links", function()
+        it("underlines a cached character named in another sheet and opens that sheet", function()
+            plugin.ai_helper.settings.ui_popup_intext = false
+            plugin.ai_helper.settings.ui_popup_menu = false
+            plugin.characters = {
+                { name = "Clémence de Hongrie", description = "Élevée à Naples par sa grand-mère Marie de Hongrie." },
+                { name = "Marie de Hongrie", description = "Reine mère de Naples." },
+            }
+            local html = plugin:buildLinkedDescriptionHtml(
+                plugin.characters[1].description,
+                plugin:findMentionedCharactersInText(plugin.characters[1].description, "Clémence de Hongrie")
+            )
+            assert.truthy(html:find("Marie de Hongrie", 1, true))
+            assert.truthy(html:find("xray://character/", 1, true))
+            assert.truthy(html:find("<a href=", 1, true))
+
+            plugin:showCharacterDetails(plugin.characters[1])
+            local last = _G.ui_tracker.last_shown
+            local texts = {}
+            local seen = {}
+            local function collect(node)
+                if not node or type(node) ~= "table" or seen[node] then return end
+                seen[node] = true
+                if node.type == "TextBoxWidget" and node.args and node.args.text then
+                    table.insert(texts, node.args.text)
+                end
+                if node.type == "HtmlBoxWidget" and (node.html_body or (node.args and node.args.html_body)) then
+                    table.insert(texts, node.html_body or node.args.html_body)
+                end
+                for k, v in pairs(node) do
+                    if type(v) == "table" and k ~= "parent" then collect(v) end
+                end
+                if node.args and type(node.args) == "table" then
+                    for _, v in pairs(node.args) do
+                        if type(v) == "table" then collect(v) end
+                    end
+                end
+            end
+            collect(last)
+            local found = false
+            for _, text in ipairs(texts) do
+                if text:find("Marie de Hongrie", 1, true) then found = true end
+            end
+            assert.is_true(found)
+        end)
+
+        it("does not link a title on its own", function()
+            plugin.characters = {
+                { name = "Princesse Anna" }, { name = "Emma de Clairval", aliases = { "La reine", "Reine de Clairval" } }, { name = "Victoria Reed" },
+            }
+            plugin.locations, plugin._sheet_mention_indexes = {}, nil
+            local text = "Princesse élevée par la reine. Princesse Anna et Victoria voient la Reine de Clairval."
+            local html, targets = plugin:buildLinkedDescriptionHtml(text, plugin:findMentionedSheetEntities(text))
+            assert.are.equal("Princesse élevée par la reine. <a", html:sub(1, #"Princesse élevée par la reine. <a"))
+            local names = {}
+            for _, target in ipairs(targets) do table.insert(names, target.name) end
+            assert.are.same({ "Princesse Anna", "Victoria Reed", "Emma de Clairval" }, names)
+        end)
+
+        it("opens what each text links to when a sheet holds several texts", function()
+            plugin.characters = { { name = "Tom Hale" }, { name = "Anna Reed" }, { name = "Mark Cole" } }
+            plugin.locations = { { name = "Old Harbour" } }
+            local opened = {}
+            plugin.openLinkedSheetTarget = function(_, target) table.insert(opened, target.kind .. " " .. target.name) end
+            local function widget(text)
+                return plugin:makeLinkedDescriptionWidget(text, { face = { size = 20 }, width = 400, height = 200 })
+            end
+            local first = widget("Tom Hale met Anna Reed and Mark Cole.")
+            local last = widget("Seen at Old Harbour.")
+            local function tap(box, uri) (box.html_link_tapped_callback or box.args.html_link_tapped_callback)({ uri = uri }) end
+            tap(first, "xray://character/1")
+            tap(first, "xray://character/3")
+            tap(last, "xray://location/1")
+            assert.are.same({ "character Tom Hale", "character Mark Cole", "location Old Harbour" }, opened)
+            plugin.openLinkedSheetTarget = nil
+        end)
+
+        it("draws linked sheet text at the same pixel size as the rest of the sheet", function()
+            assert.are.equal(48, plugin.linkedDescriptionFontSize({ face = { size = 48 }, font_size = 20 }))
+            plugin.characters = {
+                { name = "Clémence de Hongrie", description = "Élevée à Naples par sa grand-mère Marie de Hongrie." },
+                { name = "Marie de Hongrie", description = "Reine mère de Naples." },
+            }
+            local widget = plugin:makeLinkedDescriptionWidget(plugin.characters[1].description, {
+                exclude_name = "Clémence de Hongrie",
+                face = { size = 48 },
+                font_size = 20,
+                width = 400,
+                height = 200,
+            })
+            assert.are.equal("HtmlBoxWidget", widget.type)
+            assert.are.equal(48, widget.default_font_size)
+            assert.is_nil(widget.css:find("font-size:", 1, true))
+            assert.are.equal(40, widget.dimen.h)
+            assert.truthy(widget.css:find("@page { margin: 0; }", 1, true))
+            local file = "spec/spec_helper.lua" -- any readable file stands for the font
+            widget = plugin:makeLinkedDescriptionWidget(plugin.characters[1].description, {
+                exclude_name = "Clémence de Hongrie", face = { size = 48, realname = file }, width = 400, height = 200,
+            })
+            assert.truthy(widget.css:find("url('" .. file .. "')", 1, true))
         end)
     end)
 end)

@@ -392,8 +392,6 @@ VEREIST JSON-FORMAAT:
     chapter_delta = [[
 Boek: %s
 Auteur: %s
-Hoofdstuk analyseren: %s
-
 TAAK: Analyseer UITSLUITEND dit enkele hoofdstuk. Identificeer NIEUWE entiteiten die in dit hoofdstuk worden geïntroduceerd, en DELTA-UPDATES (toestandsovergangen) voor bestaande entiteiten.
 Geef UITSLUITEND een geldig JSON-object output.
 
@@ -468,6 +466,7 @@ VEREIST JSON-FORMAAT:
   "new_terms": [
     {
       "name": "Termnaam",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Initiële definitie bij eerste vermelding.",
       "page": 99,
@@ -485,7 +484,7 @@ VEREIST JSON-FORMAAT:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Samenvatting van gebeurtenissen in dit hoofdstuk"
   }
 }
@@ -497,8 +496,6 @@ HOOFDSTUKTEKST:
     batch_chapter_delta = [[
 Boek: %s
 Auteur: %s
-Hoofdstukken in deze batch: %s
-
 TAAK: Analyseer de opgegeven opeenvolgende batch hoofdstukken in volgorde.
 Identificeer voor ELK hoofdstuk in de batch:
 1. NIEUWE entiteiten die in dat hoofdstuk worden geïntroduceerd (personages, locaties, termen).
@@ -585,6 +582,7 @@ VEREIST JSON-FORMAT:
       "new_terms": [
         {
           "name": "Termnaam",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Aanvankelijke definitie bij eerste vermelding.",
           "page": 99,

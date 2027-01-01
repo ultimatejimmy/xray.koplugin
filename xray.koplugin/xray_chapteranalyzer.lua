@@ -84,301 +84,6 @@ function ChapterAnalyzer:getEndPageForCurrentPage(ui, current_page)
     return current_page
 end
 
--- Get current chapter/section text
-function ChapterAnalyzer:getCurrentChapterText(ui)
-    if not ui or not ui.document then
-        logger.warn("ChapterAnalyzer: No document available")
-        AIHelper:log("ChapterAnalyzer: No document available")
-        return nil
-    end
-    
-    -- Check if it's a reflowable document (EPUB, etc.) or page-based (PDF, etc.)
-    local is_reflowable = ui.rolling ~= nil
-    local is_paged = ui.paging ~= nil
-    
-    logger.info("ChapterAnalyzer: Reflowable:", is_reflowable, "Paged:", is_paged)
-    AIHelper:log("ChapterAnalyzer: Reflowable: " .. tostring(is_reflowable) .. " Paged: " .. tostring(is_paged))
-    
-    if is_reflowable then
-        return self:getReflowableText(ui)
-    elseif is_paged then
-        return self:getPageBasedText(ui)
-    else
-        logger.warn("ChapterAnalyzer: Unknown document type")
-        AIHelper:log("ChapterAnalyzer: Unknown document type")
-        return self:getFallbackText(ui)
-    end
-end
-
--- Get text from reflowable documents (EPUB, HTML, FB2)
-function ChapterAnalyzer:getReflowableText(ui)
-    -- Get current position - different methods for different versions
-    local current_pos = nil
-    
-    -- Try different methods to get current position
-    if ui.rolling.current_page then
-        current_pos = ui.rolling.current_page
-    elseif ui.rolling.getCurrentPos then
-        current_pos = ui.rolling:getCurrentPos()
-    elseif ui.document.getCurrentPos then
-        current_pos = ui.document:getCurrentPos()
-    elseif ui.view and ui.view.state and ui.view.state.page then
-        current_pos = ui.view.state.page
-    else
-        -- Last resort: use page 1
-        current_pos = 1
-    end
-    
-    logger.info("ChapterAnalyzer: Current position:", current_pos)
-    
-    -- Try to get chapter from TOC
-    local raw_toc = ui.document:getToc()
-    local toc = flattenTOC(raw_toc)
-    local default_chapter_title = ui.loc and ui.loc:t("this_chapter") or "This Chapter"
-    if not toc or #toc == 0 then
-        logger.info("ChapterAnalyzer: No TOC, using visible text")
-        return self:getVisibleTextReflowable(ui), default_chapter_title
-    end
-    
-    -- Find current chapter: select the chapter with page <= current_pos closest to current_pos
-    local current_chapter = nil
-    local max_chapter_page = -1
-    local chapter_title = default_chapter_title
-    
-    for _, chapter in ipairs(toc) do
-        if chapter.page then
-            local p = tonumber(chapter.page)
-            if p and p <= current_pos and p >= max_chapter_page then
-                max_chapter_page = p
-                current_chapter = chapter
-                chapter_title = chapter.title or default_chapter_title
-            end
-        end
-    end
-    
-    if not current_chapter then
-        logger.warn("ChapterAnalyzer: No current chapter found")
-        return self:getVisibleTextReflowable(ui), default_chapter_title
-    end
-    
-    logger.info("ChapterAnalyzer: Current chapter:", chapter_title)
-    
-    -- For EPUB, we'll try to get text from the document
-    -- Method 1: Try getTextFromPositions if available
-    local text = ""
-    local text_length = 50000  -- ~50k characters
-    
-    if ui.document.getTextFromPositions then
-        local success, result = pcall(function()
-            return ui.document:getTextFromPositions(current_pos, current_pos + text_length)
-        end)
-        
-        if success and result and #result > 100 then
-            text = result
-            logger.info("ChapterAnalyzer: Got", #text, "characters from positions")
-            collectgarbage("collect") -- Force cleanup after large string allocation
-            return text, chapter_title
-        end
-    end
-    
-    -- Method 2: Try to extract text from current chapter xpointer
-    if ui.document.getTextFromXPointer and current_chapter.xpointer then
-        local success, result = pcall(function()
-            return ui.document:getTextFromXPointer(current_chapter.xpointer)
-        end)
-        
-        if success and result and #result > 100 then
-            text = result
-            logger.info("ChapterAnalyzer: Got", #text, "characters from xpointer")
-            collectgarbage("collect") -- Force cleanup after large string allocation
-            return text, chapter_title
-        end
-    end
-    
-    -- Method 3: Get visible text (fallback)
-    text = self:getVisibleTextReflowable(ui)
-    logger.info("ChapterAnalyzer: Using visible text fallback")
-    collectgarbage("collect")
-    
-    return text, chapter_title
-end
-
--- Get currently visible text (reflowable)
-function ChapterAnalyzer:getVisibleTextReflowable(ui)
-    -- Try multiple methods to get text
-    local text = ""
-    
-    -- Method 1: Try getting text from view
-    if ui.view and ui.view.document and ui.view.document.extractText then
-        local success, result = pcall(function()
-            return ui.view.document:extractText()
-        end)
-        if success and result and #result > 100 then
-            logger.info("ChapterAnalyzer: Got text from view.document.extractText")
-            return result
-        end
-    end
-    
-    -- Method 2: Try document getFullText
-    if ui.document.getFullText then
-        local success, result = pcall(function()
-            return ui.document:getFullText()
-        end)
-        if success and result and #result > 100 then
-            logger.info("ChapterAnalyzer: Got text from getFullText")
-            -- Limit size
-            if #result > 100000 then
-                result = utf8_sub(result, 1, 100000)
-            end
-            return result
-        end
-    end
-    
-    -- Method 3: Try to read from pages (if document has pages)
-    if ui.document.getPageCount and ui.document.getPageText then
-        local page_count = ui.document:getPageCount()
-        local max_pages = math.min(page_count, 50)
-        
-        for i = 1, max_pages do
-            local success, page_text = pcall(function()
-                return ui.document:getPageText(i)
-            end)
-            if success and page_text then
-                text = text .. " " .. page_text
-            end
-        end
-        
-        if #text > 100 then
-            logger.info("ChapterAnalyzer: Got text from pages")
-            return text
-        end
-    end
-    
-    -- If nothing worked, return empty
-    logger.warn("ChapterAnalyzer: Could not extract any text")
-    return ""
-end
-
--- Get text from page-based documents (PDF, DJVU)
-function ChapterAnalyzer:getPageBasedText(ui)
-    -- Try to get chapter from TOC
-    local raw_toc = ui.document:getToc()
-    local toc = flattenTOC(raw_toc)
-    if not toc or #toc == 0 then
-        logger.info("ChapterAnalyzer: No TOC, using current page only")
-        return self:getCurrentPageTextPDF(ui)
-    end
-    
-    -- Find current chapter based on page
-    local current_page = ui.paging:getCurrentPage()
-    local current_chapter = nil
-    local max_chapter_page = -1
-    
-    for _, chapter in ipairs(toc) do
-        if chapter.page then
-            local p = tonumber(chapter.page)
-            if p and p <= current_page and p >= max_chapter_page then
-                max_chapter_page = p
-                current_chapter = chapter
-            end
-        end
-    end
-    
-    if not current_chapter then
-        logger.warn("ChapterAnalyzer: No current chapter found")
-        return self:getCurrentPageTextPDF(ui)
-    end
-    
-    logger.info("ChapterAnalyzer: Current chapter:", current_chapter.title)
-
-    local next_chapter = nil
-    local min_next_page = math.huge
-    for _, chapter in ipairs(toc) do
-        if chapter.page then
-            local p = tonumber(chapter.page)
-            if p and p > max_chapter_page and p < min_next_page then
-                min_next_page = p
-                next_chapter = chapter
-            end
-        end
-    end
-    
-    -- Get text from current chapter start to next chapter start (or end)
-    local start_page = current_chapter.page
-    local end_page = next_chapter and (tonumber(next_chapter.page) - 1) or ui.document:getPageCount()
-    
-    -- Limit to reasonable range (max 50 pages for performance)
-    if end_page - start_page > 50 then
-        end_page = start_page + 50
-        logger.info("ChapterAnalyzer: Limited to 50 pages for performance")
-    end
-    
-    logger.info("ChapterAnalyzer: Analyzing pages", start_page, "to", end_page)
-    
-    -- Collect text from pages
-    local chapter_text = ""
-    for page = start_page, end_page do
-        local page_text = ui.document:getPageText(page)
-        if page_text then
-            chapter_text = chapter_text .. " " .. page_text
-        end
-    end
-    
-    return chapter_text, current_chapter.title
-end
-
--- Get current page text (PDF/page-based) - fallback
-function ChapterAnalyzer:getCurrentPageTextPDF(ui)
-    local current_page = ui.paging:getCurrentPage()
-    
-    -- Try to get text from current page and next few pages
-    local text = ""
-    for i = 0, 4 do  -- Current + 4 pages
-        local page = current_page + i
-        if page <= ui.document:getPageCount() then
-            local page_text = ui.document:getPageText(page)
-            if page_text then
-                text = text .. " " .. page_text
-            end
-        end
-    end
-    
-    local default_page_title = ui.loc and ui.loc:t("this_page") or "This Page"
-    return text, default_page_title
-end
-
--- Fallback for unknown document types
-function ChapterAnalyzer:getFallbackText(ui)
-    logger.warn("ChapterAnalyzer: Using fallback text extraction")
-    
-    -- Try different methods
-    local text = ""
-    
-    -- Method 1: Try to get selection text or visible text
-    if ui.highlight and ui.highlight.selected_text then
-        text = ui.highlight.selected_text.text or ""
-    end
-    
-    -- Method 2: Try document getTextFromPositions if available
-    if #text < 100 and ui.document.getTextFromPositions then
-        local success, result = pcall(function()
-            return ui.document:getTextFromPositions(0, 10000)
-        end)
-        if success and result then
-            text = result
-        end
-    end
-    
-    -- Method 3: Just show a message
-    if #text < 100 then
-        logger.warn("ChapterAnalyzer: Could not extract text")
-        return nil, nil
-    end
-    
-    local default_page_title = ui.loc and ui.loc:t("this_page") or "This Page"
-    return text, default_page_title
-end
-
 -- Find characters mentioned in text
 function ChapterAnalyzer:findCharactersInText(text, characters)
     if not text or not characters then
@@ -1170,6 +875,80 @@ function ChapterAnalyzer:getSingleChapterText(ui, chapter, next_chapter, current
     return ""
 end
 
+local function page_text_chunk(ui, page)
+    if not ui or not ui.document then return nil end
+    if ui.rolling and ui.document.getPageXPointer and ui.document.getTextFromXPointers then
+        local start_xp = ui.document:getPageXPointer(page)
+        local end_xp = ui.document:getPageXPointer(page + 1)
+        if not end_xp and ui.document.getEndXPointer then
+            end_xp = ui.document:getEndXPointer()
+        end
+        if start_xp and end_xp then
+            return ui.document:getTextFromXPointers(start_xp, end_xp) or ""
+        end
+        return nil
+    end
+    if not ui.document.getPageText then return nil end
+    local page_text = ui.document:getPageText(page) or ""
+    if type(page_text) == "table" then
+        local texts = {}
+        for _, block in ipairs(page_text) do
+            if type(block) == "table" then
+                for j = 1, #block do
+                    local span = block[j]
+                    if type(span) == "table" and span.word then
+                        table.insert(texts, span.word)
+                    end
+                end
+            end
+        end
+        page_text = table.concat(texts, " ")
+    end
+    return page_text
+end
+
+-- Extract one page at a time so a background chapter scan can yield to page turns.
+-- Does not move the reader: page pointers only, with a sync fallback if they are missing.
+function ChapterAnalyzer:extractChapterTextYielding(ui, chapter, next_chapter, max_len, callback)
+    local UIManager = require("ui/uimanager")
+    max_len = max_len or 50000
+    local start_page = tonumber(chapter and chapter.page)
+    local end_page = tonumber(chapter and chapter.end_page)
+    if not end_page and next_chapter and next_chapter.page then
+        end_page = tonumber(next_chapter.page) - 1
+    end
+    local function finish(text)
+        if callback then callback(text or "") end
+    end
+    if not ui or not ui.document or not start_page or not end_page or end_page < start_page then
+        UIManager:scheduleIn(0, function()
+            finish(self:getSingleChapterText(ui, chapter, next_chapter, nil, max_len))
+        end)
+        return
+    end
+    local parts, total, page = {}, 0, start_page
+    local function step()
+        if total >= max_len or page > end_page then
+            local text = table.concat(parts, "\n")
+            if #text > max_len then text = text:sub(1, max_len) end
+            finish(text)
+            return
+        end
+        local ok, chunk = pcall(page_text_chunk, ui, page)
+        if not ok or chunk == nil then
+            finish(self:getSingleChapterText(ui, chapter, next_chapter, nil, max_len))
+            return
+        end
+        if chunk ~= "" then
+            table.insert(parts, chunk)
+            total = total + #chunk
+        end
+        page = page + 1
+        UIManager:scheduleIn(0.01, step)
+    end
+    UIManager:scheduleIn(0.01, step)
+end
+
 -- Inject lightweight [PAGE N] markers proportionally across single-chapter text (#150 intra-chapter gating)
 function ChapterAnalyzer:injectPageMarkers(raw_text, start_page, end_page)
     if type(raw_text) ~= "string" or #raw_text == 0 then
@@ -1671,6 +1450,22 @@ function ChapterAnalyzer:findMentionsInChapter(ui, entity, toc_entry, next_toc_e
     if not ok or not raw_text or #raw_text < 10 then return {} end
 
     local text_lower = raw_text:lower()
+
+    -- Search each name with the apostrophe this text uses. The text itself must stay as
+    -- it is: match positions are mapped back to pages.
+    local function asPrinted(text)
+        for _, spelling in ipairs(xray_utils.apostropheVariants(text)) do
+            if text_lower:find(spelling:lower(), 1, true) then return spelling end
+        end
+        return text
+    end
+    local printed = { name = asPrinted(entity.name) }
+    if type(entity.aliases) == "table" then
+        printed.aliases = {}
+        for _, alias in ipairs(entity.aliases) do table.insert(printed.aliases, asPrinted(alias)) end
+    end
+    entity = setmetatable(printed, { __index = entity })
+    name, name_lower = entity.name, entity.name:lower()
 
     -- Count occurrences of a needle in text_lower (used for frequency check)
     local function countIn(needle)

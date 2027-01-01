@@ -3,6 +3,7 @@
 local M = {}
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local xray_utils = require(plugin_path .. "xray_utils")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 
 local word_to_num = {
@@ -270,7 +271,7 @@ function M:canonicalNameKey(name)
     if type(name) ~= "string" or name == "" then return "", nil end
     local hit = canon_memo[name]
     if hit then return hit[1], hit[2] end
-    local s = name:lower():gsub("[%.,]", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    local s = xray_utils.nameKey(name):gsub("[%.,]", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
     local tokens = {}
     for w in s:gmatch("%S+") do tokens[#tokens + 1] = w end
     if #tokens > 1 and tokens[1] == "the" then table.remove(tokens, 1) end
@@ -297,6 +298,7 @@ end
 
 function M:isMoreCompleteName(new_name, old_name)
     if not new_name or not old_name or old_name == "" then return false end
+    new_name, old_name = xray_utils.foldApostrophes(new_name), xray_utils.foldApostrophes(old_name)
     if #new_name <= #old_name then return false end
 
     local nl = new_name:lower()
@@ -414,11 +416,21 @@ function M:deduplicateByName(list, key, caller)
         return tostring(k_str)
     end
 
-    local function findCompatible(bucket, title)
+    -- A name that begins like another one is only a guess. The tree or the library may know that these
+    -- are two people: a mother and a daughter, for example.
+    local function knownApart(a, b)
+        for _, id in ipairs({ "entity_id", "graph_id" }) do
+            if a and b and a[id] and b[id] then return a[id] ~= b[id] end
+        end
+        return false
+    end
+
+    local function findCompatible(bucket, title, item)
         if not bucket then return nil end
         for _, it in ipairs(bucket) do
             local it_title = it._dedup_title
-            if it_title == nil or title == nil or it_title == title then
+            if item and knownApart(it, item) then -- somebody else
+            elseif it_title == nil or title == nil or it_title == title then
                 return it
             end
         end
@@ -446,16 +458,44 @@ function M:deduplicateByName(list, key, caller)
             -- Check 1: exact/canonical name duplicate
             local existing = findCompatible(seen[k], title)
 
-            -- Check 2: canonical name matches a known alias of an accepted entry
+            -- Check 2: canonical name matches a known alias of an accepted entry.
+            -- A shared given name is not identity when another person already
+            -- carries a different full name built on that given name.
             if not existing then
-                existing = findCompatible(alias_map[k], title)
+                local alias_hit = findCompatible(alias_map[k], title, item)
+                if alias_hit then
+                    local existing_core = self:canonicalNameKey(alias_hit.name or "")
+                    local bare = not raw_k:find(" ", 1, true)
+                    local clash = false
+                    if bare and existing_core ~= raw_k then
+                        for _, other in ipairs(deduped) do
+                            if other ~= alias_hit then
+                                local other_core = self:canonicalNameKey(other.name or "")
+                                if other_core ~= raw_k and other_core:sub(1, #raw_k + 1) == raw_k .. " " then
+                                    clash = true
+                                    break
+                                end
+                            end
+                        end
+                    elseif raw_k:find(" ", 1, true) and existing_core:find(" ", 1, true) and existing_core ~= raw_k then
+                        clash = true
+                    end
+                    if not clash then existing = alias_hit end
+                end
             end
 
-            -- Check 3: first-name component of canonical name matches a known alias
+            -- Check 3: a fuller name may extend an entry that is only the given name.
+            -- It must not collapse two different full names that merely share that given name.
             if not existing then
                 local first = raw_k:match("^(%S+)")
                 if first and first ~= raw_k and #first >= 5 then
-                    existing = findCompatible(alias_map[makeKey(first, item)], title)
+                    local short_hit = findCompatible(alias_map[makeKey(first, item)], title, item)
+                    if short_hit then
+                        local short_core = self:canonicalNameKey(short_hit.name or "")
+                        if short_core == first then
+                            existing = short_hit
+                        end
+                    end
                 end
             end
 
@@ -513,11 +553,11 @@ function M:deduplicateByName(list, key, caller)
                         if type(new_alias) == "string" and new_alias ~= "" then
                             local found = false
                             for _, old_alias in ipairs(existing.aliases) do
-                                if type(old_alias) == "string" and old_alias:lower() == new_alias:lower() then
+                                if type(old_alias) == "string" and xray_utils.nameKey(old_alias) == xray_utils.nameKey(new_alias) then
                                     found = true; break
                                 end
                             end
-                            if not found and new_alias:lower() ~= existing.name:lower() then
+                            if not found and xray_utils.nameKey(new_alias) ~= xray_utils.nameKey(existing.name) then
                                 table.insert(existing.aliases, new_alias)
                                 existing._norm_aliases = nil
                                 local a_core, a_title
@@ -584,20 +624,52 @@ function M:normalizeChapterName(name)
     return s
 end
 
+local function foldChapterTitle(title)
+    local folded = tostring(title or "")
+    local accents = {
+        ["À"] = "a", ["Á"] = "a", ["Â"] = "a", ["Ä"] = "a",
+        ["Ç"] = "c",
+        ["È"] = "e", ["É"] = "e", ["Ê"] = "e", ["Ë"] = "e",
+        ["Ì"] = "i", ["Í"] = "i", ["Î"] = "i", ["Ï"] = "i",
+        ["Ò"] = "o", ["Ó"] = "o", ["Ô"] = "o", ["Ö"] = "o",
+        ["Ù"] = "u", ["Ú"] = "u", ["Û"] = "u", ["Ü"] = "u",
+        ["à"] = "a", ["á"] = "a", ["â"] = "a", ["ä"] = "a",
+        ["ç"] = "c",
+        ["è"] = "e", ["é"] = "e", ["ê"] = "e", ["ë"] = "e",
+        ["ì"] = "i", ["í"] = "i", ["î"] = "i", ["ï"] = "i",
+        ["ò"] = "o", ["ó"] = "o", ["ô"] = "o", ["ö"] = "o",
+        ["ù"] = "u", ["ú"] = "u", ["û"] = "u", ["ü"] = "u",
+        ["Œ"] = "oe", ["œ"] = "oe",
+        ["’"] = "'", ["‘"] = "'",
+    }
+    folded = folded:gsub("[\194-\244][\128-\191]+", function(ch)
+        return accents[ch] or ch
+    end)
+    return folded:lower():gsub("^%s+", ""):gsub("%s+$", "")
+end
+
 function M:isNonNarrativeChapter(title)
     if not title then return true end
-    local lower = title:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local lower = foldChapterTitle(title)
     if lower == "" then return true end
     local patterns = {
         "^cover$", "^title", "^half%-title", "^copyright", "^table of contents",
-        "^contents$", "^dedication", "^acknowledgment", "^also by", "^other books",
+        "^contents$", "^table des matieres", "^dedication", "^acknowledgment",
+        "^also by", "^other books",
         "^about the author", "^about the", "^epigraph$", "^foreword$",
         "^preface$", "^appendix", "^glossary", "^index$", "^notes$",
         "^bibliography", "^colophon", "^frontispiece", "^books by",
         "^praise for", "^reviews", "^blurb",
+        "^notes de", "^notes explicatives", "^endnotes", "^footnotes",
     }
     for _, pat in ipairs(patterns) do
         if lower:match(pat) then return true end
+    end
+    -- End matter of French editions, including the biographical repertoire
+    -- that footnote links often open.
+    if lower:find("repertoire", 1, true) or lower:find("biograph", 1, true)
+        or lower:find("academie", 1, true) then
+        return true
     end
     return false
 end
@@ -718,7 +790,12 @@ function M:assignTimelinePages(timeline, raw_toc, allow_findtext)
 
             local page = matched_info and matched_info.page or nil
             if matched_info and matched_info.toc_index then
-                ev.chapter_index = tonumber(matched_info.toc_index)
+                local idx = tonumber(matched_info.toc_index)
+                if self.narrativeChapterForTocIndex then
+                    local narrative = self:narrativeChapterForTocIndex(idx)
+                    if narrative ~= nil then idx = narrative end
+                end
+                ev.chapter_index = idx
             end
 
             -- Strategy 6: NO-TOC FALLBACK - search document text for the chapter heading.
@@ -915,7 +992,7 @@ function M:saveCurrentBookCache(data, on_done_cb)
     return self.cache_manager:asyncSaveCache(doc_file, data, on_done_cb)
 end
 
-function M:mergeEntryItems(list, primary, secondary, ai_merged_desc)
+function M:mergeEntryItems(list, primary, secondary, ai_merged_desc, keep_name)
     if not primary or not secondary or primary == secondary then return false end
     local sec_idx = nil
     for i, item in ipairs(list) do
@@ -931,7 +1008,7 @@ function M:mergeEntryItems(list, primary, secondary, ai_merged_desc)
     if addsToPriorEntry(self, primary, secondary) then self:adoptPriorEntity(primary) end
 
     -- 1. Check for Name Promotion (if secondary name is more complete)
-    if self:isMoreCompleteName(secondary.name, primary.name) then
+    if not keep_name and self:isMoreCompleteName(secondary.name, primary.name) then
         self:promoteName(primary, secondary.name)
     else
         -- Absorb secondary's name as an alias of primary (if not already present)
@@ -958,19 +1035,21 @@ function M:mergeEntryItems(list, primary, secondary, ai_merged_desc)
         end
     end
 
-    -- 3. Merge description
+    -- 3. Merge description. Terms keep theirs in `definition`.
+    local field = (primary.definition or secondary.definition) and "definition" or "description"
+    local own, other = primary[field] or primary.description, secondary[field] or secondary.description
     if ai_merged_desc and ai_merged_desc ~= "" then
-        local prior = primary.source_book and SeriesManager.priorSections(primary.description)
-        primary.description = ai_merged_desc
+        local prior = primary.source_book and SeriesManager.priorSections(own)
+        own = ai_merged_desc
         if prior and not SeriesManager.hasPriorSection(ai_merged_desc) then
-            primary.description = ai_merged_desc .. "\n\n" .. prior
+            own = ai_merged_desc .. "\n\n" .. prior
         end
-    elseif secondary.description and secondary.description ~= ""
-       and secondary.description ~= primary.description then
-        local sep = SeriesManager.hasPriorSection(primary.description) and "\n\n" or "\n"
-        primary.description = (primary.description or "")
-            .. sep .. "[Also known as " .. secondary.name .. ": " .. secondary.description .. "]"
+    elseif other and other ~= "" and other ~= own then
+        local sep = SeriesManager.hasPriorSection(own) and "\n\n" or "\n"
+        own = (own or "") .. sep .. "[Also known as " .. secondary.name .. ": " .. other .. "]"
     end
+    primary[field] = own
+    if field == "definition" and primary.description then primary.description = own end
 
     -- 4. Merge mentions from secondary into primary
     if secondary.mentions and type(secondary.mentions) == "table" then

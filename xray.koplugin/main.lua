@@ -19,6 +19,24 @@ local XRayPlugin = (ok_wc and WidgetContainer and WidgetContainer.extend) and Wi
 } or { name = "xray_failed" }
 
 
+local function log_plugin(level, msg)
+    pcall(function()
+        if ok_xl and type(XRayLogger) == "table" then
+            if level == "error" then XRayLogger.err(msg)
+            elseif level == "warn" then XRayLogger.warn(msg)
+            else XRayLogger.info(msg) end
+        end
+        if type(logger) == "table" then
+            local fn = logger[level] or (level == "error" and logger.err)
+                or (level == "warn" and logger.warn) or logger.info
+            if type(fn) == "function" then fn(msg) end
+        elseif type(logger) == "function" then
+            logger(msg)
+        end
+    end)
+end
+
+
 -- Mixin pattern helper: merges module functions into the XRayPlugin object.
 -- This keeps main.lua clean while allowing modules to use self:method() calls.
 local function _t(self, key, default)
@@ -43,7 +61,7 @@ local function safeRequireMixin(name)
     if ok then
         applyMixin(XRayPlugin, mod)
     else
-        logger.error("XRayPlugin: Failed to load mixin " .. name .. ": " .. tostring(mod))
+        log_plugin("error", "XRayPlugin: Failed to load mixin " .. name .. ": " .. tostring(mod))
     end
 end
 
@@ -51,6 +69,16 @@ safeRequireMixin("xray_data")
 safeRequireMixin("xray_ui")
 safeRequireMixin("xray_fetch")
 safeRequireMixin("xray_temporal_gates")
+safeRequireMixin("xray_page_layout")
+safeRequireMixin("xray_crash_ui")
+safeRequireMixin("xray_book_versions")
+safeRequireMixin("xray_unmerge")
+safeRequireMixin("xray_chapter_people")
+safeRequireMixin("xray_person_lookup")
+safeRequireMixin("xray_name_correction")
+safeRequireMixin("xray_sheet_selection")
+safeRequireMixin("xray_scan_status")
+safeRequireMixin("xray_reading_position")
 safeRequireMixin("xray_mentions")
 safeRequireMixin("xray_unitscanner")
 safeRequireMixin("xray_entityscanner")
@@ -59,6 +87,8 @@ safeRequireMixin("xray_booktype")
 safeRequireMixin("xray_style_cards")
 safeRequireMixin("xray_menu_builder")
 safeRequireMixin("xray_timeline_summary")
+safeRequireMixin("xray_places")
+safeRequireMixin("xray_switches")
 
 
 function XRayPlugin:init()
@@ -95,7 +125,8 @@ function XRayPlugin:init()
         end
     end
 
-    -- Clean up orphaned background fetch files from previous sessions
+    -- Answers of the AI that nobody came back for. Every one of them is named after the time
+    -- it was asked for; those of the last hour may belong to a request that is running.
     pcall(function()
         local DataStorage = require("datastorage")
         local settings_xray_dir = DataStorage:getSettingsDir() .. "/xray"
@@ -104,8 +135,15 @@ function XRayPlugin:init()
             ok, lfs = pcall(require, "lfs")
         end
         if ok and lfs and lfs.dir then
+            -- Kept answers have their own rules, see xray_kept_answers.lua
+            local kept = {}
+            for _, entry in ipairs(require(plugin_path .. "xray_kept_answers").load(settings_xray_dir .. "/")) do
+                if entry.file then kept[entry.file], kept[entry.file .. ".tmp"] = true, true end
+            end
             for file in lfs.dir(settings_xray_dir) do
-                if file:find("^bg_fetch_.*%.json$") then
+                local kind = not kept[file] and file:match("^(%a[%a_]*)_%d%d%d%d%d%d%d%d%d%d[%d_]*%.json") -- also .json.parsed and .tmp
+                local at = kind and tonumber(file:match("_(%d%d%d%d%d%d%d%d%d%d)"))
+                if file:find("^bg_fetch_.*%.json$") or (at and os.time() - at > 3600) then
                     os.remove(settings_xray_dir .. "/" .. file)
                     self:log("XRayPlugin: Cleaned up orphaned fetch file " .. file)
                 end
@@ -118,6 +156,8 @@ function XRayPlugin:init()
     self.loc:init(self.path)
 
     XRayLogger:init(self.path)
+    if self.startCrashRecorder then self:startCrashRecorder() end
+    if self.watchBookLosses then self:watchBookLosses() end
     
     local AIHelper = require(plugin_path .. "xray_aihelper")
     self.ai_helper = AIHelper
@@ -260,10 +300,10 @@ function XRayPlugin:init()
         end
     end
 
-        logger.info("XRayPlugin: Initialized successfully")
+        log_plugin("info", "XRayPlugin: Initialized successfully")
     end)
     if not ok then
-        logger.error("XRayPlugin: CRITICAL INIT ERROR: " .. tostring(err))
+        log_plugin("error", "XRayPlugin: CRITICAL INIT ERROR: " .. tostring(err))
         if XRayLogger and type(XRayLogger) == "table" and XRayLogger.log then
             XRayLogger:log("CRITICAL INIT ERROR: " .. tostring(err))
         end
@@ -273,7 +313,13 @@ end
 
 function XRayPlugin:destroy()
     if self.destroyed then return end
+    if self.stopCompanionPolling then
+        pcall(function() self:stopCompanionPolling() end)
+    end
     self:log("XRayPlugin: destroy called, marking as destroyed")
+    -- Whatever was asked is paid for: it goes on, and the answer waits for the next opening
+    local helper = self.ai_helper
+    if helper and helper.keepAnswers then helper._keeping = (helper._keeping or 0) + 1 end
     if self.cancelActiveAIRequest then
         self:cancelActiveAIRequest("Plugin destroyed")
     elseif self.ai_helper then
@@ -286,9 +332,18 @@ function XRayPlugin:destroy()
     if self.cancelTimelineSummary then
         pcall(function() self:cancelTimelineOffer() self:cancelTimelineSummary() end)
     end
+    if self.pauseGraphAnalyze then
+        pcall(function() self:pauseGraphAnalyze("plugin destroyed") end)
+    elseif self.cancelGraphAnalyze then
+        pcall(function() self:cancelGraphAnalyze() end)
+    end
+    if self.pauseSeriesScan then
+        pcall(function() self:pauseSeriesScan("plugin destroyed") end)
+    end
     if self.cancelTimelineRegeneration then
         pcall(function() self:cancelTimelineRegeneration() end)
     end
+    if helper and helper.keepAnswers then helper._keeping = helper._keeping - 1 end
     
     if self.active_mention_scan and self.active_mention_scan.cancel_handle then
         self.active_mention_scan.cancel_handle:cancel()
@@ -375,6 +430,19 @@ function XRayPlugin:onSaveSettings()
 end
 
 function XRayPlugin:onSuspend()
+    self._device_asleep = true
+    if self.cache_manager and self.cache_manager.flushAsyncSaves then
+        pcall(function() self.cache_manager:flushAsyncSaves() end)
+    end
+    local helper = self.ai_helper
+    if helper and helper.keepAnswers then
+        helper:keepAnswers(function() self:pauseForSuspend() end)
+    else
+        self:pauseForSuspend()
+    end
+end
+
+function XRayPlugin:pauseForSuspend()
     if self.onTimelineSuspend then
         pcall(function() self:onTimelineSuspend() end)
     end
@@ -384,16 +452,27 @@ function XRayPlugin:onSuspend()
     if self.cancelTimelineRegeneration then
         pcall(function() self:cancelTimelineRegeneration() end)
     end
+    if self.pauseGraphAnalyze then
+        pcall(function() self:pauseGraphAnalyze("device suspended") end)
+    elseif self.cancelGraphAnalyze then
+        pcall(function() self:cancelGraphAnalyze() end)
+    end
+    if self.pauseSeriesScan then
+        pcall(function() self:pauseSeriesScan("device suspended") end)
+    end
     if self.flushSeriesSync then
         pcall(function() self:flushSeriesSync() end)
     end
     if self.cancelBackgroundWork then
         pcall(function() self:cancelBackgroundWork("Device suspended") end)
     end
-    if self.cancelActiveAIRequest then
-        self:cancelActiveAIRequest("Fetch cancelled because the device suspended")
-    elseif self.ai_helper then
-        self.ai_helper:cancelAsyncChild()
+    -- A running chapter scan finishes after the device wakes.
+    if not self.is_sequential_scan_active then
+        if self.cancelActiveAIRequest then
+            self:cancelActiveAIRequest("Fetch cancelled because the device suspended")
+        elseif self.ai_helper then
+            self.ai_helper:cancelAsyncChild()
+        end
     end
 end
 
@@ -560,10 +639,19 @@ function XRayPlugin:log(msg)
     XRayLogger:log(msg)
 end
 
+-- Chapter pages belong to one layout: a new font, margin or rotation moves them all.
 function XRayPlugin:_getFlatToc()
-    if self._cached_toc then
+    local doc = self.ui and self.ui.document
+    local pages
+    if doc and doc.getPageCount then
+        local ok_count, count = pcall(function() return doc:getPageCount() end)
+        pages = ok_count and count or nil
+    end
+    if self._cached_toc and self._cached_toc_pages == pages then
         return self._cached_toc
     end
+    self._cached_toc = nil
+    self._cached_toc_pages = pages
     if not self.ui or not self.ui.document or not self.ui.document.getToc then
         return nil
     end
@@ -595,8 +683,10 @@ function XRayPlugin:cancelBackgroundWork(reason)
     if self.bg_fetch_active and self.cancelActiveAIRequest then
         pcall(function() self:cancelActiveAIRequest(reason or "Background work cancelled") end)
     end
-    if self.is_sequential_scan_active and not self.active_sequential_is_manual and self.cancelSequentialChapterScan then
-        pcall(function() self:cancelSequentialChapterScan() end)
+    if self.is_sequential_scan_active and not self.active_sequential_is_manual and not self._device_asleep
+        and not self.active_sequential_user_requested and self.cancelSequentialChapterScan then
+        self:log("XRayPlugin: Cancelling background chapter scan" .. (reason and (": " .. tostring(reason)) or "."))
+        pcall(function() self:cancelSequentialChapterScan(true) end)
     end
     if self._unit_scan_in_progress and not self._unit_scan_manual and self._cancelUnitScanChild then
         pcall(function() self:_cancelUnitScanChild(reason or "background work cancelled") end)
@@ -632,11 +722,12 @@ function XRayPlugin:reclaimMemory(level)
         if self.clearEntityUnderlines then
             pcall(function() self:clearEntityUnderlines() end)
         end
-        if self.is_sequential_scan_active and not self.active_sequential_is_manual then
+        if self.is_sequential_scan_active and not self.active_sequential_is_manual
+            and not self.active_sequential_user_requested then
             self:log("XRayPlugin: Halting background sequential prefetch due to critical memory reclaim.")
             self.active_sequential_cancelled = true
             if self.cancelSequentialChapterScan then
-                pcall(function() self:cancelSequentialChapterScan() end)
+                pcall(function() self:cancelSequentialChapterScan(true) end)
             end
         end
         if self._unit_scan_in_progress and not self._unit_scan_manual and self._cancelUnitScanChild then
@@ -647,6 +738,18 @@ function XRayPlugin:reclaimMemory(level)
         end
         if self._cancelGateRefinement then
             pcall(function() self:_cancelGateRefinement("critical memory reclaim") end)
+        end
+        if self.pauseSeriesScan and self.isSeriesScanActive and self:isSeriesScanActive() then
+            pcall(function() self:pauseSeriesScan("critical memory reclaim") end)
+            if self.showSeriesScanPausedDialog then
+                pcall(function() self:showSeriesScanPausedDialog("critical memory reclaim") end)
+            end
+        end
+        if self.pauseGraphAnalyze and self.isGraphAnalyzeActive and self:isGraphAnalyzeActive() then
+            pcall(function() self:pauseGraphAnalyze("critical memory reclaim") end)
+            if self.showGraphAnalyzePausedDialog then
+                pcall(function() self:showGraphAnalyzePausedDialog("critical memory reclaim") end)
+            end
         end
     end
 end
@@ -664,11 +767,40 @@ function XRayPlugin:onLowMemory()
 end
 
 function XRayPlugin:onReaderReady()
+    require(plugin_path .. "xray_memory").keepLow()
     self._cached_toc = nil
     self:clearPendingBackgroundFetch()
+    -- The library hands out pages of the present layout for the book that is open
+    require(plugin_path .. "xray_library").open_path = self.ui.document.file
+    require(plugin_path .. "xray_library").place_of = function(path)
+        if self.destroyed or not self.ui or not self.ui.document or self.ui.document.file ~= path then return {} end
+        local out = { page_of = function(chapter, at)
+            local ok, first, last = pcall(self.getChapterPageBounds, self, chapter)
+            if ok and first and last then return math.floor(first + at * (last - first) + 0.5) end
+            return math.floor(100 * (chapter + 1) + 99 * at + 0.5)
+        end }
+        require(plugin_path .. "xray_library").page_share = function(story, chapter, number)
+            local first, last = self:getChapterPageBounds(chapter)
+            if first and last and last > first and number >= first and number <= last then return (number - first) / (last - first) end
+        end
+        pcall(function()
+            local page = self:getCurrentDocPage()
+            local chapter = tonumber(self:getCurrentChapterIndex(page))
+            local first, last = self:getChapterPageBounds(chapter)
+            if first and last and last > first then out.place = { chapter = chapter, at = (page - first) / (last - first) } end
+        end)
+        return out
+    end
     self:autoLoadCache()
+    if self.loadReadingPosition then pcall(function() self:loadReadingPosition() end) end
     if self.onTimelineReaderReady then
         pcall(function() self:onTimelineReaderReady() end)
+    end
+    if self.onSeriesScanReaderReady then
+        pcall(function() self:onSeriesScanReaderReady() end)
+    end
+    if self.onGraphAnalyzeReaderReady then
+        pcall(function() self:onGraphAnalyzeReaderReady() end)
     end
     -- Reset per-session chapter fetch tracking
     self.last_auto_chapter = nil
@@ -677,6 +809,11 @@ function XRayPlugin:onReaderReady()
     self.bg_fetch_pending = false
     self:clearPendingBackgroundFetch()
     self._reader_ready = true
+    if self.offerLastCrash then
+        UIManager:scheduleIn(4, function()
+            if not self.destroyed then self:offerLastCrash() end
+        end)
+    end
     UIManager:scheduleIn(30, function()
         if not self.destroyed and self.runPendingRebuilds then self:runPendingRebuilds() end
     end)
@@ -685,6 +822,13 @@ function XRayPlugin:onReaderReady()
     self.unit_conversion_boxes = nil
     self.last_settings_state = nil
     self.last_pageno = self:getCurrentPage()
+    if self.installNoteJumpHook then
+        pcall(function() self:installNoteJumpHook() end)
+    end
+    if self.syncReadingProgress then
+        pcall(function() self:syncReadingProgress(self.last_pageno) end)
+        if self.considerReadingQuestion then pcall(function() self:considerReadingQuestion() end) end
+    end
 
     -- Mount overlays and tap handlers immediately
     if self.mountUnderlineOverlay then pcall(function() self:mountUnderlineOverlay() end) end
@@ -698,10 +842,37 @@ function XRayPlugin:onReaderReady()
         self:applyLanguageLogic()
     end
 
-    -- Re-evaluate current page now that cache is loaded
-    if self.auto_fetch_enabled then
-        self:onPageUpdate(self.last_pageno)
+    -- Let the book paint before chapter catch-up, companion sync, and graph work.
+    local ready_page = self.last_pageno
+    UIManager:scheduleIn(0.4, function()
+        if self.destroyed or not self.ui or not self.ui.document then return end
+        if self.auto_fetch_enabled then
+            self:onPageUpdate(ready_page)
+        elseif self.scheduleCompanionSync then
+            self:scheduleCompanionSync()
+        end
+    end)
+    if self.applyPendingChapterRichFields then
+        UIManager:scheduleIn(0, function()
+            if self.destroyed then return end
+            pcall(function() self:applyPendingChapterRichFields() end)
+        end)
     end
+    if self.schedulePrefetchHorizon then
+        self:schedulePrefetchHorizon(12)
+    end
+    -- Birth and place enrichment waits until the reader is idle. Doing it on
+    -- every page turn reloaded the series caches and blocked the next page.
+    UIManager:scheduleIn(20, function()
+        if self.destroyed or not self.ui or not self.ui.document then return end
+        if self.scheduleReadingEnrichment then
+            self:scheduleReadingEnrichment()
+        end
+    end)
+    -- What opening a book leaves behind, once everything has settled
+    UIManager:scheduleIn(75, function()
+        if not self.destroyed then require(plugin_path .. "xray_memory").sweepSlowly() end
+    end)
 
     local settings = self.ai_helper and self.ai_helper.settings or {}
 
@@ -715,9 +886,10 @@ function XRayPlugin:onReaderReady()
     end
 
     -- Run offline scans independently of modal prompt cards
-    -- Defer entity scan briefly so ReaderUI startup settles first
+    -- Underlines already loaded from cache. A signature mismatch can rescan the
+    -- whole book, so that scan waits until the reader has settled.
     if self.scanBookForEntities and settings.entity_footnotes_enabled == true then
-        UIManager:scheduleIn(3, function()
+        UIManager:scheduleIn(16, function()
             if self.destroyed or not self.ui or not self.ui.document then return end
             self:scanBookForEntities()
         end)
@@ -868,7 +1040,8 @@ end
 
 function XRayPlugin:getCatchUpTargetLimit()
     if not self.ui or not self.ui.document then return 0, false end
-    local current_page = self.ui:getCurrentPage() or 1
+    local current_page = (self.getReadingProgressPage and self:getReadingProgressPage())
+        or self.ui:getCurrentPage() or 1
     local total_pages = self.ui.document:getPageCount() or current_page
     if total_pages == 0 then total_pages = current_page end
 
@@ -991,7 +1164,7 @@ function XRayPlugin:scheduleBackgroundCatchUp(delay)
         local target_limit, is_full_book = self:getCatchUpTargetLimit()
         local last_fetch_page = self.book_data and self.book_data.last_fetch_page
         if self:isAnthologyMode() then
-            local curr_page = self.ui:getCurrentPage()
+            local curr_page = (self.getReadingProgressPage and self:getReadingProgressPage()) or self.ui:getCurrentPage()
             local curr_story = self:getCurrentStory(curr_page)
             if curr_story then
                 local st_state = self.book_data and self.book_data.story_fetch_state and self.book_data.story_fetch_state[curr_story.story_id]
@@ -1069,7 +1242,7 @@ function XRayPlugin:scheduleBackgroundCatchUp(delay)
                         local curr_limit = self:getCatchUpTargetLimit()
                         local lfp = self.book_data and self.book_data.last_fetch_page or target_page
                         if self:isAnthologyMode() then
-                            local curr_page = self.ui:getCurrentPage()
+                            local curr_page = (self.getReadingProgressPage and self:getReadingProgressPage()) or self.ui:getCurrentPage()
                             local curr_story = self:getCurrentStory(curr_page)
                             if curr_story then
                                 local st_state = self.book_data and self.book_data.story_fetch_state and self.book_data.story_fetch_state[curr_story.story_id]
@@ -1084,6 +1257,9 @@ function XRayPlugin:scheduleBackgroundCatchUp(delay)
                         else
                             self:log("XRayPlugin: Catch-up fully completed up to page " .. tostring(lfp))
                             self:clearPendingBackgroundFetch()
+                            if self.schedulePrefetchHorizon then
+                                self:schedulePrefetchHorizon(2)
+                            end
                         end
                     elseif err_code == "ALREADY_COVERED" then
                         self:log("XRayPlugin: Catch-up batch already covered at page " .. tostring(target_page) .. ". Clearing pending catch-up.")
@@ -1111,19 +1287,125 @@ function XRayPlugin:scheduleBackgroundCatchUp(delay)
     UIManager:scheduleIn(delay or 3, callback)
 end
 
+function XRayPlugin:chapterHasCompanionNarrative(chapter_idx)
+    chapter_idx = tonumber(chapter_idx)
+    if not chapter_idx then return false end
+    local RichFields = require(plugin_path .. "xray_rich_fields")
+    local narratives = self.book_data and self.book_data.chapter_narratives
+    if type(narratives) ~= "table" or not RichFields.narrativeIsCompanionReady then return false end
+    for _, narrative in pairs(narratives) do
+        if type(narrative) == "table" and tonumber(narrative.chapter_index) == chapter_idx
+            and RichFields.narrativeIsCompanionReady(narrative) then
+            return true
+        end
+    end
+    return false
+end
+
+function XRayPlugin:chapterNeedsCompanionPass(chapter_idx)
+    chapter_idx = tonumber(chapter_idx)
+    if not chapter_idx then return false end
+    -- Never re-query past chapters; companion passes are future-chapter only.
+    local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
+    local cur_chap = tonumber(ctx and ctx.chapter_index)
+    if cur_chap and chapter_idx < cur_chap then
+        self:log(string.format("[XRayTRACE] chapterNeedsCompanionPass(idx=%s) past_chapter(cur=%s) -> needs_pass=false", tostring(chapter_idx), tostring(cur_chap)))
+        return false
+    end
+    local repair_attempted = self._companion_repair_attempted
+        and (self._companion_repair_attempted[chapter_idx] or self._companion_repair_attempted[tostring(chapter_idx)])
+    if repair_attempted then
+        self:log(string.format("[XRayTRACE] chapterNeedsCompanionPass(idx=%s) repair_attempted=TRUE -> needs_pass=false", tostring(chapter_idx)))
+        return false
+    end
+    local has_rels = self:chapterHasStoredRelations(chapter_idx)
+    if not has_rels then
+        self:log(string.format("[XRayTRACE] chapterNeedsCompanionPass(idx=%s) repair_attempted=FALSE hasStoredRelations=FALSE -> needs_pass=TRUE", tostring(chapter_idx)))
+        return true
+    end
+    local has_narr = self.chapterHasCompanionNarrative and self:chapterHasCompanionNarrative(chapter_idx)
+    if self.chapterHasCompanionNarrative and not has_narr then
+        self:log(string.format("[XRayTRACE] chapterNeedsCompanionPass(idx=%s) repair_attempted=FALSE hasStoredRelations=TRUE hasCompanionNarrative=FALSE -> needs_pass=TRUE", tostring(chapter_idx)))
+        return true
+    end
+    self:log(string.format("[XRayTRACE] chapterNeedsCompanionPass(idx=%s) repair_attempted=FALSE hasStoredRelations=TRUE hasCompanionNarrative=TRUE -> needs_pass=false", tostring(chapter_idx)))
+    return false
+end
+
+function XRayPlugin:chapterHasStoredRelations(chapter_idx)
+    chapter_idx = tonumber(chapter_idx)
+    if not chapter_idx then return false end
+    local rels = (self.book_data and self.book_data.chapter_relations) or self.chapter_relations
+    if type(rels) ~= "table" then return false end
+    local book = self.book_data and (self.book_data.series_index or self.book_data.book_index)
+    local direct = rels[tostring(book or 0) .. ":" .. tostring(chapter_idx)] or rels[tostring(chapter_idx)]
+    -- An empty list means the chapter was analyzed and no link was found.
+    if type(direct) == "table" then return true end
+    for key, list in pairs(rels) do
+        local idx = tonumber(tostring(key):match(":(%d+)$") or key)
+        if idx == chapter_idx and type(list) == "table" then
+            return true
+        end
+    end
+    return false
+end
+
+-- Failed scans used to mark their chapter as scanned, so it was never tried again.
+-- Once per book, forget the marks of chapters that left no event in the timeline.
+function XRayPlugin:repairScanMarks(toc)
+    local data = self.book_data
+    if type(data) ~= "table" or data.scan_marks_checked or type(self.chapters_fetched) ~= "table" then return 0 end
+    if not self.narrativeChapterForTocIndex or not self.timeline then return 0 end
+    local with_event, has_events = {}, false
+    for _, ev in ipairs(self.timeline) do
+        if ev.source ~= "series_prior" and tonumber(ev.chapter_index) then
+            with_event[tonumber(ev.chapter_index)] = true
+            has_events = true
+        end
+    end
+    if not has_events then return 0 end
+    local empty_titles = {}
+    for index, ch in ipairs(toc or {}) do
+        local number = self:narrativeChapterForTocIndex(index)
+        if ch.title and number and not with_event[number]
+            and not self:isNonNarrativeChapter(ch.title)
+            and not (self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, index)) then
+            empty_titles[ch.title] = true
+        end
+    end
+    local count = 0
+    for key in pairs(self.chapters_fetched) do
+        local title = tostring(key):match("^(.*)_%-?%d+$")
+        if title and empty_titles[title] then
+            self.chapters_fetched[key] = nil
+            count = count + 1
+        end
+    end
+    data.chapters_fetched = self.chapters_fetched
+    data.scan_marks_checked = true
+    self:log("XRayPlugin: " .. count .. " chapters marked as scanned without any result will be scanned again.")
+    return count
+end
+
 function XRayPlugin:checkPrefetchHorizon()
     if self.destroyed or not self.ui or not self.ui.document then return end
     if self.is_sequential_scan_active then return end
     if self.isCacheOverwriteProtected and self:isCacheOverwriteProtected() then return end
-    local horizon = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.prefetch_horizon_chapters or 0
+    if self.resumeKeptScan and self:resumeKeptScan() then return end
+    local horizon = self.ai_helper and self.ai_helper.settings and tonumber(self.ai_helper.settings.prefetch_horizon_chapters)
+    if horizon == nil then horizon = 1 end
     if horizon <= 0 then return end
     if not self.ai_helper or not self.ai_helper.hasApiKey or not self.ai_helper:hasApiKey() then return end
     if not utils:isSilentNetworkAvailable() then return end
 
-    local cur_page = self.getCurrentDocPage and self:getCurrentDocPage() or (self.ui.getCurrentPage and self.ui:getCurrentPage()) or 1
+    local cur_page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage())
+        or (self.ui.getCurrentPage and self.ui:getCurrentPage()) or 1
 
     local toc = self:_getFlatToc()
     if not toc or #toc == 0 then return end
+
+    pcall(function() self:repairScanMarks(toc) end)
 
     local ChapterAnalyzer = require(plugin_path .. "xray_chapteranalyzer")
     local total_pages = self.ui and self.ui.document and self.ui.document.getPageCount and self.ui.document:getPageCount() or 0
@@ -1142,39 +1424,136 @@ function XRayPlugin:checkPrefetchHorizon()
     local cur_story = is_anthology and self.getCurrentStory and self:getCurrentStory(cur_page)
 
     local target_chapters = {}
-    local end_idx = math.min(#expanded_toc, cur_chap_idx + horizon)
-    for i = cur_chap_idx + 1, end_idx do
-        local ch = expanded_toc[i]
-        if ch and not (self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or "")) then
-            -- In anthology mode, do not prefetch across stories into unrelated narratives
-            if is_anthology and cur_story then
-                if ch.page and cur_story.end_page and ch.page > cur_story.end_page then
+    -- queue_chapter(ch, index, repair_only): repair_only=true means only queue
+    -- if already fetched (companion repair); false = auto-scan new chapters too.
+    local function queue_chapter(ch, index, repair_only)
+        if not ch then return false end
+        if self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or "") then
+            return false
+        end
+        if self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, index) then
+            return false
+        end
+        if is_anthology and cur_story then
+            if ch.page and cur_story.end_page and ch.page > cur_story.end_page then
+                return false
+            end
+            if ch.page and cur_story.start_page and ch.page < cur_story.start_page then
+                return false
+            end
+            ch.story_id = ch.story_id or cur_story.story_id
+            ch.story_title = ch.story_title or cur_story.story_title
+        end
+        ch.toc_index = ch.toc_index or index
+        local unique_id = (ch.title or ("Chapter " .. tostring(index))) .. "_" .. tostring(ch.page)
+        if self._chapter_scan_failed and self._chapter_scan_failed[unique_id] then return false end
+        self.chapters_fetched = self.chapters_fetched or {}
+        local already = self.chapters_fetched[unique_id] or (self.isChapterScanned and self:isChapterScanned(ch, index)) or nil
+        if not already and self.timeline then
+            for _, ev in ipairs(self.timeline) do
+                local want = ch.toc_index or index
+                if self.narrativeChapterForTocIndex then
+                    local narrative = self:narrativeChapterForTocIndex(want)
+                    if narrative ~= nil then want = narrative end
+                end
+                if ev.chapter_index and tonumber(ev.chapter_index) == want then
+                    already = true
                     break
                 end
-                ch.story_id = ch.story_id or cur_story.story_id
-                ch.story_title = ch.story_title or cur_story.story_title
             end
-            ch.toc_index = ch.toc_index or i
-            local unique_id = (ch.title or ("Chapter " .. tostring(i))) .. "_" .. tostring(ch.page)
-            self.chapters_fetched = self.chapters_fetched or {}
-            if not self.chapters_fetched[unique_id] then
-                table.insert(target_chapters, ch)
+        end
+        self:log(string.format("[XRayTRACE] horizon queue_chapter idx=%s title='%s' page=%s repair_only=%s already=%s", tostring(index), tostring(ch.title), tostring(ch.page), tostring(repair_only), tostring(already)))
+        if repair_only and not already then return false end
+        local needs_pass
+        if not already then
+            needs_pass = true
+        else
+            -- Already-fetched chapters must NOT be AI re-scanned just because
+            -- relations aren't in chapter_relations (they may live in the graph
+            -- instead, or genuinely have none). A chapter already processed by
+            -- the companion should never be force-rescanned via AI.
+            needs_pass = false
+        end
+        if not needs_pass then
+            self:log(string.format("[XRayTRACE] horizon queue_chapter idx=%s title='%s' -> SKIP (needs_pass=false)", tostring(index), tostring(ch.title)))
+            return false
+        end
+        if already then
+            ch.force_rescan = true
+            self:log(string.format("[XRayTRACE] horizon queue_chapter idx=%s title='%s' already fetched -> FORCE_RESCAN (companion repair) queued", tostring(index), tostring(ch.title)))
+        end
+        table.insert(target_chapters, ch)
+        return true
+    end
+
+    -- Current chapter: only queue if already fetched (companion repair), never auto-scan.
+    queue_chapter(expanded_toc[cur_chap_idx], cur_chap_idx, true)  -- repair_only=true
+
+    -- Part titles and front matter hold no text to scan: they do not use up the horizon.
+    local ahead = 0
+    for i = cur_chap_idx + 1, #expanded_toc do
+        if ahead >= horizon then break end
+        local ch = expanded_toc[i]
+        if not (self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or ""))
+            and not (self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, i)) then
+            ahead = ahead + 1
+        end
+        -- In anthology mode, do not prefetch across stories into unrelated narratives
+        if is_anthology and cur_story and ch and ch.page and cur_story.end_page and ch.page > cur_story.end_page then
+            break
+        end
+        queue_chapter(ch, i, false)
+    end
+
+    -- One previously-scanned chapter per pass for companion repair (catch up on
+    -- incomplete frieze/places/relations). Later unread chapters are not repaired here.
+    if #target_chapters < 3 then
+        for i = 1, cur_chap_idx - 1 do
+            if queue_chapter(expanded_toc[i], i, true) then
+                break
             end
         end
     end
 
     local cur_chap_name = expanded_toc[cur_chap_idx] and (expanded_toc[cur_chap_idx].parent_title or expanded_toc[cur_chap_idx].title) or "Unknown"
+    local cur_chap_number = cur_chap_idx
+    if self.narrativeChapterForTocIndex then
+        local narrative = self:narrativeChapterForTocIndex(cur_chap_idx)
+        if narrative ~= nil then cur_chap_number = narrative end
+    end
     self:log(string.format("XRayPlugin: Horizon check - Current page: %d (Chap %d: '%s'), Horizon: +%d chapters, Queued: %d upcoming chapters.",
-        cur_page, cur_chap_idx, tostring(cur_chap_name), horizon, #target_chapters))
+        cur_page, cur_chap_number, tostring(cur_chap_name), horizon, #target_chapters))
 
     if #target_chapters > 0 then
         self:queueSequentialChapterScan(target_chapters, false)
     end
 end
 
+-- Keep chapter-text extraction and the AI handoff off the page-turn path.
+function XRayPlugin:schedulePrefetchHorizon(delay)
+    if self.destroyed then return end
+    if self._prefetch_horizon_cb and UIManager.unschedule then
+        UIManager:unschedule(self._prefetch_horizon_cb)
+    end
+    local cb
+    cb = function()
+        if self._prefetch_horizon_cb ~= cb then return end
+        self._prefetch_horizon_cb = nil
+        if self.destroyed or not self.ui or not self.ui.document then return end
+        if self.bg_fetch_active or self.bg_fetch_pending or self.is_sequential_scan_active then
+            self:schedulePrefetchHorizon(2)
+            return
+        end
+        if self.checkPrefetchHorizon then self:checkPrefetchHorizon() end
+    end
+    self._prefetch_horizon_cb = cb
+    UIManager:scheduleIn(delay or 2, cb)
+end
+
 function XRayPlugin:onNetworkConnected()
     local document = self.ui and self.ui.document
     if not document then return end
+    if self.schedulePrefetchHorizon and self._reader_ready then self:schedulePrefetchHorizon(6) end -- a scan may be waiting
     self:log("XRayPlugin: onNetworkConnected fired. Scheduling series context check in 2 seconds.")
     UIManager:scheduleIn(2, function()
         if self.destroyed or not self.ui or self.ui.document ~= document then return end
@@ -1193,12 +1572,17 @@ function XRayPlugin:onNetworkConnected()
         self:scheduleBackgroundCatchUp(3)
     end
 
-    if self.checkPrefetchHorizon then
-        self:checkPrefetchHorizon()
+    if self.schedulePrefetchHorizon then
+        self:schedulePrefetchHorizon(3)
     end
 end
 
 function XRayPlugin:onResume()
+    if self.wakeScan then self:wakeScan() end
+    if self.schedulePrefetchHorizon and self._reader_ready then self:schedulePrefetchHorizon(8) end
+    if self.startCompanionPolling and self:companionAutoPullEnabled() and not self._companion_pull_polling then
+        pcall(function() self:startCompanionPolling() end)
+    end
     if self.onTimelineResume then
         pcall(function() self:onTimelineResume() end)
     end
@@ -1224,10 +1608,18 @@ end
 
 function XRayPlugin:onDocumentRerendered()
     if self.destroyed then return end
+    self._cached_toc = nil
+    if self.acknowledgePageLayout then pcall(function() self:acknowledgePageLayout() end) end
+    self._entity_underline_page_stash = nil
     self._box_cache_sig = nil
     self._entity_box_cache_sig = nil
     self.last_pageno = self.getCurrentPage and self:getCurrentPage() or self.last_pageno
-    if self._rebuildEntityPageBuckets then
+    -- Underlines are drawn for the visible chapter. Mark stored page numbers
+    -- stale and let the next paint refresh only that chapter.
+    if self.entity_xp_matches and #self.entity_xp_matches > 0 then
+        self._entity_pages_stale = true
+        self._entity_chapters_refreshed = nil
+    elseif self._rebuildEntityPageBuckets then
         self:_rebuildEntityPageBuckets()
     end
     if self.unit_xp_matches and self._rebuildUnitPageBuckets then
@@ -1246,8 +1638,34 @@ function XRayPlugin:onDocumentPartiallyRerendered()
 end
 
 function XRayPlugin:onPageUpdate(pageno)
+    if self._device_asleep and self.wakeScan then self:wakeScan() end -- somebody is reading
     if self.destroyed or not self.ui or not self.ui.document then return end
+    if self.startCompanionPolling and self:companionAutoPullEnabled() and not self._companion_pull_polling then
+        pcall(function() self:startCompanionPolling() end)
+    end
     self.last_pageno = pageno
+    if self.syncReadingProgress then
+        pcall(function() self:syncReadingProgress(pageno) end)
+    end
+    if self.considerReadingQuestion and self._reader_ready then pcall(function() self:considerReadingQuestion() end) end
+    local progress_page = (self.getReadingProgressPage and self:getReadingProgressPage()) or pageno
+    -- Scans and chapter catch-up follow the reading page, not a temporary note jump.
+    pageno = progress_page
+    if self.applyPendingChapterRichFields then
+        UIManager:scheduleIn(0, function()
+            if self.destroyed then return end
+            pcall(function() self:applyPendingChapterRichFields() end)
+        end)
+    end
+    if self.schedulePrefetchHorizon then
+        self:schedulePrefetchHorizon(2)
+    end
+    if self.refreshCompanionRelationsOnChapterChange then
+        pcall(function() self:refreshCompanionRelationsOnChapterChange(progress_page) end)
+    end
+    if self.scheduleCompanionSync then
+        self:scheduleCompanionSync()
+    end
 
     if self.pending_return_banner then
         local p = self.pending_return_banner
@@ -1267,6 +1685,9 @@ function XRayPlugin:onPageUpdate(pageno)
     end
     if not self.auto_fetch_enabled then
         self:clearPendingBackgroundFetch()
+        if self.schedulePrefetchHorizon then
+            self:schedulePrefetchHorizon(2)
+        end
         return
     end
     
@@ -1395,6 +1816,12 @@ function XRayPlugin:onPageUpdate(pageno)
     end
 
     local unique_id = chapter_title .. "_" .. tostring(chapter_page)
+    local function log_auto_once(decision)
+        if self._last_auto_chap_log_key ~= unique_id then
+            self._last_auto_chap_log_key = unique_id
+            self:log(string.format("[XRayTRACE] autoFetch ch='%s' page=%s uid=%s -> %s", tostring(chapter_title), tostring(chapter_page), tostring(unique_id), decision))
+        end
+    end
 
     -- Skip non-narrative chapters (Frontmatter/Backmatter)
     if self:isNonNarrativeChapter(chapter_title) then 
@@ -1403,6 +1830,17 @@ function XRayPlugin:onPageUpdate(pageno)
             self.chapters_fetched[unique_id] = true
         end
         return 
+    end
+
+    -- The title page of a part holds no story. Asking for it made the AI read the chapters before
+    -- it once more.
+    if self.isTocChapterContainer then
+        for i, entry in ipairs(toc) do
+            if entry.title == chapter_title and entry.page == chapter_page and self:isTocChapterContainer(entry, toc, i) then
+                log_auto_once("title page of a part -> skip")
+                return
+            end
+        end
     end
 
     -- Check if it's already populated in the timeline data
@@ -1420,6 +1858,7 @@ function XRayPlugin:onPageUpdate(pageno)
     end
 
     if is_populated then
+        log_auto_once("is_populated=TRUE (timeline same chapter+page) -> skip+mark, schedule horizon")
         if not self.chapters_fetched[unique_id] then
             self:log("XRayPlugin: Chapter already populated in data: " .. tostring(chapter_title) .. " (page " .. tostring(chapter_page) .. ")")
         end
@@ -1431,8 +1870,32 @@ function XRayPlugin:onPageUpdate(pageno)
                 self:scheduleBackgroundCatchUp(5)
             end
         end
-        if self.checkPrefetchHorizon then
-            self:checkPrefetchHorizon()
+        if self.schedulePrefetchHorizon then
+            self:schedulePrefetchHorizon(2)
+        end
+        return
+    end
+
+    -- Chapters may be cached under a different page key (layout/page shifts).
+    -- Match by normalized title so an already-extracted chapter is not
+    -- re-extracted automatically.
+    local function extracted_title(key)
+        local pos = key:match("_()%-?%d-$")
+        if pos then return key:sub(1, pos - 2) end
+        return key
+    end
+    local already_extracted = false
+    for key in pairs(self.chapters_fetched or {}) do
+        if self:normalizeChapterName(extracted_title(key)) == norm_title then
+            already_extracted = true
+            break
+        end
+    end
+    if already_extracted then
+        log_auto_once("chapter extracted under another page key -> skip (already extracted)")
+        self.chapters_fetched[unique_id] = true
+        if self.schedulePrefetchHorizon then
+            self:schedulePrefetchHorizon(2)
         end
         return
     end
@@ -1440,6 +1903,7 @@ function XRayPlugin:onPageUpdate(pageno)
     -- It is NOT populated. Limit retries to prevent API spamming.
     self.fetch_attempts = self.fetch_attempts or {}
     if (self.fetch_attempts[unique_id] or 0) >= 3 then
+        log_auto_once("fetch_attempts>=3 -> skip (max attempts)")
         self:log("XRayPlugin: Max fetch attempts reached for: " .. tostring(unique_id))
         self.chapters_fetched[unique_id] = true
         return
@@ -1447,21 +1911,26 @@ function XRayPlugin:onPageUpdate(pageno)
 
     -- Already fetched this chapter this session?
     if self.chapters_fetched[unique_id] then 
-        if self.checkPrefetchHorizon then
-            self:checkPrefetchHorizon()
+        log_auto_once("chapters_fetched[uid]=TRUE -> skip (already fetched this session), schedule horizon")
+        if self.schedulePrefetchHorizon then
+            self:schedulePrefetchHorizon(2)
         end
         return 
     end
 
     -- Same chapter as before (no change)?
-    if unique_id == self.last_auto_chapter then return end
+    if unique_id == self.last_auto_chapter then
+        log_auto_once("unique_id==last_auto_chapter -> skip (same chapter, no change)")
+        return end
     self.last_auto_chapter = unique_id
 
     -- Debounce: ignore if a fetch is already scheduled
     if self.bg_fetch_pending or self.bg_fetch_active or self.is_sequential_scan_active then 
+        log_auto_once("fetch pending/active/sequential -> skip (debounce)")
         return 
     end
     self.bg_fetch_pending = true
+    log_auto_once("SCHEDULING background fetch (2s debounce) -> will fetch this chapter")
 
     -- Wait 2s for the reader to settle on the new chapter before fetching
     self:clearChapterFetchTimer()
@@ -1517,7 +1986,7 @@ function XRayPlugin:triggerBackgroundMergeFetch(chapter_title)
 
         local last_fetch_page = self.book_data and self.book_data.last_fetch_page
         if self:isAnthologyMode() then
-            local curr_page = self.ui:getCurrentPage()
+            local curr_page = (self.getReadingProgressPage and self:getReadingProgressPage()) or self.ui:getCurrentPage()
             local curr_story = self:getCurrentStory(curr_page)
             if curr_story then
                 local st_state = self.book_data and self.book_data.story_fetch_state and self.book_data.story_fetch_state[curr_story.story_id]
@@ -1580,7 +2049,7 @@ function XRayPlugin:triggerBackgroundMergeFetch(chapter_title)
                         local curr_limit = self:getCatchUpTargetLimit()
                         local lfp = self.book_data and self.book_data.last_fetch_page or target_page
                         if self:isAnthologyMode() then
-                            local curr_page = self.ui:getCurrentPage()
+                            local curr_page = (self.getReadingProgressPage and self:getReadingProgressPage()) or self.ui:getCurrentPage()
                             local curr_story = self:getCurrentStory(curr_page)
                             if curr_story then
                                 local st_state = self.book_data and self.book_data.story_fetch_state and self.book_data.story_fetch_state[curr_story.story_id]
@@ -1595,6 +2064,9 @@ function XRayPlugin:triggerBackgroundMergeFetch(chapter_title)
                         else
                             self:log("XRayPlugin: Catch-up fully completed up to page " .. tostring(lfp))
                             self:clearPendingBackgroundFetch()
+                            if self.schedulePrefetchHorizon then
+                                self:schedulePrefetchHorizon(2)
+                            end
                         end
                     elseif err_code == "ALREADY_COVERED" then
                         self:log("XRayPlugin: Auto-merge batch already covered at page " .. tostring(target_page) .. ". Clearing pending catch-up.")
@@ -1753,13 +2225,29 @@ function XRayPlugin:autoLoadCache()
         self:log("XRayPlugin: Cache loaded successfully")
         -- Stage 1: Fast data restore (immediate)
         self.book_data = cached_data
-        self.characters = cached_data.characters or {}
+        if self.migrateChapterNumbering then
+            pcall(function() self:migrateChapterNumbering() end)
+        end
+        self.characters = self.book_data.characters or cached_data.characters or {}
         self.locations = cached_data.locations or {}
         self.timeline = cached_data.timeline or {}
         self.historical_figures = cached_data.historical_figures or {}
         self.terms = cached_data.terms or {}
+        -- Underline cache is checked right after this load. Dedup now so the
+        -- saved signature matches the lists that post-load cleanup will keep.
+        if self.deduplicateByName then
+            self.characters = self:deduplicateByName(self.characters, "name")
+            self.historical_figures = self:deduplicateByName(self.historical_figures, "name")
+            self.locations = self:deduplicateByName(self.locations, "name")
+            self.terms = self:deduplicateByName(self.terms, "name")
+        end
+        if self.stripHomonymAliasesFromCharacters then
+            pcall(function() self:stripHomonymAliasesFromCharacters() end)
+        end
         self.images = cached_data.images or {}
         self.chapters_fetched = cached_data.chapters_fetched or {}
+        self.chapters_enriched = cached_data.chapters_enriched or {}
+        self._companion_repair_attempted = cached_data.companion_repair_attempted or {}
         if cached_data.timeline then
             for _, ev in ipairs(cached_data.timeline) do
                 if ev.chapter and ev.page then
@@ -1804,47 +2292,52 @@ function XRayPlugin:autoLoadCache()
             or (props.series and props.series ~= "")
             or (props.Series and props.Series ~= "")
         if self.series_manager and has_series_hint then
-            pcall(function()
-                local function sanitizeMetadata(val)
-                    if type(val) == "string" then return val
-                    elseif type(val) == "table" then return table.concat(val, ", ")
-                    else return "Unknown" end
-                end
-                local title = sanitizeMetadata(props.title or cached_data.title or cached_data.book_title)
-                local author = sanitizeMetadata(props.authors or cached_data.author or cached_data.book_author)
-                local series_info = self.series_manager:getSeriesInfo(cached_data, props, title, author)
-                if series_info and series_info.slug and series_info.index and series_info.has_explicit_index ~= false then
-                    local s_path = self.series_manager:getSeriesCachePath(series_info.slug)
-                    local needs_sync = false
-                    if s_path then
-                        local lfs = require("libs/libkoreader-lfs")
-                        local s_attr = lfs and lfs.attributes(s_path)
-                        if not s_attr then
-                            needs_sync = true
-                        else
-                            local book_cached_at = tonumber(cached_data.cached_at) or 0
-                            if s_attr.modification < book_cached_at then
+            -- Reading the series file parses several megabytes. Do it after the
+            -- reader can turn pages, not while the book is opening.
+            UIManager:scheduleIn(8, function()
+                if self.destroyed or not self.ui or not self.ui.document then return end
+                pcall(function()
+                    local function sanitizeMetadata(val)
+                        if type(val) == "string" then return val
+                        elseif type(val) == "table" then return table.concat(val, ", ")
+                        else return "Unknown" end
+                    end
+                    local title = sanitizeMetadata(props.title or cached_data.title or cached_data.book_title)
+                    local author = sanitizeMetadata(props.authors or cached_data.author or cached_data.book_author)
+                    local series_info = self.series_manager:getSeriesInfo(cached_data, props, title, author)
+                    if series_info and series_info.slug and series_info.index and series_info.has_explicit_index ~= false then
+                        local s_path = self.series_manager:getSeriesCachePath(series_info.slug)
+                        local needs_sync = false
+                        if s_path then
+                            local lfs = require("libs/libkoreader-lfs")
+                            local s_attr = lfs and lfs.attributes(s_path)
+                            if not s_attr then
                                 needs_sync = true
+                            else
+                                local book_cached_at = tonumber(cached_data.cached_at) or 0
+                                if s_attr.modification < book_cached_at then
+                                    needs_sync = true
+                                end
                             end
                         end
-                    end
-                    if not needs_sync and s_path then
-                        local s_cache = self.series_manager:loadSeriesCache(series_info.slug)
-                        if s_cache then
-                            local entry = s_cache.books and s_cache.books[series_info.index]
-                            local tracked_path = s_cache.book_paths and s_cache.book_paths[series_info.index]
-                            local has_entities_fn = self.series_manager.hasBookEntities
-                            local book_has_ent = has_entities_fn and has_entities_fn(cached_data)
-                            local entry_has_ent = entry and has_entities_fn and has_entities_fn(entry)
-                            if not entry or not entry.title or tracked_path ~= book_path or (book_has_ent and not entry_has_ent) then
-                                needs_sync = true
+                        if not needs_sync and s_path then
+                            local s_cache = self.series_manager:loadSeriesCache(series_info.slug)
+                            if s_cache then
+                                local entry = s_cache.books and s_cache.books[series_info.index]
+                                local tracked_path = s_cache.book_paths and s_cache.book_paths[series_info.index]
+                                local has_entities_fn = self.series_manager.hasBookEntities
+                                local book_has_ent = has_entities_fn and has_entities_fn(cached_data)
+                                local entry_has_ent = entry and has_entities_fn and has_entities_fn(entry)
+                                if not entry or not entry.title or tracked_path ~= book_path or (book_has_ent and not entry_has_ent) then
+                                    needs_sync = true
+                                end
                             end
                         end
+                        if needs_sync and self.markSeriesSyncDirty then
+                            self:markSeriesSyncDirty(series_info.slug, series_info.index, title, author, book_path, true)
+                        end
                     end
-                    if needs_sync and self.markSeriesSyncDirty then
-                        self:markSeriesSyncDirty(series_info.slug, series_info.index, title, author, book_path, true)
-                    end
-                end
+                end)
             end)
         end
 
@@ -1870,6 +2363,9 @@ function XRayPlugin:autoLoadCache()
                     end)
                 end
                 self:log("XRayPlugin: Stage 3 - Repairing pages and deduplicating")
+                if self.migrateChapterNumbering then
+                    pcall(function() self:migrateChapterNumbering() end)
+                end
                 local utils = require(plugin_path .. "xray_utils")
                 local toc = utils:flattenTOC(self.ui.document:getToc())
                 self:assignTimelinePages(self.timeline, toc, false)
@@ -1886,12 +2382,36 @@ function XRayPlugin:autoLoadCache()
                 self.historical_figures = self:deduplicateByName(self.historical_figures, "name")
                 self.locations = self:deduplicateByName(self.locations, "name")
                 self.terms = self:deduplicateByName(self.terms, "name")
+                local saved = self.book_data or {}
+                local lists_changed = #(saved.characters or {}) ~= #(self.characters or {})
+                    or #(saved.historical_figures or {}) ~= #(self.historical_figures or {})
+                    or #(saved.locations or {}) ~= #(self.locations or {})
+                    or #(saved.terms or {}) ~= #(self.terms or {})
 
                 if self:isAnthologyMode() and self.retagEntitiesByStory then
                     self:retagEntitiesByStory()
                 end
 
+                -- The next open must see the same lists the underline cache was
+                -- checked against. Saving only when dedup removed entries avoids
+                -- rewriting the book cache on every launch.
+                if lists_changed and self.book_data and self.cache_manager and self.ui and self.ui.document then
+                    self.book_data.characters = self.characters
+                    self.book_data.historical_figures = self.historical_figures
+                    self.book_data.locations = self.locations
+                    self.book_data.terms = self.terms
+                    self.cache_manager:asyncSaveCache(self.ui.document.file, self.book_data)
+                    self:log("XRayPlugin: Saved post-load duplicate cleanup")
+                end
+
                 self:log("XRayPlugin: Chunked post-load complete")
+                -- Terms of earlier scans have no category. Once the book has settled, and only once
+                if self.auto_fetch_enabled then
+                    UIManager:scheduleIn(60, function()
+                        if self.destroyed or not self.ui or not self.ui.document or self:isPaused() then return end
+                        require(plugin_path .. "xray_term_category").sortInBackground(self)
+                    end)
+                end
             end)
             UIManager:scheduleIn(0.2, function()
                 if self.destroyed then return end
@@ -1913,5 +2433,7 @@ function XRayPlugin:autoLoadCache()
 end
 
 -- Extracted functions are now loaded via mixins (xray_data, xray_ui, xray_fetch, xray_mentions, xray_anthology, xray_booktype, xray_style_cards, xray_menu_builder)
+
+if XRayPlugin.guardAutomaticWork then XRayPlugin.guardAutomaticWork(XRayPlugin) end
 
 return XRayPlugin

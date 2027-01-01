@@ -36,47 +36,6 @@ local function _isCJKFontFamily(family)
 end
 
 local _asset_path_cache = {}
-local function getAssetPath(filename)
-    if _asset_path_cache[filename] then
-        return _asset_path_cache[filename]
-    end
-    local info = debug.getinfo(1, "S")
-    local file_dir = (info and info.source and info.source:match("^@?(.*[/\\])")) or ""
-    local candidates = {
-        file_dir .. "assets/" .. filename,
-        file_dir .. "../assets/" .. filename,
-        "plugins/xray.koplugin/assets/" .. filename,
-        "./plugins/xray.koplugin/assets/" .. filename,
-    }
-    for _, path in ipairs(candidates) do
-        local f = io.open(path, "r")
-        if f then
-            f:close()
-            _asset_path_cache[filename] = path
-            return path
-        end
-    end
-    local fallback = "plugins/xray.koplugin/assets/" .. filename
-    _asset_path_cache[filename] = fallback
-    return fallback
-end
-
-local function makeMenuIcon(icon_file, icon_sz, container_w)
-    local sz = icon_sz or (Screen.scaleBySize and Screen:scaleBySize(18) or 18)
-    local w = container_w or (Screen.scaleBySize and Screen:scaleBySize(28) or 28)
-    return CenterContainer:new{
-        dimen = Geom:new{ w = w, h = Screen.scaleBySize and Screen:scaleBySize(36) or 36 },
-        ImageWidget:new{
-            file = getAssetPath(icon_file),
-            width = sz,
-            height = sz,
-            scale_factor = 0,
-            is_icon = true,
-            alpha = true,
-        }
-    }
-end
-
 local M = {}
 
 function M:clearLogs()

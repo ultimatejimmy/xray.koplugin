@@ -13,9 +13,11 @@ local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 
 local M = {}
 
+local xray_utils = require(plugin_path .. "xray_utils")
+
 local function norm(s)
     if type(s) ~= "string" then return "" end
-    return (s:lower():gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
+    return xray_utils.nameKey(s)
 end
 
 local function indexOf(list, value)
@@ -52,7 +54,7 @@ function M:getDisplayNameIndex(entity, current_page)
     local history = entity.name_history
     if not history then return nil end
     if isFullBook(self) then return #history end
-    local page = tonumber(current_page) or tonumber(self:getCurrentDocPage())
+    local page = tonumber(current_page) or tonumber(self.getSpoilerPage and self:getSpoilerPage() or self:getCurrentDocPage())
     local chapter = self:getCurrentChapterIndex(page)
     local best = 1
     for i, entry in ipairs(history) do
@@ -74,7 +76,7 @@ function M:getMentionNames(entity, current_page)
     local names = {}
     addName(names, shown)
     local full_book = isFullBook(self)
-    local page = tonumber(current_page) or tonumber(self:getCurrentDocPage())
+    local page = tonumber(current_page) or tonumber(self.getSpoilerPage and self:getSpoilerPage() or self:getCurrentDocPage())
     local chapter = self:getCurrentChapterIndex(page)
     for _, alias in ipairs(entity.aliases or {}) do
         local gate = entity.alias_visible_from and entity.alias_visible_from[norm(alias)]
@@ -260,6 +262,9 @@ function M:renameEntity(entity, new_name, scope)
     if self.migrateStoryPresence and old_latest ~= item.name then
         self:migrateStoryPresence(old_latest, item.name)
     end
+    if category == "characters" and self.pinReaderEdit then
+        pcall(self.pinReaderEdit, self, item, "name", self:getDisplayName(item))
+    end
     self:afterEntriesChanged(category)
     return true
 end
@@ -281,6 +286,7 @@ function M:addEntityAlias(entity, alias, scope)
     end
     addName(saved.added, alias)
     tidy(item)
+    if category == "characters" and self.pinReaderEdit then pcall(self.pinReaderEdit, self, item, "aliases", item.aliases) end
     self:afterEntriesChanged(category)
     return true
 end
@@ -306,6 +312,7 @@ function M:removeEntityAlias(entity, alias, scope)
         if item.name_history then item.name_history[1].from = nil end
     end
     tidy(item)
+    if category == "characters" and self.pinReaderEdit then pcall(self.pinReaderEdit, self, item, "aliases", item.aliases) end
     self:afterEntriesChanged(category)
     -- Details may have been mixed up with whoever the alias belongs to
     if self.onEntryContentEdited then self:onEntryContentEdited(item, category) end
@@ -432,7 +439,7 @@ end
 
 function M:getNameRows(entity, on_done)
     local aliases = table.concat(self:getUnlockedAliases(entity), ", ")
-    if aliases == "" then aliases = self.loc:t("edit_not_set") or "Not set" end
+    if aliases == "" then aliases = "—" end
     return {
         {
             label = self.loc:t("edit_field_name") or "Name",

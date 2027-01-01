@@ -227,7 +227,8 @@ function M:_computeGatePages(targets)
 
     local term_to_targets, all_terms, seen = {}, {}, {}
     for i, target in ipairs(targets) do
-        for _, t in ipairs(target.terms) do
+        for _, raw_term in ipairs(target.terms) do
+            local t = utils.foldApostrophes(raw_term)
             local low = t:lower()
             term_to_targets[low] = term_to_targets[low] or {}
             table.insert(term_to_targets[low], i)
@@ -247,7 +248,7 @@ function M:_computeGatePages(targets)
         end
     end
     for _, t in ipairs(all_terms) do
-        local esc = t:gsub("([%^%$%.%*%+%?%(%)%[%]%{%}|\\])", "\\%1"):gsub("%s+", "\\s+")
+        local esc = t:gsub("([%^%$%.%*%+%?%(%)%[%]%{%}|\\])", "\\%1"):gsub("%s+", "\\s+"):gsub("'", "(?:'|\226\128\153)")
         if cur_len + #esc + 1 > 2200 then closeChunk() end
         table.insert(cur_chunk, esc)
         cur_len = cur_len + #esc + 1
@@ -262,7 +263,7 @@ function M:_computeGatePages(targets)
         for _, h in ipairs(type(hits) == "table" and hits or {}) do
             local raw = h.matched_text or h.text
             local xp = h.start or h.start0
-            local matched = raw and xp and term_to_targets[_normalizeTerm(raw):lower()]
+            local matched = raw and xp and term_to_targets[utils.foldApostrophes(_normalizeTerm(raw)):lower()]
             if matched then
                 local ok_p, pg = pcall(doc.getPageFromXPointer, doc, xp)
                 pg = ok_p and tonumber(pg) or nil
@@ -444,7 +445,15 @@ function M:_startGateRefinementChild()
         self:log(string.format("XRayPlugin: Gate refinement finished, %d updated in %ds", changed, os.time() - started_at))
         _releaseRefineSlot(self)
         -- Pick up entities fetched while this child was running (never retries a failed search)
-        if changed > 0 then self:scheduleGateRefinement() end
+        if changed > 0 then
+            self:scheduleGateRefinement()
+            -- Entity lists changed: refresh the entity cache in the background so
+            -- the next startup does not invalidate it and run a full re-scan.
+            if self.scanBookForEntities then
+                self:log(string.format("XRayPlugin: Scheduling background entity cache refresh after %d gate update(s)", changed))
+                self:scanBookForEntities(false)
+            end
+        end
     end
 
     self._gate_refine_poll_fn = poll

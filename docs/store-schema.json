@@ -1,0 +1,278 @@
+{
+ "format": "xray-store-schema",
+ "tables": [
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "received", "sql": "INTEGER NOT NULL DEFAULT 0"},
+    {"name": "version", "sql": "INTEGER"},
+    {"name": "mine", "sql": "INTEGER NOT NULL DEFAULT 0"}
+   ],
+   "indexes": [],
+   "key": ["id"],
+   "name": "device",
+   "rows": "current"
+  },
+  {
+   "columns": [{"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"}, {"name": "title", "sql": "TEXT NOT NULL"}, {"name": "language", "sql": "TEXT"}],
+   "indexes": [],
+   "key": ["id"],
+   "name": "series",
+   "rows": "current"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "title", "sql": "TEXT NOT NULL"},
+    {"name": "author", "sql": "TEXT"},
+    {"name": "language", "sql": "TEXT"},
+    {"name": "series_id", "sql": "TEXT"},
+    {"name": "series_number", "sql": "REAL"}
+   ],
+   "indexes": [],
+   "key": ["id"],
+   "name": "book",
+   "rows": "current"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "book_id", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "title", "sql": "TEXT"}
+   ],
+   "indexes": [],
+   "key": ["id"],
+   "name": "story",
+   "rows": "current"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "story_id", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "title", "sql": "TEXT"}
+   ],
+   "indexes": [],
+   "key": ["id"],
+   "name": "chapter",
+   "rows": "current"
+  },
+  {
+   "columns": [{"name": "story_id", "sql": "TEXT PRIMARY KEY NOT NULL"}, {"name": "chapter", "sql": "INTEGER NOT NULL"}, {"name": "at", "sql": "REAL NOT NULL"}],
+   "indexes": [],
+   "key": ["story_id"],
+   "name": "reading",
+   "rows": "current"
+  },
+  {
+   "columns": [{"name": "owner", "sql": "TEXT NOT NULL"}, {"name": "key", "sql": "TEXT NOT NULL"}, {"name": "value", "sql": "TEXT"}],
+   "indexes": [],
+   "key": ["owner", "key"],
+   "name": "housekeeping",
+   "rows": "current"
+  },
+  {
+   "columns": [
+    {"name": "language", "sql": "TEXT NOT NULL"},
+    {"name": "degree", "sql": "TEXT NOT NULL"},
+    {"name": "form", "sql": "TEXT NOT NULL"},
+    {"name": "word", "sql": "TEXT NOT NULL"},
+    {"name": "source", "sql": "TEXT NOT NULL"}
+   ],
+   "indexes": [],
+   "key": ["language", "degree", "form"],
+   "name": "kin_word",
+   "rows": "current"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "made_on", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "made_at", "sql": "INTEGER NOT NULL"},
+    {"name": "scope_kind", "sql": "TEXT NOT NULL CHECK (scope_kind IN ('story', 'book', 'series', 'library'))"},
+    {"name": "scope_id", "sql": "TEXT NOT NULL"}
+   ],
+   "indexes": [["scope_id"]],
+   "key": ["id"],
+   "name": "entity",
+   "rows": "added"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "made_on", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "made_at", "sql": "INTEGER NOT NULL"},
+    {"name": "entity_id", "sql": "TEXT NOT NULL"},
+    {"name": "text", "sql": "TEXT NOT NULL"},
+    {"name": "key", "sql": "TEXT NOT NULL"},
+    {"name": "kind", "sql": "TEXT NOT NULL CHECK (kind IN ('main', 'alias', 'refused'))"},
+    {"name": "known_story", "sql": "TEXT NOT NULL"},
+    {"name": "known_chapter", "sql": "INTEGER NOT NULL"},
+    {"name": "known_at", "sql": "REAL NOT NULL CHECK (known_at BETWEEN 0 AND 1)"},
+    {"name": "source", "sql": "TEXT NOT NULL CHECK (source IN ('reader', 'verified', 'import', 'ai'))"},
+    {"name": "passage", "sql": "TEXT"},
+    {"name": "named_as", "sql": "TEXT"},
+    {"name": "scan_id", "sql": "TEXT"}
+   ],
+   "indexes": [["entity_id"], ["key"], ["known_story", "known_chapter"]],
+   "key": ["id"],
+   "name": "name",
+   "rows": "added"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "made_on", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "made_at", "sql": "INTEGER NOT NULL"},
+    {"name": "entity_id", "sql": "TEXT NOT NULL"},
+    {"name": "field", "sql": "TEXT NOT NULL"},
+    {"name": "value", "sql": "TEXT NOT NULL"},
+    {"name": "known_story", "sql": "TEXT NOT NULL"},
+    {"name": "known_chapter", "sql": "INTEGER NOT NULL"},
+    {"name": "known_at", "sql": "REAL NOT NULL CHECK (known_at BETWEEN 0 AND 1)"},
+    {"name": "source", "sql": "TEXT NOT NULL CHECK (source IN ('reader', 'verified', 'import', 'ai'))"},
+    {"name": "passage", "sql": "TEXT"},
+    {"name": "named_as", "sql": "TEXT"},
+    {"name": "scan_id", "sql": "TEXT"}
+   ],
+   "indexes": [["entity_id", "field"], ["known_story", "known_chapter"]],
+   "key": ["id"],
+   "name": "fact",
+   "rows": "added"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "made_on", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "made_at", "sql": "INTEGER NOT NULL"},
+    {"name": "kind", "sql": "TEXT NOT NULL"},
+    {"name": "from_id", "sql": "TEXT NOT NULL"},
+    {"name": "to_id", "sql": "TEXT NOT NULL"},
+    {"name": "nature", "sql": "TEXT"},
+    {"name": "degree", "sql": "TEXT"},
+    {"name": "word_from", "sql": "TEXT"},
+    {"name": "word_to", "sql": "TEXT"},
+    {"name": "word_both", "sql": "TEXT"},
+    {"name": "since", "sql": "TEXT"},
+    {"name": "until", "sql": "TEXT"},
+    {"name": "said", "sql": "TEXT"},
+    {"name": "label", "sql": "TEXT"},
+    {"name": "note", "sql": "TEXT"},
+    {"name": "part_of", "sql": "TEXT"},
+    {"name": "known_story", "sql": "TEXT NOT NULL"},
+    {"name": "known_chapter", "sql": "INTEGER NOT NULL"},
+    {"name": "known_at", "sql": "REAL NOT NULL CHECK (known_at BETWEEN 0 AND 1)"},
+    {"name": "source", "sql": "TEXT NOT NULL CHECK (source IN ('reader', 'verified', 'import', 'ai'))"},
+    {"name": "passage", "sql": "TEXT"},
+    {"name": "named_as", "sql": "TEXT"},
+    {"name": "scan_id", "sql": "TEXT"}
+   ],
+   "indexes": [["from_id"], ["to_id"]],
+   "key": ["id"],
+   "name": "link",
+   "rows": "added"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "made_on", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "made_at", "sql": "INTEGER NOT NULL"},
+    {"name": "part_of", "sql": "TEXT"},
+    {"name": "position", "sql": "INTEGER"},
+    {"name": "title", "sql": "TEXT"},
+    {"name": "summary", "sql": "TEXT"},
+    {"name": "date", "sql": "TEXT"},
+    {"name": "date_said", "sql": "TEXT"},
+    {"name": "start", "sql": "TEXT"},
+    {"name": "until", "sql": "TEXT"},
+    {"name": "span", "sql": "TEXT"},
+    {"name": "note", "sql": "TEXT"},
+    {"name": "known_story", "sql": "TEXT NOT NULL"},
+    {"name": "known_chapter", "sql": "INTEGER NOT NULL"},
+    {"name": "known_at", "sql": "REAL NOT NULL CHECK (known_at BETWEEN 0 AND 1)"},
+    {"name": "source", "sql": "TEXT NOT NULL CHECK (source IN ('reader', 'verified', 'import', 'ai'))"},
+    {"name": "passage", "sql": "TEXT"},
+    {"name": "named_as", "sql": "TEXT"},
+    {"name": "scan_id", "sql": "TEXT"}
+   ],
+   "indexes": [["known_story", "known_chapter"], ["part_of"]],
+   "key": ["id"],
+   "name": "event",
+   "rows": "added"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "made_on", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "made_at", "sql": "INTEGER NOT NULL"},
+    {"name": "event_id", "sql": "TEXT NOT NULL"},
+    {"name": "entity_id", "sql": "TEXT CHECK (entity_id IS NOT NULL OR named_as IS NOT NULL)"},
+    {"name": "named_as", "sql": "TEXT"},
+    {"name": "role", "sql": "TEXT NOT NULL CHECK (role IN ('where', 'who', 'from', 'to'))"},
+    {"name": "known_story", "sql": "TEXT NOT NULL"},
+    {"name": "known_chapter", "sql": "INTEGER NOT NULL"},
+    {"name": "known_at", "sql": "REAL NOT NULL CHECK (known_at BETWEEN 0 AND 1)"}
+   ],
+   "indexes": [["event_id"], ["entity_id"]],
+   "key": ["id"],
+   "name": "event_entity",
+   "rows": "added"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "made_on", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "made_at", "sql": "INTEGER NOT NULL"},
+    {"name": "story_id", "sql": "TEXT NOT NULL"},
+    {"name": "chapter", "sql": "INTEGER NOT NULL"},
+    {"name": "model", "sql": "TEXT"},
+    {"name": "instructions", "sql": "TEXT"}
+   ],
+   "indexes": [["story_id", "chapter"]],
+   "key": ["id"],
+   "name": "scan",
+   "rows": "added"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "made_on", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "made_at", "sql": "INTEGER NOT NULL"},
+    {"name": "kind", "sql": "TEXT NOT NULL"},
+    {"name": "subject", "sql": "TEXT NOT NULL"},
+    {"name": "other", "sql": "TEXT"},
+    {"name": "known_story", "sql": "TEXT NOT NULL"},
+    {"name": "known_chapter", "sql": "INTEGER NOT NULL"},
+    {"name": "known_at", "sql": "REAL NOT NULL CHECK (known_at BETWEEN 0 AND 1)"}
+   ],
+   "indexes": [["subject"]],
+   "key": ["id"],
+   "name": "decision",
+   "rows": "added"
+  },
+  {
+   "columns": [
+    {"name": "id", "sql": "TEXT PRIMARY KEY NOT NULL"},
+    {"name": "made_on", "sql": "TEXT NOT NULL"},
+    {"name": "number", "sql": "INTEGER NOT NULL"},
+    {"name": "made_at", "sql": "INTEGER NOT NULL"},
+    {"name": "new_id", "sql": "TEXT NOT NULL"},
+    {"name": "old_id", "sql": "TEXT NOT NULL"}
+   ],
+   "indexes": [["new_id"], ["old_id"]],
+   "key": ["id"],
+   "name": "replaces",
+   "rows": "added"
+  }
+ ],
+ "version": 2
+}

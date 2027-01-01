@@ -60,7 +60,7 @@ function M:getTimelineSummaryEvents()
     if not self.timeline or #self.timeline == 0 or not self.ui or not self.ui.document then
         return events, nil
     end
-    local cur_page = self:getCurrentDocPage()
+    local cur_page = self.getReadingProgressPage and self:getReadingProgressPage() or self:getCurrentDocPage()
     local cur_chap = self.getCurrentChapterIndex and self:getCurrentChapterIndex(cur_page)
     local is_anthology = self.isAnthologyMode and self:isAnthologyMode() or false
     local cur_story = nil
@@ -174,7 +174,7 @@ function M:generateTimelineSummary(length, on_done)
 
     local job = {}
     job.result_file = require("datastorage"):getSettingsDir() .. "/xray/summary_" .. tostring(os.time()) .. ".json"
-    job.pid = helper:makeRequestAsync(request, job.result_file)
+    job.pid = helper:makeRequestAsync(request, job.result_file, { wait = true })
     if not job.pid then
         notify(busy)
         return false

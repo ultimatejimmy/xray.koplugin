@@ -4,6 +4,7 @@ local UIManager = require("ui/uimanager")
 local InfoMessage = require("ui/widget/infomessage")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
+local ReaderWords = require(plugin_path .. "xray_reader_words")
 
 -- Minimum score to consider a match "high confidence" and skip the re-lookup prompt.
 -- Scores 100 (exact) and 95 (alias exact) are above this; 50/40/30 are below.
@@ -174,7 +175,8 @@ end
 -- Perform a robust lookup and return ALL matching candidates, prioritised by
 -- pass quality (exact → contains query → query contained in name → keyword).
 -- Returns a list of {item, item_type}, which may be empty.
-function LookupManager:lookupAll(text)
+function LookupManager:lookupAll(text, opts)
+    opts = opts or {}
     if not text or text == "" then return {} end
     local query = self:normalize(text)
     if #query < 2 then return {} end
@@ -188,6 +190,11 @@ function LookupManager:lookupAll(text)
 
     local seen = {}  -- tracks already-added items
     local final_results = {}
+    local blocked = self.plugin and self.plugin.mentionBlockedNames
+        and self.plugin:mentionBlockedNames(text, {
+            page = opts.page,
+            start_xp = opts.start_xp,
+        }) or {}
 
     local function isItemLookupVisible(item)
         if not item or not item.name then return false end
@@ -204,6 +211,7 @@ function LookupManager:lookupAll(text)
 
     local function addIfMatch(item, item_type)
         if not item or not item.name then return end
+        if blocked[tostring(item.name):lower()] then return end
         if seen[item] then return end
         if not isItemLookupVisible(item) then return end
 
@@ -454,9 +462,49 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
         end
     end
 
-    local all = (opts.candidates and #opts.candidates > 0) and opts.candidates or self:lookupAll(text)
+    opts.lookup_text = text
+    opts.pos0 = pos0
+    opts.pos1 = pos1
 
-    if #all == 1 then
+    local bound = self.plugin and self.plugin.mentionBindingFor and self.plugin:mentionBindingFor(text, {
+        page = opts.page,
+        start_xp = opts.start_xp or pos0,
+    })
+    local blocked = self.plugin and self.plugin.mentionBlockedNames
+        and self.plugin:mentionBlockedNames(text, {
+            page = opts.page,
+            start_xp = opts.start_xp or pos0,
+        }) or {}
+    local all
+    if bound then
+        all = { bound }
+    elseif self.plugin and self.plugin.resolveBarePersonMatch and text and not tostring(text):find("%s") then
+        local owner, ambiguous, category = self.plugin:resolveBarePersonMatch(text, opts.page, opts.start_xp or pos0)
+        if owner and not ambiguous then
+            local item_type = category == "historical_figure" and "historical" or "character"
+            all = {{ item = owner, item_type = item_type, score = 100 }}
+        else
+            all = self:lookupAll(text, opts)
+        end
+    elseif opts.candidates and #opts.candidates > 0 then
+        all = {}
+        for _, candidate in ipairs(opts.candidates) do
+            local name = candidate.item and candidate.item.name
+            if not name or not blocked[tostring(name):lower()] then
+                table.insert(all, candidate)
+            end
+        end
+    else
+        all = self:lookupAll(text, opts)
+    end
+
+    -- "dauphin de Viennois" is not the place "Viennois": an entry that only covers a part of the
+    -- selected words is offered, with the choice to analyse the whole of them.
+    local partial = #all == 1 and not bound and (all[1].score or 100) < 95 and all[1].item_type ~= "term"
+        and self.plugin and self.plugin.fetchSingleWord
+        and not self:isAutoPopupTargetMatch(self:normalize(text), all[1])
+
+    if #all == 1 and not partial then
         -- Unambiguous — show directly
         local match = all[1]
         local match_opts = {}
@@ -468,9 +516,10 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
             match_opts.pos1           = pos1
             match_opts.score          = match.score
         end
+        if (match.score or 100) >= 95 then ReaderWords.ensure(self.plugin, text, match.item, match.item_type) end
         self:showResult(match.item, match.item_type, match_opts)
 
-    elseif #all > 1 then
+    elseif #all > 0 then
         -- Multiple candidates — let the user pick
         local ButtonDialog = require("ui/widget/buttondialog")
         local prompt = self.plugin.loc:t("multiple_matches", _truncateSafe(text, 30))
@@ -497,7 +546,52 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
                     text = display_name,
                     callback = function()
                         UIManager:close(dialog)
+                        if captured_type == "character" and self.plugin and self.plugin.saveMentionBinding then
+                            self.plugin:saveMentionBinding(text, captured_item, opts)
+                        end
+                        -- What the reader chose stays underlined, without the AI
+                        ReaderWords.choose(self.plugin, text, captured_item, captured_type, opts)
                         self:showResult(captured_item, captured_type, opts)
+                    end,
+                }
+            })
+        end
+        if self.plugin and self.plugin.correctMentionIdentity then
+            local rejected_names = {}
+            for _, candidate in ipairs(all) do
+                if candidate.item and candidate.item.name then
+                    table.insert(rejected_names, candidate.item.name)
+                end
+            end
+            table.insert(buttons, {
+                {
+                    text = self.plugin.loc:t("none_of_these_people") or "None of these people",
+                    callback = function()
+                        UIManager:close(dialog)
+                        local correction_opts = {}
+                        for k, v in pairs(opts) do correction_opts[k] = v end
+                        correction_opts.rejected_names = rejected_names
+                        self.plugin:correctMentionIdentity(nil, correction_opts)
+                    end,
+                }
+            })
+        end
+
+        local best_score = 0
+        for _, candidate in ipairs(all) do
+            if (candidate.score or 0) > best_score then best_score = candidate.score or 0 end
+        end
+        -- Partial matches, such as an alias contained in a longer name, must not
+        -- hide the request to analyze the selected wording itself.
+        if best_score < 95 and self.plugin and self.plugin.fetchSingleWord then
+            table.insert(buttons, {
+                {
+                    text = self.plugin.loc:t("analyze_selection") or "Analyze this name with AI",
+                    callback = function()
+                        UIManager:close(dialog)
+                        if self.plugin and not self.plugin.destroyed then
+                            self.plugin:fetchSingleWord(text, pos0, pos1)
+                        end
                     end,
                 }
             })

@@ -393,8 +393,6 @@ ERFORDERLICHES JSON-FORMAT:
     chapter_delta = [[
 Buch: %s
 Autor: %s
-Analysiere Kapitel: %s
-
 AUFGABE: Analysieren Sie NUR dieses einzelne Kapitel. Identifizieren Sie NEUE Entitäten, die in diesem Kapitel eingeführt werden, sowie DELTA-AKTUALISIERUNGEN (Zustandsübergänge) für bestehende Entitäten.
 Geben Sie NUR ein gültiges JSON-Objekt aus.
 
@@ -469,6 +467,7 @@ ERFORDERLICHES JSON-FORMAT:
   "new_terms": [
     {
       "name": "Begriff",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Anfängliche Definition bei der ersten Erwähnung.",
       "page": 99,
@@ -486,7 +485,7 @@ ERFORDERLICHES JSON-FORMAT:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Zusammenfassung der Ereignisse in diesem Kapitel"
   }
 }
@@ -498,8 +497,6 @@ KAPITELTEXT:
     batch_chapter_delta = [[
 Buch: %s
 Autor: %s
-Kapitel in diesem Stapel: %s
-
 AUFGABE: Analysiere den bereitgestellten sequenziellen Stapel von Kapiteln in der richtigen Reihenfolge.
 Identifiziere für JEDES Kapitel im Stapel:
 1. NEUE Entitäten, die in diesem Kapitel eingeführt werden (Charaktere, Orte, Begriffe).
@@ -586,6 +583,7 @@ ERFORDERLICHES JSON-FORMAT:
       "new_terms": [
         {
           "name": "Name des Begriffs",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Ursprüngliche Definition bei der ersten Erwähnung.",
           "page": 99,

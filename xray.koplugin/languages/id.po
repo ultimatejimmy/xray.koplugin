@@ -5,6 +5,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "age_in_this_chapter"
+msgstr ""
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "Kesalahan AI: "
@@ -69,6 +72,10 @@ msgstr "Hapus alias %s?"
 msgid "alias_was_wrong"
 msgstr "Itu salah"
 
+# en-hash: 19b25cb7f4b57a5ffa6a42d2f3e0ebfb
+msgid "analyze_selection"
+msgstr "Analisis nama ini dengan AI"
+
 # en-hash: 92bf6045d6ab18f624a09ab3db94e6e8
 msgid "anthology_detected_status"
 msgstr "Saat ini aktif: Mode Antologi (%d cerita terdeteksi)"
@@ -92,6 +99,24 @@ msgstr "Lahir: "
 # en-hash: 94e26ed13a62af4b3549ff9e583a0691
 msgid "author_died"
 msgstr "Wafat: "
+
+msgid "auto_chapter_fetch_done"
+msgstr ""
+
+msgid "auto_chapter_fetch_failed"
+msgstr ""
+
+msgid "auto_chapter_fetch_started"
+msgstr ""
+
+msgid "auto_chapter_scan_done"
+msgstr ""
+
+msgid "auto_chapter_scan_failed"
+msgstr ""
+
+msgid "auto_chapter_scan_started"
+msgstr ""
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "auto_dupe_check_disabled"
@@ -168,6 +193,10 @@ msgstr "Saluran Beta Diaktifkan"
 # en-hash: ee4ee500762b7cab66634e1a2df9a053
 msgid "beta_preference_desc"
 msgstr "Pilih preferensi saluran pembaruan Anda:"
+
+# en-hash: 03a9fafc618fcad7f7fc63eebe07e8c0
+msgid "birth_about"
+msgstr "lk. "
 
 # en-hash: 06b9281e396db002010bde1de57262eb
 msgid "book_mode_auto"
@@ -249,6 +278,26 @@ msgstr "Batal"
 msgid "cancel_scan"
 msgstr "Batalkan Pemindaian"
 
+# en-hash: d0a3892a5b340ce4f3472dc7595dce02
+msgid "character_correction_analyze"
+msgstr "Perbaiki"
+
+# en-hash: 032de4188e3988f3ac4b3afe391307ec
+msgid "character_correction_failed"
+msgstr "Lembar tidak dapat diperbaiki."
+
+# en-hash: 3f470ed025edf90bd54cf69078b9ffc3
+msgid "character_correction_hint_description"
+msgstr "AI menulis ulang lembar dari kutipan dan catatan Anda."
+
+# en-hash: eb55494f178c304fcc86a4339de545ff
+msgid "character_correction_hint_placeholder"
+msgstr "Apa yang salah? mis. di bawah 5 tahun pada Juni 1316"
+
+# en-hash: d5cd92792ec1c6d762051e5b31c405b1
+msgid "character_correction_hint_title"
+msgstr "Perbaiki lembar ini"
+
 # en-hash: 261d30af0907fa3e87d73d7719d2b4ef
 msgid "character_not_found"
 msgstr "Tidak ada karakter yang cocok dengan '%s'"
@@ -264,6 +313,42 @@ msgstr "Tutup"
 # en-hash: 400a15f44cdb7cf1b903d40d661c98c4
 msgid "cloud_setup_title"
 msgstr "Hubungkan via Ponsel / PC"
+
+msgid "companion_export_zip"
+msgstr ""
+
+msgid "companion_next_token"
+msgstr ""
+
+msgid "companion_open_live"
+msgstr ""
+
+msgid "companion_open_live_btn"
+msgstr ""
+
+msgid "companion_open_zip"
+msgstr ""
+
+msgid "companion_saved"
+msgstr ""
+
+msgid "companion_settings"
+msgstr ""
+
+msgid "companion_settings_hint"
+msgstr ""
+
+msgid "companion_share_zip"
+msgstr ""
+
+msgid "companion_token"
+msgstr ""
+
+msgid "companion_token_hint"
+msgstr ""
+
+msgid "companion_zip_saved"
+msgstr ""
 
 # en-hash: 3441bb13db3b069cccbba18579ae99f2
 msgid "config_default_gemini"
@@ -296,6 +381,10 @@ msgstr "Hapus kunci API yang dikonfigurasi untuk %s?"
 # en-hash: d3d2e617335f08df83599665eef8a418
 msgid "continue_in_background"
 msgstr "Tutup"
+
+# en-hash: d5cd92792ec1c6d762051e5b31c405b1
+msgid "correct_this_person"
+msgstr "Perbaiki lembar ini"
 
 # en-hash: 97b9ad7336ac722cf16044cf603bfe10
 msgid "current_mode"
@@ -761,6 +850,50 @@ msgstr "⏳ Harap tunggu...\nProses ini mungkin memakan waktu 10-50 detik."
 msgid "find_mentions"
 msgstr "Temukan Sebutan"
 
+# en-hash: d66e0a76f7375818453d7fafaac92fbd
+msgid "force_scan_busy"
+msgstr "Pemindaian sedang berjalan. Coba lagi sebentar."
+
+# en-hash: f924810f041be011086de833d0303364
+msgid "force_scan_done_companion"
+msgstr "Pemindaian bab selesai. Companion memiliki data baru."
+
+# en-hash: 23284575ed1e6339b2cea3118d7d0294
+msgid "force_scan_done_local"
+msgstr "Pemindaian bab selesai dan disimpan. Companion tidak dapat diperbarui."
+
+# en-hash: c0edf0c6339083b3e12713c75f1593cb
+msgid "force_scan_done_next"
+msgstr "Pemindaian bab berikutnya selesai. Tetap tersembunyi di companion sampai Anda mencapainya."
+
+# en-hash: b00c9021c74ae385da3484c022f664cd
+msgid "force_scan_failed"
+msgstr "Pemindaian bab tidak selesai."
+
+# en-hash: abe7da97cb46e220ab1e4fdc7bae62ae
+msgid "force_scan_next_confirm"
+msgstr "Pindai bab berikutnya di latar belakang? Tokoh, tempat, linimasa, dan relasi tetap tersembunyi sampai Anda mencapainya."
+
+# en-hash: fb1aa4dbff20c45e3f9ebd73560b3aae
+msgid "force_scan_next_go"
+msgstr "Pindai bab berikutnya"
+
+# en-hash: bdf4964b35e11461f385a17b551cd217
+msgid "force_scan_no_current"
+msgstr "Bab saat ini tidak ditemukan."
+
+# en-hash: f6c9056f2ddb154f5ca292e5b73af1f6
+msgid "force_scan_no_next"
+msgstr "Tidak ada bab berikutnya untuk dipindai."
+
+# en-hash: 1373067ac262355b353421898428b7e6
+msgid "force_scan_offline"
+msgstr "Pemindaian ini membutuhkan koneksi."
+
+# en-hash: e13bee3a87ab82e2aca3dc7b27d03588
+msgid "force_scan_started"
+msgstr "Pemindaian bab dimulai di latar belakang. Halaman yang belum dibaca tetap tersembunyi."
+
 # en-hash: 68aeeb5f5f2b6deb964d2c1cebfe0e62
 msgid "full_book_option"
 msgstr "Mode Buku Penuh"
@@ -768,6 +901,316 @@ msgstr "Mode Buku Penuh"
 # en-hash: 224900ca5b99a949b6fe8a5c0360f5ff
 msgid "gemini_key_hint"
 msgstr "Masukkan kunci Gemini gratis dari Google AI Studio (dimulai dengan AQ. atau AIzaSy...):"
+
+# en-hash: 1061e417378c4d389981d41d23df85ab
+msgid "graph_add_as_child"
+msgstr "Yang lain adalah anak"
+
+# en-hash: 6f496cad4d78c50bbebfc5edde41b516
+msgid "graph_add_as_parent"
+msgstr "Yang lain adalah orang tua"
+
+# en-hash: c9c0b42197d64f3b917f79d13de1db82
+msgid "graph_add_asso"
+msgstr "Tautan lain (sekutu, rival…)"
+
+# en-hash: 62be3a332821e023eb5438098fff4f92
+msgid "graph_add_relation"
+msgstr "Tambah hubungan…"
+
+# en-hash: 684b061ae83ca10caf9e5509dbded6fd
+msgid "graph_analyze"
+msgstr "Analisis hubungan"
+
+# en-hash: 122e72b4bdccc7d492ccb2834bd38395
+msgid "graph_analyze_busy"
+msgstr "X-Ray sedang sibuk dengan permintaan lain. Coba lagi sebentar lagi."
+
+msgid "graph_analyze_cancel"
+msgstr ""
+
+msgid "graph_analyze_cancelled"
+msgstr ""
+
+msgid "graph_analyze_confirm"
+msgstr "Analisis hubungan di antara %d tokoh yang dikenal memakai cache X-Ray saat ini dan teks hingga posisi baca Anda?"
+
+# en-hash: 664511664895eb33335ff127871d18dd
+msgid "graph_analyze_done"
+msgstr "Menambahkan %d hubungan ke graf seri."
+
+# en-hash: abc468bc9bd899f4eefe0d46219ab142
+msgid "graph_analyze_error"
+msgstr "Analisis hubungan gagal: %s"
+
+# en-hash: 69db59e72213322963cb24982058ceca
+msgid "graph_analyze_failed"
+msgstr "Hasil analisis hubungan tidak dapat dibaca."
+
+msgid "graph_analyze_low_memory"
+msgstr ""
+
+# en-hash: 544d98dd9a900eb142f57efce8a35943
+msgid "graph_analyze_no_people"
+msgstr "Perlu setidaknya dua tokoh yang terlihat sebelum menganalisis hubungan."
+
+# en-hash: 88c47487c5c0eeade1bf74875d04058b
+msgid "graph_analyze_none"
+msgstr "Tidak ada hubungan baru di antara tokoh yang dikenal."
+
+msgid "graph_analyze_nothing_to_resume"
+msgstr ""
+
+# en-hash: 34a35f84d970efa1de8cc93628ae0eb7
+msgid "graph_analyze_offline"
+msgstr "Analisis hubungan memerlukan koneksi dan kunci API."
+
+msgid "graph_analyze_pause"
+msgstr ""
+
+msgid "graph_analyze_paused"
+msgstr ""
+
+msgid "graph_analyze_paused_dialog"
+msgstr ""
+
+msgid "graph_analyze_paused_menu"
+msgstr ""
+
+# en-hash: 232d76ce3e70a95d90fcfdb3bad88120
+msgid "graph_analyze_progress"
+msgstr "Menganalisis hubungan di antara tokoh yang dikenal..."
+
+msgid "graph_analyze_progress_batch"
+msgstr ""
+
+msgid "graph_analyze_resume"
+msgstr ""
+
+msgid "graph_analyze_resume_now"
+msgstr ""
+
+msgid "graph_analyze_started"
+msgstr ""
+
+# en-hash: 9803a8de98f8ea5560023de7774b71b6
+msgid "graph_asso_hint"
+msgstr "Sekutu, Rival, Mentor…"
+
+# en-hash: cfca2944a1123a538f7e86f127c023c1
+msgid "graph_asso_in"
+msgstr "terhubung sebagai %s"
+
+# en-hash: 2df72b8afcb8f414da011e41a0c506eb
+msgid "graph_asso_out"
+msgstr "%s dari"
+
+# en-hash: b608b320cef53cab1dd40aabe0316df4
+msgid "graph_asso_prompt"
+msgstr "%s adalah … dari %s"
+
+# en-hash: 3df476a288a72596b5bd4f0c8129ba03
+msgid "graph_character_map"
+msgstr "Peta karakter"
+
+msgid "graph_determine_ai"
+msgstr ""
+
+msgid "graph_determine_ai_done"
+msgstr ""
+
+msgid "graph_determine_ai_failed"
+msgstr ""
+
+msgid "graph_determine_ai_none"
+msgstr ""
+
+msgid "graph_determine_ai_progress"
+msgstr ""
+
+# en-hash: c713ae47c3182320b4d3b33e605b91ec
+msgid "graph_export_failed"
+msgstr "Tidak dapat mengekspor berkas GEDCOM: %s"
+
+# en-hash: 3df476a288a72596b5bd4f0c8129ba03
+msgid "graph_export_map"
+msgstr "Ekspor / buka peta karakter"
+
+# en-hash: 117469dd0cf16e57f6f35da0a95b64a8
+msgid "graph_import_done"
+msgstr "%d orang, %d keluarga, %d hubungan diimpor."
+
+# en-hash: 18ebcfcd0484c0e585627c30ca410ebf
+msgid "graph_import_failed"
+msgstr "Tidak dapat mengimpor berkas GEDCOM: %s"
+
+# en-hash: 78987f7c5cd05cf25a7ab4427e20a436
+msgid "graph_import_found"
+msgstr "Impor %s"
+
+# en-hash: 100075ad2a95a3fb3860b18cb4a764c5
+msgid "graph_import_map"
+msgstr "Impor peta tokoh / GEDCOM"
+
+# en-hash: 1a1d1e0ceaf4bc7dfd19cc39d63c9ad5
+msgid "graph_import_none"
+msgstr "Berkas GEDCOM tidak ditemukan. Salin berkas .ged ke perangkat lalu coba lagi."
+
+# en-hash: 6dfafed2629b1cdf0960840fab94a8fc
+msgid "graph_import_pick"
+msgstr "Pilih berkas GEDCOM"
+
+# en-hash: 21c6039412437e0396306436d75be6b3
+msgid "graph_need_other_person"
+msgstr "Tambahkan karakter terlihat lain sebelum membuat hubungan."
+
+# en-hash: 19ae0e8da34ef8e4fa29e06b29d5d875
+msgid "graph_no_person"
+msgstr "Karakter ini belum ada di graf seri."
+
+# en-hash: cf59023dfaeca027981c678c3985d364
+msgid "graph_no_relations"
+msgstr "Belum ada hubungan yang tercatat pada titik ini."
+
+# en-hash: 477882acf1ba76e83f119591861b1211
+msgid "graph_open_instructions"
+msgstr "Cuplikan GEDCOM seri pada posisi baca saat ini disimpan di:\n%s\n\nSitus peta karakter tidak dapat memuat berkas dari e-reader ini secara otomatis. Setelah situs terbuka, gunakan pemilih berkas dan pilih .ged tersebut."
+
+# en-hash: 449258aad24002753c1cfc4777607c7c
+msgid "graph_open_site"
+msgstr "Buka situs peta karakter"
+
+# en-hash: b8770b3cf432e1f09ec855085845da8d
+msgid "graph_person_not_in_book"
+msgstr "%s ada di graf seri tetapi tidak ada di daftar X-Ray buku ini."
+
+# en-hash: d74e9ef8c169ca1a0e8422b30f773681
+msgid "graph_pick_person"
+msgstr "Karakter terkait"
+
+# en-hash: 70c014aadd6677b0a97a2a65d2e048f8
+msgid "graph_pick_type"
+msgstr "Bagaimana %s terkait dengan %s?"
+
+# en-hash: 2caa51d588326b47805d7167dd5efe0a
+msgid "graph_rel_pair"
+msgstr "%s dan %s adalah %s"
+
+msgid "graph_rel_sentence"
+msgstr "%s is %s of %s"
+
+# en-hash: e019fac3d48d6c41ff25b558d5c3e53e
+msgid "graph_relations_count"
+msgstr "%d hubungan"
+
+# en-hash: ea96be9e75d8d3d690aedae5040edf2f
+msgid "graph_relationships"
+msgstr "Hubungan"
+
+# en-hash: a82fea383f121c803741f8de1c209734
+msgid "graph_role_child"
+msgstr "Anak"
+
+msgid "graph_role_child_f"
+msgstr "daughter"
+
+msgid "graph_role_child_m"
+msgstr "son"
+
+msgid "graph_role_child_n"
+msgstr "child"
+
+msgid "graph_role_cousin_f"
+msgstr ""
+
+msgid "graph_role_cousin_m"
+msgstr ""
+
+msgid "graph_role_cousin_n"
+msgstr ""
+
+msgid "graph_role_grandchild_f"
+msgstr ""
+
+msgid "graph_role_grandchild_m"
+msgstr ""
+
+msgid "graph_role_grandchild_n"
+msgstr ""
+
+msgid "graph_role_grandparent_f"
+msgstr ""
+
+msgid "graph_role_grandparent_m"
+msgstr ""
+
+msgid "graph_role_grandparent_n"
+msgstr ""
+
+msgid "graph_role_niece_f"
+msgstr ""
+
+msgid "graph_role_niece_m"
+msgstr ""
+
+msgid "graph_role_niece_n"
+msgstr ""
+
+# en-hash: 30269022e9d8f51beaabb52e5d0de2b7
+msgid "graph_role_parent"
+msgstr "Orang tua"
+
+msgid "graph_role_parent_f"
+msgstr "mother"
+
+msgid "graph_role_parent_m"
+msgstr "father"
+
+msgid "graph_role_parent_n"
+msgstr "parent"
+
+# en-hash: ba3f6a5526b54675d54123702760ddf2
+msgid "graph_role_sibling"
+msgstr "Saudara"
+
+msgid "graph_role_sibling_f"
+msgstr "sister"
+
+msgid "graph_role_sibling_m"
+msgstr "brother"
+
+msgid "graph_role_sibling_n"
+msgstr "sibling"
+
+# en-hash: 784c01f6b735be57175e2f438297c741
+msgid "graph_role_spouse"
+msgstr "Pasangan"
+
+msgid "graph_role_spouse_f"
+msgstr "wife"
+
+msgid "graph_role_spouse_m"
+msgstr "husband"
+
+msgid "graph_role_spouse_n"
+msgstr "spouse"
+
+msgid "graph_role_uncle_f"
+msgstr ""
+
+msgid "graph_role_uncle_m"
+msgstr ""
+
+msgid "graph_role_uncle_n"
+msgstr ""
+
+# en-hash: 12f0b11c714fefbad89784c6cdc6ee4e
+msgid "graph_share_instructions"
+msgstr "Cuplikan GEDCOM seri pada posisi baca saat ini disimpan di:\n%s\n\nPerangkat ini tidak dapat membuka peramban dari KOReader. Salin berkas ke ponsel atau komputer, buka:\n%s\nlalu muat .ged dengan pemilih berkas."
+
+# en-hash: c0e29041d7ebe52ecd8f94734d947300
+msgid "graph_sheet_header"
+msgstr "%s — %s"
 
 # en-hash: e743adccf6972021e1bbf252702394d8
 msgid "highlight_menu_btn"
@@ -881,13 +1324,26 @@ msgstr "[OK] Terhubung (%d ms)"
 msgid "keys_cleared"
 msgstr "Semua kunci API telah dihapus."
 
+# en-hash: 9d8d2d5ab12b515182a505f54db7f538
+msgid "label_age"
+msgstr "Usia"
+
 # en-hash: 9ab81f57823f6aeb02362291f23883e6
 msgid "label_aliases"
 msgstr "ALIAS"
 
+msgid "label_birth"
+msgstr ""
+
 # en-hash: e38583f3a073fa2a86a841b672aba548
 msgid "label_category"
 msgstr "KATEGORI"
+
+msgid "label_death"
+msgstr ""
+
+msgid "label_decisive_actions"
+msgstr ""
 
 # en-hash: 52f90e03a4ea208d52475028ad0250ef
 msgid "label_definition"
@@ -897,13 +1353,22 @@ msgstr "DEFINISI"
 msgid "label_description"
 msgstr "DESKRIPSI"
 
+msgid "label_events"
+msgstr ""
+
 # en-hash: 2301836d10bf537bc0a170ebeda4a7ea
 msgid "label_expanded"
 msgstr "KEPANJANGAN DARI"
 
+msgid "label_first_mention"
+msgstr ""
+
 # en-hash: 62eb33fae593edd0057718fd9eac51fc
 msgid "label_gender"
 msgstr "JENIS KELAMIN"
+
+msgid "label_mental_traits"
+msgstr ""
 
 # en-hash: ad32e604e17467fc435538334fbddf3e
 msgid "label_name"
@@ -913,6 +1378,21 @@ msgstr "NAMA"
 msgid "label_occupation"
 msgstr "PEKERJAAN"
 
+msgid "label_opinions"
+msgstr ""
+
+msgid "label_physical_traits"
+msgstr ""
+
+msgid "label_place"
+msgstr ""
+
+msgid "label_political_opinions"
+msgstr ""
+
+msgid "label_quotes"
+msgstr ""
+
 # en-hash: b18ca8e369fbeb06248c9947898d7a9d
 msgid "label_reasoning"
 msgstr "PENALARAN AI"
@@ -920,6 +1400,15 @@ msgstr "PENALARAN AI"
 # en-hash: 612f9988ac7994ee666d3a59dad71b28
 msgid "label_role"
 msgstr "PERAN"
+
+msgid "label_sex"
+msgstr ""
+
+msgid "label_status"
+msgstr ""
+
+msgid "label_when"
+msgstr ""
 
 # en-hash: c7f0cb0f679c956a1a39bb18f0d1ce38
 msgid "lang_follow_book"
@@ -1072,6 +1561,34 @@ msgstr "No. Volume"
 # en-hash: 6ca35323241366b4da17cd03396f1f69
 msgid "manual_pick"
 msgstr "Pilih Manual"
+
+# en-hash: 9481f70d50997b52919c3ba2ff1f6b32
+msgid "mention_correction_analyze"
+msgstr "Analisis lagi"
+
+# en-hash: 669ab92eca9a57c39c511bd7e68f2efd
+msgid "mention_correction_failed"
+msgstr "Kutipan tidak dapat ditetapkan ulang."
+
+# en-hash: 4c7e8d24d13e2a193df999b48ead2f80
+msgid "mention_correction_hint_description"
+msgstr "Petunjuk opsional untuk AI. Tautan yang salah dihapus di halaman ini."
+
+# en-hash: d854b85c3990e68eb4ef2a26ea761a69
+msgid "mention_correction_hint_placeholder"
+msgstr "mis. putri Philip, di bawah lima tahun"
+
+# en-hash: 51dc29f0fc5109927bdee5fa23afb09f
+msgid "mention_correction_hint_title"
+msgstr "Siapa orang ini?"
+
+# en-hash: 0a3a5dc6372cf9f74e1b42c9114d6caf
+msgid "mention_correction_same"
+msgstr "Kutipan ini masih menunjuk orang yang sama."
+
+# en-hash: affbd5936453d9736fc18d356fb2644a
+msgid "mention_correction_wait"
+msgstr "Membaca ulang kutipan ini..."
 
 # en-hash: 9899bf3319fb8c6b34520d599f30281e
 msgid "mention_dismiss_btn"
@@ -1229,13 +1746,21 @@ msgstr "Ambil Karakter Lainnya"
 msgid "menu_fetch_more_terms"
 msgstr "Ambil Istilah Lainnya"
 
-# en-hash: f0d29ae92c638538610d26014bda7269
+# en-hash: 874eac219efd492e880b0d04b911b444
 msgid "menu_fetch_series_context"
 msgstr "Ambil / Segarkan Konteks Seri"
 
-# en-hash: b8b0b262311d61e02603a9141ec1d8a2
+# en-hash: 93e404d03aa36c8211558b109361bc21
 msgid "menu_fetch_xray"
 msgstr "Ambil Data X-Ray"
+
+# en-hash: 7ea9c24b5e2c541915966a63d24bb396
+msgid "menu_force_scan_current"
+msgstr "Paksa pindai dan relasi bab saat ini"
+
+# en-hash: 07e117667fa81a3c899d61b5cddd643b
+msgid "menu_force_scan_next"
+msgstr "Paksa pindai dan relasi bab berikutnya"
 
 # en-hash: 7cf395303ce3665a9834721d4b748e4b
 msgid "menu_frequency"
@@ -1260,6 +1785,9 @@ msgstr "Bahasa"
 # en-hash: 1e1459fdaf8dd012ccee18d64ebf8fe7
 msgid "menu_linked_entries_settings"
 msgstr "Pengaturan Entri Terkait"
+
+msgid "menu_locate_places"
+msgstr ""
 
 # en-hash: eebd338ddbd547e41e4a1296de82963a
 msgid "menu_locations"
@@ -1289,7 +1817,7 @@ msgstr "Ukuran Font Popup"
 msgid "menu_prefetch_horizon"
 msgstr "Jarak Prefetch (Pembaca Offline)"
 
-# en-hash: 523ae7a3cffca13a26ef27ca7f45b5a3
+# en-hash: c204df81b5dcc672341c0bcc28e8ac54
 msgid "menu_pregenerate_book"
 msgstr "Pra-generasi Seluruh Buku"
 
@@ -1301,13 +1829,21 @@ msgstr "Model AI Utama"
 msgid "menu_reasoning_effort"
 msgstr "Upaya Penalaran AI"
 
-# en-hash: e6715670e7b8c78618954705045a1599
+# en-hash: 4ec701bbcf105190abbbf92cf8ec8cd6
 msgid "menu_rebuild_xray"
 msgstr "Bangun Ulang Data X-Ray (Ambil Bersih)"
+
+# en-hash: 44b589a9063dc1299c738dd544095154
+msgid "menu_scan_help"
+msgstr "Kapan memakai tindakan ini"
 
 # en-hash: 3e8a42af68c64edd3ce4f9d3d4da0147
 msgid "menu_secondary_ai_model"
 msgstr "Model AI Sekunder"
+
+# en-hash: 9d948e617b083222afc868add2f50ec2
+msgid "menu_series"
+msgstr "Seri"
 
 # en-hash: 18f3f323b19a809e90e381568c5acb51
 msgid "menu_series_context"
@@ -1341,6 +1877,10 @@ msgstr "Glosarium"
 msgid "menu_test_key"
 msgstr "Uji Sambungan"
 
+# en-hash: 18419b25d6d6f48078182e9e7f5fc9eb
+msgid "menu_this_book"
+msgstr "Buku ini"
+
 # en-hash: 3d1f92a565d3b1a61880236e33c49bf3
 msgid "menu_timeline"
 msgstr "Lini Masa"
@@ -1361,7 +1901,7 @@ msgstr "Kategori Satuan"
 msgid "menu_unit_converter"
 msgstr "Konverter Satuan"
 
-# en-hash: f55a01bb8237586887c0f4f6c7a56131
+# en-hash: ad4fb24e2fee3e8e555ecac2f22f8b8b
 msgid "menu_update_xray"
 msgstr "Perbarui Data X-Ray (Gabung)"
 
@@ -1545,6 +2085,14 @@ msgstr "Belum ada data lini masa.\n\nSilakan gunakan 'Ambil Data X-Ray' terlebih
 msgid "no_toc_found"
 msgstr "Daftar isi tidak ditemukan dalam dokumen ini."
 
+# en-hash: 31b307c41b0c50bb60ac36cb17ac53e1
+msgid "none_of_these_people"
+msgstr "Bukan satu pun dari orang-orang ini"
+
+# en-hash: ff4c90baf7887ad417b4a842e543304f
+msgid "not_this_person"
+msgstr "Ini bukan orang itu"
+
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
 msgstr "OK"
@@ -1580,6 +2128,27 @@ msgstr "Daftar"
 # en-hash: bec831129824662ffbf6183ac501aa11
 msgid "picker_no_books_found"
 msgstr "Tidak ada file ebook ditemukan di folder ini."
+
+msgid "places_locate_done"
+msgstr ""
+
+msgid "places_locate_failed"
+msgstr ""
+
+msgid "places_locate_no_ai"
+msgstr ""
+
+msgid "places_locate_none"
+msgstr ""
+
+msgid "places_locate_progress"
+msgstr ""
+
+msgid "places_open_wikipedia"
+msgstr ""
+
+msgid "places_start_companion"
+msgstr ""
 
 # en-hash: d87f433b237815fa419a2ac953956c54
 msgid "plugin_description"
@@ -1629,7 +2198,7 @@ msgstr "Semua bab sudah diperbarui."
 msgid "pregeneration_complete"
 msgstr "Pra-generasi selesai!"
 
-# en-hash: b81790e75b057df58035bbf6a562fdd9
+# en-hash: c998577ee5c9ed92604baefbeff8c9dd
 msgid "pregeneration_progress"
 msgstr "Membuat pratinjau X-Ray: Bab %d dari %d..."
 
@@ -1648,10 +2217,6 @@ msgstr "Sblm"
 # en-hash: 136dbfc383f7b6799dbdcb4b37c65d13
 msgid "quick_menu_title"
 msgstr "Menu Cepat X-Ray"
-
-# en-hash: decbe415d8accca7c2c16d48a79ee934
-msgid "read_more"
-msgstr "Baca Selengkapnya"
 
 # en-hash: fffcb4d1e12c96b2f571f77ad25878b8
 msgid "reason"
@@ -1677,15 +2242,15 @@ msgstr "Sedang"
 msgid "reasoning_unset"
 msgstr "Belum diatur (Default)"
 
-# en-hash: 1c6aac0280240c97962b30423f1f852b
+# en-hash: c3f2b462e193cb3f7f76c78cad88a835
 msgid "rebuild_confirm_btn"
 msgstr "Bangun Ulang"
 
-# en-hash: 0b9d064b6a4725acbe72220a8b042acc
+# en-hash: e9c67f7281cedc0d0e2d074e562d5e98
 msgid "rebuild_confirm_text"
 msgstr "Ini akan menghapus semua cache data X-Ray untuk buku ini dan mengambil data baru dari AI.\n\nLanjutkan?"
 
-# en-hash: 28d57012d4eada5bfcadc8447e1550ea
+# en-hash: 4ec701bbcf105190abbbf92cf8ec8cd6
 msgid "rebuild_confirm_title"
 msgstr "Bangun Ulang Data X-Ray"
 
@@ -1757,6 +2322,10 @@ msgstr "Tinjau"
 msgid "save"
 msgstr "Simpan"
 
+# en-hash: 60002e295b106280f9b0531eb52d7d16
+msgid "scan_actions_help"
+msgstr "Gunakan tindakan ini untuk pekerjaan yang berbeda.\n\nBuku ini\n• Ambil tokoh buku ini: ekstraksi pertama untuk buku yang terbuka.\n• Perbarui buku ini dengan halaman yang baru dibaca: menambahkan yang sudah Anda baca sejak pengambilan terakhir. Data yang ada tetap disimpan.\n• Pindai bab tersisa buku ini: pemindaian latar belakang hanya untuk buku ini.\n\nSeri\n• Pindai buku lain dalam seri: membaca jilid sebelumnya di latar belakang dan mengisi cache-nya. Pemindaian yang selesai membangun ulang graf seri.\n• Lengkapi hubungan yang hilang: tidak membaca ulang teks buku. Gunakan hanya jika tokoh sudah ada di cache tetapi ikatan keluarga atau lainnya hilang.\n• Lihat pohon kronologis lengkap / Pendamping langsung: menampilkan graf seri. Tindakan ini tidak memindai.\n\nPemeliharaan\n• Hapus dan pindai ulang buku ini dari awal: menghapus cache buku ini lalu mengambilnya lagi. Jangan gunakan ini untuk memperbaiki graf seri."
+
 # en-hash: a12a857b86629c9548467e16d6b5f0ba
 msgid "scope_correction"
 msgstr "Koreksi (seluruh buku)"
@@ -1797,11 +2366,17 @@ msgstr "Cari Istilah"
 msgid "series_ask_later_msg"
 msgstr "Konteks seri ditunda. Kami akan bertanya lagi saat Anda membuka/melanjutkan buku ini."
 
+msgid "series_book_n"
+msgstr ""
+
+msgid "series_book_n_title"
+msgstr ""
+
 # en-hash: ca2f917dc09a99bc7b63ada86cabdfa4
 msgid "series_cache_cleared"
 msgstr "Cache seri dihapus untuk '%s'."
 
-# en-hash: c69ce70b393414a1cdee677a96a195e4
+# en-hash: ac3b35976900094783863e5abca9c8b6
 msgid "series_context_enabled_toggle"
 msgstr "Aktifkan Konteks Seri"
 
@@ -1809,7 +2384,7 @@ msgstr "Aktifkan Konteks Seri"
 msgid "series_context_loaded"
 msgstr "Konteks seri dimuat (%d buku sebelumnya)."
 
-# en-hash: 167442e30a87a00e4f109ca2361ec53a
+# en-hash: ae61a7babcde8d389067bc66d88af46b
 msgid "series_context_prompt_text"
 msgstr "Buku ini tampaknya adalah Buku %d dari '%s'. Muat ringkasan dari %d buku sebelumnya?\n\n(Anda dapat menonaktifkan ini di Pengaturan → Konteks Seri)"
 
@@ -1817,9 +2392,19 @@ msgstr "Buku ini tampaknya adalah Buku %d dari '%s'. Muat ringkasan dari %d buku
 msgid "series_context_prompt_title"
 msgstr "Seri Terdeteksi"
 
+msgid "series_current_book_header"
+msgstr ""
+
+msgid "series_current_book_timeline"
+msgstr ""
+
 # en-hash: ddb44dbe6c8ac2048d293e6102eb4c54
 msgid "series_disabled_msg"
 msgstr "Konfirmasi otomatis dinonaktifkan untuk buku ini. Anda dapat mengambil ringkasan secara manual dari menu X-Ray."
+
+# en-hash: 5aa45447305c968d12ff4bc465f34fc8
+msgid "series_from_book_label"
+msgstr "[Dari buku %s]"
 
 # en-hash: 3b7f48d3ca71c86651435ebde85b76cf
 msgid "series_link_no_chooser"
@@ -1829,6 +2414,9 @@ msgstr "Pemilih berkas tidak tersedia di perangkat ini."
 msgid "series_no_prior_detected"
 msgstr "Tidak ada buku sebelumnya yang terdeteksi untuk seri ini."
 
+msgid "series_prior_book"
+msgstr ""
+
 # en-hash: 4492f89a70cb73291167d53d07868ebc
 msgid "series_prior_books_header"
 msgstr "── Buku Sebelumnya ──"
@@ -1836,6 +2424,168 @@ msgstr "── Buku Sebelumnya ──"
 # en-hash: 38a1412b98e409d6f6a0b2464c62fa08
 msgid "series_prior_label"
 msgstr "[Sebelumnya]"
+
+msgid "series_recap_badge"
+msgstr ""
+
+msgid "series_scan_analyze_chained"
+msgstr ""
+
+# en-hash: 684b061ae83ca10caf9e5509dbded6fd
+msgid "series_scan_analyze_now"
+msgstr "Analisis hubungan"
+
+# en-hash: 43e896cc49890231fabac355bf009333
+msgid "series_scan_analyze_offer"
+msgstr "Pemindaian selesai. Analisis hubungan antar tokoh yang dikenal sekarang?"
+
+# en-hash: b6a9bca31bec23e18f58d6e54b1e8556
+msgid "series_scan_book_start"
+msgstr "%s\nMulai dari: %s"
+
+msgid "series_scan_book_start_enrich"
+msgstr ""
+
+# en-hash: 8ab5ff4a10bcaeb634010839acdf1d36
+msgid "series_scan_busy_pregenerate"
+msgstr "Pemindaian seri sedang berjalan. Jeda dulu sebelum membuat buku ini."
+
+# en-hash: 99239f7342e3e5ed57533229bdd2ba42
+msgid "series_scan_cancel"
+msgstr "Batalkan pemindaian"
+
+# en-hash: 74af28ed135b77558760261ae0982b99
+msgid "series_scan_cancelled"
+msgstr "X-Ray - Pemindaian seri dibatalkan."
+
+# en-hash: f25b857eecf378c060d9aa99d48aa4d2
+msgid "series_scan_change_start"
+msgstr "Pilih bab lain"
+
+# en-hash: 394c344a7df3beef55c5aa4a9dcee3d4
+msgid "series_scan_continue"
+msgstr "Lanjutkan dengan buku yang dipilih"
+
+# en-hash: c2e8e070ce89b6ac25f9156e8a31278a
+msgid "series_scan_current"
+msgstr "(saat ini)"
+
+# en-hash: a5d8f6a3c337c24dcd2c15db575d7557
+msgid "series_scan_done"
+msgstr "X-Ray - Pemindaian seri selesai."
+
+# en-hash: 41e883c3bceaf34d2a96b45a0874a327
+msgid "series_scan_error"
+msgstr "X-Ray - Pemindaian seri berhenti: %s"
+
+# en-hash: 61057a0c84605444201929bdd72014f0
+msgid "series_scan_later"
+msgstr "Nanti"
+
+# en-hash: 87fc2d2d53f3bfdf5e7cc4a346590615
+msgid "series_scan_low_memory"
+msgstr "X-Ray - Pemindaian seri dijeda: memori rendah."
+
+# en-hash: 325511d09ceccffd8ae704fd26523f9b
+msgid "series_scan_menu"
+msgstr "Pindai buku seri"
+
+msgid "series_scan_mode_enrich"
+msgstr ""
+
+msgid "series_scan_mode_skip"
+msgstr ""
+
+msgid "series_scan_mode_title"
+msgstr ""
+
+# en-hash: f035eb9f8fe345ed8dafeb19aadfe870
+msgid "series_scan_no_books"
+msgstr "Tidak ada buku seri yang dipilih."
+
+# en-hash: 0a274d44f6ca8c0dfd10a62980a045d0
+msgid "series_scan_none_found"
+msgstr "Tidak ada buku seri di perangkat ini."
+
+# en-hash: 417e68ae0c3778991eabfc8852ad53fe
+msgid "series_scan_nothing_to_resume"
+msgstr "Tidak ada pemindaian seri yang dijeda."
+
+# en-hash: e21b1bb4c0b2afd94e0e9d9f44e3d497
+msgid "series_scan_open_failed"
+msgstr "Tidak dapat membuka %s: %s"
+
+# en-hash: 105b296a83f9c105355403f3332af50f
+msgid "series_scan_pause"
+msgstr "Jeda"
+
+# en-hash: cd3de1b5d0c542212740fdff11693990
+msgid "series_scan_paused"
+msgstr "X-Ray - Pemindaian seri dijeda."
+
+msgid "series_scan_paused_dialog"
+msgstr ""
+
+# en-hash: c5daba401178e28ae8693189d54f5dd6
+msgid "series_scan_paused_menu"
+msgstr "Pemindaian seri dijeda"
+
+# en-hash: 4c15b7819ac037a7f4409553482d3049
+msgid "series_scan_pick_books"
+msgstr "Pilih buku seri untuk dipindai"
+
+# en-hash: 39f138854c10fb4d088d27ff588b6448
+msgid "series_scan_pick_start"
+msgstr "Bab awal untuk %s"
+
+# en-hash: c7789d478bc572ad4d97f50d44b4b19e
+msgid "series_scan_progress"
+msgstr "X-Ray - Pindai seri: jilid %s, bab %s/%s"
+
+# en-hash: f1cefec9e2196c672a622347f1fbc325
+msgid "series_scan_resume"
+msgstr "Lanjutkan"
+
+# en-hash: ba4ee0d46a447a237d3b7c6ff8f155ee
+msgid "series_scan_resume_hint"
+msgstr "Pemindaian seri dijeda. Lanjutkan dari Konteks seri."
+
+msgid "series_scan_resume_scan"
+msgstr ""
+
+# en-hash: ef5d7bf6d3aa95f29f9dfca9c925a3dc
+msgid "series_scan_review"
+msgstr "Pindai buku-buku ini di latar belakang?"
+
+msgid "series_scan_review_enrich"
+msgstr ""
+
+msgid "series_scan_review_skip"
+msgstr ""
+
+msgid "series_scan_review_then_analyze"
+msgstr ""
+
+# en-hash: d1ad64353a1c9b3ce2de6ff14d189665
+msgid "series_scan_start"
+msgstr "Mulai pindai"
+
+# en-hash: 852b93d33d2e31a0070d02a6b53c8f56
+msgid "series_scan_started"
+msgstr "X-Ray - Pemindaian seri dimulai di latar belakang."
+
+msgid "series_scan_then_analyze_checkbox"
+msgstr ""
+
+# en-hash: 11dc9a7915580f770d3a144d165a580a
+msgid "series_scan_use_default"
+msgstr "Gunakan bab awal ini"
+
+msgid "sex_female"
+msgstr ""
+
+msgid "sex_male"
+msgstr ""
 
 # en-hash: 4307bc48de0a1f321210a63396bea390
 msgid "single_key_cleared"
@@ -1965,6 +2715,7 @@ msgstr "Buka linimasa"
 msgid "timeline_offer_text"
 msgstr "Anda sudah %d hari tidak membaca buku ini. Buka linimasa?"
 
+# en-hash: 290612199861c31d1036b185b4e69b75
 msgid "timeline_summary_button"
 msgstr "Ringkasan"
 
@@ -2272,6 +3023,10 @@ msgstr "Nanti"
 msgid "updater_btn_open_browser"
 msgstr "Buka di browser"
 
+# en-hash: 872ee4f0d93f91396f3c201e4cafce55
+msgid "updater_btn_quit_koreader"
+msgstr "Keluar dari KOReader"
+
 # en-hash: 51cfbcff36da74a9fc47f3a5140f99f2
 msgid "updater_btn_restart"
 msgstr "Muat Ulang"
@@ -2327,6 +3082,10 @@ msgstr "Tidak ada file pembaruan otomatis yang ditemukan.\n\nBuka halaman rilis 
 # en-hash: 83cae54ea5a5d1ac7469aef85cccbd23
 msgid "updater_release_notes_title"
 msgstr "Catatan Rilis X-Ray %s"
+
+# en-hash: 6190f81be3769c5f219523a80bc3aaa1
+msgid "updater_success_quit"
+msgstr "X-Ray %s berhasil dipasang.\n\nKeluar dari KOReader untuk menerapkan pembaruan?"
 
 # en-hash: fa243c194c72bb2d6c10dfad7c375cf3
 msgid "updater_success_restart"
@@ -2476,7 +3235,26 @@ msgstr "Tombol di Menu (Bawaan)"
 msgid "xray_mode_desc"
 msgstr "Menambahkan tombol 'X-Ray' ke menu kamus dan pilihan untuk pencarian instan."
 
+# en-hash: 75aeb98e5241592ad6a6c2c4c78a16ef
+msgid "years_old"
+msgstr "tahun"
+
 # en-hash: 93cba07454f06a4a960172bbd6e2a435
 msgid "yes"
 msgstr "Ya"
+
+msgid "graph_fix_relation"
+msgstr "Perbaiki dengan AI"
+
+msgid "graph_fix_relation_desc"
+msgstr "AI akan memperbaiki hubungan dari kutipan dan catatan Anda."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Perbaiki"
+
+msgid "graph_fix_relation_done"
+msgstr "Hubungan diperbarui."
+
+msgid "graph_remove_relation"
+msgstr "Hapus"
 

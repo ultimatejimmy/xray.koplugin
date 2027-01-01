@@ -91,46 +91,40 @@ function M:getSubMenuItems()
         separator = true,
     })
 
-    local has_xray_data = self:hasXRayData()
     table.insert(items, {
-        text = has_xray_data and (self.loc:t("menu_update_xray") or "Update X-Ray Data (Merge)")
-            or (self.loc:t("menu_fetch_xray") or "Fetch X-Ray Data"),
         text_func = function()
-            if self:hasXRayData() then
-                return self.loc:t("menu_update_xray") or "Update X-Ray Data (Merge)"
-            else
-                return self.loc:t("menu_fetch_xray") or "Fetch X-Ray Data"
-            end
+            if self.isPaused and self:isPaused() then return _t(self, "switch_paused_status", "X-Ray is paused") end
+            return self.getScanStatusText and self:getScanStatusText() or ""
         end,
         keep_menu_open = true,
-        callback = function()
-            if self:hasXRayData() then
-                self:updateFromAI()
-            else
-                self:fetchFromAI()
-            end
-        end,
+        callback = function() self:showScanStatus() end,
+    })
+
+    table.insert(items, {
+        text_func = function() return self:getForceScanMenuText() end,
+        keep_menu_open = true,
+        callback = function() self:showForceScanDialog() end,
+    })
+
+    table.insert(items, {
+        text = self.loc:t("menu_series") or "Series",
+        keep_menu_open = true,
+        sub_item_table_func = function() return self:getSeriesMenuItems() end,
         separator = true,
     })
 
-    local function getPregenerateMenuText()
-        if self.is_sequential_scan_active then
-            local done = self.active_sequential_completed_chapters or self.active_sequential_completed or 0
-            local total = self.active_sequential_total_chapters or self.active_sequential_total or 0
-            local fmt = (self.loc and self.loc:t("pregeneration_progress")) or "Pre-generating X-Ray: Chapter %d of %d..."
-            return fmt:format(done, total)
-        else
-            return self.loc:t("menu_pregenerate_book") or "Pre-generate Entire Book…"
-        end
-    end
+    table.insert(items, {
+        text = _t(self, "menu_companion_settings", "X-Ray Companion"),
+        keep_menu_open = true,
+        sub_item_table_func = function() return self:getCompanionMenuItems() end,
+        separator = true,
+    })
 
     table.insert(items, {
-        text = getPregenerateMenuText(),
-        text_func = getPregenerateMenuText,
-        keep_menu_open = true,
-        callback = function()
-            self:startFullBookPreGeneration()
-        end,
+        text = _t(self, "switch_pause", "Pause X-Ray"),
+        help_text = _t(self, "switch_pause_help", "No underlines, no automatic analysis and no exchange with the companion until the pause ends. Lists and actions of this menu still work."),
+        checked_func = function() return self:isPaused() end,
+        callback = function() self:setPaused(not self:isPaused()) end,
         separator = true,
     })
 
@@ -255,32 +249,6 @@ function M:getSubMenuItems()
                                 keep_menu_open = true,
                                 callback = function() self:showEntityLengthPresets("term_def_len", self.loc:t("menu_terms") or "Glossary") end,
                             },
-                        }
-                    },
-                    {
-                        text = self.loc:t("menu_series_context") or "Series Context",
-                        keep_menu_open = true,
-                        sub_item_table = {
-                            {
-                                text = self.loc:t("series_context_enabled_toggle") or "Enable Series Context",
-                                checked_func = function() return self.ai_helper.settings.series_context_enabled end,
-                                callback = function() self:toggleSeriesContextEnabled() end,
-                            },
-                            {
-                                text = self.loc:t("menu_fetch_series_context") or "Fetch / Refresh Series Context",
-                                keep_menu_open = true,
-                                callback = function() self:manualFetchSeriesContext() end,
-                            },
-                            {
-                                text = self.loc:t("menu_manage_series") or "Manage Series…",
-                                keep_menu_open = true,
-                                callback = function() self:showManageSeriesDialog() end,
-                            },
-                            {
-                                text = self.loc:t("menu_clear_series_cache") or "Clear Series Cache",
-                                keep_menu_open = true,
-                                callback = function() self:clearSeriesCache() end,
-                            }
                         }
                     },
                     {
@@ -441,6 +409,17 @@ function M:getSubMenuItems()
                                 callback = function()
                                     local curr = self.ai_helper.settings.unit_cat_area ~= false
                                     self.ai_helper:saveSettings({ unit_cat_area = not curr })
+                                    if self.scanBookForUnits then self:scanBookForUnits() end
+                                end
+                            },
+                            {
+                                text = self.loc:t("unit_cat_money") or "Old money (livre, sou, denier, florin...)",
+                                checked_func = function()
+                                    return self.ai_helper.settings.unit_cat_money ~= false
+                                end,
+                                callback = function()
+                                    local curr = self.ai_helper.settings.unit_cat_money ~= false
+                                    self.ai_helper:saveSettings({ unit_cat_money = not curr })
                                     if self.scanBookForUnits then self:scanBookForUnits() end
                                 end
                             }
@@ -616,12 +595,12 @@ function M:getSubMenuItems()
         }
     })
 
-    table.insert(items, {
+    local maintenance = {
         text = self.loc:t("menu_maintenance") or "Maintenance",
         keep_menu_open = true,
         sub_item_table = {
             {
-                text = self.loc:t("menu_rebuild_xray") or "Rebuild X-Ray Data (Clean Fetch)",
+                text = self.loc:t("menu_rebuild_xray") or "Erase and rescan this book from scratch",
                 keep_menu_open = true,
                 callback = function() self:confirmAndRebuildXRay() end,
                 separator = true,
@@ -630,6 +609,26 @@ function M:getSubMenuItems()
                 text = self.loc:t("menu_deleted_entries") or "Deleted Entries",
                 keep_menu_open = true,
                 callback = function() self:showDeletedEntries() end,
+            },
+            {
+                text = _t(self, "menu_merged_entries", "Merged entries"),
+                keep_menu_open = true,
+                callback = function() self:showMergedEntries() end,
+            },
+            {
+                text = _t(self, "menu_book_versions", "Restore an earlier version of this book"),
+                keep_menu_open = true,
+                callback = function() self:showBookVersions() end,
+            },
+            {
+                text = _t(self, "menu_corrections", "Corrections made by the AI"),
+                keep_menu_open = true,
+                callback = function() self:showCorrections() end,
+            },
+            {
+                text = _t(self, "companion_export_zip", "Export companion zip"),
+                keep_menu_open = true,
+                callback = function() self:exportCompanionZipInBackground() end,
             },
             {
                 text = self.loc:t("menu_clear_cache"),
@@ -647,20 +646,28 @@ function M:getSubMenuItems()
                 callback = function() self:viewLog() end,
             },
             {
-                text = self.loc:t("menu_beta_channel") or "Beta Channel Settings",
+                text = _t(self, "menu_view_crashes", "View errors"),
                 keep_menu_open = true,
-                callback = function() self:showBetaChannelSettings() end,
-            },
-            {
-                text = self.loc:t("updater_check") or "Check for Updates",
-                keep_menu_open = true,
-                callback = function()
-                    local updater = require(plugin_path .. "xray_updater")
-                    updater.checkForUpdates(self.loc, self.ai_helper.settings.beta_channel_enabled)
-                end,
+                callback = function() self:showCrashReports() end,
             },
         }
-    })
+    }
+    if require(plugin_path .. "xray_updater").OWN_RELEASES then
+        table.insert(maintenance.sub_item_table, {
+            text = self.loc:t("menu_beta_channel") or "Beta Channel Settings",
+            keep_menu_open = true,
+            callback = function() self:showBetaChannelSettings() end,
+        })
+        table.insert(maintenance.sub_item_table, {
+            text = self.loc:t("updater_check") or "Check for Updates",
+            keep_menu_open = true,
+            callback = function()
+                local updater = require(plugin_path .. "xray_updater")
+                updater.checkForUpdates(self.loc, self.ai_helper.settings.beta_channel_enabled)
+            end,
+        })
+    end
+    table.insert(items, maintenance)
 
     table.insert(items, {
         text = _t(self, "menu_about", "About X-Ray"),
@@ -673,6 +680,98 @@ function M:getSubMenuItems()
 end
 
 
+
+function M:getCompanionMenuItems()
+    local function is_on() return self:isCompanionOn() end
+    return {
+        {
+            text = _t(self, "switch_companion", "Use X-Ray Companion"),
+            help_text = _t(self, "switch_companion_help", "When this is off, nothing is sent to the website or read from it. The address and the token are kept."),
+            checked_func = is_on,
+            callback = function() self:setCompanionOn(not self:isCompanionOn()) end,
+            separator = true,
+        },
+        {
+            text = _t(self, "menu_open_companion", "Open X-Ray Companion"),
+            keep_menu_open = true,
+            callback = function() self:showCompanionAddress() end,
+        },
+        {
+            text = _t(self, "menu_force_sync_companion", "Force Sync with X-Ray Companion"),
+            enabled_func = is_on,
+            keep_menu_open = true,
+            callback = function() self:forceCompanionSync() end,
+            separator = true,
+        },
+        {
+            text = _t(self, "companion_auto_sync_menu", "X-Ray Companion Automatic Sync"),
+            enabled_func = is_on,
+            checked_func = function() return self:companionAutoPullEnabled() end,
+            callback = function() self:toggleCompanionAutoPull() end,
+        },
+        {
+            text_func = function() return self:companionPullIntervalText() end,
+            enabled_func = function() return is_on() and self:companionAutoPullEnabled() end,
+            keep_menu_open = true,
+            callback = function(touchmenu)
+                self:cycleCompanionPullInterval()
+                if touchmenu and touchmenu.updateItems then touchmenu:updateItems() end
+            end,
+        },
+        {
+            text = _t(self, "companion_server_menu", "Server address and token…"),
+            keep_menu_open = true,
+            callback = function() self:showCompanionSettings() end,
+        },
+    }
+end
+
+function M:getSeriesMenuItems()
+    local items = {
+        {
+            text = self.loc:t("menu_manage_series") or "Manage Series…",
+            keep_menu_open = true,
+            callback = function() self:showManageSeriesDialog() end,
+        },
+        {
+            text_func = function()
+                local active = (self.isSeriesScanActive and self:isSeriesScanActive())
+                    or (self._series_scan_job and self._series_scan_job.paused)
+                if active and self.getSeriesScanProgressText then return self:getSeriesScanProgressText() end
+                return _t(self, "menu_scan_volumes", "Scan several volumes with AI…")
+            end,
+            keep_menu_open = true,
+            callback = function() self:showSeriesScanDialog() end,
+            separator = true,
+        },
+        {
+            text = _t(self, "menu_include_volumes", "Show earlier volumes in this book"),
+            checked_func = function() return self.ai_helper.settings.series_context_enabled end,
+            callback = function() self:toggleSeriesContextEnabled() end,
+        },
+        {
+            text = _t(self, "menu_reimport_volumes", "Import earlier volumes again"),
+            enabled_func = function() return self.ai_helper.settings.series_context_enabled and true or false end,
+            keep_menu_open = true,
+            callback = function() self:manualFetchSeriesContext() end,
+        },
+        {
+            text = _t(self, "menu_rebuild_series", "Rebuild the series from its volumes (no AI)"),
+            keep_menu_open = true,
+            callback = function() self:rebuildSeriesIndex() end,
+        },
+    }
+    -- A relationship search started from a character sheet can only be followed from here.
+    if (self.isGraphAnalyzeActive and self:isGraphAnalyzeActive())
+        or (self._graph_analyze_job and self._graph_analyze_job.paused) then
+        table.insert(items, 3, {
+            text_func = function() return self:getGraphAnalyzeProgressText() end,
+            keep_menu_open = true,
+            callback = function() self:confirmGraphAnalyze() end,
+        })
+    end
+    return items
+end
 
 function M:addToMainMenu(menu_items)
     menu_items.xray = {

@@ -66,12 +66,17 @@ describe("xray_entity_edit field edits", function()
         assert.are.equal("Newer text", descAt(115))
     end)
 
-    it("gates gender and occupation, which have no history of their own", function()
+    it("gates a job, which has no history of its own, and corrects the gender everywhere: it never changes", function()
+        local typed = page
         plugin:applyFieldEdit(hero, "gender", "Female")
+        plugin:applyFieldEdit(hero, "occupation", "Judge")
         page = 10
-        assert.are.equal("Unknown", plugin:resolveEntityDetail(hero, "gender"))
-        page = 60
         assert.are.equal("Female", plugin:resolveEntityDetail(hero, "gender"))
+        assert.are.equal("Clerk", plugin:resolveEntityDetail(hero, "occupation"))
+        page = 60
+        assert.are.equal("Judge", plugin:resolveEntityDetail(hero, "occupation"))
+        page = typed
+        plugin:resetEntityEdits(hero)
         assert.are.equal("Clerk", plugin:resolveEntityDetail(hero, "occupation"))
     end)
 
@@ -102,10 +107,10 @@ describe("xray_entity_edit field edits", function()
         assert.are.equal("Three", descAt(50))
     end)
 
-    it("offers the stored text when nothing is unlocked at this page", function()
+    it("offers an empty box, not a later text, when nothing is unlocked at this page", function()
         hero.states = { state(5, 90, "Future text") }
         page = 10
-        assert.are.equal("Latest text", plugin:getFieldValue(hero, "description"))
+        assert.are.equal("", plugin:getFieldValue(hero, "description"))
     end)
 
     it("works for entries that only have history", function()
@@ -172,7 +177,7 @@ describe("xray_entity_edit field edits", function()
             local old_close, closed = UIManager.close, {}
             UIManager.close = function(_, widget) closed[widget] = true end
             local page = plugin:showEditMenu({ name = "Alice" }, { source = "menu" }) -- a copy
-            assert.are.equal(4, #page.fields)
+            assert.are.equal(10, #page.fields)
             page.description.callback()
             local box = shown[#shown]
             assert.is_true(box.fullscreen)
@@ -208,13 +213,13 @@ describe("xray_entity_edit field edits", function()
     end)
 
     it("keeps short fields in a small box", function()
-        withDialogs("Female", function(shown)
-            plugin:showFieldEditor(hero, "gender")
+        withDialogs("Baker", function(shown)
+            plugin:showFieldEditor(hero, "occupation")
             local box = shown[#shown]
             assert.is_falsy(box.fullscreen)
             assert.are.equal(1, #box.buttons)
             box.buttons[1][2].callback()
-            assert.are.equal("Female", plugin:resolveEntityDetail(hero, "gender"))
+            assert.are.equal("Baker", plugin:resolveEntityDetail(hero, "occupation"))
         end)
     end)
 
@@ -314,5 +319,170 @@ describe("xray_entity_edit field edits", function()
         } } } }, { index = 2, slug = "s" }, "", true)
         assert.are.equal(1, #plugin.characters)
         assert.is_not_nil(plugin.characters[1].user_edits)
+    end)
+
+    describe("on the character sheet", function()
+        local Sheet = require("xray_sheet")
+        local labels = {
+            role = "ROLE", status = "STATUS", occupation = "OCCUPATION", gender = "SEX", birth_date = "BIRTH",
+            birth_place = "BIRTH", death_date = "DEATH", death_place = "DEATH", first_mention = "FIRST MENTION",
+            quotes = "QUOTES", description = "DESCRIPTION",
+        }
+        local typed = {
+            role = "Queen", status = "dead", occupation = "Regent", gender = "Female", birth_date = "1293",
+            birth_place = "Naples", death_date = "1328", death_place = "Paris", first_mention = "She came in.",
+            quotes = "One line.\nAnother line.", description = "My own text.",
+        }
+        local expected = { status = "Deceased", quotes = "« One line. »\n« Another line. »", first_mention = "« She came in. »" }
+        local person
+
+        local function sheet(entity)
+            local copy = {}
+            for k, v in pairs(entity) do copy[k] = v end
+            local role, status, desc = plugin:resolveEntityState(entity)
+            copy.role, copy.status, copy.description = role, status, desc
+            local shown = {}
+            for _, f in ipairs(Sheet.fieldsFor(plugin, copy, "character")) do shown[f.label] = f.value end
+            return shown
+        end
+
+        before_each(function()
+            local texts = { status_dead = "Deceased", status_alive = "Alive", birth_about = "vers " }
+            plugin.loc = { t = function(_, key) return texts[key] end, getLanguage = function() return "fr" end }
+            person = { name = "Alice", sex = "M", occupation = "Graph job", birth_date = "ABT 1290", birth_place = "Graph town",
+                death_date = "1400", death_place = "Graph grave", first_mention = "Graph mention", quotes = { "Graph quote, with a comma" } }
+            plugin.loadOrCreateSeriesGraph = function()
+                return { people = { I1 = person } }, {}, { findPersonByName = function() return person end }
+            end
+        end)
+
+        it("shows what is on the sheet, including what only the series graph knows", function()
+            assert.are.equal("Graph town", plugin:getFieldValue(hero, "birth_place"))
+            assert.are.equal("vers 1290", plugin:getFieldValue(hero, "birth_date"))
+            assert.are.equal("Graph quote, with a comma", plugin:getFieldValue(hero, "quotes"))
+        end)
+
+        it("applies every field, and keeps it through a real save and load", function()
+            local root = os.tmpname():gsub("[^/\\]*$", "")
+            local path = root .. "xray_edit_roundtrip_" .. tostring(os.time()) .. ".lua"
+            for _, field in ipairs(plugin:getEditableFields("characters")) do
+                assert.is_true(plugin:applyFieldEdit(hero, field, typed[field]), field)
+                assert.are.equal(typed[field], plugin:getFieldValue(hero, field), field)
+            end
+            local out = io.open(path, "w")
+            out:write("return ")
+            require("xray_cachemanager"):new():serializeToFile(out, { characters = plugin.characters }, "")
+            out:close()
+            local loaded = dofile(path)
+            os.remove(path)
+            plugin.characters = loaded.characters
+            for _, entity in ipairs({ hero, loaded.characters[1] }) do
+                local shown = sheet(entity)
+                for field, label in pairs(labels) do
+                    local want = expected[field] or typed[field]
+                    assert.truthy((shown[label] or ""):find(want, 1, true), field .. ": " .. tostring(shown[label]))
+                end
+                assert.is_nil((shown.QUOTES):find("Graph", 1, true))
+            end
+        end)
+
+        it("empties a field for good instead of taking it back from the graph", function()
+            for _, field in ipairs({ "occupation", "gender", "birth_date", "birth_place", "death_date", "death_place", "first_mention", "quotes" }) do
+                if plugin:getFieldValue(hero, field) ~= "" then assert.is_true(plugin:applyFieldEdit(hero, field, ""), field) end
+                assert.are.equal("", plugin:getFieldValue(hero, field), field)
+            end
+            local shown = sheet(hero)
+            for _, label in ipairs({ "SEX", "OCCUPATION", "BIRTH", "DEATH", "FIRST MENTION", "QUOTES" }) do
+                assert.is_nil(shown[label], label)
+            end
+        end)
+
+        it("keeps an estimated birth date estimated, and later story text untouched", function()
+            assert.is_false(plugin:applyFieldEdit(hero, "birth_date", "vers 1290"))
+            assert.is_true(plugin:applyFieldEdit(hero, "birth_date", "vers 1295"))
+            assert.are.equal("ABT 1295", hero.user_edits[1].fields.birth_date)
+            assert.are.equal("vers 1295", plugin:getFieldValue(hero, "birth_date"))
+            assert.are.equal(3, #hero.states)
+            assert.is_nil(hero.pending_rebuild)
+        end)
+
+        it("applies a birth correction to the whole book, the last one typed winning", function()
+            page = 70
+            plugin:applyFieldEdit(hero, "birth_place", "Naples")
+            page = 10
+            assert.are.equal("Naples", plugin:getFieldValue(hero, "birth_place"))
+            assert.is_true(plugin:applyFieldEdit(hero, "birth_place", "Rome"))
+            page = 80
+            assert.are.equal("Rome", plugin:getFieldValue(hero, "birth_place"))
+        end)
+
+        it("wins over an edit made further on when positions are ignored", function()
+            plugin.ai_helper = { settings = { spoiler_setting = "full_book" } }
+            page = 70
+            plugin:applyFieldEdit(hero, "role", "Later")
+            page = 30
+            assert.is_true(plugin:applyFieldEdit(hero, "role", "Now"))
+            assert.are.equal("Now", plugin:getFieldValue(hero, "role"))
+        end)
+
+        it("offers status and gender as choices, and marks the AI's own spelling", function()
+            local card = package.loaded["xray_settings_card"] or require("xray_settings_card")
+            local old, args = card.show, nil
+            card.show = function(_, a) args = a return function() end end
+            hero.states[2].status = "deceased"
+            hero.gender = "masculin"
+            local ok, err = pcall(function()
+                local refreshed
+                plugin:showFieldEditor(hero, "status", function() refreshed = true end)
+                assert.are.equal(2, #args.options)
+                assert.are.equal("Deceased", args.options[2].text)
+                assert.are.equal("dead", args.get_current_func())
+                args.save_func("dead")
+                assert.is_nil(hero.user_edits) -- the same choice again changes nothing
+                args.save_func("alive")
+                assert.is_true(refreshed)
+                assert.are.equal("alive", plugin:getFieldValue(hero, "status"))
+                plugin:showFieldEditor(hero, "gender")
+                assert.are.equal("Male", args.get_current_func())
+            end)
+            card.show = old
+            if not ok then error(err) end
+        end)
+    end)
+
+    it("passes edits on to the series graph, and records a batch without saving", function()
+        local pinned, saved = {}, 0
+        plugin.pinReaderEdit = function(_, _, field, value) pinned[field] = value end
+        plugin.unpinReaderEdits = function() pinned = {} end
+        plugin.afterEntriesChanged = function() saved = saved + 1 end
+        plugin:applyFieldEdit(hero, "quotes", "One.\nTwo.")
+        assert.are.equal("Two.", pinned.quotes[2])
+        assert.are.equal(1, saved)
+        assert.is_true(plugin:applyFieldEdit(hero, "role", "Baker", { batch = true }))
+        assert.are.equal("Baker", plugin:getFieldValue(hero, "role"))
+        assert.are.equal(1, saved)
+        assert.is_nil(pinned.role)
+        assert.is_nil(hero.pending_rebuild)
+        plugin:resetEntityEdits(hero)
+        assert.is_nil(next(pinned))
+    end)
+
+    it("puts the rows on as many pages as they need, each reachable once", function()
+        for _, count in ipairs({ 3, 12, 40 }) do
+            local rows = {}
+            for i = 1, count do rows[i] = { label = "Row " .. i, value = "v", callback = function() end } end
+            local overlay = plugin:showEditPage{ title = "T", content = function()
+                return rows, { label = "D", value = "text", button = "Edit", callback = function() end }
+            end }
+            local seen, described = {}, 0
+            for p = 1, overlay.page_count do
+                assert.are.equal(p, overlay.page_no)
+                for i = overlay.shown_rows[1], overlay.shown_rows[2] do seen[i] = (seen[i] or 0) + 1 end
+                if overlay.shows_description then described = described + 1 end
+                overlay.onSwipe(overlay, nil, { direction = "west" })
+            end
+            for i = 1, count do assert.are.equal(1, seen[i], count .. " rows, row " .. i) end
+            assert.are.equal(1, described)
+        end
     end)
 end)

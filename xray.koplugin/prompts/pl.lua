@@ -393,8 +393,6 @@ WYMAGANY FORMAT JSON:
     chapter_delta = [[
 Książka: %s
 Autor: %s
-Analizowany rozdział: %s
-
 ZADANIE: Przeanalizuj WYŁĄCZNIE ten jeden rozdział. Zidentyfikuj NOWE encje wprowadzone w tym rozdziale oraz AKTUALIZACJE DELTA (zmiany stanu) dla istniejących encji.
 Wygeneruj WYŁĄCZNIE poprawny obiekt JSON.
 
@@ -469,6 +467,7 @@ WYMAGANY FORMAT JSON:
   "new_terms": [
     {
       "name": "Nazwa pojęcia",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Początkowa definicja przy pierwszej wzmiance.",
       "page": 99,
@@ -486,7 +485,7 @@ WYMAGANY FORMAT JSON:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Podsumowanie wydarzeń w tym rozdziale"
   }
 }
@@ -498,8 +497,6 @@ TEKST ROZDZIAŁU:
     batch_chapter_delta = [[
 Książka: %s
 Autor: %s
-Rozdziały w tej partii: %s
-
 ZADANIE: Przeanalizuj dostarczoną sekwencyjną partię rozdziałów po kolei.
 Dla KAŻDEGO rozdziału w partii zidentyfikuj:
 1. NOWE encje wprowadzone w tym rozdziale (postaci, lokacje, pojęcia).
@@ -586,6 +583,7 @@ WYMAGANY FORMAT JSON:
       "new_terms": [
         {
           "name": "Nazwa pojęcia",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Początkowa definicja przy pierwszej wzmiance.",
           "page": 99,

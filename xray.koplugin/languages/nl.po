@@ -5,6 +5,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "age_in_this_chapter"
+msgstr ""
+
 # en-hash: 1354e62b68c1d35133d396fc419901c2
 msgid "ai_error"
 msgstr "AI-fout: "
@@ -69,6 +72,10 @@ msgstr "Alias %s verwijderen?"
 msgid "alias_was_wrong"
 msgstr "Het was fout"
 
+# en-hash: 19b25cb7f4b57a5ffa6a42d2f3e0ebfb
+msgid "analyze_selection"
+msgstr "Deze naam analyseren met AI"
+
 # en-hash: 92bf6045d6ab18f624a09ab3db94e6e8
 msgid "anthology_detected_status"
 msgstr "Actief: Antologiemodus (%d verhalen gedetecteerd)"
@@ -92,6 +99,24 @@ msgstr "Geboren: "
 # en-hash: 94e26ed13a62af4b3549ff9e583a0691
 msgid "author_died"
 msgstr "Overleden: "
+
+msgid "auto_chapter_fetch_done"
+msgstr ""
+
+msgid "auto_chapter_fetch_failed"
+msgstr ""
+
+msgid "auto_chapter_fetch_started"
+msgstr ""
+
+msgid "auto_chapter_scan_done"
+msgstr ""
+
+msgid "auto_chapter_scan_failed"
+msgstr ""
+
+msgid "auto_chapter_scan_started"
+msgstr ""
 
 # en-hash: b9f5c797ebbf55adccdd8539a65a0241
 msgid "auto_dupe_check_disabled"
@@ -168,6 +193,10 @@ msgstr "Bètakanaal ingeschakeld"
 # en-hash: ee4ee500762b7cab66634e1a2df9a053
 msgid "beta_preference_desc"
 msgstr "Selecteer uw updatekanaalvoorkeur:"
+
+# en-hash: 03a9fafc618fcad7f7fc63eebe07e8c0
+msgid "birth_about"
+msgstr "ca. "
 
 # en-hash: 06b9281e396db002010bde1de57262eb
 msgid "book_mode_auto"
@@ -249,6 +278,26 @@ msgstr "Annuleren"
 msgid "cancel_scan"
 msgstr "Scan annuleren"
 
+# en-hash: d0a3892a5b340ce4f3472dc7595dce02
+msgid "character_correction_analyze"
+msgstr "Corrigeren"
+
+# en-hash: 032de4188e3988f3ac4b3afe391307ec
+msgid "character_correction_failed"
+msgstr "Het fiche kon niet worden gecorrigeerd."
+
+# en-hash: 3f470ed025edf90bd54cf69078b9ffc3
+msgid "character_correction_hint_description"
+msgstr "De AI herschrijft het fiche op basis van de passage en uw notitie."
+
+# en-hash: eb55494f178c304fcc86a4339de545ff
+msgid "character_correction_hint_placeholder"
+msgstr "Wat klopt er niet? bijv. jonger dan 5 jaar in juni 1316"
+
+# en-hash: d5cd92792ec1c6d762051e5b31c405b1
+msgid "character_correction_hint_title"
+msgstr "Dit fiche corrigeren"
+
 # en-hash: 261d30af0907fa3e87d73d7719d2b4ef
 msgid "character_not_found"
 msgstr "Geen personage gevonden die overeenkomt met '%s'"
@@ -264,6 +313,42 @@ msgstr "Sluiten"
 # en-hash: 400a15f44cdb7cf1b903d40d661c98c4
 msgid "cloud_setup_title"
 msgstr "Verbind via telefoon / PC"
+
+msgid "companion_export_zip"
+msgstr ""
+
+msgid "companion_next_token"
+msgstr ""
+
+msgid "companion_open_live"
+msgstr ""
+
+msgid "companion_open_live_btn"
+msgstr ""
+
+msgid "companion_open_zip"
+msgstr ""
+
+msgid "companion_saved"
+msgstr ""
+
+msgid "companion_settings"
+msgstr ""
+
+msgid "companion_settings_hint"
+msgstr ""
+
+msgid "companion_share_zip"
+msgstr ""
+
+msgid "companion_token"
+msgstr ""
+
+msgid "companion_token_hint"
+msgstr ""
+
+msgid "companion_zip_saved"
+msgstr ""
 
 # en-hash: 3441bb13db3b069cccbba18579ae99f2
 msgid "config_default_gemini"
@@ -296,6 +381,10 @@ msgstr "De geconfigureerde API-sleutel voor %s wissen?"
 # en-hash: d3d2e617335f08df83599665eef8a418
 msgid "continue_in_background"
 msgstr "Sluiten"
+
+# en-hash: d5cd92792ec1c6d762051e5b31c405b1
+msgid "correct_this_person"
+msgstr "Dit fiche corrigeren"
 
 # en-hash: 97b9ad7336ac722cf16044cf603bfe10
 msgid "current_mode"
@@ -761,6 +850,50 @@ msgstr "⏳ Even geduld...\nDit proces kan 10-50 seconden duren."
 msgid "find_mentions"
 msgstr "Vermeldingen zoeken"
 
+# en-hash: d66e0a76f7375818453d7fafaac92fbd
+msgid "force_scan_busy"
+msgstr "Er loopt al een scan. Probeer het zo opnieuw."
+
+# en-hash: f924810f041be011086de833d0303364
+msgid "force_scan_done_companion"
+msgstr "Hoofdstukscan voltooid. De companion heeft de nieuwe gegevens."
+
+# en-hash: 23284575ed1e6339b2cea3118d7d0294
+msgid "force_scan_done_local"
+msgstr "Hoofdstukscan voltooid en opgeslagen. De companion kon niet worden bijgewerkt."
+
+# en-hash: c0edf0c6339083b3e12713c75f1593cb
+msgid "force_scan_done_next"
+msgstr "Scan van het volgende hoofdstuk voltooid. Die blijft verborgen op de companion tot u daar bent."
+
+# en-hash: b00c9021c74ae385da3484c022f664cd
+msgid "force_scan_failed"
+msgstr "De hoofdstukscan is niet voltooid."
+
+# en-hash: abe7da97cb46e220ab1e4fdc7bae62ae
+msgid "force_scan_next_confirm"
+msgstr "Het volgende hoofdstuk op de achtergrond scannen? Personages, plaatsen, tijdlijn en relaties blijven verborgen tot u daar bent."
+
+# en-hash: fb1aa4dbff20c45e3f9ebd73560b3aae
+msgid "force_scan_next_go"
+msgstr "Volgend hoofdstuk scannen"
+
+# en-hash: bdf4964b35e11461f385a17b551cd217
+msgid "force_scan_no_current"
+msgstr "Het huidige hoofdstuk is niet gevonden."
+
+# en-hash: f6c9056f2ddb154f5ca292e5b73af1f6
+msgid "force_scan_no_next"
+msgstr "Er is geen volgend hoofdstuk om te scannen."
+
+# en-hash: 1373067ac262355b353421898428b7e6
+msgid "force_scan_offline"
+msgstr "Deze scan heeft een verbinding nodig."
+
+# en-hash: e13bee3a87ab82e2aca3dc7b27d03588
+msgid "force_scan_started"
+msgstr "Hoofdstukscan op de achtergrond gestart. Ongelezen pagina's blijven verborgen."
+
 # en-hash: 68aeeb5f5f2b6deb964d2c1cebfe0e62
 msgid "full_book_option"
 msgstr "Volledig boek modus"
@@ -768,6 +901,329 @@ msgstr "Volledig boek modus"
 # en-hash: 224900ca5b99a949b6fe8a5c0360f5ff
 msgid "gemini_key_hint"
 msgstr "Voer uw gratis Gemini-sleutel van Google AI Studio in (begint met AQ. of AIzaSy...):"
+
+# en-hash: 1061e417378c4d389981d41d23df85ab
+msgid "graph_add_as_child"
+msgstr "De ander is kind"
+
+# en-hash: 6f496cad4d78c50bbebfc5edde41b516
+msgid "graph_add_as_parent"
+msgstr "De ander is ouder"
+
+# en-hash: c9c0b42197d64f3b917f79d13de1db82
+msgid "graph_add_asso"
+msgstr "Andere band (bondgenoot, rivaal…)"
+
+# en-hash: 62be3a332821e023eb5438098fff4f92
+msgid "graph_add_relation"
+msgstr "Relatie toevoegen…"
+
+# en-hash: 684b061ae83ca10caf9e5509dbded6fd
+msgid "graph_analyze"
+msgstr "Relaties analyseren"
+
+# en-hash: 122e72b4bdccc7d492ccb2834bd38395
+msgid "graph_analyze_busy"
+msgstr "X-Ray is bezig met een ander verzoek. Probeer het zo opnieuw."
+
+msgid "graph_analyze_cancel"
+msgstr ""
+
+msgid "graph_analyze_cancelled"
+msgstr ""
+
+msgid "graph_analyze_confirm"
+msgstr "Relaties tussen %d bekende personages analyseren met de huidige X-Ray-cache en de tekst tot uw leespositie?"
+
+# en-hash: 664511664895eb33335ff127871d18dd
+msgid "graph_analyze_done"
+msgstr "%d relatie(s) toegevoegd aan de seriegraph."
+
+# en-hash: abc468bc9bd899f4eefe0d46219ab142
+msgid "graph_analyze_error"
+msgstr "Relatieanalyse mislukt: %s"
+
+# en-hash: 69db59e72213322963cb24982058ceca
+msgid "graph_analyze_failed"
+msgstr "De relatieanalyse kon niet worden gelezen."
+
+msgid "graph_analyze_low_memory"
+msgstr ""
+
+# en-hash: 544d98dd9a900eb142f57efce8a35943
+msgid "graph_analyze_no_people"
+msgstr "Er zijn minstens twee zichtbare personages nodig voordat relaties kunnen worden geanalyseerd."
+
+# en-hash: 88c47487c5c0eeade1bf74875d04058b
+msgid "graph_analyze_none"
+msgstr "Er zijn geen nieuwe relaties gevonden tussen de bekende personages."
+
+msgid "graph_analyze_nothing_to_resume"
+msgstr ""
+
+# en-hash: 34a35f84d970efa1de8cc93628ae0eb7
+msgid "graph_analyze_offline"
+msgstr "Relatieanalyse vereist een verbinding en een API-sleutel."
+
+msgid "graph_analyze_pause"
+msgstr ""
+
+msgid "graph_analyze_paused"
+msgstr ""
+
+msgid "graph_analyze_paused_dialog"
+msgstr ""
+
+msgid "graph_analyze_paused_menu"
+msgstr ""
+
+# en-hash: 232d76ce3e70a95d90fcfdb3bad88120
+msgid "graph_analyze_progress"
+msgstr "Relaties tussen bekende personages worden geanalyseerd..."
+
+msgid "graph_analyze_progress_batch"
+msgstr ""
+
+msgid "graph_analyze_resume"
+msgstr ""
+
+msgid "graph_analyze_resume_now"
+msgstr ""
+
+msgid "graph_analyze_started"
+msgstr ""
+
+# en-hash: 9803a8de98f8ea5560023de7774b71b6
+msgid "graph_asso_hint"
+msgstr "Bondgenoot, Rivaal, Mentor…"
+
+# en-hash: cfca2944a1123a538f7e86f127c023c1
+msgid "graph_asso_in"
+msgstr "gekoppeld als %s"
+
+# en-hash: 2df72b8afcb8f414da011e41a0c506eb
+msgid "graph_asso_out"
+msgstr "%s van"
+
+# en-hash: b608b320cef53cab1dd40aabe0316df4
+msgid "graph_asso_prompt"
+msgstr "%s is … van %s"
+
+# en-hash: 3df476a288a72596b5bd4f0c8129ba03
+msgid "graph_character_map"
+msgstr "Personagekaart"
+
+msgid "graph_determine_ai"
+msgstr ""
+
+msgid "graph_determine_ai_done"
+msgstr ""
+
+msgid "graph_determine_ai_failed"
+msgstr ""
+
+msgid "graph_determine_ai_none"
+msgstr ""
+
+msgid "graph_determine_ai_progress"
+msgstr ""
+
+# en-hash: c713ae47c3182320b4d3b33e605b91ec
+msgid "graph_export_failed"
+msgstr "Kon het GEDCOM-bestand niet exporteren: %s"
+
+# en-hash: 3df476a288a72596b5bd4f0c8129ba03
+msgid "graph_export_map"
+msgstr "Personagekaart exporteren / openen"
+
+# en-hash: 117469dd0cf16e57f6f35da0a95b64a8
+msgid "graph_import_done"
+msgstr "%d personen, %d families, %d associaties geïmporteerd."
+
+# en-hash: 18ebcfcd0484c0e585627c30ca410ebf
+msgid "graph_import_failed"
+msgstr "Kan het GEDCOM-bestand niet importeren: %s"
+
+# en-hash: 78987f7c5cd05cf25a7ab4427e20a436
+msgid "graph_import_found"
+msgstr "%s importeren"
+
+# en-hash: 100075ad2a95a3fb3860b18cb4a764c5
+msgid "graph_import_map"
+msgstr "Personagekaart / GEDCOM importeren"
+
+# en-hash: 1a1d1e0ceaf4bc7dfd19cc39d63c9ad5
+msgid "graph_import_none"
+msgstr "Geen GEDCOM-bestand gevonden. Kopieer een .ged-bestand naar het apparaat en probeer opnieuw."
+
+# en-hash: 6dfafed2629b1cdf0960840fab94a8fc
+msgid "graph_import_pick"
+msgstr "Kies een GEDCOM-bestand"
+
+# en-hash: 21c6039412437e0396306436d75be6b3
+msgid "graph_need_other_person"
+msgstr "Voeg eerst een ander zichtbaar personage toe voordat je een relatie maakt."
+
+# en-hash: 19ae0e8da34ef8e4fa29e06b29d5d875
+msgid "graph_no_person"
+msgstr "Dit personage staat nog niet in de seriegraph."
+
+# en-hash: cf59023dfaeca027981c678c3985d364
+msgid "graph_no_relations"
+msgstr "Op dit punt zijn geen relaties vastgelegd."
+
+# en-hash: 477882acf1ba76e83f119591861b1211
+msgid "graph_open_instructions"
+msgstr "Een GEDCOM-momentopname van de serie op je huidige leespositie is opgeslagen in:\n%s\n\nDe personagekaart-website kan een bestand van deze e-reader niet automatisch laden. Gebruik daarna de bestandskiezer en kies dat .ged-bestand."
+
+# en-hash: 449258aad24002753c1cfc4777607c7c
+msgid "graph_open_site"
+msgstr "Personagekaart-website openen"
+
+# en-hash: b8770b3cf432e1f09ec855085845da8d
+msgid "graph_person_not_in_book"
+msgstr "%s staat in de seriegraph maar niet in de X-Ray-lijst van dit boek."
+
+# en-hash: d74e9ef8c169ca1a0e8422b30f773681
+msgid "graph_pick_person"
+msgstr "Gerelateerd personage"
+
+# en-hash: 70c014aadd6677b0a97a2a65d2e048f8
+msgid "graph_pick_type"
+msgstr "Hoe is %s gerelateerd aan %s?"
+
+# en-hash: 2caa51d588326b47805d7167dd5efe0a
+msgid "graph_rel_pair"
+msgstr "%s en %s zijn %s"
+
+# en-hash: 42c7995d6ec06c0d072975e8f20d97c5
+msgid "graph_rel_sentence"
+msgstr "%s is %s van %s"
+
+# en-hash: e019fac3d48d6c41ff25b558d5c3e53e
+msgid "graph_relations_count"
+msgstr "%d relatie(s)"
+
+# en-hash: ea96be9e75d8d3d690aedae5040edf2f
+msgid "graph_relationships"
+msgstr "Relaties"
+
+# en-hash: a82fea383f121c803741f8de1c209734
+msgid "graph_role_child"
+msgstr "Kind"
+
+# en-hash: 2b0cf9520521ebe2b9c24fd0449d0ad7
+msgid "graph_role_child_f"
+msgstr "dochter"
+
+# en-hash: 498d3c6bfa033f6dc1be4fcc3c370aa7
+msgid "graph_role_child_m"
+msgstr "zoon"
+
+# en-hash: 1b7d5726533ab525a8760351e9b5e415
+msgid "graph_role_child_n"
+msgstr "kind"
+
+msgid "graph_role_cousin_f"
+msgstr ""
+
+msgid "graph_role_cousin_m"
+msgstr ""
+
+msgid "graph_role_cousin_n"
+msgstr ""
+
+msgid "graph_role_grandchild_f"
+msgstr ""
+
+msgid "graph_role_grandchild_m"
+msgstr ""
+
+msgid "graph_role_grandchild_n"
+msgstr ""
+
+msgid "graph_role_grandparent_f"
+msgstr ""
+
+msgid "graph_role_grandparent_m"
+msgstr ""
+
+msgid "graph_role_grandparent_n"
+msgstr ""
+
+msgid "graph_role_niece_f"
+msgstr ""
+
+msgid "graph_role_niece_m"
+msgstr ""
+
+msgid "graph_role_niece_n"
+msgstr ""
+
+# en-hash: 30269022e9d8f51beaabb52e5d0de2b7
+msgid "graph_role_parent"
+msgstr "Ouder"
+
+# en-hash: 6ee6a213cb02554a63b1867143572e70
+msgid "graph_role_parent_f"
+msgstr "moeder"
+
+# en-hash: 0de959beaa82daa7df6ef2286d071a6d
+msgid "graph_role_parent_m"
+msgstr "vader"
+
+# en-hash: d0e45878043844ffc41aac437e86b602
+msgid "graph_role_parent_n"
+msgstr "ouder"
+
+# en-hash: ba3f6a5526b54675d54123702760ddf2
+msgid "graph_role_sibling"
+msgstr "Broer/zus"
+
+# en-hash: daffd55e1b8020c7a60a7b6e36afb775
+msgid "graph_role_sibling_f"
+msgstr "zus"
+
+# en-hash: e511e2a4a4b88e45e210c770b932afb7
+msgid "graph_role_sibling_m"
+msgstr "broer"
+
+# en-hash: 190dca50d2a46b53a1960d0f993c7e4a
+msgid "graph_role_sibling_n"
+msgstr "broer of zus"
+
+# en-hash: 784c01f6b735be57175e2f438297c741
+msgid "graph_role_spouse"
+msgstr "Echtgenoot"
+
+# en-hash: bb4694a26a39df7501f8bb8cbdd13e38
+msgid "graph_role_spouse_f"
+msgstr "echtgenote"
+
+# en-hash: a2d4100de5a4c446ab1f52b1bf20cd93
+msgid "graph_role_spouse_m"
+msgstr "echtgenoot"
+
+# en-hash: 70b67b91e80811b55157cb190ee85e88
+msgid "graph_role_spouse_n"
+msgstr "partner"
+
+msgid "graph_role_uncle_f"
+msgstr ""
+
+msgid "graph_role_uncle_m"
+msgstr ""
+
+msgid "graph_role_uncle_n"
+msgstr ""
+
+# en-hash: 12f0b11c714fefbad89784c6cdc6ee4e
+msgid "graph_share_instructions"
+msgstr "Een GEDCOM-momentopname van de serie op je huidige leespositie is opgeslagen in:\n%s\n\nDit apparaat kan geen browser openen vanuit KOReader. Kopieer het bestand naar een telefoon of computer, open:\n%s\nen laad het .ged-bestand met de bestandskiezer."
+
+# en-hash: c0e29041d7ebe52ecd8f94734d947300
+msgid "graph_sheet_header"
+msgstr "%s — %s"
 
 # en-hash: e743adccf6972021e1bbf252702394d8
 msgid "highlight_menu_btn"
@@ -881,13 +1337,26 @@ msgstr "[OK] Verbonden (%d ms)"
 msgid "keys_cleared"
 msgstr "Alle API-sleutels zijn gewist."
 
+# en-hash: 9d8d2d5ab12b515182a505f54db7f538
+msgid "label_age"
+msgstr "Leeftijd"
+
 # en-hash: 9ab81f57823f6aeb02362291f23883e6
 msgid "label_aliases"
 msgstr "ALIASSEN"
 
+msgid "label_birth"
+msgstr ""
+
 # en-hash: e38583f3a073fa2a86a841b672aba548
 msgid "label_category"
 msgstr "CATEGORIE"
+
+msgid "label_death"
+msgstr ""
+
+msgid "label_decisive_actions"
+msgstr ""
 
 # en-hash: 52f90e03a4ea208d52475028ad0250ef
 msgid "label_definition"
@@ -897,13 +1366,22 @@ msgstr "DEFINITIE"
 msgid "label_description"
 msgstr "BESCHRIJVING"
 
+msgid "label_events"
+msgstr ""
+
 # en-hash: 2301836d10bf537bc0a170ebeda4a7ea
 msgid "label_expanded"
 msgstr "STAAT VOOR"
 
+msgid "label_first_mention"
+msgstr ""
+
 # en-hash: 62eb33fae593edd0057718fd9eac51fc
 msgid "label_gender"
 msgstr "GESLACHT"
+
+msgid "label_mental_traits"
+msgstr ""
 
 # en-hash: ad32e604e17467fc435538334fbddf3e
 msgid "label_name"
@@ -913,6 +1391,21 @@ msgstr "NAAM"
 msgid "label_occupation"
 msgstr "BEROEP"
 
+msgid "label_opinions"
+msgstr ""
+
+msgid "label_physical_traits"
+msgstr ""
+
+msgid "label_place"
+msgstr ""
+
+msgid "label_political_opinions"
+msgstr ""
+
+msgid "label_quotes"
+msgstr ""
+
 # en-hash: b18ca8e369fbeb06248c9947898d7a9d
 msgid "label_reasoning"
 msgstr "AI REDENERING"
@@ -920,6 +1413,15 @@ msgstr "AI REDENERING"
 # en-hash: 612f9988ac7994ee666d3a59dad71b28
 msgid "label_role"
 msgstr "ROL"
+
+msgid "label_sex"
+msgstr ""
+
+msgid "label_status"
+msgstr ""
+
+msgid "label_when"
+msgstr ""
 
 # en-hash: c7f0cb0f679c956a1a39bb18f0d1ce38
 msgid "lang_follow_book"
@@ -1072,6 +1574,34 @@ msgstr "Deel #"
 # en-hash: 6ca35323241366b4da17cd03396f1f69
 msgid "manual_pick"
 msgstr "Handmatig kiezen"
+
+# en-hash: 9481f70d50997b52919c3ba2ff1f6b32
+msgid "mention_correction_analyze"
+msgstr "Opnieuw analyseren"
+
+# en-hash: 669ab92eca9a57c39c511bd7e68f2efd
+msgid "mention_correction_failed"
+msgstr "De passage kon niet opnieuw worden toegewezen."
+
+# en-hash: 4c7e8d24d13e2a193df999b48ead2f80
+msgid "mention_correction_hint_description"
+msgstr "Optionele hint voor de AI. De verkeerde koppeling wordt op deze pagina verwijderd."
+
+# en-hash: d854b85c3990e68eb4ef2a26ea761a69
+msgid "mention_correction_hint_placeholder"
+msgstr "bijv. de dochter van Filips, jonger dan vijf jaar"
+
+# en-hash: 51dc29f0fc5109927bdee5fa23afb09f
+msgid "mention_correction_hint_title"
+msgstr "Wie is deze persoon?"
+
+# en-hash: 0a3a5dc6372cf9f74e1b42c9114d6caf
+msgid "mention_correction_same"
+msgstr "Deze passage wijst nog steeds naar dezelfde persoon."
+
+# en-hash: affbd5936453d9736fc18d356fb2644a
+msgid "mention_correction_wait"
+msgstr "Deze passage wordt opnieuw gelezen..."
 
 # en-hash: 9899bf3319fb8c6b34520d599f30281e
 msgid "mention_dismiss_btn"
@@ -1229,13 +1759,21 @@ msgstr "Meer personages ophalen"
 msgid "menu_fetch_more_terms"
 msgstr "Meer termen ophalen"
 
-# en-hash: f0d29ae92c638538610d26014bda7269
+# en-hash: 874eac219efd492e880b0d04b911b444
 msgid "menu_fetch_series_context"
 msgstr "Seriecontext ophalen / vernieuwen"
 
-# en-hash: b8b0b262311d61e02603a9141ec1d8a2
+# en-hash: 93e404d03aa36c8211558b109361bc21
 msgid "menu_fetch_xray"
 msgstr "X-Ray-gegevens ophalen"
+
+# en-hash: 7ea9c24b5e2c541915966a63d24bb396
+msgid "menu_force_scan_current"
+msgstr "Scan en relaties van het huidige hoofdstuk forceren"
+
+# en-hash: 07e117667fa81a3c899d61b5cddd643b
+msgid "menu_force_scan_next"
+msgstr "Scan en relaties van het volgende hoofdstuk forceren"
 
 # en-hash: 7cf395303ce3665a9834721d4b748e4b
 msgid "menu_frequency"
@@ -1260,6 +1798,9 @@ msgstr "Taal"
 # en-hash: 1e1459fdaf8dd012ccee18d64ebf8fe7
 msgid "menu_linked_entries_settings"
 msgstr "Instellingen gekoppelde vermeldingen"
+
+msgid "menu_locate_places"
+msgstr ""
 
 # en-hash: eebd338ddbd547e41e4a1296de82963a
 msgid "menu_locations"
@@ -1289,7 +1830,7 @@ msgstr "Lettergrootte pop-up"
 msgid "menu_prefetch_horizon"
 msgstr "Vooruitblik (voor offline lezen)"
 
-# en-hash: 523ae7a3cffca13a26ef27ca7f45b5a3
+# en-hash: c204df81b5dcc672341c0bcc28e8ac54
 msgid "menu_pregenerate_book"
 msgstr "Hele boek vooraf genereren"
 
@@ -1301,13 +1842,21 @@ msgstr "Primair AI-model"
 msgid "menu_reasoning_effort"
 msgstr "AI-redeneerinspanning"
 
-# en-hash: e6715670e7b8c78618954705045a1599
+# en-hash: 4ec701bbcf105190abbbf92cf8ec8cd6
 msgid "menu_rebuild_xray"
 msgstr "X-Ray-gegevens opnieuw opbouwen (schone opname)"
+
+# en-hash: 44b589a9063dc1299c738dd544095154
+msgid "menu_scan_help"
+msgstr "Wanneer deze acties gebruiken"
 
 # en-hash: 3e8a42af68c64edd3ce4f9d3d4da0147
 msgid "menu_secondary_ai_model"
 msgstr "Secundair AI-model"
+
+# en-hash: 9d948e617b083222afc868add2f50ec2
+msgid "menu_series"
+msgstr "Serie"
 
 # en-hash: 18f3f323b19a809e90e381568c5acb51
 msgid "menu_series_context"
@@ -1341,6 +1890,10 @@ msgstr "Woordenlijst"
 msgid "menu_test_key"
 msgstr "Verbinding testen"
 
+# en-hash: 18419b25d6d6f48078182e9e7f5fc9eb
+msgid "menu_this_book"
+msgstr "Dit boek"
+
 # en-hash: 3d1f92a565d3b1a61880236e33c49bf3
 msgid "menu_timeline"
 msgstr "Tijdlijn"
@@ -1361,7 +1914,7 @@ msgstr "Eenheidscategorieën"
 msgid "menu_unit_converter"
 msgstr "Eenhedenconvertor"
 
-# en-hash: f55a01bb8237586887c0f4f6c7a56131
+# en-hash: ad4fb24e2fee3e8e555ecac2f22f8b8b
 msgid "menu_update_xray"
 msgstr "X-Ray-gegevens bijwerken"
 
@@ -1545,6 +2098,14 @@ msgstr "Nog geen tijdlijngegevens.\n\nGebruik eerst 'X-Ray-gegevens ophalen'.\n\
 msgid "no_toc_found"
 msgstr "Geen inhoudsopgave gevonden in dit document."
 
+# en-hash: 31b307c41b0c50bb60ac36cb17ac53e1
+msgid "none_of_these_people"
+msgstr "Geen van deze personen"
+
+# en-hash: ff4c90baf7887ad417b4a842e543304f
+msgid "not_this_person"
+msgstr "Dit is niet die persoon"
+
 # en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "ok"
 msgstr "OK"
@@ -1580,6 +2141,27 @@ msgstr "Lijst"
 # en-hash: bec831129824662ffbf6183ac501aa11
 msgid "picker_no_books_found"
 msgstr "Geen e-bookbestanden gevonden in deze map."
+
+msgid "places_locate_done"
+msgstr ""
+
+msgid "places_locate_failed"
+msgstr ""
+
+msgid "places_locate_no_ai"
+msgstr ""
+
+msgid "places_locate_none"
+msgstr ""
+
+msgid "places_locate_progress"
+msgstr ""
+
+msgid "places_open_wikipedia"
+msgstr ""
+
+msgid "places_start_companion"
+msgstr ""
 
 # en-hash: d87f433b237815fa419a2ac953956c54
 msgid "plugin_description"
@@ -1629,7 +2211,7 @@ msgstr "Alle hoofdstukken zijn al up-to-date."
 msgid "pregeneration_complete"
 msgstr "Pre-generatie voltooid!"
 
-# en-hash: b81790e75b057df58035bbf6a562fdd9
+# en-hash: c998577ee5c9ed92604baefbeff8c9dd
 msgid "pregeneration_progress"
 msgstr "X-Ray aan het voorbereiden: Hoofdstuk %d van %d..."
 
@@ -1648,10 +2230,6 @@ msgstr "Vorige"
 # en-hash: 136dbfc383f7b6799dbdcb4b37c65d13
 msgid "quick_menu_title"
 msgstr "X-Ray Snelmenu"
-
-# en-hash: decbe415d8accca7c2c16d48a79ee934
-msgid "read_more"
-msgstr "Lees meer"
 
 # en-hash: fffcb4d1e12c96b2f571f77ad25878b8
 msgid "reason"
@@ -1677,15 +2255,15 @@ msgstr "Gemiddeld"
 msgid "reasoning_unset"
 msgstr "Niet ingesteld (Standaard)"
 
-# en-hash: 1c6aac0280240c97962b30423f1f852b
+# en-hash: c3f2b462e193cb3f7f76c78cad88a835
 msgid "rebuild_confirm_btn"
 msgstr "Opnieuw opbouwen"
 
-# en-hash: 0b9d064b6a4725acbe72220a8b042acc
+# en-hash: e9c67f7281cedc0d0e2d074e562d5e98
 msgid "rebuild_confirm_text"
 msgstr "Hiermee worden alle gecachte X-Ray-gegevens voor dit boek verwijderd en worden nieuwe gegevens opgehaald van de AI.\n\nDoorgaan?"
 
-# en-hash: 28d57012d4eada5bfcadc8447e1550ea
+# en-hash: 4ec701bbcf105190abbbf92cf8ec8cd6
 msgid "rebuild_confirm_title"
 msgstr "X-Ray-gegevens opnieuw opbouwen"
 
@@ -1757,6 +2335,10 @@ msgstr "Controleren"
 msgid "save"
 msgstr "Opslaan"
 
+# en-hash: 60002e295b106280f9b0531eb52d7d16
+msgid "scan_actions_help"
+msgstr "Gebruik deze acties voor verschillende taken.\n\nDit boek\n• Personages van dit boek ophalen: eerste extractie van het geopende boek.\n• Dit boek bijwerken met nieuw gelezen pagina’s: voegt toe wat u sinds de vorige ophaalactie hebt gelezen. Bestaande gegevens blijven bewaard.\n• Resterende hoofdstukken van dit boek scannen: achtergrondscan van alleen dit boek.\n\nSerie\n• De andere boeken van de serie scannen: leest eerdere delen op de achtergrond en vult hun caches. Een voltooide scan bouwt de seriegraph opnieuw op.\n• Ontbrekende relaties inhalen: leest de boektekst niet opnieuw. Alleen gebruiken wanneer personages al in de cache staan maar familie- of andere verbanden ontbreken.\n• Volledige chronologische boom / Live metgezel: toont de seriegraph. Deze acties scannen niet.\n\nOnderhoud\n• Dit boek wissen en opnieuw vanaf het begin scannen: verwijdert de cache van dit boek en haalt die opnieuw op. Gebruik dit niet om een seriegraph te herstellen."
+
 # en-hash: a12a857b86629c9548467e16d6b5f0ba
 msgid "scope_correction"
 msgstr "Correctie (hele boek)"
@@ -1797,11 +2379,17 @@ msgstr "Termen zoeken"
 msgid "series_ask_later_msg"
 msgstr "Samenvatting van de serie uitgesteld. We zullen het opnieuw vragen wanneer u dit boek opent/hervat."
 
+msgid "series_book_n"
+msgstr ""
+
+msgid "series_book_n_title"
+msgstr ""
+
 # en-hash: ca2f917dc09a99bc7b63ada86cabdfa4
 msgid "series_cache_cleared"
 msgstr "Serie-cache gewist voor '%s'."
 
-# en-hash: c69ce70b393414a1cdee677a96a195e4
+# en-hash: ac3b35976900094783863e5abca9c8b6
 msgid "series_context_enabled_toggle"
 msgstr "Seriecontext inschakelen"
 
@@ -1809,7 +2397,7 @@ msgstr "Seriecontext inschakelen"
 msgid "series_context_loaded"
 msgstr "Seriecontext geladen (%d eerdere boeken)."
 
-# en-hash: 167442e30a87a00e4f109ca2361ec53a
+# en-hash: ae61a7babcde8d389067bc66d88af46b
 msgid "series_context_prompt_text"
 msgstr "Dit lijkt Boek %d van '%s' te zijn. Een samenvatting van de voorgaande %d boek(en) laden?\n\n(U kunt dit uitschakelen in Instellingen → Seriecontext)"
 
@@ -1817,9 +2405,19 @@ msgstr "Dit lijkt Boek %d van '%s' te zijn. Een samenvatting van de voorgaande %
 msgid "series_context_prompt_title"
 msgstr "Serie gedetecteerd"
 
+msgid "series_current_book_header"
+msgstr ""
+
+msgid "series_current_book_timeline"
+msgstr ""
+
 # en-hash: ddb44dbe6c8ac2048d293e6102eb4c54
 msgid "series_disabled_msg"
 msgstr "Automatische prompt uitgeschakeld voor dit boek. U kunt de samenvatting handmatig ophalen uit het X-Ray-menu."
+
+# en-hash: 5aa45447305c968d12ff4bc465f34fc8
+msgid "series_from_book_label"
+msgstr "[Uit boek %s]"
 
 # en-hash: 3b7f48d3ca71c86651435ebde85b76cf
 msgid "series_link_no_chooser"
@@ -1829,6 +2427,9 @@ msgstr "Bestandskiezer is niet beschikbaar op dit apparaat."
 msgid "series_no_prior_detected"
 msgstr "Geen eerdere boeken gedetecteerd voor deze serie."
 
+msgid "series_prior_book"
+msgstr ""
+
 # en-hash: 4492f89a70cb73291167d53d07868ebc
 msgid "series_prior_books_header"
 msgstr "── Eerdere boeken ──"
@@ -1836,6 +2437,168 @@ msgstr "── Eerdere boeken ──"
 # en-hash: 38a1412b98e409d6f6a0b2464c62fa08
 msgid "series_prior_label"
 msgstr "[Eerder]"
+
+msgid "series_recap_badge"
+msgstr ""
+
+msgid "series_scan_analyze_chained"
+msgstr ""
+
+# en-hash: 684b061ae83ca10caf9e5509dbded6fd
+msgid "series_scan_analyze_now"
+msgstr "Relaties analyseren"
+
+# en-hash: 43e896cc49890231fabac355bf009333
+msgid "series_scan_analyze_offer"
+msgstr "Scan voltooid. Relaties tussen bekende personages nu analyseren?"
+
+# en-hash: b6a9bca31bec23e18f58d6e54b1e8556
+msgid "series_scan_book_start"
+msgstr "%s\nStarten bij: %s"
+
+msgid "series_scan_book_start_enrich"
+msgstr ""
+
+# en-hash: 8ab5ff4a10bcaeb634010839acdf1d36
+msgid "series_scan_busy_pregenerate"
+msgstr "Er loopt een seriescan. Pauzeer die voordat u dit boek voorgeneert."
+
+# en-hash: 99239f7342e3e5ed57533229bdd2ba42
+msgid "series_scan_cancel"
+msgstr "Scan annuleren"
+
+# en-hash: 74af28ed135b77558760261ae0982b99
+msgid "series_scan_cancelled"
+msgstr "X-Ray - Seriescan geannuleerd."
+
+# en-hash: f25b857eecf378c060d9aa99d48aa4d2
+msgid "series_scan_change_start"
+msgstr "Ander hoofdstuk kiezen"
+
+# en-hash: 394c344a7df3beef55c5aa4a9dcee3d4
+msgid "series_scan_continue"
+msgstr "Doorgaan met geselecteerde boeken"
+
+# en-hash: c2e8e070ce89b6ac25f9156e8a31278a
+msgid "series_scan_current"
+msgstr "(huidig)"
+
+# en-hash: a5d8f6a3c337c24dcd2c15db575d7557
+msgid "series_scan_done"
+msgstr "X-Ray - Seriescan voltooid."
+
+# en-hash: 41e883c3bceaf34d2a96b45a0874a327
+msgid "series_scan_error"
+msgstr "X-Ray - Seriescan gestopt: %s"
+
+# en-hash: 61057a0c84605444201929bdd72014f0
+msgid "series_scan_later"
+msgstr "Niet nu"
+
+# en-hash: 87fc2d2d53f3bfdf5e7cc4a346590615
+msgid "series_scan_low_memory"
+msgstr "X-Ray - Seriescan gepauzeerd: te weinig geheugen."
+
+# en-hash: 325511d09ceccffd8ae704fd26523f9b
+msgid "series_scan_menu"
+msgstr "Serieboeken scannen"
+
+msgid "series_scan_mode_enrich"
+msgstr ""
+
+msgid "series_scan_mode_skip"
+msgstr ""
+
+msgid "series_scan_mode_title"
+msgstr ""
+
+# en-hash: f035eb9f8fe345ed8dafeb19aadfe870
+msgid "series_scan_no_books"
+msgstr "Geen serieboeken geselecteerd."
+
+# en-hash: 0a274d44f6ca8c0dfd10a62980a045d0
+msgid "series_scan_none_found"
+msgstr "Geen serieboeken gevonden op dit apparaat."
+
+# en-hash: 417e68ae0c3778991eabfc8852ad53fe
+msgid "series_scan_nothing_to_resume"
+msgstr "Geen gepauzeerde seriescan om te hervatten."
+
+# en-hash: e21b1bb4c0b2afd94e0e9d9f44e3d497
+msgid "series_scan_open_failed"
+msgstr "Kan %s niet openen: %s"
+
+# en-hash: 105b296a83f9c105355403f3332af50f
+msgid "series_scan_pause"
+msgstr "Pauzeren"
+
+# en-hash: cd3de1b5d0c542212740fdff11693990
+msgid "series_scan_paused"
+msgstr "X-Ray - Seriescan gepauzeerd."
+
+msgid "series_scan_paused_dialog"
+msgstr ""
+
+# en-hash: c5daba401178e28ae8693189d54f5dd6
+msgid "series_scan_paused_menu"
+msgstr "Seriescan gepauzeerd"
+
+# en-hash: 4c15b7819ac037a7f4409553482d3049
+msgid "series_scan_pick_books"
+msgstr "Serieboeken kiezen om te scannen"
+
+# en-hash: 39f138854c10fb4d088d27ff588b6448
+msgid "series_scan_pick_start"
+msgstr "Starthoofdstuk voor %s"
+
+# en-hash: c7789d478bc572ad4d97f50d44b4b19e
+msgid "series_scan_progress"
+msgstr "X-Ray - Seriescan: deel %s, hoofdstuk %s/%s"
+
+# en-hash: f1cefec9e2196c672a622347f1fbc325
+msgid "series_scan_resume"
+msgstr "Hervatten"
+
+# en-hash: ba4ee0d46a447a237d3b7c6ff8f155ee
+msgid "series_scan_resume_hint"
+msgstr "Een seriescan is gepauzeerd. Hervat via Seriecontext."
+
+msgid "series_scan_resume_scan"
+msgstr ""
+
+# en-hash: ef5d7bf6d3aa95f29f9dfca9c925a3dc
+msgid "series_scan_review"
+msgstr "Deze boeken op de achtergrond scannen?"
+
+msgid "series_scan_review_enrich"
+msgstr ""
+
+msgid "series_scan_review_skip"
+msgstr ""
+
+msgid "series_scan_review_then_analyze"
+msgstr ""
+
+# en-hash: d1ad64353a1c9b3ce2de6ff14d189665
+msgid "series_scan_start"
+msgstr "Scan starten"
+
+# en-hash: 852b93d33d2e31a0070d02a6b53c8f56
+msgid "series_scan_started"
+msgstr "X-Ray - Seriescan op de achtergrond gestart."
+
+msgid "series_scan_then_analyze_checkbox"
+msgstr ""
+
+# en-hash: 11dc9a7915580f770d3a144d165a580a
+msgid "series_scan_use_default"
+msgstr "Dit starthoofdstuk gebruiken"
+
+msgid "sex_female"
+msgstr ""
+
+msgid "sex_male"
+msgstr ""
 
 # en-hash: 4307bc48de0a1f321210a63396bea390
 msgid "single_key_cleared"
@@ -1965,6 +2728,7 @@ msgstr "Tijdlijn openen"
 msgid "timeline_offer_text"
 msgstr "Je hebt dit boek %d dagen niet gelezen. Tijdlijn openen?"
 
+# en-hash: 290612199861c31d1036b185b4e69b75
 msgid "timeline_summary_button"
 msgstr "Samenvatting"
 
@@ -2272,6 +3036,10 @@ msgstr "Later"
 msgid "updater_btn_open_browser"
 msgstr "Openen in browser"
 
+# en-hash: 872ee4f0d93f91396f3c201e4cafce55
+msgid "updater_btn_quit_koreader"
+msgstr "KOReader afsluiten"
+
 # en-hash: 51cfbcff36da74a9fc47f3a5140f99f2
 msgid "updater_btn_restart"
 msgstr "Herstarten"
@@ -2327,6 +3095,10 @@ msgstr "Er is geen automatisch updatebestand gevonden.\n\nDe releasespagina op G
 # en-hash: 83cae54ea5a5d1ac7469aef85cccbd23
 msgid "updater_release_notes_title"
 msgstr "X-Ray %s releaseopmerkingen"
+
+# en-hash: 6190f81be3769c5f219523a80bc3aaa1
+msgid "updater_success_quit"
+msgstr "X-Ray %s is succesvol geïnstalleerd.\n\nKOReader afsluiten om de update toe te passen?"
 
 # en-hash: fa243c194c72bb2d6c10dfad7c375cf3
 msgid "updater_success_restart"
@@ -2476,7 +3248,26 @@ msgstr "Knop in menu (Standaard)"
 msgid "xray_mode_desc"
 msgstr "Voegt een 'X-Ray'-knop toe aan woordenboek- en selectiemenu's voor direct opzoeken."
 
+# en-hash: 75aeb98e5241592ad6a6c2c4c78a16ef
+msgid "years_old"
+msgstr "jaar"
+
 # en-hash: 93cba07454f06a4a960172bbd6e2a435
 msgid "yes"
 msgstr "Ja"
+
+msgid "graph_fix_relation"
+msgstr "Corrigeer met AI"
+
+msgid "graph_fix_relation_desc"
+msgstr "De AI corrigeert de relatie op basis van de passage en uw notitie."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Corrigeer"
+
+msgid "graph_fix_relation_done"
+msgstr "Relatie bijgewerkt."
+
+msgid "graph_remove_relation"
+msgstr "Verwijderen"
 

@@ -392,8 +392,6 @@ GEREKLİ JSON FORMATI:
     chapter_delta = [[
 Kitap: %s
 Yazar: %s
-İncelenen Bölüm: %s
-
 GÖREV: YALNIZCA bu tek bölümü analiz edin. Bu bölümde tanıtılan YENİ varlıkları ve mevcut varlıklar için DELTA GÜNCELLEMELERİNİ (durum geçişlerini) belirleyin.
 SADECE geçerli bir JSON nesnesi döndürün.
 
@@ -468,6 +466,7 @@ GEREKLİ JSON FORMATI:
   "new_terms": [
     {
       "name": "Terim Adı",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "İlk bahsedildiğindeki ilk tanım.",
       "page": 99,
@@ -485,7 +484,7 @@ GEREKLİ JSON FORMATI:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Bu bölümdeki olayların özeti"
   }
 }
@@ -497,8 +496,6 @@ BÖLÜM METNİ:
     batch_chapter_delta = [[
 Kitap: %s
 Yazar: %s
-Bu Gruptaki Bölümler: %s
-
 GÖREV: Sağlanan sıralı bölüm grubunu sırayla analiz edin.
 Gruptaki HER bölüm için şunları belirleyin:
 1. O bölümde tanıtılan YENİ varlıklar (karakterler, mekanlar, terimler).
@@ -585,6 +582,7 @@ GEREKLİ JSON FORMATI:
       "new_terms": [
         {
           "name": "Terim Adı",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "İlk bahsedildiğindeki ilk tanım.",
           "page": 99,

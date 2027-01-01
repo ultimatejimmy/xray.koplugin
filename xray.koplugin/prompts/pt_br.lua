@@ -392,8 +392,6 @@ FORMATO JSON OBRIGATÓRIO:
     chapter_delta = [[
 Livro: %s
 Autor: %s
-Analisando o Capítulo: %s
-
 TAREFA: Analise APENAS este capítulo individual. Identifique NOVAS entidades introduzidas neste capítulo e ATUALIZAÇÕES DELTA (transições de estado) para entidades existentes.
 Produza APENAS um objeto JSON válido.
 
@@ -468,6 +466,7 @@ FORMATO JSON OBRIGATÓRIO:
   "new_terms": [
     {
       "name": "Nome do Termo",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Definição inicial na primeira menção.",
       "page": 99,
@@ -485,7 +484,7 @@ FORMATO JSON OBRIGATÓRIO:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Resumo dos eventos neste capítulo"
   }
 }
@@ -497,8 +496,6 @@ TEXTO DO CAPÍTULO:
     batch_chapter_delta = [[
 Livro: %s
 Autor: %s
-Capítulos neste Lote: %s
-
 TAREFA: Analise o lote sequencial de capítulos fornecido em ordem.
 Para CADA capítulo do lote, identifique:
 1. NOVAS entidades introduzidas nesse capítulo (personagens, locais, termos).
@@ -585,6 +582,7 @@ FORMATO JSON EXIGIDO:
       "new_terms": [
         {
           "name": "Nome do Termo",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Definição inicial na primeira menção.",
           "page": 99,

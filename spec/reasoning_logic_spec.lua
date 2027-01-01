@@ -9,7 +9,7 @@ describe("AI Reasoning Logic", function()
         AIHelper = require("xray_aihelper")
         -- Mock DataStorage for loadSettings tests
         package.loaded["datastorage"] = {
-            getSettingsDir = function() return "spec/mocks" end
+            getSettingsDir = function() return "/tmp/xray_mocks" end
         }
     end)
 

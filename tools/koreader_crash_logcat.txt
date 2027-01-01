@@ -1,0 +1,10 @@
+--------- beginning of crash
+12-29 22:57:02.077 12343 12371 F libc    : FORTIFY: pthread_mutex_lock called on a destroyed mutex (0x716cc34a68)
+12-29 22:57:02.079 12343 12372 F libc    : FORTIFY: pthread_mutex_lock called on a destroyed mutex (0x716cc34a68)
+12-29 22:57:02.080 12343 12372 F libc    : Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE) in tid 12372 (hwuiTask1), pid 12343 (launcher.fdroid)
+12-29 22:57:02.128 12343 12576 F libc    : FORTIFY: pthread_mutex_lock called on a destroyed mutex (0x6ec3a83000)
+12-29 22:57:49.787 12584 12611 F libc    : FORTIFY: pthread_mutex_lock called on a destroyed mutex (0x716cc34a68)
+12-29 22:57:49.787 12584 12610 F libc    : FORTIFY: pthread_mutex_lock called on a destroyed mutex (0x716cc34a68)
+12-29 22:57:49.793 12584 12610 F libc    : Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE) in tid 12610 (hwuiTask0), pid 12584 (launcher.fdroid)
+12-29 22:57:49.801 12584 12912 F libc    : FORTIFY: pthread_mutex_lock called on a destroyed mutex (0x6ec12a4530)
+12-29 22:57:49.827 12584 12909 F libc    : FORTIFY: pthread_mutex_lock called on a destroyed mutex (0x6ec3a83000)

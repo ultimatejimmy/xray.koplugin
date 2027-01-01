@@ -420,6 +420,61 @@ describe("xray_seriesmanager", function()
             assert.are.equal(-999, prior_ev.page) -- -1000 + 1
         end)
 
+        it("adds missing earlier-book sections when a sheet only kept the previous book", function()
+            plugin.characters = {
+                {
+                    name = "Clémence de Hongrie",
+                    description = "Veuve de Louis X.\n\n[From Book 3] Reine de France.",
+                },
+            }
+            plugin:mergeSeriesContext({
+                books = {
+                    [2] = {
+                        title = "La Reine étranglée",
+                        characters = {
+                            { name = "Clémence de Hongrie", description = "Princesse à la cour de Naples." },
+                        },
+                    },
+                    [3] = {
+                        title = "Les Poisons de la Couronne",
+                        characters = {
+                            { name = "Clémence de Hongrie", description = "Reine de France." },
+                        },
+                    },
+                },
+            }, { name = "Les Rois maudits", index = 4, slug = "les_rois_maudits" }, nil, true)
+            local desc = plugin.characters[1].description
+            assert.truthy(desc:find("^Veuve de Louis X%."))
+            assert.truthy(desc:find("%[From Book 2%] Princesse à la cour de Naples%."))
+            assert.truthy(desc:find("%[From Book 3%] Reine de France%."))
+        end)
+
+        it("does not append a prior-book section that repeats the current description", function()
+            plugin.characters = {
+                {
+                    name = "Charles Martel de Hongrie",
+                    description = "Père de Clémence, prince brillant.",
+                },
+            }
+            plugin:mergeSeriesContext({
+                books = {
+                    [1] = {
+                        title = "Le Roi de fer",
+                        characters = {
+                            { name = "Charles Martel de Hongrie", description = "Père de Clémence, prince brillant." },
+                        },
+                    },
+                    [3] = {
+                        title = "Les Poisons de la Couronne",
+                        characters = {
+                            { name = "Charles Martel de Hongrie", description = "Père de Clémence, prince brillant." },
+                        },
+                    },
+                },
+            }, { name = "Les Rois maudits", index = 4, slug = "les_rois_maudits" }, nil, true)
+            assert.are.equal("Père de Clémence, prince brillant.", plugin.characters[1].description)
+        end)
+
         it("ensures re-runnability is clean and doesn't duplicate prefixes or list items", function()
             plugin.characters = {
                 { name = "Vin", description = "Street urchin" }
@@ -1066,6 +1121,37 @@ return {
             assert.are.equal(1, #found.locations)
         end)
 
+        it("prefers the book's own cache over a shorter series-cache copy", function()
+            manager:saveSeriesCache("mistborn", {
+                books = {
+                    [1] = {
+                        title = "The Final Empire",
+                        source = "local_xray",
+                        characters = { { name = "Kelsier" } },
+                    },
+                },
+                book_paths = { [1] = "/books/tracked_book1.epub" },
+            })
+            local sidecar = {
+                loadCache = function(_, path)
+                    if path == "/books/tracked_book1.epub" then
+                        return {
+                            title = "The Final Empire",
+                            series_slug = "mistborn",
+                            series_index = 1,
+                            characters = {
+                                { name = "Kelsier", description = "The Survivor" },
+                                { name = "Vin", description = "Street urchin" },
+                            },
+                        }
+                    end
+                end,
+            }
+            local found = manager:findLocalBookXRay(series_info, 1, "/books/book2.epub", "The Final Empire", sidecar)
+            assert.are.equal(2, #found.characters)
+            assert.are.equal("Vin", found.characters[2].name)
+        end)
+
         it("returns existing local_xray entry from SeriesCache directly", function()
             local cache_data = {
                 books = {
@@ -1358,6 +1444,22 @@ return {
             assert.are.equal(2, info.index)
             assert.is_true(info.has_explicit_index)
             assert.are.equal(2, book_data.series_index)
+        end)
+
+        it("maps a book file to the series cache volume index", function()
+            local slug = "les_rois_maudits"
+            local cache = {
+                cache_version = "6.0",
+                series_slug = slug,
+                books = {},
+                book_paths = {
+                    [1] = "/books/Le Roi de fer.epub",
+                    [4] = "/books/La Loi Des Mâles.epub",
+                },
+            }
+            assert.is_true(manager:saveSeriesCache(slug, cache))
+            assert.are.equal(4, manager:seriesIndexForPath(slug, "/books/La Loi Des Mâles.epub"))
+            assert.are.equal(1, manager:seriesIndexForPath(slug, "/other/Le Roi de fer.epub"))
         end)
 
         it("defaults to index 1 with has_explicit_index=false when no index is resolvable", function()
@@ -1666,7 +1768,7 @@ return {
             package.loaded["ui/network/manager"] = original_network
         end)
 
-        it("forces a local re-read only on manual refresh (Issue #176)", function()
+        it("re-reads local book caches on silent and manual refresh", function()
             local plugin = createMockPlugin()
             for k, v in pairs(xray_fetch) do
                 plugin[k] = v
@@ -1691,9 +1793,9 @@ return {
             }
 
             plugin:fetchSeriesContext(true)
-            assert.are.equal(0, #forced)
-            plugin:fetchSeriesContext(false)
             assert.are.same({ true }, forced)
+            plugin:fetchSeriesContext(false)
+            assert.are.same({ true, true }, forced)
         end)
 
         it("keeps books already fetched when a later book fails", function()
@@ -1761,6 +1863,45 @@ return {
         it("handles entities present only in prior books correctly", function()
             local prior_only = "[From Book 1] Minor informant who died in the first case."
             assert.are.equal(prior_only, SeriesManager.reorderSeriesDescription(prior_only))
+        end)
+
+        it("drops prior-book sections that only repeat the same description", function()
+            local repeated = "Père de Clémence, prince brillant, érudit et ami des poètes.\n\n[From Book 1] Père de Clémence, prince brillant, érudit et ami des poètes.\n\n[From Book 3] Père de Clémence, prince brillant, érudit et ami des poètes."
+            assert.are.equal(
+                "Père de Clémence, prince brillant, érudit et ami des poètes.",
+                SeriesManager.reorderSeriesDescription(repeated)
+            )
+            local later_repeat = "Reine de France.\n\n[From Book 2] Princesse à Naples.\n\n[From Book 3] Princesse à Naples."
+            assert.are.equal(
+                "Reine de France.\n\n[From Book 2] Princesse à Naples.",
+                SeriesManager.reorderSeriesDescription(later_repeat)
+            )
+        end)
+
+        it("localizes the stored From Book marker for display without changing other text", function()
+            local text = "Reine veuve.\n\n[From Book 3] Seconde épouse de Louis X."
+            local localized = SeriesManager.localizePriorLabels(text, "[Du livre %s]")
+            assert.are.equal("Reine veuve.\n\n[Du livre 3] Seconde épouse de Louis X.", localized)
+            assert.are.equal(text, SeriesManager.localizePriorLabels(text, "[From Book %s]"))
+        end)
+
+        it("localizes cached Book N chronology labels at display time", function()
+            local fr = {
+                t = function(_, key)
+                    local map = {
+                        series_book_n_title = "Livre %s : %s",
+                        series_book_n = "Livre %s",
+                        series_prior_book = "Livre précédent",
+                    }
+                    return map[key] or key
+                end,
+            }
+            assert.are.equal("Livre 1 : Le Roi de fer", SeriesManager.displayBookChapterLabel("[Book 1: Le Roi de fer]", 1, fr))
+            assert.are.equal("Livre 2 : La Reine Étranglée", SeriesManager.displayBookChapterLabel("[Book 2: La Reine Étranglée]", 2, fr))
+            assert.are.equal("Livre 3", SeriesManager.displayBookChapterLabel("[Book 3]", 3, fr))
+            assert.are.equal("PROLOGUE", SeriesManager.displayBookChapterLabel("PROLOGUE", nil, fr))
+            assert.are.equal("Livre 1 : Le Roi de fer", SeriesManager.displayBookChapterLabel("Livre 1 : Le Roi de fer", 1, fr))
+            assert.are.equal("Book 1: Le Roi de fer", SeriesManager.displayBookChapterLabel("[Book 1: Le Roi de fer]", 1, nil))
         end)
     end)
 

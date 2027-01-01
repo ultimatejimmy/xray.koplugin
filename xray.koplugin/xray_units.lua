@@ -1,6 +1,7 @@
 -- xray_units.lua - Core logic for unit detection, conversion and formatting
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
+local OldUnits = require(plugin_path .. "xray_old_units")
 
 local M = {}
 
@@ -828,7 +829,8 @@ end
 M.detectVagueQuantifier = detectVagueQuantifier
 
 -- Detects all measurements in text and returns conversion results
-function M.detectMeasurements(text, direction, enabled_categories, current_lang)
+-- opts: year (of the story) and asked, for the old units, see xray_old_units.lua
+function M.detectMeasurements(text, direction, enabled_categories, current_lang, opts)
     if not text or text == "" then return {} end
     current_lang = current_lang or "en"
     
@@ -840,6 +842,10 @@ function M.detectMeasurements(text, direction, enabled_categories, current_lang)
     }
     
     local results = {}
+    local old_units = OldUnits.supports(current_lang) and direction ~= "to_imperial"
+    if old_units then
+        results = OldUnits.detect(text, { categories = enabled_categories, year = opts and opts.year, asked = opts and opts.asked })
+    end
     local text_lower = utf8Lower(text):gsub("\194\160", " "):gsub("\226\128\175", " ")
 
     -- 1. Compound length units (e.g. 6 feet 2 inches, 6'2", 6 футов 2 дюйма, 6 футов и 2 дюйма)
@@ -1039,7 +1045,7 @@ function M.detectMeasurements(text, direction, enabled_categories, current_lang)
                 for _, raw_alias in ipairs(u.aliases) do
                     local alias = utf8Lower(raw_alias)
                     local is_en = (current_lang:lower() == "en")
-                    if not (is_en and NON_ENGLISH_ASCII[alias]) then
+                    if not (is_en and NON_ENGLISH_ASCII[alias]) and not (old_units and OldUnits.REPLACES[alias]) then
                         -- FAST SUBSTRING FILTER: Only execute patterns if alias is present in text_lower
                         if text_lower:find(alias, 1, true) then
                             local escaped_alias = alias:gsub("[%-%+%.%?%*%^%$%(%)%[%]%%]", "%%%1")
@@ -1325,6 +1331,15 @@ function M.detectMeasurements(text, direction, enabled_categories, current_lang)
     return final_results
 end
 
+-- The other measures a French book can hold, once the old ones are read on their own. The lists above
+-- have the words of twenty languages: "cale", "25 f" and "un quart" were taken for inches, degrees
+-- and quarts, and the search took half a minute.
+local FRENCH = {}
+for _, word in ipairs({ "milles", "acre", "acres", "verge", "verges", "gallon", "gallons", "yard", "yards", "inch", "inches",
+    "fahrenheit", "degrés fahrenheit", "degré fahrenheit", "°f", "°fahrenheit", "ft", "lb", "lbs", "oz", "yd", "mph",
+    "milles à l'heure", "milles par heure", "milles carrés", "pieds carrés", "pied carré", "pouces carrés", "pouce carré",
+    "pieds cubes", "pied cube", "pouces cubes", "onces liquides", "once liquide", "ft²", "ft2", "mi²", "in²", "ft³", "in³" }) do FRENCH[word] = true end
+
 function M.getScanAliases(direction, enabled_categories, lang)
     if not direction or direction == "auto" then
         direction = M.getDefaultDirection(lang)
@@ -1335,6 +1350,7 @@ function M.getScanAliases(direction, enabled_categories, lang)
     lang = lang or "en"
     local aliases = {}
     local seen = {}
+    local old_units = OldUnits.supports(lang) and direction ~= "to_imperial"
     local EXCLUDED = {
         ["in"] = true,
         ["st"] = true,
@@ -1396,7 +1412,7 @@ function M.getScanAliases(direction, enabled_categories, lang)
             if matches_direction then
                 for _, raw_alias in ipairs(u.aliases) do
                     local alias_lower = utf8Lower(raw_alias)
-                    if not EXCLUDED[alias_lower] and #alias_lower >= 1 and not seen[alias_lower] then
+                    if not EXCLUDED[alias_lower] and not (old_units and u.system == "imperial" and not FRENCH[alias_lower]) and #alias_lower >= 1 and not seen[alias_lower] then
                         if should_keep_alias(alias_lower, lang) then
                             seen[alias_lower] = true
                             table.insert(aliases, alias_lower)

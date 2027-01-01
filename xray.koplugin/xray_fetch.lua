@@ -3,11 +3,30 @@
 local UIManager = require("ui/uimanager")
 local InfoMessage = require("ui/widget/infomessage")
 local ButtonDialog = require("ui/widget/buttondialog")
+local InputDialog = require("ui/widget/inputdialog")
 local logger = require("logger")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local utils = require(plugin_path .. "xray_utils")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local conductor = require(plugin_path .. "xray_conductor")
+local Evidence = require(plugin_path .. "xray_evidence")
+local XRayLogger = require(plugin_path .. "xray_logger")
+
+local function log(msg)
+    pcall(function()
+        if type(XRayLogger) == "table" and XRayLogger.log then XRayLogger:log(msg)
+        elseif type(logger) == "table" and logger.log then logger:log(msg)
+        elseif type(logger) == "function" then logger(msg) end
+    end)
+end
+
+local function warn(msg)
+    pcall(function()
+        if type(XRayLogger) == "table" and XRayLogger.warn then XRayLogger:warn(msg)
+        elseif type(logger) == "table" and logger.warn then logger.warn(msg)
+        elseif type(logger) == "function" then logger(msg) end
+    end)
+end
 
 local function bookHasEntities(b, sm)
     if not b or type(b) ~= "table" then return false end
@@ -27,13 +46,76 @@ local function _getCurrentPage(plugin)
     return utils:getCurrentPage(plugin)
 end
 
+local function _locText(plugin, key, fallback)
+    if plugin and plugin.loc and plugin.loc.t then
+        local text = plugin.loc:t(key)
+        if text and text ~= key then return text end
+    end
+    return fallback
+end
+
+-- Background chapter work should stay readable without blocking the page.
+local function _chapterScanToast(text, timeout)
+    if not text or text == "" then return end
+    if not text:find("^X%-Ray") then text = "X-Ray: " .. text end -- always say who speaks
+    local ok, Notification = pcall(require, "ui/widget/notification")
+    if ok and Notification then
+        UIManager:show(Notification:new{ text = text, timeout = timeout or 3 })
+        return
+    end
+    UIManager:show(InfoMessage:new{ text = text, timeout = timeout or 3 })
+end
+
 local M = {}
+
+log("XRayFetch BUILD force-assign-1705")
+
+-- Some call paths pass a plugin/self that predates the hash-index helpers; attach
+-- the module implementations so fast lookups and index rebuilds always work.
+local FETCH_FUNCTION_NAMES = {
+    "mergeSequentialChapterDelta",
+    "queueSequentialChapterScan",
+    "findEntityFast",
+    "rebuildEntityIndex",
+    "indexNewEntity",
+}
+
+-- Some call paths pass a plugin/self that predates the hash-index helpers or holds
+-- stale copies of these functions; pin the current module implementations so the
+-- merge always uses the index builders and never hits a nil method.
+local function ensure_entity_helpers(self)
+    if type(self) ~= "table" then return end
+    log(string.format("XRayFetch ENSURE self=%s M.index=%s self.index=%s M.rebuild=%s self.rebuild=%s",
+        tostring(self), tostring(M.indexNewEntity ~= nil), tostring(self.indexNewEntity ~= nil),
+        tostring(M.rebuildEntityIndex ~= nil), tostring(self.rebuildEntityIndex ~= nil)))
+    local changed = 0
+    for _, k in ipairs(FETCH_FUNCTION_NAMES) do
+        local v = M[k]
+        if type(v) == "function" and self[k] ~= v then
+            self[k] = v
+            changed = changed + 1
+        end
+    end
+    if changed > 0 and self.log then
+        self:log(string.format("XRayPlugin: Refreshed %d fetch functions on self", changed))
+    end
+end
 
 function M:isRequestTimedOut(started_at, timeout_seconds)
     return os.difftime(os.time(), started_at or os.time()) >= timeout_seconds
 end
 
+-- Something else needs the place, or nobody is there any more. The request goes on and its
+-- answer is kept. A reader who presses Cancel goes through the request's own button instead.
 function M:cancelActiveAIRequest(reason)
+    if self.ai_helper and self.ai_helper.keepAnswers then
+        self.ai_helper:keepAnswers(function() self:leaveActiveAIRequest(reason) end)
+    else
+        self:leaveActiveAIRequest(reason)
+    end
+end
+
+function M:leaveActiveAIRequest(reason)
     if self._active_ai_cancel then
         local ok, err = pcall(self._active_ai_cancel, reason or "AI request cancelled")
         if not ok then
@@ -64,19 +146,46 @@ end
 -- background work. Returns false if the reader's own request is still running.
 function M:stopBackgroundAIForManualRequest()
     if self._active_ai_dialog or self._timeline_job or self._timeline_summary_job
+        or (self.isGraphAnalyzeActive and self:isGraphAnalyzeActive())
+        or (self._graph_analyze_job and self._graph_analyze_job.running)
         or (self.is_sequential_scan_active and self.active_sequential_is_manual) then
         return false
     end
     if self.clearPendingBackgroundFetch then self:clearPendingBackgroundFetch() end
-    if self.is_sequential_scan_active and self.cancelSequentialChapterScan then
-        self:cancelSequentialChapterScan()
+    if self.is_sequential_scan_active and not self.active_sequential_user_requested and self.cancelSequentialChapterScan then
+        self:cancelSequentialChapterScan(true)
     end
     -- The rebuild stays queued on its entry and runs again later
-    if self.cancelEntityRebuild then self:cancelEntityRebuild() end
+    if self.cancelEntityRebuild then
+        if self.ai_helper and self.ai_helper.keepAnswers then
+            self.ai_helper:keepAnswers(function() self:cancelEntityRebuild() end)
+        else
+            self:cancelEntityRebuild()
+        end
+    end
     if self.bg_fetch_active or (self.ai_helper and self.ai_helper._async_child_pid) then
         self:cancelActiveAIRequest("Background request replaced by a manual one")
     end
     return not (self.ai_helper and self.ai_helper._async_child_pid)
+end
+
+-- Whether the timeline tells this chapter: { title, page, index in `toc` }. The page of an event
+-- belongs to the layout it was made in, so it only tells apart chapters of the same name. Else a
+-- scanned chapter looked missing after a change of layout, and was sent to the AI, and paid for, again.
+function M:chapterHasEvent(entry, toc)
+    local norm = self:normalizeChapterName(entry.title)
+    local namesakes = 0
+    for _, other in ipairs(toc or {}) do
+        if self:normalizeChapterName(other.title or "") == norm then namesakes = namesakes + 1 end
+    end
+    local number = self.narrativeChapterForTocIndex and self:narrativeChapterForTocIndex(entry.index)
+    for _, ev in ipairs(self.timeline or {}) do
+        if self:normalizeChapterName(ev.chapter or "") == norm
+            and (not ev.page or ev.page == entry.page or namesakes <= 1 or (number and tonumber(ev.chapter_index) == number)) then
+            return true
+        end
+    end
+    return false
 end
 
 local function sanitizeMetadata(val)
@@ -121,7 +230,25 @@ function M:updateFromAI()
     end)
 end
 
-function M:fetchSingleWord(text, pos0, pos1)
+-- `opts.passage`: the text the words were selected in, when it is not the page being read but the
+-- description on the sheet of `opts.sheet`.
+-- The passage says who or what it is; a little of the story around it is enough
+local LOOKUP_SAMPLES = 12000
+local LOOKUP_POLL = 0.5
+
+-- What the reader looks at: the widget on top, notices left out
+local function _widgetInFront()
+    local stack = UIManager._window_stack
+    for i = type(stack) == "table" and #stack or 0, 1, -1 do
+        local widget = stack[i].widget
+        if widget and not widget.toast and not widget.invisible then return widget end
+    end
+end
+
+-- The AI answers while the reader goes on reading. The sheet opens if they are still where they
+-- asked; elsewhere a notice says it is ready. A second word waits for the first.
+function M:fetchSingleWord(text, pos0, pos1, opts)
+    opts = opts or {}
     if type(text) == "table" then
         text = text.text or text.word or text.selection_text or ""
     end
@@ -131,11 +258,24 @@ function M:fetchSingleWord(text, pos0, pos1)
         if self.destroyed or not self.ui or not self.ui.document then return end
         if self.applyLanguageLogic then pcall(function() self:applyLanguageLogic() end) end
 
+        if self._word_lookup then
+            self._word_lookups = self._word_lookups or {}
+            local known = self._word_lookup == text
+            for _, waiting in ipairs(self._word_lookups) do known = known or waiting.text == text end
+            if not known then
+                local later = { at_page = _getCurrentPage(self) }
+                for k, v in pairs(opts) do later[k] = v end
+                table.insert(self._word_lookups, { text = text, pos0 = pos0, pos1 = pos1, opts = later })
+            end
+            _chapterScanToast(_locText(self, "lookup_started", "Looking for “%s”… You can go on reading."):format(_truncateSafe(text, 30)), 3)
+            return
+        end
+
         if self._active_ai_cancel or (self.ai_helper and self.ai_helper._async_child_pid) then
             self:cancelActiveAIRequest("Previous AI request replaced by single word lookup")
         end
         
-        local current_page = _getCurrentPage(self)
+        local current_page = opts.at_page or _getCurrentPage(self)
         local total_pages = (type(self.ui.document.getPageCount) == "function" and self.ui.document:getPageCount()) or 1
         local reading_percent = math.floor((current_page / math.max(1, total_pages)) * 100)
         local spoiler_setting = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.spoiler_setting or "spoiler_free"
@@ -161,11 +301,21 @@ function M:fetchSingleWord(text, pos0, pos1)
             return
         end
 
-        local ButtonDialog = require("ui/widget/buttondialog")
         local request_pid
         local result_file
         local is_cancelled = false
-        local progress_msg
+        local in_front = _widgetInFront()
+        self._word_lookup = text
+        local function finished()
+            if self._word_lookup ~= text then return end
+            self._word_lookup = nil
+            local waiting = self._word_lookups and table.remove(self._word_lookups, 1)
+            if waiting and not self.destroyed then
+                UIManager:scheduleIn(0.5, function()
+                    if not self.destroyed then self:fetchSingleWord(waiting.text, waiting.pos0, waiting.pos1, waiting.opts) end
+                end)
+            end
+        end
         local function cancelLookup(reason, notify_user)
             if is_cancelled then return end
             is_cancelled = true
@@ -173,29 +323,15 @@ function M:fetchSingleWord(text, pos0, pos1)
                 self.ai_helper:cancelAsyncChild(request_pid)
             end
             if result_file then pcall(function() os.remove(result_file) end) end
-            if progress_msg then UIManager:close(progress_msg) end
-            if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
             if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
+            finished()
             self:log("XRayPlugin: " .. (reason or "Single word lookup cancelled"))
             if notify_user then
                 UIManager:show(InfoMessage:new{ text = notify_user, timeout = 5 })
             end
         end
-        local lookup_sub = text .. "\n\n" .. (self.loc:t("fetching_wait") or "This may take a moment.\nTap Cancel to stop.")
-        progress_msg = ButtonDialog:new{
-            modal = true,
-            title = self.loc:t("looking_up_msg", _truncateSafe(text, 30)) .. "\n\n" .. lookup_sub,
-            text = lookup_sub,
-            tap_close_callback = function() cancelLookup("Single word lookup cancelled by user") end,
-            buttons = {{{
-                text = self.loc:t("cancel") or "Cancel",
-                is_enter_default = true,
-                callback = function() cancelLookup("Single word lookup cancelled by user") end,
-            }}},
-        }
-        self._active_ai_dialog = progress_msg
         self._active_ai_cancel = cancelLookup
-        UIManager:show(progress_msg)
+        _chapterScanToast(_locText(self, "lookup_started", "Looking for “%s”… You can go on reading."):format(_truncateSafe(text, 30)), 3)
         UIManager:forceRePaint()
 
         -- First tick: just let the dialog fully render, then yield back to event loop.
@@ -220,7 +356,7 @@ function M:fetchSingleWord(text, pos0, pos1)
 
             -- 1. Distributed chapter samples (Start/Mid/End of each chapter up to current)
             local samples, chapter_titles = self.chapter_analyzer:getDetailedChapterSamples(
-                self.ui, 100, 60000, limit_percent == 100, nil, nil, current_page, current_story)
+                self.ui, 100, LOOKUP_SAMPLES, limit_percent == 100, nil, nil, current_page, current_story)
             
             -- 2. Immediate book text (Previous and Current page for maximum context relevance)
             local end_page = self.chapter_analyzer:getEndPageForCurrentPage(self.ui, current_page)
@@ -229,20 +365,29 @@ function M:fetchSingleWord(text, pos0, pos1)
                 start_page = math.max(start_page, current_story.start_page)
                 end_page = math.min(end_page, current_story.end_page)
             end
-            local raw_book_text = self.chapter_analyzer:getTextFromPageRange(self.ui, start_page, end_page, 25000) or ""
+            local raw_book_text = opts.passage or self.chapter_analyzer:getTextFromPageRange(self.ui, start_page, end_page, 25000) or ""
             local book_text = raw_book_text
             -- #150: Clamp single-word lookup text so it doesn't leak remainder of the page beyond the target
             if text and text ~= "" and #raw_book_text > 0 then
-                local s_pos = raw_book_text:lower():find(text:lower(), 1, true)
-                if s_pos then
-                    local cut_pos = math.min(#raw_book_text, s_pos + #text + 200)
-                    book_text = raw_book_text:sub(1, cut_pos)
+                if self.personLookupRules then
+                    book_text = require(plugin_path .. "xray_person_lookup").clampPassage(raw_book_text, text)
+                else
+                    local s_pos = raw_book_text:lower():find(text:lower(), 1, true)
+                    if s_pos then
+                        book_text = raw_book_text:sub(1, math.min(#raw_book_text, s_pos + #text + 200))
+                    end
                 end
             end
+            local passage = book_text
             
             local context_prefix = "SEARCH TARGET: \"" .. text .. "\"\n"
                 .. "IMPORTANT: The reader highlighted exactly this text. It IS a meaningful term from this book.\n"
                 .. "Even if the exact phrase does not appear in the page samples below, it was highlighted on the reader's current page. Treat it as a valid term and provide its definition.\n\n"
+            if opts.passage then
+                context_prefix = "SEARCH TARGET: \"" .. text .. "\"\n"
+                    .. "The reader selected exactly this text in the notes about \"" .. tostring(opts.sheet or "") .. "\", given below. "
+                    .. "It is a meaningful name or term of this book. Say who or what it is there.\n\n"
+            end
             book_text = context_prefix .. (book_text or "")
             
             -- Always inject a direct reference to ensure the AI validates the term
@@ -261,6 +406,14 @@ function M:fetchSingleWord(text, pos0, pos1)
                 reader_corrections = self.getReaderCorrections
                     and self:getReaderCorrections(current_story and current_story.story_id),
             }
+            if self.personLookupRules then
+                local ok_rules, rules = pcall(self.personLookupRules, self, text, passage)
+                if ok_rules then
+                    context.person_rules = rules
+                else
+                    self:log("XRayPlugin: person lookup rules failed: " .. tostring(rules))
+                end
+            end
 
             local DataStorage = require("datastorage")
             local settings_xray_dir = DataStorage:getSettingsDir() .. "/xray"
@@ -288,16 +441,16 @@ function M:fetchSingleWord(text, pos0, pos1)
 
             -- Cancel any existing background fetch child before starting targeted inline fetch
             if self.ai_helper and self.ai_helper._async_child_pid then
-                self.ai_helper:cancelAsyncChild()
+                local function leave() self.ai_helper:cancelAsyncChild() end
+                if self.ai_helper.keepAnswers then self.ai_helper:keepAnswers(leave) else leave() end
             end
 
             result_file = settings_xray_dir .. "/sw_fetch_" .. tostring(os.time()) .. ".json"
             local pid, err_code, err_msg = self.ai_helper:lookupSingleWordAsync(text, context, result_file)
             request_pid = pid
             if not request_pid then
-                if progress_msg then UIManager:close(progress_msg) end
-                if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
                 if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
+                finished()
                 self:log("XRayPlugin: Failed to start async lookup: " .. tostring(err_msg or err_code))
                 local ButtonDialog = require("ui/widget/buttondialog")
                 local title, text_msg = utils:getFriendlyError(err_code or "error_api", err_msg or "Failed to start background process", self.loc)
@@ -328,7 +481,7 @@ function M:fetchSingleWord(text, pos0, pos1)
                 local data, p_err_code, p_err_msg = self.ai_helper:checkAsyncResult(result_file, request_pid)
                 if data == nil then
                     if not self:isRequestTimedOut(request_started_at, request_timeout) then
-                        UIManager:scheduleIn(2, poll)
+                        UIManager:scheduleIn(LOOKUP_POLL, poll)
                     else
                         cancelLookup("Single word lookup timed out")
                         local ButtonDialog = require("ui/widget/buttondialog")
@@ -343,9 +496,8 @@ function M:fetchSingleWord(text, pos0, pos1)
                         UIManager:show(err_dlg)
                     end
                 elseif data == false then
-                    if progress_msg then UIManager:close(progress_msg) end
-                    if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
                     if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
+                    finished()
                     self:log("XRayPlugin: Single word lookup failed: " .. tostring(p_err_msg))
                     local ButtonDialog = require("ui/widget/buttondialog")
                     local title, text_msg = utils:getFriendlyError(p_err_code, p_err_msg, self.loc)
@@ -358,27 +510,22 @@ function M:fetchSingleWord(text, pos0, pos1)
                     }
                     UIManager:show(err_dlg)
                 else
-                    if progress_msg then
-                        UIManager:scheduleIn(0.1, function()
-                            UIManager:close(progress_msg)
-                            if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
-                            if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
-                            if not is_cancelled then
-                                self:_processSingleWordResult(data, text, book_text, current_page)
-                            end
-                        end)
-                    elseif not is_cancelled then
-                        self:_processSingleWordResult(data, text, book_text, current_page)
-                    end
+                    if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
+                    if type(data) == "table" then data.passage = passage end
+                    local still_there = _widgetInFront() == in_front and _getCurrentPage(self) == current_page
+                    local ok, err = pcall(self._processSingleWordResult, self, data, text, book_text, current_page, not still_there)
+                    finished()
+                    if not ok then error(err, 0) end
                 end
             end
-            UIManager:scheduleIn(2, poll)
+            UIManager:scheduleIn(LOOKUP_POLL, poll)
             end) -- end inner scheduleIn(0.3)
         end) -- end outer scheduleIn(0.3)
     end)
 end
 
-function M:_processSingleWordResult(result, text, book_text, current_page)
+-- `quietly`: the reader is doing something else, a notice is enough
+function M:_processSingleWordResult(result, text, book_text, current_page, quietly)
     if self.destroyed or not self.ui or not self.ui.document then return end
     local safe_text = type(text) == "string" and text or tostring(text or "")
     if type(result) ~= "table" then
@@ -405,6 +552,29 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
         self.locations = self.locations or {}
         self.historical_figures = self.historical_figures or {}
         self.terms = self.terms or {}
+
+        -- The companion graph is built from characters. A person the reader
+        -- asked to analyze must be stored as a character, even if the model
+        -- labels a real historical person as a historical figure.
+        if item_type == "historical_figure" then
+            if (not item.description or item.description == "") and item.biography then
+                item.description = item.biography
+            end
+            item_type = "character"
+        end
+        if item_type == "character" then
+            if type(item.aliases) ~= "table" then item.aliases = {} end
+            if type(text) == "string" and text ~= "" and (item.name or ""):lower() ~= text:lower() then
+                local seen_alias = false
+                for _, alias in ipairs(item.aliases) do
+                    if tostring(alias):lower() == text:lower() then
+                        seen_alias = true
+                        break
+                    end
+                end
+                if not seen_alias then table.insert(item.aliases, text) end
+            end
+        end
 
         -- Merge into our tables
         local target_list
@@ -452,8 +622,29 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                 self:restoreDeletedByLookup(item, category, item.story_id)
             end
 
+            -- Where the reader is. A page alone would mean another passage in another layout.
+            local here = self._buildGateForPage and current_page and self:_buildGateForPage(current_page)
+                or { chapter_index = self.getCurrentChapterIndex and self:getCurrentChapterIndex(current_page) or 1,
+                    page_hint = current_page, chapter_pct = 0.0 }
+            here.book_index = tonumber(self.book_data and (self.book_data.series_index or self.book_data.book_index))
+            local held_death
+            local answered_names = { item.name, text }
+            local is_looked_up_person = item_type == "character" and self.findLookedUpPerson ~= nil
+            if is_looked_up_person then
+                local PersonLookup = require(plugin_path .. "xray_person_lookup")
+                held_death = PersonLookup.tidyAnswer(item, result.passage, safe_text, PersonLookup.storyYear(self))
+                local known = self:findLookedUpPerson(item, safe_text)
+                if known then item.name = known.name end
+            end
+            local function copyGate()
+                local copy = {}
+                for k, v in pairs(here) do copy[k] = v end
+                return copy
+            end
+
             -- Check if already exists (case-insensitive)
             local found = false
+            local entry = item
             for _, existing in ipairs(target_list) do
                 local name_match = (existing.name or ""):lower() == (item.name or ""):lower()
                 local story_match = true
@@ -469,18 +660,20 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                     local preserved_states = existing.states
                     -- Update description/role while preserving states table if present
                     for k, v in pairs(item) do
-                        if k ~= "states" or not preserved_states then
+                        -- The other fields of a person are completed below, never replaced
+                        local replaces = not is_looked_up_person or k == "role" or k == "description"
+                            or k == "status" or k == "story_id" or k == "story_title"
+                        if replaces and (k ~= "states" or not preserved_states) then
                             existing[k] = v
                         end
                     end
                     existing.states = preserved_states
+                    entry = existing
 
                     if existing.states and #existing.states > 0 then
                         local has_unlocked = false
                         for _, st in ipairs(existing.states) do
-                            local st_chap = st.chapter_index or 1
-                            local st_page = st.page_hint or 0
-                            if st_chap < cur_chap or (st_chap == cur_chap and st_page <= current_page) then
+                            if self:isPositionGateUnlocked(st, cur_chap, current_page) then
                                 has_unlocked = true
                                 break
                             end
@@ -492,9 +685,9 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                                 chapter_index = cur_chap,
                                 chapter_title = chapter_title or ("Chapter " .. tostring(cur_chap)),
                                 page_hint = current_page,
-                                chapter_pct = 0.0,
-                                ch_start_page = current_page,
-                                ch_end_page = current_page,
+                                chapter_pct = here.chapter_pct,
+                                ch_start_page = here.ch_start_page,
+                                ch_end_page = here.ch_end_page,
                                 role = item.role or existing.role or "Character",
                                 status = item.status or existing.status or "alive",
                                 description = sw_desc,
@@ -503,10 +696,26 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                             table.insert(existing.states, 1, new_st)
                         end
                     end
-                    if existing.visible_from and (existing.visible_from.chapter_index > cur_chap or (existing.visible_from.chapter_index == cur_chap and (existing.visible_from.page_hint or 0) > current_page)) then
-                        existing.visible_from.chapter_index = cur_chap
-                        existing.visible_from.page_hint = current_page
-                        existing.visible_from.chapter_pct = 0.0
+                    if existing.visible_from and not self:isPositionGateUnlocked(existing.visible_from, cur_chap, current_page) then
+                        existing.visible_from = copyGate()
+                        -- A later chapter had been noted as the first mention
+                        if item.first_mention then existing.first_mention = item.first_mention end
+                    end
+                    if is_looked_up_person then
+                        existing.aliases = type(existing.aliases) == "table" and existing.aliases or {}
+                        for _, alias in ipairs(item.aliases or {}) do
+                            local key, known_alias = utils.nameKey(alias), utils.nameKey(alias) == utils.nameKey(existing.name)
+                            for _, own in ipairs(existing.aliases) do
+                                if utils.nameKey(own) == key then known_alias = true end
+                            end
+                            if not known_alias then table.insert(existing.aliases, alias) end
+                        end
+                        local gates = existing.alias_visible_from
+                        local alias_gate = type(gates) == "table" and gates[safe_text:lower()]
+                        if alias_gate and not self:isPositionGateUnlocked(alias_gate, cur_chap, current_page) then
+                            gates[safe_text:lower()] = copyGate()
+                        end
+                        require(plugin_path .. "xray_rich_fields").mergeCharacterRichFields(existing, item, copyGate())
                     end
                     
                     -- Record history for single word lookup
@@ -522,7 +731,8 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
                             end
                         end
                         if not dup then
-                            local hist_entry = { page = current_page, chapter = chapter_title or "" }
+                            local hist_entry = { page = current_page, chapter = chapter_title or "",
+                                chapter_index = here.chapter_index, ch_start_page = here.ch_start_page, ch_end_page = here.ch_end_page }
                             hist_entry[desc_key] = existing[desc_key]
                             table.insert(existing.history, hist_entry)
                         end
@@ -534,13 +744,25 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
             if not found then
                 local desc_key = item_type == "historical_figure" and "biography" or "description"
                 if item[desc_key] and item[desc_key] ~= "" then
-                    local hist_entry = { page = current_page, chapter = chapter_title or "" }
+                    local hist_entry = { page = current_page, chapter = chapter_title or "",
+                        chapter_index = here.chapter_index, ch_start_page = here.ch_start_page, ch_end_page = here.ch_end_page }
                     hist_entry[desc_key] = item[desc_key]
                     item.history = { hist_entry }
+                end
+                -- Current-book characters without a gate stay off the companion graph.
+                if item_type == "character" and type(item.visible_from) ~= "table" then
+                    item.visible_from = copyGate()
                 end
                 table.insert(target_list, item)
             end
             
+            if is_looked_up_person then
+                self:holdDeath(entry, held_death, here)
+                self:joinSamePerson(entry)
+            end
+            -- Visibility is remembered per page, and this page has just changed
+            self._visibility_cache = nil
+
             target_list = self:deduplicateByName(target_list, "name")
             if item_type == "character" then
                 self.characters = target_list
@@ -571,9 +793,21 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
             updated.images = (self.images and #self.images > 0 and self.images) or updated.images or (self.book_data and self.book_data.images)
             updated.last_fetch_page = updated.last_fetch_page
             
+            if is_looked_up_person and self.addLookupRelations then
+                local ok_links, err_links = pcall(function()
+                    self:addLookupRelations(result.relations, entry, answered_names, here)
+                end)
+                if not ok_links then self:log("XRayPlugin: links of the looked up person not saved: " .. tostring(err_links)) end
+            end
+
             if doc_file then
                 self.cache_manager:asyncSaveCache(doc_file, updated)
             end
+            if self.scheduleCompanionSync then
+                pcall(function() self:scheduleCompanionSync() end)
+            end
+            item = entry
+            require(plugin_path .. "xray_reader_words").choose(self, text, item, item_type, { page = current_page, no_search = true })
 
             -- Update entity underlines for the newly fetched entity if feature is enabled
             local settings = self.ai_helper and self.ai_helper.settings or {}
@@ -587,7 +821,11 @@ function M:_processSingleWordResult(result, text, book_text, current_page)
         end
         
         -- Always show result if it's valid, even if it didn't merge into a target_list
-        self.lookup_manager:showResult(item, item_type)
+        if quietly then
+            _chapterScanToast(_locText(self, "lookup_ready", "“%s” is ready: tap the word to open its sheet."):format(_truncateSafe(item.name, 30)), 5)
+        else
+            self.lookup_manager:showResult(item, item_type, { lookup_text = text, page = current_page })
+        end
     else
         local err = result.error_message or self.loc:t("entity_not_found", safe_text:sub(1, 20))
         UIManager:show(InfoMessage:new{ text = err, timeout = 5 })
@@ -599,6 +837,16 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
     local function notifyComplete(success, err_code, err_msg)
         if completed then return end
         completed = true
+        if is_silent and self._auto_chapter_fetch_announced then
+            self._auto_chapter_fetch_announced = nil
+            if success then
+                _chapterScanToast(_locText(self, "auto_chapter_fetch_done",
+                    "Chapter extraction finished."))
+            elseif err_code ~= "ALREADY_COVERED" and err_code ~= "cancelled" then
+                _chapterScanToast(_locText(self, "auto_chapter_fetch_failed",
+                    "Chapter extraction did not finish."), 4)
+            end
+        end
         if on_complete_cb then
             pcall(on_complete_cb, success, err_code, err_msg)
         end
@@ -624,7 +872,7 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
             self.bg_fetch_pending = false
             local msg = string.format("XRayPlugin: Available memory is critically low (%d KB < 30 MB), skipping background fetch to prevent OOM", avail_kb or 0)
             self:log(msg)
-            logger.warn(msg)
+warn(msg)
             notifyComplete(false, "low_memory", msg)
             return
         end
@@ -754,7 +1002,9 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
         end
         if not self.chapter_analyzer then self.chapter_analyzer = require(plugin_path .. "xray_chapteranalyzer"):new() end
 
-        local current_page = batch_end_page or self.ui:getCurrentPage()
+        local current_page = batch_end_page
+            or (self.getReadingProgressPage and self:getReadingProgressPage())
+            or self.ui:getCurrentPage()
         if is_anthology == nil then
             is_anthology = self.isAnthologyMode and self:isAnthologyMode()
         end
@@ -781,21 +1031,16 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
                 local entry = toc[i]
                 if entry.page and entry.page <= current_page then
                     if not is_anthology or not current_story or (entry.page >= current_story.start_page and entry.page <= (current_story.end_page or current_page)) then
-                        if not self:isNonNarrativeChapter(entry.title) then
-                            table.insert(candidate_chapters, entry)
+                        if not self:isNonNarrativeChapter(entry.title)
+                            and not (self.isTocChapterContainer and self:isTocChapterContainer(entry, toc, i)) then
+                            table.insert(candidate_chapters, { title = entry.title, page = entry.page, index = i })
                             if #candidate_chapters >= 3 then break end
                         end
                     end
                 end
             end
             for _, entry in ipairs(candidate_chapters) do
-                local norm = self:normalizeChapterName(entry.title)
-                local found = false
-                for _, ev in ipairs(self.timeline or {}) do
-                    if self:normalizeChapterName(ev.chapter or "") == norm then
-                        if not ev.page or ev.page == entry.page then found = true; break end
-                    end
-                end
+                local found = self:chapterHasEvent(entry, toc)
                 if not found then
                     is_repair_mode = true
                     if not first_missing_page or entry.page < first_missing_page then
@@ -856,6 +1101,11 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
             return
         end
 
+        if is_silent then
+            self._auto_chapter_fetch_announced = true
+            _chapterScanToast(_locText(self, "auto_chapter_fetch_started",
+                "Extracting the current chapter in the background."))
+        end
         local book_text = self.chapter_analyzer:getTextForAnalysis(self.ui, 20000, nil, end_page_analysis, first_missing_page, nil, current_story)
         local known_chapters = {}
         if is_update and self.timeline then
@@ -987,6 +1237,7 @@ function M:continueWithFetch(reading_percent, is_update, last_fetch_page, is_sil
 
             result_file = settings_xray_dir .. "/bg_fetch_" .. tostring(os.time()) .. "_" .. tostring(fetch_generation) .. ".json"
             local started = self.ai_helper:makeRequestAsync(req_params, result_file)
+            self:log("XRayPlugin: fetch:1118 makeRequestAsync fired")
             if not started then
                 if wait_msg then UIManager:close(wait_msg) end
                 self:log("XRayPlugin: Failed to start async fetch")
@@ -1100,6 +1351,10 @@ function M:flushSeriesSync()
     local pending = self._pending_series_sync
     if not pending or not self.series_manager then return end
     self._pending_series_sync = nil
+    -- The library holds this volume under its number: the series is made from its rows, there is nothing to copy.
+    -- Comparing them read every volume again at each opening.
+    local Library = require(plugin_path .. "xray_library")
+    local held = Library.available() and Library.keepsVolume(pending.slug, pending.index, pending.doc_file)
 
     local book_data = self.book_data
     if not book_data and pending.doc_file and self.cache_manager then
@@ -1115,14 +1370,21 @@ function M:flushSeriesSync()
     end
 
     pcall(function()
-        self.series_manager:syncBookToSeriesCache(
-            pending.slug,
-            pending.index,
-            book_data,
-            pending.doc_file,
-            pending.has_explicit_index
-        )
-        self:log("XRayPlugin: Flushed deferred series sync for " .. tostring(pending.slug))
+        if not held then
+            self.series_manager:syncBookToSeriesCache(pending.slug, pending.index, book_data, pending.doc_file, pending.has_explicit_index)
+            self:log("XRayPlugin: Flushed deferred series sync for " .. tostring(pending.slug))
+        end
+        local reusable = self.seriesGraphIsReusable and self:seriesGraphIsReusable()
+        if reusable then
+            self:log("XRayPlugin: Series graph current; skipping rebuild")
+        elseif self._details_sheet_open then
+            self:log("XRayPlugin: Series graph rebuild deferred while details sheet is open")
+            self._pending_series_graph_rebuild = true
+        elseif self.scheduleRebuildSeriesGraphFromCaches then
+            pcall(function() self:scheduleRebuildSeriesGraphFromCaches() end)
+        elseif self.syncSeriesGraphFromBook then
+            pcall(function() self:syncSeriesGraphFromBook() end)
+        end
     end)
 end
 
@@ -1696,6 +1958,8 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
         self.book_data = (doc_file and self.cache_manager:loadCache(doc_file)) or {}
     end
     local updated_data = self.book_data
+    -- A full fetch lists merged entries separately again
+    if self.applyEntityMerges then self:applyEntityMerges() end
     updated_data.book_title = title
     updated_data.author = author
     updated_data.characters = self.characters
@@ -1705,6 +1969,7 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
     updated_data.book_type = self.book_type or updated_data.book_type
     updated_data.timeline = self.timeline
     updated_data.chapters_fetched = self.chapters_fetched or updated_data.chapters_fetched
+    updated_data.chapters_enriched = self.chapters_enriched or updated_data.chapters_enriched
     updated_data.author_info = self.author_info or updated_data.author_info
     updated_data.images = (self.images and #self.images > 0 and self.images) or updated_data.images or (self.book_data and self.book_data.images)
     updated_data.last_fetch_page = current_page
@@ -1734,6 +1999,7 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
 
     self.book_data = updated_data
     local doc_file = (self.ui and self.ui.document) and self.ui.document.file
+    local defer_series_save = false
 
     -- If book is part of a series, update series metadata and handle initial series context merge if needed
     if self.series_manager and (updated_data.series_slug or (self.ui and self.ui.document)) then
@@ -1760,10 +2026,28 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
                 local s_setting = self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.series_context_enabled
                 local already_loaded = (self.series_context_loaded or updated_data.series_context_loaded)
                 if is_update and already_loaded then
-                    -- Normal background update: series context is already merged into this book's cache.
-                    -- Skip reading the series file, scanning folders, and re-merging.
-                    self.series_context_loaded = true
-                    updated_data.series_context_loaded = true
+                    -- Prior books keep growing after the first merge. Re-read their
+                    -- caches so character sheets pick up the missing earlier volumes.
+                    local function absorbSeriesSheets()
+                        self.series_context_loaded = true
+                        updated_data.series_context_loaded = true
+                        updated_data.characters = self.characters
+                        updated_data.locations = self.locations
+                        updated_data.terms = self.terms
+                        updated_data.timeline = self.timeline
+                    end
+                    if self.refreshSeriesContextFromLocalPriors then
+                        defer_series_save = true
+                        self:refreshSeriesContextFromLocalPriors(function()
+                            if self.destroyed then return end
+                            absorbSeriesSheets()
+                            if doc_file and self.cache_manager and self.cache_manager.asyncSaveCache then
+                                self.cache_manager:asyncSaveCache(doc_file, updated_data)
+                            end
+                        end)
+                    else
+                        absorbSeriesSheets()
+                    end
                 elseif s_setting ~= false and index > 1 then
                     -- Initial fetch or full non-update overwrite: check if all prior books are cached in SeriesCache
                     local cache_data = self.series_manager:loadSeriesCache(slug)
@@ -1805,7 +2089,10 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
     end
 
     if not self.cache_manager then self.cache_manager = require(plugin_path .. "xray_cachemanager"):new() end
-    local cache_saved = doc_file and self.cache_manager:asyncSaveCache(doc_file, updated_data)
+    local cache_saved = false
+    if not defer_series_save then
+        cache_saved = doc_file and self.cache_manager:asyncSaveCache(doc_file, updated_data)
+    end
 
     UIManager:scheduleIn(1, function()
         if self.destroyed or not self.ui or not self.ui.document then return end
@@ -1824,7 +2111,7 @@ function M:finalizeXRayData(final_book_data, title, author, book_text, is_update
     if is_silent then
         self:log(string.format("XRayPlugin: Silent merge complete - Chars: %d, Locs: %d, Events: %d, Cache: %s",
             #self.characters, #self.locations, #self.timeline,
-            cache_saved and "saved" or "failed"))
+            defer_series_save and "pending series sheets" or (cache_saved and "saved" or "failed")))
     else
         local fetch_complete = self.loc:t("ai_fetch_complete_msg") or "AI Fetch Complete!"
         local cache_success = self.loc:t("cache_save_success") or "✓ Cache updated."
@@ -1884,19 +2171,6 @@ function M:runPostFetchDuplicateCheck(title, author, reading_percent, is_silent,
         current_story = self:getCurrentStory(self.ui:getCurrentPage())
     end
 
-    -- Gather a small book text anchor for the spoiler guard.
-    -- This is done once here and shared across both list checks.
-    local dup_book_text
-    if book_text and #book_text > 0 then
-        dup_book_text = book_text:sub(-15000)
-    else
-        if not self.chapter_analyzer then
-            self.chapter_analyzer = require(plugin_path .. "xray_chapteranalyzer"):new()
-        end
-        dup_book_text = self.chapter_analyzer:getTextForAnalysis(
-            self.ui, 15000, nil, self.ui:getCurrentPage(), nil, nil, current_story)
-    end
-
     local target_characters = self.characters or {}
     local target_locations = self.locations or {}
     if is_anthology then
@@ -1924,6 +2198,11 @@ function M:runPostFetchDuplicateCheck(title, author, reading_percent, is_silent,
     local doc = self.ui and self.ui.document
     local function checkListAsync(list, list_name, entity_label, on_done)
         if not list or #list < 2 then on_done(nil); return end
+        if self.hasUncheckedEntries and not self:hasUncheckedEntries(list, list_name) then
+            self:log("XRayPlugin: Duplicate check skipped, nothing new in " .. list_name)
+            on_done(nil)
+            return
+        end
 
         local function runCheck(slot_done)
             if self.destroyed or not self.ui or self.ui.document ~= doc then
@@ -1934,7 +2213,8 @@ function M:runPostFetchDuplicateCheck(title, author, reading_percent, is_silent,
             local result_file = settings_xray_dir .. "/dupe_res_" .. list_name .. "_" .. unique_id .. ".json"
 
             self:log("XRayPlugin: Starting async duplicate check for " .. list_name)
-            local pid = self.ai_helper:findDuplicatesAsync(title, author, list, entity_label, reading_percent, result_file, dup_book_text, scope_story_id)
+            local pid = self.ai_helper:findDuplicatesAsync(title, author, list, entity_label, reading_percent, result_file, scope_story_id, self.differentPairs and self:differentPairs(),
+                self.uncheckedNames and self:uncheckedNames(list, list_name))
             if not pid then
                 self:log("XRayPlugin: Failed to start async duplicate check for " .. list_name)
                 slot_done()
@@ -1974,6 +2254,7 @@ function M:runPostFetchDuplicateCheck(title, author, reading_percent, is_silent,
                 else
                     self:log("XRayPlugin: Async duplicate check for " .. list_name .. " succeeded")
                     local pairs_found = data.duplicate_pairs or data.DuplicatePairs
+                    if self.markEntriesChecked then self:markEntriesChecked(list, list_name) end
                     slot_done()
                     on_done(pairs_found)
                 end
@@ -2641,6 +2922,7 @@ end
 
 function M:checkWeeklyUpdate(retry_count)
     if not self.ai_helper or not self.ai_helper.settings then return end
+    if not require(plugin_path .. "xray_updater").OWN_RELEASES then return end
 
     local last_check = self.ai_helper.settings.last_update_check or 0
     local now = os.time()
@@ -2769,6 +3051,31 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
         return copy
     end
 
+    -- The library knows who is who, whatever name each volume uses: one person, one entry. The names of
+    -- the earlier volume come along, so that they are still recognised in the text.
+    local function sameEntity(existing, incoming)
+        if not incoming.entity_id or existing.entity_id ~= incoming.entity_id then return false end
+        if existing.source == "series_prior" then return true end
+        local known = { [utils.nameKey(existing.name)] = true }
+        for _, list in ipairs({ existing.aliases or {}, existing.rejected_aliases or {} }) do
+            for _, alias in ipairs(list) do if type(alias) == "string" then known[utils.nameKey(alias)] = true end end
+        end
+        for _, name in ipairs({ incoming.name, unpack(incoming.aliases or {}) }) do
+            if type(name) == "string" and not known[utils.nameKey(name)] then
+                known[utils.nameKey(name)] = true
+                existing.aliases = existing.aliases or {}
+                table.insert(existing.aliases, name)
+            end
+        end
+        return true
+    end
+    local function entityFirst(list, incoming)
+        for _, existing in ipairs(incoming.entity_id and list or {}) do
+            if existing and existing.name and sameEntity(existing, incoming) then return { existing } end
+        end
+        return list
+    end
+
     local prior_indices = SeriesManager.priorIndicesIn(cache_data.books, series_info.index or 1)
     for _, idx in ipairs(prior_indices) do
         local book_path_for_idx = cache_data.book_paths and cache_data.book_paths[idx]
@@ -2782,15 +3089,16 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
             for _, new_char in ipairs(incoming_characters) do
                 if new_char and new_char.name and new_char.name ~= "" then
                     local found = false
-                    local lower_name = new_char.name:lower()
-                    for _, existing_char in ipairs(self.characters) do
+                    local lower_name = utils.nameKey(new_char.name)
+                    for _, existing_char in ipairs(entityFirst(self.characters, new_char)) do
                         if existing_char and existing_char.name then
                             local matches = false
-                            if existing_char.name:lower() == lower_name then
+                            if utils.nameKey(existing_char.name) == lower_name
+                                or (new_char.entity_id and existing_char.entity_id == new_char.entity_id) then
                                 matches = true
                             else
                                 for _, alias in ipairs(existing_char.aliases or {}) do
-                                    if type(alias) == "string" and alias:lower() == lower_name then
+                                    if type(alias) == "string" and utils.nameKey(alias) == lower_name then
                                         matches = true
                                         break
                                     end
@@ -2802,10 +3110,12 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
                                 existing_char.is_series = true
                                 existing_char.from_series = true
                                 local prefix = string.format("[From Book %s] ", SeriesManager.formatIndex(idx))
-                                local clean_desc = (new_char.description or ""):gsub("^%[From Book [%d%.]+%]%s*", "")
+                                local clean_desc = SeriesManager.currentBookText(new_char.description or "") or ""
+                                clean_desc = clean_desc:gsub("^%[From Book [%d%.]+%]%s*", "")
                                 if clean_desc ~= "" then
                                     local exist_desc = existing_char.description or ""
-                                    if not exist_desc:find(prefix, 1, true) then
+                                    if not exist_desc:find(prefix, 1, true)
+                                        and not SeriesManager.descriptionContainsSection(exist_desc, clean_desc) then
                                         if exist_desc ~= "" then
                                             existing_char.description = exist_desc .. "\n\n" .. prefix .. clean_desc
                                         else
@@ -2834,18 +3144,21 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
             for _, new_loc in ipairs(incoming_locations) do
                 if new_loc and new_loc.name and new_loc.name ~= "" then
                     local found = false
-                    local lower_name = new_loc.name:lower()
-                    for _, existing_loc in ipairs(self.locations) do
+                    local lower_name = utils.nameKey(new_loc.name)
+                    for _, existing_loc in ipairs(entityFirst(self.locations, new_loc)) do
                         if existing_loc and existing_loc.name then
-                            if existing_loc.name:lower() == lower_name then
+                            if utils.nameKey(existing_loc.name) == lower_name
+                                or (new_loc.entity_id and existing_loc.entity_id == new_loc.entity_id) then
                                 found = true
                                 existing_loc.is_series = true
                                 existing_loc.from_series = true
                                 local prefix = string.format("[From Book %s] ", SeriesManager.formatIndex(idx))
-                                local clean_desc = (new_loc.description or ""):gsub("^%[From Book [%d%.]+%]%s*", "")
+                                local clean_desc = SeriesManager.currentBookText(new_loc.description or "") or ""
+                                clean_desc = clean_desc:gsub("^%[From Book [%d%.]+%]%s*", "")
                                 if clean_desc ~= "" then
                                     local exist_desc = existing_loc.description or ""
-                                    if not exist_desc:find(prefix, 1, true) then
+                                    if not exist_desc:find(prefix, 1, true)
+                                        and not SeriesManager.descriptionContainsSection(exist_desc, clean_desc) then
                                         if exist_desc ~= "" then
                                             existing_loc.description = exist_desc .. "\n\n" .. prefix .. clean_desc
                                         else
@@ -2872,18 +3185,21 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
             for _, new_term in ipairs(incoming_terms) do
                 if new_term and new_term.name and new_term.name ~= "" then
                     local found = false
-                    local lower_name = new_term.name:lower()
-                    for _, existing_term in ipairs(self.terms) do
+                    local lower_name = utils.nameKey(new_term.name)
+                    for _, existing_term in ipairs(entityFirst(self.terms, new_term)) do
                         if existing_term and existing_term.name then
-                            if existing_term.name:lower() == lower_name then
+                            if utils.nameKey(existing_term.name) == lower_name
+                                or (new_term.entity_id and existing_term.entity_id == new_term.entity_id) then
                                 found = true
                                 existing_term.is_series = true
                                 existing_term.from_series = true
                                 local prefix = string.format("[From Book %s] ", SeriesManager.formatIndex(idx))
-                                local clean_def = (new_term.definition or ""):gsub("^%[From Book [%d%.]+%]%s*", "")
+                                local clean_def = SeriesManager.currentBookText(new_term.definition or new_term.description or "") or ""
+                                clean_def = clean_def:gsub("^%[From Book [%d%.]+%]%s*", "")
                                 if clean_def ~= "" then
                                     local exist_def = existing_term.definition or ""
-                                    if not exist_def:find(prefix, 1, true) then
+                                    if not exist_def:find(prefix, 1, true)
+                                        and not SeriesManager.descriptionContainsSection(exist_def, clean_def) then
                                         if exist_def ~= "" then
                                             existing_term.definition = exist_def .. "\n\n" .. prefix .. clean_def
                                         else
@@ -2938,6 +3254,23 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
     self:sortTimelineByTOC(self.timeline)
     if self.applyTimelineChoices then self:applyTimelineChoices() end
 
+    local function dedupeSeriesText(item, key)
+        if item and type(item[key]) == "string" then
+            item[key] = SeriesManager.reorderSeriesDescription(item[key])
+            if key ~= "description" and type(item.description) == "string" then
+                item.description = SeriesManager.reorderSeriesDescription(item.description)
+            end
+        end
+    end
+    for _, item in ipairs(self.characters) do dedupeSeriesText(item, "description") end
+    for _, item in ipairs(self.locations) do dedupeSeriesText(item, "description") end
+    for _, item in ipairs(self.terms) do dedupeSeriesText(item, "definition") end
+
+    -- The import has just brought back every entry the reader merged into another
+    if self.applyEntityMerges then
+        self:applyEntityMerges(self.inheritedMerges(cache_data, prior_indices))
+    end
+
     -- Re-sort characters by frequency against current book text if provided
     local text_for_sort = book_text or self.book_text or ""
     if self.characters and #self.characters > 0 and text_for_sort ~= "" then
@@ -2967,6 +3300,9 @@ function M:mergeSeriesContext(cache_data, series_info, book_text, skip_save)
             cache.locations = self.locations
             cache.terms = self.terms
             cache.timeline = self.timeline
+            if self.seriesPriorCacheStamps then
+                cache.series_prior_stamps = self:seriesPriorCacheStamps()
+            end
             cache.images = (self.images and #self.images > 0 and self.images) or cache.images or (self.book_data and self.book_data.images)
             cache.timeline_event_len = (self.ai_helper and self.ai_helper.settings and self.ai_helper.settings.timeline_event_len) or cache.timeline_event_len or 200
             cache.last_fetch_page = self.book_data and self.book_data.last_fetch_page
@@ -3076,17 +3412,15 @@ function M:fetchSeriesContext(is_silent, init_wait_dialog, cancel_ref)
         local idx = book.index
         local cached_book = cache_data.books and cache_data.books[idx]
 
-        -- If missing, roster stub, non-local, or manual refresh: check local device storage first
+        -- Always re-read the book's own cache. The series cache can lag behind it.
         local has_entities = bookHasEntities(cached_book, self.series_manager)
-        if not cached_book or not has_entities or cached_book.source ~= "local_xray" or not is_silent then
-            local check_path = book.path or (cache_data.book_paths and cache_data.book_paths[idx]) or doc_file
-            local local_book = self.series_manager and self.series_manager.findLocalBookXRay and self.series_manager:findLocalBookXRay(series_info, idx, check_path, book.title, self.cache_manager, not is_silent)
-            if bookHasEntities(local_book, self.series_manager) then
-                cached_book = local_book
-                cache_data.books[idx] = local_book
-                has_entities = true
-                self:log("XRayPlugin: Series: Found local X-Ray data on device for Book " .. tostring(idx) .. ": " .. tostring(book.title))
-            end
+        local check_path = book.path or (cache_data.book_paths and cache_data.book_paths[idx]) or doc_file
+        local local_book = self.series_manager and self.series_manager.findLocalBookXRay and self.series_manager:findLocalBookXRay(series_info, idx, check_path, book.title, self.cache_manager, true)
+        if bookHasEntities(local_book, self.series_manager) then
+            cached_book = local_book
+            cache_data.books[idx] = local_book
+            has_entities = true
+            self:log("XRayPlugin: Series: Found local X-Ray data on device for Book " .. tostring(idx) .. ": " .. tostring(book.title))
         end
 
         if cached_book and has_entities then
@@ -3330,6 +3664,7 @@ function M:checkpointHorizonScan()
     cache.historical_figures = self.historical_figures or {}
     cache.timeline = self.timeline or {}
     cache.chapters_fetched = self.chapters_fetched or {}
+    cache.chapters_enriched = self.chapters_enriched or cache.chapters_enriched
     cache.author_info = self.author_info or cache.author_info
     cache.book_title = cache.book_title or (self.ui and self.ui.document and self.ui.document.getProps and self.ui.document:getProps().title)
     cache.book_author = cache.book_author or (self.ui and self.ui.document and self.ui.document.getProps and self.ui.document:getProps().authors)
@@ -3343,85 +3678,334 @@ function M:checkpointHorizonScan()
         #(self.characters or {}), #(self.locations or {}), #(self.terms or {}), #(self.timeline or {})))
 end
 
-function M:buildCompactEntityManifest(story_id)
+local function story_entities(plugin, list, story_id)
+    if not story_id then return list or {} end
+    local filt = {}
+    for _, entity in ipairs(list or {}) do
+        local is_rec = entity.is_recurring or (plugin.isEntityRecurring and plugin:isEntityRecurring(entity))
+        local st = entity.story_id or (plugin.resolveEntityStory and plugin:resolveEntityStory(entity))
+        if is_rec or st == story_id then table.insert(filt, entity) end
+    end
+    return filt
+end
+
+local function alias_suffix(entity)
+    if entity.aliases and #entity.aliases > 0 then
+        return " (Aliases: " .. table.concat(entity.aliases, ", ") .. ")"
+    end
+    return ""
+end
+
+local function clip_text(text, limit)
+    text = tostring(text or "")
+    if #text > limit then
+        -- Not in the middle of an accented letter
+        while limit > 0 and (text:byte(limit + 1) or 0) >= 0x80 and (text:byte(limit + 1) or 0) < 0xC0 do limit = limit - 1 end
+        return text:sub(1, limit) .. "..."
+    end
+    return text
+end
+
+local NAME_PARTICLES = { de = true, du = true, des = true, da = true, di = true, of = true, van = true, von = true, the = true, le = true, la = true, les = true }
+
+-- The words of a name, and its given name: the first word that is not a title. "Count of X" has none.
+local function name_parts(name)
+    local words, given = {}, nil
+    for word in utils.nameKey(tostring(name or "")):gsub("[%s%-]+", " "):gmatch("%S+") do table.insert(words, word) end
+    for _, word in ipairs(words) do
+        if NAME_PARTICLES[word] or word:find("^[dl]'") then break end
+        if not utils:isGenericNameWord(word) then given = word; break end
+    end
+    return words, given
+end
+
+-- People somebody could take for another: same given name, a name or alias in common, or one
+-- known by the bare family name of the other. Returns a set of entries.
+function M.confusablePeople(characters)
+    local owners, clash = {}, {}
+    local function claim(kind, key, person)
+        key = kind .. key
+        local first = owners[key]
+        if first and first ~= person then clash[first], clash[person] = true, true end
+        owners[key] = first or person
+    end
+    local single = {}
+    for _, person in ipairs(characters or {}) do
+        local words, given = name_parts(person.name)
+        if given and #given >= 4 then claim("given ", given, person) end
+        local names = { person.name }
+        for _, alias in ipairs(type(person.aliases) == "table" and person.aliases or {}) do table.insert(names, alias) end
+        for _, name in ipairs(names) do
+            if type(name) == "string" and not utils:isTitleAlone(name) then
+                claim("name ", utils.nameKey(name), person)
+                local parts = name_parts(name)
+                if #parts == 1 and #parts[1] >= 4 then table.insert(single, { parts[1], person }) end
+            end
+        end
+        if #words > 1 then owners["family " .. words[#words]] = owners["family " .. words[#words]] or {} table.insert(owners["family " .. words[#words]], person) end
+    end
+    for _, item in ipairs(single) do
+        for _, other in ipairs(owners["family " .. item[1]] or {}) do
+            if other ~= item[2] then clash[other], clash[item[2]] = true, true end
+        end
+    end
+    return clash
+end
+
+-- Stable identity list: every known name and alias, without chapter descriptions.
+-- Descriptions of people, places, and terms named in the current chapter are
+-- sent separately so the shared prefix can be cached.
+--
+-- Character entries include age, birth date and role. Only people who can be taken for one
+-- another also get the start of their description: sent for everybody, it was most of the list.
+local function manifestCharSuffix(c, with_description)
+    local parts = {}
+    if c.age and tostring(c.age) ~= "" then table.insert(parts, "Age: " .. tostring(c.age)) end
+    if c.birth_date and tostring(c.birth_date) ~= "" then table.insert(parts, "Born: " .. tostring(c.birth_date)) end
+    if c.role and tostring(c.role) ~= "" then table.insert(parts, "Role: " .. tostring(c.role)) end
+    if c.aliases and #c.aliases > 0 then table.insert(parts, "Aliases: " .. table.concat(c.aliases, ", ")) end
+    local desc = tostring(c.description or "")
+    if with_description and desc ~= "" then table.insert(parts, "Desc: " .. clip_text(desc, 160)) end
+    if #parts > 0 then return " | " .. table.concat(parts, " | ") end
+    return ""
+end
+
+local function manifestCharLine(c, with_description)
+    return "- " .. (c.name or "?") .. manifestCharSuffix(c, with_description)
+end
+
+-- With `text`, the sheet line only of the entries it names, and the bare name of all the others: the
+-- AI still knows who exists already.
+function M:buildCompactEntityManifest(story_id, text)
     local lines = {}
-    local chars = self.characters or {}
-    if story_id then
-        local filt = {}
-        for _, c in ipairs(chars) do
-            local is_rec = c.is_recurring or (self.isEntityRecurring and self:isEntityRecurring(c))
-            local st = c.story_id or (self.resolveEntityStory and self:resolveEntityStory(c))
-            if is_rec or st == story_id then table.insert(filt, c) end
-        end
-        chars = filt
-    end
-    if #chars > 0 then
-        table.insert(lines, "CHARACTERS:")
-        for _, c in ipairs(chars) do
-            local role, status, desc
-            if self.resolveEntityState then
-                role, status, desc = self:resolveEntityState(c)
-            else
-                role, status, desc = c.role, c.status or "alive", c.description
+    local names_it = text and require(plugin_path .. "xray_named_entries").namer(text)
+    local function add(list, title, line_of, by_part)
+        if #list == 0 then return end
+        table.insert(lines, title)
+        local others = {}
+        for _, entry in ipairs(list) do
+            if not names_it or names_it(entry, by_part) then
+                table.insert(lines, line_of(entry))
+            elseif entry.name then
+                table.insert(others, entry.name)
             end
-            local aliases = (c.aliases and #c.aliases > 0) and (" (Aliases: " .. table.concat(c.aliases, ", ") .. ")") or ""
-            local desc_snippet = desc and (desc:sub(1, 280) .. (#desc > 280 and "..." or "")) or ""
-            table.insert(lines, string.format("- %s%s | Role: %s | Status: %s | %s", c.name or "?", aliases, role or "Unknown", status or "alive", desc_snippet))
         end
+        if #others > 0 then table.insert(lines, "- Also known, by name only: " .. table.concat(others, "; ")) end
     end
-    local locs = self.locations or {}
-    if story_id then
-        local filt = {}
-        for _, l in ipairs(locs) do
-            local is_rec = l.is_recurring or (self.isEntityRecurring and self:isEntityRecurring(l))
-            local st = l.story_id or (self.resolveEntityStory and self:resolveEntityStory(l))
-            if is_rec or st == story_id then table.insert(filt, l) end
-        end
-        locs = filt
-    end
-    if #locs > 0 then
-        table.insert(lines, "\nLOCATIONS:")
-        for _, l in ipairs(locs) do
-            local desc
-            if self.resolveEntityState then
-                local _, _, r_desc = self:resolveEntityState(l)
-                desc = r_desc
-            end
-            desc = desc or l.description
-            local desc_snippet = desc and (desc:sub(1, 150) .. (#desc > 150 and "..." or "")) or ""
-            table.insert(lines, string.format("- %s | %s", l.name or "?", desc_snippet))
-        end
-    end
-    local terms = self.terms or {}
-    if story_id then
-        local filt = {}
-        for _, t in ipairs(terms) do
-            local is_rec = t.is_recurring or (self.isEntityRecurring and self:isEntityRecurring(t))
-            local st = t.story_id or (self.resolveEntityStory and self:resolveEntityStory(t))
-            if is_rec or st == story_id then table.insert(filt, t) end
-        end
-        terms = filt
-    end
-    if #terms > 0 then
-        table.insert(lines, "\nTERMS:")
-        for _, t in ipairs(terms) do
-            local desc
-            if self.resolveEntityState then
-                local _, _, r_desc = self:resolveEntityState(t)
-                desc = r_desc
-            end
-            desc = desc or t.description or t.definition
-            local desc_snippet = desc and (desc:sub(1, 150) .. (#desc > 150 and "..." or "")) or ""
-            table.insert(lines, string.format("- %s | %s", t.name or "?", desc_snippet))
-        end
-    end
+    local chars = story_entities(self, self.characters, story_id)
+    local alike = #chars > 0 and M.confusablePeople(chars) or {}
+    add(chars, "CHARACTERS:", function(c) return manifestCharLine(c, alike[c]) end, true)
+    local function plain_line(entry) return "- " .. (entry.name or "?") .. alias_suffix(entry) end
+    add(story_entities(self, self.locations, story_id), "\nLOCATIONS:", plain_line, true)
+    add(story_entities(self, self.terms, story_id), "\nTERMS:", plain_line, false)
     local corrections = self.getReaderCorrections and self:getReaderCorrections(story_id) or ""
     if corrections ~= "" then table.insert(lines, "\n" .. corrections) end
     if #lines == 0 then return "None" end
     return table.concat(lines, "\n")
 end
 
-function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_checkpoint)
+-- People who share a given name used in this chapter, with what tells them apart.
+function M.sameGivenNameNote(characters, chapter_text)
+    local text = " " .. utils.nameKey(chapter_text or ""):gsub("[%s%p]+", " ") .. " "
+    local groups, order = {}, {}
+    for _, c in ipairs(characters or {}) do
+        local words = {}
+        for word in utils.nameKey(c.name or ""):gmatch("%S+") do table.insert(words, word) end
+        local given = (words[1] == "saint" or words[1] == "sainte") and words[2] or words[1]
+        if given and #given >= 4 then
+            if not groups[given] then
+                groups[given] = {}
+                table.insert(order, given)
+            end
+            table.insert(groups[given], c)
+        end
+    end
+    local lines = {}
+    for _, given in ipairs(order) do
+        if #groups[given] > 1 and text:find(" " .. given .. " ", 1, true) then
+            local people = {}
+            for _, c in ipairs(groups[given]) do
+                if #people < 14 then
+                    local facts = {}
+                    if type(c.birth_date) == "string" and c.birth_date ~= "" then table.insert(facts, "born " .. c.birth_date) end
+                    if utils.statusKey(c.status) == "dead" then table.insert(facts, "dead") end
+                    if type(c.role) == "string" and c.role ~= "" then table.insert(facts, clip_text(c.role, 60)) end
+                    table.insert(people, c.name .. (#facts > 0 and " (" .. table.concat(facts, ", ") .. ")" or ""))
+                end
+            end
+            table.insert(lines, "- " .. table.concat(people, " | "))
+        end
+    end
+    if #lines == 0 then return "" end
+    return "SAME GIVEN NAME, DIFFERENT PEOPLE (decide which one the sentence means; never mix their families):\n"
+        .. table.concat(lines, "\n")
+end
+
+function M:buildChapterPresenceNotes(story_id, chapter_text)
+    local RichFields = require(plugin_path .. "xray_rich_fields")
+    local lines = { "PRESENT IN THIS CHAPTER:" }
+    local chars = story_entities(self, self.characters, story_id)
+    local named = RichFields.mentionFinder(chapter_text, chars)
+    for _, c in ipairs(chars) do
+        if named(c) then
+            local role, status, desc
+            if self.resolveEntityState then
+                role, status, desc = self:resolveEntityState(c)
+            else
+                role, status, desc = c.role, c.status or "alive", c.description
+            end
+            table.insert(lines, string.format("- %s | Role: %s | Status: %s | %s",
+                c.name or "?", role or "Unknown", status or "alive", clip_text(desc, 280)))
+        end
+    end
+    local locs = story_entities(self, self.locations, story_id)
+    named = RichFields.mentionFinder(chapter_text, locs)
+    for _, l in ipairs(locs) do
+        if named(l) then
+            local desc = l.description
+            if self.resolveEntityState then
+                local _, _, resolved = self:resolveEntityState(l)
+                desc = resolved or (self.readableText and (self:readableText(l) or "") or desc)
+            end
+            table.insert(lines, "- " .. (l.name or "?") .. " | " .. clip_text(desc, 150))
+        end
+    end
+    local terms = story_entities(self, self.terms, story_id)
+    named = RichFields.mentionFinder(chapter_text, terms)
+    for _, t in ipairs(terms) do
+        if named(t) then
+            local desc = t.description or t.definition
+            if self.resolveEntityState then
+                local _, _, resolved = self:resolveEntityState(t)
+                desc = resolved or (self.readableText and (self:readableText(t) or "") or desc)
+            end
+            table.insert(lines, "- " .. (t.name or "?") .. " | " .. clip_text(desc, 150))
+        end
+    end
+    if #lines == 1 then table.insert(lines, "- None of the known entities are named in this text.") end
+    local alike = M.sameGivenNameNote(chars, chapter_text)
+    if alike ~= "" then table.insert(lines, "\n" .. alike) end
+    table.insert(lines, "")
+    table.insert(lines, RichFields.missingSheetFieldsNote(self, chapter_text))
+    return table.concat(lines, "\n")
+end
+
+function M:mergeCompanionRepairDelta(delta_data, chapter, chapter_idx)
+    if type(delta_data) ~= "table" then return end
+    chapter = chapter or {}
+    chapter_idx = chapter_idx or chapter.narrative_chapter or chapter.toc_index or 1
+    self:log(string.format("[XRayTRACE] mergeCompanionRepairDelta ch='%s' idx=%s (COMPANION REPAIR RUN)", tostring(chapter.title), tostring(chapter_idx)))
+    if self.mergeChapterRichFieldsFromDelta then
+        self:mergeChapterRichFieldsFromDelta(delta_data, chapter, chapter_idx, {
+            book_index = self.book_data and (self.book_data.series_index or self.book_data.book_index),
+            reader_page = self.getReadingProgressPage and self:getReadingProgressPage() or nil,
+            chapter_end_page = chapter.end_page,
+        })
+    end
+    if self.applyChapterPlacesFromDelta then
+        pcall(function() self:applyChapterPlacesFromDelta(delta_data) end)
+    end
+    self._companion_repair_attempted = self._companion_repair_attempted or {}
+    self._companion_repair_attempted[tonumber(chapter_idx) or chapter_idx] = true
+    self.book_data = self.book_data or {}
+    self.book_data.companion_repair_attempted = self._companion_repair_attempted
+    self:log(string.format("XRayPlugin: Companion repair merged for '%s' (Ch. %s).",
+        tostring(chapter.title or "?"), tostring(chapter_idx)))
+end
+
+local function sortStates(states)
+    if not states or #states <= 1 then return end
+    table.sort(states, function(s1, s2)
+        local ch1, ch2 = s1.chapter_index or 0, s2.chapter_index or 0
+        if ch1 ~= ch2 then return ch1 < ch2 end
+        local p1, p2 = s1.page_hint or 0, s2.page_hint or 0
+        if p1 ~= p2 then return p1 < p2 end
+        return (s1.chapter_pct or 0) < (s2.chapter_pct or 0)
+    end)
+end
+
+local function sortAllEntityStates(self)
+    for _, list in ipairs({ self.characters, self.locations, self.terms, self.historical_figures }) do
+        if type(list) == "table" then
+            for _, e in ipairs(list) do
+                if e and e.states then sortStates(e.states) end
+            end
+        end
+    end
+end
+
+-- Module-level name normalization shared by the entity index and merge logic.
+local function norm(s)
+    if not s then return "" end
+    return utils.nameKey(tostring(s))
+end
+
+-- An entry's own name always leads to it, even when another entry has that name as an alias.
+local function index_entity(index, entity, with_name, with_aliases)
+    local key = norm(entity.name)
+    if with_name and key ~= "" then
+        local held = index[key]
+        if not held or norm(held.name) ~= key then index[key] = entity end
+    end
+    if with_aliases and type(entity.aliases) == "table" then
+        for _, alias in ipairs(entity.aliases) do
+            local alias_key = norm(alias)
+            if alias_key ~= "" and not index[alias_key] then index[alias_key] = entity end
+        end
+    end
+end
+
+-- Build a name->entity hash index for O(1) lookups during batch merges.
+-- Rebuilt once at the start of each batch and kept in sync as new entities are added.
+function M:rebuildEntityIndex()
+    self._entity_index = {
+        characters = {},
+        locations  = {},
+        terms      = {},
+    }
+    local function indexList(list, key)
+        if type(list) ~= "table" then return end
+        for _, e in ipairs(list) do index_entity(self._entity_index[key], e, true, false) end
+        for _, e in ipairs(list) do index_entity(self._entity_index[key], e, false, true) end
+    end
+    indexList(self.characters, "characters")
+    indexList(self.locations,  "locations")
+    indexList(self.terms,      "terms")
+end
+
+-- O(1) same-story entity lookup using the hash index.
+-- Falls back to nil; callers handle anthology cross-story via the original findEntity.
+function M:findEntityFast(list_type, name, aliases)
+    if not self._entity_index or not self._entity_index[list_type] then return nil end
+    if not name or name == "" then return nil end
+    local nk = norm(name)
+    if nk ~= "" then
+        local e = self._entity_index[list_type][nk]
+        if e then return e end
+    end
+    if type(aliases) == "table" then
+        for _, a in ipairs(aliases) do
+            local ak = norm(a)
+            if ak ~= "" then
+                local e = self._entity_index[list_type][ak]
+                if e then return e end
+            end
+        end
+    end
+    return nil
+end
+
+-- Add a newly created entity to the live index so later lookups in the same batch find it.
+function M:indexNewEntity(list_type, entity)
+    if not self._entity_index or not self._entity_index[list_type] then return end
+    if not entity or not entity.name then return end
+    index_entity(self._entity_index[list_type], entity, true, true)
+end
+
+function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_checkpoint, defer_sort)
+    ensure_entity_helpers(self)
+    log(string.format("XRayFetch MERGE START self=%s M.index=%s self.index=%s",
+        tostring(self), tostring(M.indexNewEntity ~= nil), tostring(self.indexNewEntity ~= nil)))
     if not delta_data or type(delta_data) ~= "table" then return end
     if type(chapter) == "number" then
         chapter = { toc_index = chapter, page = chapter_idx }
@@ -3429,7 +4013,14 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         chapter = chapter or {}
     end
     chapter_idx = chapter_idx or chapter.toc_index or 1
+    local toc_idx = tonumber(chapter.toc_index) or tonumber(chapter_idx)
+    local narrative = chapter.narrative_chapter
+    if narrative == nil and self.narrativeChapterForTocIndex and toc_idx then
+        narrative = self:narrativeChapterForTocIndex(toc_idx)
+    end
+    if narrative ~= nil then chapter_idx = narrative end
     local ch_title = chapter.title or ("Chapter " .. tostring(chapter_idx))
+    self:log(string.format("[XRayTRACE] mergeSequentialChapterDelta ch='%s' idx=%s (delta merge RUN)", tostring(chapter.title), tostring(chapter_idx)))
     local ch_page = tonumber(chapter.page)
     local ch_end_page = tonumber(chapter.end_page) or ch_page
     if ch_page and ch_end_page and ch_end_page < ch_page then
@@ -3438,6 +4029,20 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
     local is_multi_page = (ch_page ~= nil and ch_end_page ~= nil and ch_end_page > ch_page)
     local ch_xp = chapter.xpointer
 
+    -- A prefetch or forced scan of a later chapter must not rewrite the sheet
+    -- the reader is looking at. New facts stay in gated states until that page.
+    local reader_page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage())
+        or (self.ui and self.ui.getCurrentPage and self.ui:getCurrentPage())
+    local reader_chap = self.getCurrentChapterIndex and reader_page and self:getCurrentChapterIndex(reader_page)
+    local merge_ahead = false
+    if tonumber(chapter_idx) and tonumber(reader_chap) and tonumber(chapter_idx) > tonumber(reader_chap) then
+        merge_ahead = true
+    elseif ch_page and tonumber(reader_page) and ch_page > tonumber(reader_page) then
+        merge_ahead = true
+    end
+    self._merge_ahead_of_reader = merge_ahead
+
     local is_anthology = self.isAnthologyMode and self:isAnthologyMode()
     local ch_story_id = chapter.story_id
     local ch_story_title = chapter.story_title
@@ -3445,9 +4050,9 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         local st = nil
         if ch_page then
             st = self:getCurrentStory(ch_page)
-        elseif chapter_idx and self.chapter_analyzer and self.chapter_analyzer.getStoryForTocIndex then
+        elseif toc_idx and self.chapter_analyzer and self.chapter_analyzer.getStoryForTocIndex then
             local custom_depth = self.book_data and self.book_data.story_toc_depth
-            st = self.chapter_analyzer:getStoryForTocIndex(self.ui, chapter_idx, custom_depth)
+            st = self.chapter_analyzer:getStoryForTocIndex(self.ui, toc_idx, custom_depth)
         end
         if st then
             ch_story_id = st.story_id
@@ -3470,6 +4075,17 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                 delta_data[key] = self:filterDeletedItems(delta_data[key], category, ch_story_id)
             end
         end
+    end
+
+    -- Rebuild the entity name index once per batch merge so lookups are O(1) instead of O(n).
+    local rebuild_fn = self.rebuildEntityIndex or M.rebuildEntityIndex
+    if rebuild_fn then
+        local ok_rebuild, err_rebuild = pcall(function() rebuild_fn(self) end)
+        if not ok_rebuild then
+            self:log("XRayPlugin: ENTITY INDEX REBUILD ERROR: " .. tostring(err_rebuild))
+        end
+    else
+        self:log("XRayPlugin: ENTITY INDEX REBUILD MISSING (no method on self or M)")
     end
 
     local new_chars, updated_chars = 0, 0
@@ -3545,15 +4161,23 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         end
     end
 
-    local function sortStates(states)
-        if not states or #states <= 1 then return end
-        table.sort(states, function(s1, s2)
-            local ch1, ch2 = s1.chapter_index or 0, s2.chapter_index or 0
-            if ch1 ~= ch2 then return ch1 < ch2 end
-            local p1, p2 = s1.page_hint or 0, s2.page_hint or 0
-            if p1 ~= p2 then return p1 < p2 end
-            return (s1.chapter_pct or 0) < (s2.chapter_pct or 0)
-        end)
+    local function givenNameTakenByAnother(list, given, except)
+        if not given or given == "" or given:find(" ", 1, true) then return false end
+        for _, other in ipairs(list or {}) do
+            if other ~= except then
+                local other_name = norm(other.name)
+                if other_name ~= given and other_name:sub(1, #given + 1) == given .. " " then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    local function distinctFullNames(a, b)
+        local na, nb = norm(a), norm(b)
+        return na ~= "" and nb ~= "" and na ~= nb
+            and na:find(" ", 1, true) and nb:find(" ", 1, true)
     end
 
     local function findEntity(list, name, aliases)
@@ -3562,19 +4186,27 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         -- Pass 1: exact match or canonical match in the same story
         for _, e in ipairs(list) do
             local story_match = not is_anthology or not ch_story_id or (e.story_id or (self.resolveEntityStory and self:resolveEntityStory(e))) == ch_story_id
+            if story_match and norm(e.name) == n_target then return e end
+        end
+        for _, e in ipairs(list) do
+            local story_match = not is_anthology or not ch_story_id or (e.story_id or (self.resolveEntityStory and self:resolveEntityStory(e))) == ch_story_id
             if story_match then
-                if norm(e.name) == n_target then return e end
+                local alias_hit = false
                 if e.aliases then
                     for _, a in ipairs(e.aliases) do
-                        if norm(a) == n_target then return e end
+                        if norm(a) == n_target then alias_hit = true; break end
                     end
                 end
-                if aliases then
+                if alias_hit and not givenNameTakenByAnother(list, n_target, e) then
+                    return e
+                end
+                if aliases and not distinctFullNames(e.name, name) then
                     for _, a in ipairs(aliases) do
                         if norm(e.name) == norm(a) then return e end
                     end
                 end
-                if self.namesMatchCanonical and self:namesMatchCanonical(e.name, name) then
+                if self.namesMatchCanonical and self:namesMatchCanonical(e.name, name)
+                    and not distinctFullNames(e.name, name) then
                     return e
                 end
             end
@@ -3586,17 +4218,18 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                 local eligible = e.is_recurring or (self.isEntityRecurring and self:isEntityRecurring(e)) or isSpecificMultiWordName(e.name)
                 if eligible then
                     local matched = (norm(e.name) == n_target)
-                    if not matched and e.aliases then
+                    if not matched and e.aliases and not givenNameTakenByAnother(list, n_target, e) then
                         for _, a in ipairs(e.aliases) do
                             if norm(a) == n_target then matched = true; break end
                         end
                     end
-                    if not matched and aliases then
+                    if not matched and aliases and not distinctFullNames(e.name, name) then
                         for _, a in ipairs(aliases) do
                             if norm(e.name) == norm(a) then matched = true; break end
                         end
                     end
-                    if not matched and self.namesMatchCanonical and self:namesMatchCanonical(e.name, name) then
+                    if not matched and self.namesMatchCanonical and self:namesMatchCanonical(e.name, name)
+                        and not distinctFullNames(e.name, name) then
                         matched = true
                     end
                     if matched then
@@ -3619,6 +4252,39 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
             end
         end
 
+        return nil
+    end
+
+    local function findEntitySafe(list_type, name, aliases)
+        -- The index knows names, not stories: two stories can each have their own Watson
+        if self.findEntityFast and not (is_anthology and ch_story_id) then
+            return self:findEntityFast(list_type, name, aliases)
+        end
+        local list = self[list_type]
+        if type(list) ~= "table" then return nil end
+        return findEntity(list, name, aliases)
+    end
+
+    local function story_match_ok(e)
+        if not is_anthology or not ch_story_id then return true end
+        local ex_st = e.story_id or (self.resolveEntityStory and self:resolveEntityStory(e))
+        return ex_st == ch_story_id
+    end
+
+    -- Cross-list dedup: check if a term name matches an existing character name or alias.
+    -- Prevents character nicknames/aliases from being misclassified as standalone terms.
+    local function findCharacterByNameOrAlias(name)
+        local n_target = norm(name)
+        if n_target == "" then return nil end
+        if type(self.characters) ~= "table" then return nil end
+        for _, c in ipairs(self.characters) do
+            if story_match_ok(c) and norm(c.name) == n_target then return c end
+            if c.aliases and type(c.aliases) == "table" then
+                for _, a in ipairs(c.aliases) do
+                    if story_match_ok(c) and norm(a) == n_target then return c end
+                end
+            end
+        end
         return nil
     end
 
@@ -3647,6 +4313,22 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
             return self:updateEntityDescPreservingPrior(existing, new_desc, key)
         end
         return M.updateEntityDescPreservingPrior(self, existing, new_desc, key)
+    end
+
+    -- A chapter that is scanned again replaces what its earlier scan said about an entry.
+    -- The first impression stays when the entry was introduced here.
+    local replaced = {}
+    local function forgetEarlierScan(existing)
+        if not chapter.rescan or replaced[existing] or existing.source == "series_prior" then return end
+        replaced[existing] = true
+        local introduced = existing.visible_from and existing.visible_from.chapter_index == chapter_idx
+        local kept = {}
+        for _, state in ipairs(existing.states or {}) do
+            local here = state.chapter_index == chapter_idx and state.evidence ~= "Initial appearance"
+            if not here or introduced then table.insert(kept, state) end
+            if here then introduced = false end
+        end
+        existing.states = kept
     end
 
     local function mergeAliases(existing, new_aliases, gate_info)
@@ -3710,12 +4392,16 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     full_page, full_pct = first_page, first_pct
                 end
 
-                local existing = findEntity(self.characters, c.name, c.aliases)
+                local existing = findEntitySafe("characters", c.name, c.aliases)
+                if not existing and is_anthology then
+                    existing = findEntity(self.characters, c.name, c.aliases)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_chars = updated_chars + 1
                     promotePriorEntity(existing, first_page, first_pct)
                     seedBaselineStateIfMissing(existing, false)
+                    forgetEarlierScan(existing)
                     local upd_gate = {
                         chapter_index = chapter_idx,
                         chapter_title = ch_title,
@@ -3740,10 +4426,12 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         description = c.description or existing.description,
                         evidence = c.evidence or ""
                     })
-                    sortStates(existing.states)
-                    if c.role and c.role ~= "" then existing.role = c.role end
-                    if c.status and c.status ~= "" then existing.status = c.status end
-                    updateEntityDescPreservingPrior(existing, c.description)
+                    
+                    if not merge_ahead then
+                        if c.role and c.role ~= "" then existing.role = c.role end
+                        if c.status and c.status ~= "" then existing.status = c.status end
+                        updateEntityDescPreservingPrior(existing, c.description)
+                    end
                     end
                 else
                     new_chars = new_chars + 1
@@ -3770,6 +4458,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         states = states
                     }
                     table.insert(self.characters, new_char)
+                    self:indexNewEntity("characters", new_char)
                 end
             end
         end
@@ -3780,12 +4469,16 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         for _, u in ipairs(delta_data.character_state_updates) do
             if u.name and u.name ~= "" then
                 local upd_page, upd_pct = resolveChapterGate(u.page, true)
-                local existing = findEntity(self.characters, u.name, u.aliases)
+                local existing = findEntitySafe("characters", u.name, u.aliases)
+                if not existing and is_anthology then
+                    existing = findEntity(self.characters, u.name, u.aliases)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_chars = updated_chars + 1
                     promotePriorEntity(existing, upd_page, upd_pct)
                     seedBaselineStateIfMissing(existing, false)
+                    forgetEarlierScan(existing)
                     local upd_gate = {
                         chapter_index = chapter_idx,
                         chapter_title = ch_title,
@@ -3828,11 +4521,13 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                             description = u.description or existing.description,
                             evidence = u.evidence or ""
                         })
-                        sortStates(existing.states)
+                        
                     end
-                    if u.role and u.role ~= "" then existing.role = u.role end
-                    if u.status and u.status ~= "" then existing.status = u.status end
-                    updateEntityDescPreservingPrior(existing, u.description)
+                    if not merge_ahead then
+                        if u.role and u.role ~= "" then existing.role = u.role end
+                        if u.status and u.status ~= "" then existing.status = u.status end
+                        updateEntityDescPreservingPrior(existing, u.description)
+                    end
                     end
                 else
                     new_chars = new_chars + 1
@@ -3871,6 +4566,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                             }
                         }
                     })
+                    self:indexNewEntity("characters", self.characters[#self.characters])
                 end
             end
         end
@@ -3886,12 +4582,16 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     full_page, full_pct = first_page, first_pct
                 end
 
-                local existing = findEntity(self.locations, l.name)
+                local existing = findEntitySafe("locations", l.name)
+                if not existing and is_anthology then
+                    existing = findEntity(self.locations, l.name)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_locs = updated_locs + 1
                     promotePriorEntity(existing, first_page, first_pct)
                     seedBaselineStateIfMissing(existing, false)
+                    forgetEarlierScan(existing)
                     existing.states = existing.states or {}
                     table.insert(existing.states, {
                         chapter_index = chapter_idx,
@@ -3904,8 +4604,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         description = l.description or existing.description,
                         evidence = l.evidence or ""
                     })
-                    sortStates(existing.states)
-                    updateEntityDescPreservingPrior(existing, l.description)
+                    
+                    if not merge_ahead then
+                        updateEntityDescPreservingPrior(existing, l.description)
+                    end
                     end
                 else
                     new_locs = new_locs + 1
@@ -3928,6 +4630,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         },
                         states = states
                     })
+                    self:indexNewEntity("locations", self.locations[#self.locations])
                 end
             end
         end
@@ -3936,12 +4639,16 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         for _, u in ipairs(delta_data.location_state_updates) do
             if u.name and u.name ~= "" then
                 local upd_page, upd_pct = resolveChapterGate(u.page, true)
-                local existing = findEntity(self.locations, u.name)
+                local existing = findEntitySafe("locations", u.name)
+                if not existing and is_anthology then
+                    existing = findEntity(self.locations, u.name)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_locs = updated_locs + 1
                     promotePriorEntity(existing, upd_page, upd_pct)
                     seedBaselineStateIfMissing(existing, false)
+                    forgetEarlierScan(existing)
                     existing.states = existing.states or {}
                     table.insert(existing.states, {
                         chapter_index = chapter_idx,
@@ -3955,8 +4662,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         description = u.description or existing.description,
                         evidence = u.evidence or ""
                     })
-                    sortStates(existing.states)
-                    updateEntityDescPreservingPrior(existing, u.description)
+                    
+                    if not merge_ahead then
+                        updateEntityDescPreservingPrior(existing, u.description)
+                    end
                     end
                 else
                     new_locs = new_locs + 1
@@ -3990,6 +4699,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                             }
                         }
                     })
+                    self:indexNewEntity("locations", self.locations[#self.locations])
                 end
             end
         end
@@ -4005,13 +4715,18 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     full_page, full_pct = first_page, first_pct
                 end
 
-                local existing = findEntity(self.terms, t.name)
+                local existing = findEntitySafe("terms", t.name)
+                if not existing and is_anthology then
+                    existing = findEntity(self.terms, t.name)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_terms = updated_terms + 1
                     promotePriorEntity(existing, first_page, first_pct)
                     seedBaselineStateIfMissing(existing, true)
+                    forgetEarlierScan(existing)
                     existing.states = existing.states or {}
+                    existing.category = existing.category or t.category
                     local desc = t.description or t.definition or existing.description or existing.definition
                     table.insert(existing.states, {
                         chapter_index = chapter_idx,
@@ -4024,31 +4739,50 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         description = desc,
                         evidence = t.evidence or ""
                     })
-                    sortStates(existing.states)
-                    updateEntityDescPreservingPrior(existing, desc, "definition")
+                    
+                    if not merge_ahead then
+                        updateEntityDescPreservingPrior(existing, desc, "definition")
+                    end
                     end
                 else
-                    new_terms = new_terms + 1
-                    local states, full_desc = buildDeltaEntityStates(t, first_page, first_pct, full_page, full_pct)
+                    -- Cross-list dedup: if this term name matches a character name or alias,
+                    -- it's a character nickname/alias, not a standalone term. Add it as an alias.
+                    local char_match = findCharacterByNameOrAlias(t.name)
+                    if char_match then
+                        if not char_match.aliases then char_match.aliases = {} end
+                        local already_alias = false
+                        for _, a in ipairs(char_match.aliases) do
+                            if norm(a) == norm(t.name) then already_alias = true; break end
+                        end
+                        if not already_alias then
+                            table.insert(char_match.aliases, t.name)
+                            updated_terms = updated_terms + 1
+                        end
+                    else
+                        new_terms = new_terms + 1
+                        local states, full_desc = buildDeltaEntityStates(t, first_page, first_pct, full_page, full_pct)
 
-                    table.insert(self.terms, {
-                        id = t.id or makeId("term", t.name),
-                        name = t.name,
-                        definition = full_desc,
-                        description = full_desc,
-                        story_id = ch_story_id,
-                        story_title = ch_story_title,
-                        visible_from = {
-                            chapter_index = chapter_idx,
-                            chapter_title = ch_title,
-                            page_hint = first_page,
-                            chapter_pct = first_pct,
-                            ch_start_page = ch_page,
-                            ch_end_page = ch_end_page,
-                            xpointer = ch_xp
-                        },
-                        states = states
-                    })
+                        table.insert(self.terms, {
+                            id = t.id or makeId("term", t.name),
+                            name = t.name,
+                            category = type(t.category) == "string" and t.category ~= "" and t.category or nil,
+                            definition = full_desc,
+                            description = full_desc,
+                            story_id = ch_story_id,
+                            story_title = ch_story_title,
+                            visible_from = {
+                                chapter_index = chapter_idx,
+                                chapter_title = ch_title,
+                                page_hint = first_page,
+                                chapter_pct = first_pct,
+                                ch_start_page = ch_page,
+                                ch_end_page = ch_end_page,
+                                xpointer = ch_xp
+                            },
+                            states = states
+                        })
+                        self:indexNewEntity("terms", self.terms[#self.terms])
+                    end
                 end
             end
         end
@@ -4057,12 +4791,16 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         for _, u in ipairs(delta_data.term_state_updates) do
             if u.name and u.name ~= "" then
                 local upd_page, upd_pct = resolveChapterGate(u.page, true)
-                local existing = findEntity(self.terms, u.name)
+                local existing = findEntitySafe("terms", u.name)
+                if not existing and is_anthology then
+                    existing = findEntity(self.terms, u.name)
+                end
                 if existing then
                     if not (self.isExternalEntry and self:isExternalEntry(existing)) then
                     updated_terms = updated_terms + 1
                     promotePriorEntity(existing, upd_page, upd_pct)
                     seedBaselineStateIfMissing(existing, true)
+                    forgetEarlierScan(existing)
                     existing.states = existing.states or {}
                     local desc = u.description or u.definition or existing.description or existing.definition
                     table.insert(existing.states, {
@@ -4077,8 +4815,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                         description = desc,
                         evidence = u.evidence or ""
                     })
-                    sortStates(existing.states)
-                    updateEntityDescPreservingPrior(existing, desc, "definition")
+                    
+                    if not merge_ahead then
+                        updateEntityDescPreservingPrior(existing, desc, "definition")
+                    end
                     end
                 else
                     new_terms = new_terms + 1
@@ -4114,6 +4854,7 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                             }
                         }
                     })
+                    self:indexNewEntity("terms", self.terms[#self.terms])
                 end
             end
         end
@@ -4157,8 +4898,8 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
                     end
                 end
             end
-            if not st and chapter_idx then
-                st = self.chapter_analyzer:getStoryForTocIndex(self.ui, chapter_idx)
+            if not st and (chapter and chapter.toc_index or chapter_idx) then
+                st = self.chapter_analyzer:getStoryForTocIndex(self.ui, (chapter and chapter.toc_index) or chapter_idx)
             end
             if st then
                 ch_story_id = st.story_id
@@ -4212,6 +4953,34 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
 
     if self.applyTimelineChoices then self:applyTimelineChoices() end
 
+    if self.mergeChapterRichFieldsFromDelta then
+        self:mergeChapterRichFieldsFromDelta(delta_data, chapter, chapter_idx, {
+            book_index = self.book_data and (self.book_data.series_index or self.book_data.book_index),
+            ahead = merge_ahead,
+            reader_page = reader_page,
+            chapter_end_page = ch_end_page,
+        })
+    end
+    if self.applyChapterPlacesFromDelta then
+        pcall(function() self:applyChapterPlacesFromDelta(delta_data) end)
+    end
+    if self.scheduleSilentPlaceLookup then
+        pcall(function() self:scheduleSilentPlaceLookup() end)
+    elseif self.locateRealPlaces then
+        pcall(function() self:locateRealPlaces({ silent = true }) end)
+    end
+    if chapter_idx then
+        self._companion_repair_attempted = self._companion_repair_attempted or {}
+        self._companion_repair_attempted[tonumber(chapter_idx) or chapter_idx] = true
+        self.book_data = self.book_data or {}
+        self.book_data.companion_repair_attempted = self._companion_repair_attempted
+    end
+    if self.estimateMissingBirths then
+        pcall(function() self:estimateMissingBirths({ silent = true }) end)
+    end
+
+if not defer_sort then sortAllEntityStates(self) end
+
     self:log(string.format("XRayPlugin: Merged delta for '%s' (Ch. %s) -> New: [%d chars, %d locs, %d terms], Updated states: [%d chars, %d locs, %d terms], Events: %d",
         ch_title, tostring(chapter_idx), new_chars, new_locs, new_terms, updated_chars, updated_locs, updated_terms, new_events))
 
@@ -4224,7 +4993,14 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
     local record_page = ch_end_page or ch_page
 
     self.book_data = self.book_data or {}
-    if record_page and (not self.book_data.last_fetch_page or record_page > self.book_data.last_fetch_page) then
+    -- Horizon prefetch analyzes the next chapter while the reader is still behind it.
+    -- Advancing last_fetch_page past the current page would skip the unread rest of this chapter.
+    local reader_page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage())
+        or (self.ui and self.ui.getCurrentPage and self.ui:getCurrentPage())
+    local horizon_ahead = self.is_sequential_scan_active and not self.active_sequential_is_manual
+        and tonumber(reader_page) and record_page and record_page > tonumber(reader_page)
+    if record_page and not horizon_ahead and (not self.book_data.last_fetch_page or record_page > self.book_data.last_fetch_page) then
         self.book_data.last_fetch_page = record_page
     end
 
@@ -4236,10 +5012,10 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
         }
         st_state.story_id = ch_story_id
         st_state.story_title = ch_story_title or st_state.story_title
-        if record_page and (not st_state.last_fetch_page or record_page > st_state.last_fetch_page) then
+        if record_page and not horizon_ahead and (not st_state.last_fetch_page or record_page > st_state.last_fetch_page) then
             st_state.last_fetch_page = record_page
         end
-        if chapter_idx and (not st_state.last_fetch_chapter or chapter_idx > st_state.last_fetch_chapter) then
+        if chapter_idx and not horizon_ahead and (not st_state.last_fetch_chapter or chapter_idx > st_state.last_fetch_chapter) then
             st_state.last_fetch_chapter = chapter_idx
         end
         st_state.terms_fetched = true
@@ -4252,8 +5028,42 @@ function M:mergeSequentialChapterDelta(delta_data, chapter, chapter_idx, skip_ch
     end
 end
 
-function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_progress, on_done, force_rescan)
+-- What each scan choice covers in the AI's answer. Anything else in the answer is dropped.
+local SCAN_SCOPE_FIELDS = {
+    characters = { "new_characters", "character_state_updates", "relations", "corrections" },
+    terms = { "new_terms", "term_state_updates" },
+    places = { "new_locations", "location_state_updates" },
+}
+
+-- Keep only the chosen kinds (`only`) of one chapter's answer; nil keeps everything.
+function M.scopeChapterDelta(delta, only)
+    if not only or type(delta) ~= "table" then return delta end
+    local scoped = { chapter_index = delta.chapter_index, chapter_title = delta.chapter_title }
+    for kind, fields in pairs(SCAN_SCOPE_FIELDS) do
+        if only[kind] then
+            for _, field in ipairs(fields) do scoped[field] = delta[field] end
+        end
+    end
+    return scoped
+end
+
+function M.scanScopeInstruction(only)
+    if not only then return nil end
+    local wanted, unwanted = {}, { "timeline_event" }
+    for _, kind in ipairs({ "characters", "terms", "places" }) do
+        for _, field in ipairs(SCAN_SCOPE_FIELDS[kind]) do
+            table.insert(only[kind] and wanted or unwanted, field)
+        end
+    end
+    return "SCOPE OF THIS REQUEST (overrides the instructions above):\n"
+        .. "- Return ONLY these fields for each chapter, as completely as possible: " .. table.concat(wanted, ", ") .. ".\n"
+        .. "- Leave out or return empty: " .. table.concat(unwanted, ", ") .. ", and any other field except chapter_index and chapter_title."
+end
+
+function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_progress, on_done, force_rescan, only)
+    ensure_entity_helpers(self)
     if not target_chapter_indices or #target_chapter_indices == 0 then
+        self._sequential_user_requested = nil
         if on_done then on_done(true, nil, 0) end
         return
     end
@@ -4303,6 +5113,14 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         end
         if ch then
             ch.toc_index = idx or ch.toc_index or 1
+            if self.narrativeChapterForTocIndex then
+                ch.narrative_chapter = self:narrativeChapterForTocIndex(ch.toc_index)
+            end
+            if self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, ch.toc_index) then
+                ch = nil
+            end
+        end
+        if ch then
             if self.isAnthologyMode and self:isAnthologyMode() and self.chapter_analyzer then
                 local st = self.chapter_analyzer:getStoryForTocIndex(self.ui, ch.toc_index)
                 if st then
@@ -4315,6 +5133,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
     end
 
     if #queue == 0 then
+        self._sequential_user_requested = nil
         if on_done then on_done(true) end
         return
     end
@@ -4350,6 +5169,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
     end
 
     self.active_sequential_queue = queue
+    self.active_sequential_only = only
     self.active_sequential_is_manual = is_manual
     self.active_sequential_on_progress = on_progress
     self.active_sequential_on_done = on_done
@@ -4358,6 +5178,10 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
     self.active_sequential_total_chapters = #parent_order
     self.active_sequential_completed_chapters = 0
     self.active_sequential_cancelled = false
+    self.active_sequential_user_requested = self._sequential_user_requested and true or false
+    self._sequential_user_requested = nil
+    local resuming = self._sequential_resuming == true
+    self._sequential_resuming = nil
 
     local function notifyProgress()
         if self.active_sequential_on_progress then
@@ -4373,6 +5197,10 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
     local scan_mode = is_manual and "Manual full-book pre-generation" or "Horizon prefetch"
     self:log(string.format("XRayPlugin: %s started - %d chapters (%d segments) queued.",
         scan_mode, self.active_sequential_total_chapters, self.active_sequential_total))
+    if not is_manual and (resuming or not self.active_sequential_user_requested) and not self.is_sequential_scan_active
+        and self.tellScanStarted then
+        self:tellScanStarted(self:scanTitles(queue), resuming)
+    end
 
     -- If a scan is already running, re-targeting the queue is sufficient;
     -- the running step will pick up from the new active_sequential_queue when finished.
@@ -4393,13 +5221,23 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         end
     end
 
-    local function finishScan(success, err_msg)
+    -- Titles of what is being scanned, for the messages
+    local current_titles = self.scanTitles and self:scanTitles(queue) or {}
+    local function finishScan(success, err_msg, reason)
         releaseSequentialSlot()
+        self.active_sequential_current_batch = nil
+        self.active_sequential_batch_start_time = nil
+        local auto_scan = not self.active_sequential_is_manual and not self.active_sequential_user_requested
         self.is_sequential_scan_active = false
         self.active_sequential_queue = nil
         local cb = self.active_sequential_on_done
         self.active_sequential_on_done = nil
         self.active_sequential_on_progress = nil
+        if not success and not self.destroyed and self.noteScan and reason ~= "stopped" then -- told by the button
+            reason = reason or "ai"
+            self:noteScan(current_titles, false, reason)
+            if auto_scan or resuming then self:tellScanStopped(current_titles, reason) end
+        end
         if success then
             if self.sortTimelineByTOC and self.timeline and #self.timeline > 1 then
                 self:sortTimelineByTOC(self.timeline)
@@ -4412,7 +5250,17 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         else
             self:log("XRayPlugin: Sequential chapter scan halted or cancelled" .. (err_msg and (": " .. tostring(err_msg)) or "."))
         end
+        self.active_sequential_user_requested = false
         if cb then cb(success, err_msg, batches_processed) end
+        if success and self.scheduleCompanionSync then
+            pcall(function() self:scheduleCompanionSync() end)
+        end
+        if success and self.scheduleSilentPlaceLookup then
+            pcall(function() self:scheduleSilentPlaceLookup() end)
+        end
+        if success and batches_processed > 0 and self.schedulePrefetchHorizon then
+            pcall(function() self:schedulePrefetchHorizon(2) end)
+        end
         if success then
             if batches_processed > 0 then
                 pcall(function()
@@ -4438,17 +5286,65 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
     local ChapterAnalyzer = require(plugin_path .. "xray_chapteranalyzer")
     local MAX_BATCH_CHAPTERS = 3
     local MAX_BATCH_CHARS = 45000
+    -- Chapter text extraction yields between pages. The chapters already
+    -- collected for the current batch must survive that pause.
+    local batch_items = {}
+    local total_batch_chars = 0
+    local batch_failures, batch_left = {}, {}
+
+    -- KOReader may lay the book out again while a scan waits, which moves every page.
+    -- Page numbers taken before that would read another chapter's text.
+    local function layoutPages()
+        local ok, count = pcall(function() return self.ui.document:getPageCount() end)
+        return ok and count or nil
+    end
+    local layout_pages = layoutPages()
+    local function syncQueueLayout()
+        local pages = layoutPages()
+        if pages == layout_pages then return end
+        layout_pages = pages
+        local fresh_toc
+        pcall(function() fresh_toc = utils:flattenTOC(self.ui.document:getToc()) end)
+        if type(fresh_toc) ~= "table" or #fresh_toc == 0 then return end
+        toc = fresh_toc
+        local fresh = {}
+        for _, ch in ipairs(ChapterAnalyzer:expandOversizedTocChapters(toc, pages or 0, 60)) do
+            fresh[ch.toc_index .. ":" .. (ch.part_index or 1)] = ch
+        end
+        for _, item in ipairs(self.active_sequential_queue or {}) do
+            local ch = fresh[tostring(item.toc_index) .. ":" .. (item.part_index or 1)]
+            if ch then
+                item.page, item.end_page, item.xpointer = ch.page, ch.end_page, ch.xpointer
+            end
+        end
+        self:log("XRayPlugin: Page layout changed; chapter pages of the scan were updated.")
+    end
+
+    -- A failed chapter is not a scanned one: leave it alone until the book is opened
+    -- again, so an error costs one AI request and not one per page turn.
+    local function markScanFailed(item)
+        local id = item.unique_id or (tostring(item.title) .. "_" .. tostring(item.page))
+        if self.chapters_fetched then self.chapters_fetched[id] = nil end
+        self._chapter_scan_failed = self._chapter_scan_failed or {}
+        self._chapter_scan_failed[id] = true
+    end
+
+    local function resetBatch()
+        batch_items = {}
+        total_batch_chars = 0
+    end
 
     local function processNext(busy_retries)
         if self.destroyed or not self.ui or not self.ui.document or self.active_sequential_cancelled then
-            finishScan(false, "Scan cancelled or document closed")
+            finishScan(false, "Scan cancelled or document closed", "paused")
             return
         end
+        if self.holdScanWhileAsleep and self:holdScanWhileAsleep(function() processNext(busy_retries) end) then return end
 
         local utils = require(plugin_path .. "xray_utils")
-        if not self.active_sequential_is_manual and utils and utils.isSilentNetworkAvailable and not utils:isSilentNetworkAvailable() then
+        if not self.active_sequential_is_manual and not resuming and utils and utils.isSilentNetworkAvailable and not utils:isSilentNetworkAvailable() then
             self:log("XRayPlugin: Silent prefetch horizon paused because network route is unavailable.")
-            finishScan(false, "Network route unavailable")
+            finishScan(false, "Network route unavailable", "network")
             return
         end
 
@@ -4456,29 +5352,33 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
             collectgarbage("collect")
             if utils:isLowMemory() then
                 self:log("XRayPlugin: Device memory critically low, pausing sequential chapter prefetch.")
-                finishScan(false, "Device memory critically low")
+                finishScan(false, "Device memory critically low", "memory")
                 return
             end
         end
 
         local q = self.active_sequential_queue
-        if not q or #q == 0 then
+        if (not q or #q == 0) and #batch_items == 0 then
             finishScan(true)
             return
         end
+        q = q or {}
 
-        local cur_page = self.getCurrentDocPage and self:getCurrentDocPage() or nil
-        local batch_items = {}
-        local total_batch_chars = 0
+        local cur_page = self.getReadingProgressPage and self:getReadingProgressPage()
+            or (self.getCurrentDocPage and self:getCurrentDocPage()) or nil
 
-        while #q > 0 and #batch_items < MAX_BATCH_CHAPTERS do
+        syncQueueLayout()
+        while not batch_items._prompt_ready and #q > 0 and #batch_items < MAX_BATCH_CHAPTERS do
             local candidate = q[1]
             local cand_idx = candidate.toc_index or 1
             local cand_id = (candidate.title or ("Chapter " .. tostring(cand_idx))) .. "_" .. tostring(candidate.page)
 
+            -- Events are stored under the chapter's own number, not its place in the contents.
+            local cand_number = candidate.narrative_chapter or cand_idx
             local cand_already_fetched = false
-            if not force_rescan then
+            if not force_rescan and not candidate.force_rescan then
                 cand_already_fetched = self.chapters_fetched and self.chapters_fetched[cand_id]
+                    or (self.isChapterScanned and self:isChapterScanned(candidate, cand_idx))
                 if not cand_already_fetched and self.timeline then
                     for _, ev in ipairs(self.timeline) do
                         local story_match = not is_anthology or not candidate.story_id or (ev.story_id == candidate.story_id)
@@ -4486,7 +5386,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                             -- Virtual segments share their parent's toc_index, so only the page
                             -- tells them apart; an index match would skip every segment after the first.
                             local same_index = not candidate.is_virtual_segment
-                                and ev.chapter_index and ev.chapter_index == cand_idx
+                                and ev.chapter_index and ev.chapter_index == cand_number
                             if same_index or
                                (ev.page and candidate.page and tonumber(ev.page) == tonumber(candidate.page)) then
                                 cand_already_fetched = true
@@ -4498,8 +5398,10 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 end
             end
 
-            if cand_already_fetched then
-                self:log(string.format("XRayPlugin: Skipping already-fetched chapter '%s' (p. %s).", tostring(candidate.title), tostring(candidate.page)))
+        self:log(string.format("[XRayTRACE] processNext cand='%s' p=%s idx=%s cand_force_rescan=%s queue_force_rescan=%s cand_already_fetched=%s",
+            tostring(candidate.title), tostring(candidate.page), tostring(cand_idx), tostring(candidate.force_rescan), tostring(force_rescan), tostring(cand_already_fetched)))
+        if cand_already_fetched then
+            self:log(string.format("XRayPlugin: Skipping already-fetched chapter '%s' (p. %s).", tostring(candidate.title), tostring(candidate.page)))
                 table.remove(q, 1)
                 self.active_sequential_completed = self.active_sequential_completed + 1
                 markChapterItemComplete(candidate)
@@ -4519,7 +5421,28 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 local cand_end_page = candidate.end_page or (next_chapter and next_chapter.page and (next_chapter.page - 1)) or doc_pages or candidate.page
                 candidate.end_page = cand_end_page
 
-                local ch_text = ChapterAnalyzer:getSingleChapterText(self.ui, candidate, next_chapter, nil, 50000)
+                local ch_text
+                if candidate._scan_text_ready then
+                    ch_text = candidate._scan_text
+                    candidate._scan_text = nil
+                    candidate._scan_text_ready = nil
+                elseif ChapterAnalyzer.extractChapterTextYielding then
+                    local hold = candidate
+                    local pages_before = layoutPages()
+                    ChapterAnalyzer:extractChapterTextYielding(self.ui, candidate, next_chapter, 50000, function(text)
+                        if layoutPages() == pages_before then
+                            hold._scan_text = text or ""
+                            hold._scan_text_ready = true
+                        end -- otherwise the text is read again from the new pages
+                        if self.destroyed or self.active_sequential_cancelled or not self.is_sequential_scan_active then
+                            return
+                        end
+                        processNext(busy_retries)
+                    end)
+                    return
+                else
+                    ch_text = ChapterAnalyzer:getSingleChapterText(self.ui, candidate, next_chapter, nil, 50000)
+                end
                 if not ch_text or #ch_text < 100 then
                     self:log("XRayPlugin: Chapter text empty or too short (<100 chars), skipping: " .. tostring(candidate.title))
                     table.remove(q, 1)
@@ -4545,8 +5468,16 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                     if #ch_text > 0 and self.chapter_analyzer and self.chapter_analyzer.injectPageMarkers then
                         ch_text = self.chapter_analyzer:injectPageMarkers(ch_text, candidate.page, cand_end_page)
                     end
+                    local repair_only = candidate.force_rescan
+                        and not self.active_sequential_is_manual
+                        and not self.active_sequential_user_requested
+                    if #batch_items > 0 and (repair_only or batch_items[1].companion_repair) then
+                        break
+                    end
                     table.remove(q, 1)
                     local item_entry = {
+                        companion_repair = repair_only or nil,
+                        rescan = candidate.force_rescan or force_rescan or nil,
                         title = candidate.title,
                         parent_title = candidate.parent_title,
                         parent_toc_index = candidate.parent_toc_index,
@@ -4557,6 +5488,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                         end_page = cand_end_page,
                         xpointer = candidate.xpointer,
                         toc_index = candidate.toc_index or cand_idx,
+                        narrative_chapter = candidate.narrative_chapter,
                         depth = candidate.depth,
                         unique_id = cand_id,
                         text = ch_text,
@@ -4584,24 +5516,74 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 b_idx, #batch_items, bi.title, tostring(bi.page), tostring(bi.end_page or "?"), #(bi.text or "")))
         end
 
+        -- Manifest and prompt construction walk every known entity. Yield first
+        -- so the chapter change can finish painting before that work starts.
+        if not batch_items._prompt_ready then
+            batch_items._prompt_ready = true
+            UIManager:scheduleIn(0, function()
+                if self.destroyed or self.active_sequential_cancelled or not self.is_sequential_scan_active then
+                    return
+                end
+                processNext(busy_retries)
+            end)
+            return
+        end
+
         local props = (self.ui and self.ui.document and self.ui.document.getProps and self.ui.document:getProps()) or {}
         local title = props.title or "Book"
         local author = props.authors or props.author or "Author"
         local manifest_story_id = (self.isAnthologyMode and self:isAnthologyMode() and batch_items[1]) and batch_items[1].story_id or nil
-        local manifest = self:buildCompactEntityManifest(manifest_story_id)
+        if not batch_items._notes then
+            local batch_text = {}
+            for _, bi in ipairs(batch_items) do table.insert(batch_text, bi.text or "") end
+            batch_items._notes = self.buildChapterPresenceNotes and self:buildChapterPresenceNotes(manifest_story_id, table.concat(batch_text, "\n")) or ""
+            batch_items._names = table.concat(batch_text, "\n")
+            -- The rest of the request in another step, so that a page can be turned in between
+            UIManager:scheduleIn(0, function()
+                if self.destroyed or self.active_sequential_cancelled or not self.is_sequential_scan_active then return end
+                processNext(busy_retries)
+            end)
+            return
+        end
+        if batch_items._names then
+            batch_items._manifest, batch_items._names = self:buildCompactEntityManifest(manifest_story_id, batch_items._names), nil
+            UIManager:scheduleIn(0, function()
+                if self.destroyed or self.active_sequential_cancelled or not self.is_sequential_scan_active then return end
+                processNext(busy_retries)
+            end)
+            return
+        end
+        local manifest = batch_items._manifest
+        local chapter_context = batch_items._notes
+        if self.knownLinksNote then
+            local ok_links, links = pcall(function() return self:knownLinksNote(batch_items) end)
+            if ok_links and links ~= "" then chapter_context = chapter_context .. "\n\n" .. links end
+        end
 
-        local prompt, err
-        if #batch_items == 1 and not (self.ai_helper.prompts and self.ai_helper.prompts.batch_chapter_delta) then
-            prompt, err = self.ai_helper:buildChapterDeltaPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text)
+        local prompt, err, parts
+        if batch_items[1].companion_repair then
+            local chapter_idx = batch_items[1].narrative_chapter or batch_items[1].toc_index
+            local needs = {
+                relations = not (self.chapterHasStoredRelations and self:chapterHasStoredRelations(chapter_idx)),
+                frieze = not (self.chapterHasCompanionNarrative and self:chapterHasCompanionNarrative(chapter_idx)),
+            }
+            if not needs.relations and not needs.frieze then
+                needs.relations, needs.frieze = true, true
+            end
+            prompt, err = self.ai_helper:buildCompanionRepairPrompt(title, author, batch_items[1].title, manifest .. "\n\n" .. chapter_context, batch_items[1].text, needs)
+        elseif #batch_items == 1 and not (self.ai_helper.prompts and self.ai_helper.prompts.batch_chapter_delta) then
+            prompt, err, parts = self.ai_helper:buildChapterDeltaPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text, chapter_context)
         else
-            prompt, err = self.ai_helper:buildBatchChapterDeltaPrompt(title, author, batch_items, manifest)
+            prompt, err, parts = self.ai_helper:buildBatchChapterDeltaPrompt(title, author, batch_items, manifest, chapter_context)
             if not prompt then
-                prompt, err = self.ai_helper:buildChapterDeltaPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text)
+                prompt, err, parts = self.ai_helper:buildChapterDeltaPrompt(title, author, batch_items[1].title, manifest, batch_items[1].text, chapter_context)
             end
         end
 
         -- Immediately free pinned raw chapter texts from batch items once prompt is built
+        -- (their words are kept: the answer's quotes are looked up in them)
         for _, bi in ipairs(batch_items) do
+            bi.evidence = Evidence.index(bi.text)
             bi.text = nil
         end
 
@@ -4611,10 +5593,45 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
             return
         end
 
+        -- The choice is read once here: a new scan may replace the queue while this one waits.
+        local batch_only = not batch_items[1].companion_repair and self.active_sequential_only or nil
+        if self.scanTitles then current_titles = self:scanTitles(batch_items) end
+        local batch_key = self.scanRequestKey and self:scanRequestKey(batch_items, batch_only)
+        if batch_key and batch_items[1].companion_repair then batch_key = "repair|" .. batch_key end
+        local batch_meta
+        if batch_key and not batch_items[1].companion_repair then
+            batch_meta = { kind = "scan", book = self.ui.document.file, chapters = {}, titles = current_titles, only = batch_only,
+                story = batch_items[1].story_id, user = (self.active_sequential_user_requested or self.active_sequential_is_manual) and true or nil }
+            for _, bi in ipairs(batch_items) do table.insert(batch_meta.chapters, self.scanItemId(bi)) end
+        end
+        local function answerSaved()
+            if batch_key and self.ai_helper.answerUsed then self.ai_helper:answerUsed(batch_key) end
+        end
+        local scope_text = M.scanScopeInstruction(batch_only)
+        if scope_text then
+            prompt = prompt .. "\n\n" .. scope_text
+            if parts then parts.cache_variable = parts.cache_variable .. "\n\n" .. scope_text end
+        end
+        -- A partial scan leaves its chapters as they were: not fully scanned.
+        local fetched_before = {}
+        for _, bi in ipairs(batch_items) do
+            fetched_before[bi.unique_id] = self.chapters_fetched[bi.unique_id] or false
+        end
+        local last_page_before = self.book_data and self.book_data.last_fetch_page
+        local function restoreScanMarks()
+            if not batch_only then return end
+            for id, was in pairs(fetched_before) do self.chapters_fetched[id] = was or nil end
+            if self.book_data then self.book_data.last_fetch_page = last_page_before end
+        end
+
         local prompt_chars = #prompt
         local manifest_count = (self.characters and #self.characters or 0) + (self.locations and #self.locations or 0) + (self.terms and #self.terms or 0)
 
-        local req_params, req_err = self.ai_helper:buildComprehensiveRequest(nil, nil, nil, prompt)
+        local req_params, req_err = self.ai_helper:buildComprehensiveRequest(nil, nil, nil, prompt, {
+            extraction = true,
+            cache_prefix = parts and parts.cache_prefix,
+            cache_variable = parts and parts.cache_variable,
+        })
         if not req_params then
             self:log("XRayPlugin: Failed to build comprehensive request: " .. tostring(req_err))
             finishScan(false)
@@ -4633,21 +5650,23 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         collectgarbage("step", 100)
         local doc = self.ui and self.ui.document
         conductor.runSlot(self, {
-            task = self.active_sequential_is_manual and "sequential_scan_manual" or "horizon_prefetch_batch",
-            priority = self.active_sequential_is_manual and "foreground" or "idle_bg",
-            dedupe_key = (not self.active_sequential_is_manual) and "xray:horizon_prefetch_batch" or nil,
+            task = (self.active_sequential_is_manual or self.active_sequential_user_requested) and "sequential_scan_manual" or "horizon_prefetch_batch",
+            priority = (self.active_sequential_is_manual or self.active_sequential_user_requested) and "foreground" or "idle_bg",
+            dedupe_key = (not self.active_sequential_is_manual and not self.active_sequential_user_requested) and "xray:horizon_prefetch_batch" or nil,
             lease_s = 120,
             subprocess = true,
             document = doc,
             run = function(slot_done)
                 if self.destroyed or not self.ui or self.ui.document ~= doc or self.active_sequential_cancelled then
                     slot_done()
-                    finishScan(false, "Scan cancelled or document closed")
+                    finishScan(false, "Scan cancelled or document closed", "paused")
                     return
                 end
                 self._sequential_slot_done = slot_done
 
-                local pid, err_code, err_msg = self.ai_helper:makeRequestAsync(req_params, result_file)
+                local pid, err_code, err_msg = self.ai_helper:makeRequestAsync(req_params, result_file,
+                    { key = batch_key, meta = batch_meta, hold = batch_key ~= nil })
+                self:log("XRayPlugin: fetch:5252 makeRequestAsync fired")
                 if not pid then
                     releaseSequentialSlot()
                     if err_code == "error_busy" and (busy_retries or 0) < 15 then
@@ -4657,6 +5676,7 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                         for bi = #batch_items, 1, -1 do
                             table.insert(q, 1, batch_items[bi])
                         end
+                        resetBatch()
                         UIManager:scheduleIn(2, function()
                             processNext((busy_retries or 0) + 1)
                         end)
@@ -4673,21 +5693,30 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 self._active_sequential_pid = pid
 
                 local start_t = os.time()
+                -- Time spent asleep does not count: nothing can arrive then
+                local waited, last_look = 0, start_t
                 local last_logged_elapsed = 0
                 local timeout = 300
                 local function pollResult()
+                    local look = os.time()
+                    if self._device_asleep or look - last_look > 60 then
+                        waited = waited + 2
+                    else
+                        waited = waited + math.max(0, look - last_look)
+                    end
+                    last_look = look
                     if self.destroyed or self.active_sequential_cancelled then
                         pcall(function() os.remove(result_file) end)
                         if pid and self.ai_helper and self.ai_helper.cancelAsyncChild then
                             self.ai_helper:cancelAsyncChild(pid)
                         end
                         self._active_sequential_pid = nil
-                        finishScan(false, "Pre-generation cancelled")
+                        finishScan(false, "Pre-generation cancelled", self._scan_stopped_by_reader and "stopped" or "paused")
                         return
                     end
                     local data, p_err = self.ai_helper:checkAsyncResult(result_file, pid)
                     if data == nil then
-                        local elapsed = os.time() - start_t
+                        local elapsed = waited
                         if elapsed > 0 and (elapsed % 15 == 0) and elapsed ~= last_logged_elapsed then
                             last_logged_elapsed = elapsed
                             self:log(string.format("XRayPlugin: Waiting for AI response... (%ds elapsed)", elapsed))
@@ -4711,76 +5740,233 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                             batches_processed = batches_processed + 1
                             self:log(string.format("XRayPlugin: AI response received in %ds. Merging delta data...", duration))
                             self.active_sequential_status = "Merging delta results..."
-                            if data.chapters and type(data.chapters) == "table" then
-                                -- Multi-chapter response
-                                for _, ch_delta in ipairs(data.chapters) do
-                                    local target_item = nil
-                                    local target_idx = ch_delta.chapter_index
-                                    if target_idx then
-                                        for _, bi in ipairs(batch_items) do
-                                            if (bi.toc_index or bi.chapter_index) == target_idx then
-                                                target_item = bi
-                                                break
-                                            end
-                                        end
-                                    end
-                                    if not target_item and ch_delta.chapter_title then
-                                        for _, bi in ipairs(batch_items) do
-                                            if bi.title == ch_delta.chapter_title then
-                                                target_item = bi
-                                                break
-                                            end
-                                        end
-                                    end
-                                    target_item = target_item or batch_items[1]
-                                    local resolved_idx = target_item.toc_index or target_idx or 1
-                                    self:mergeSequentialChapterDelta(ch_delta, target_item, resolved_idx, true)
+                            local pending_relations = {}
+                            local function finish_merged_batch()
+                                if self.destroyed or self.active_sequential_cancelled then
+                                    releaseSequentialSlot()
+                                    return
                                 end
-                            else
-                                -- Single-chapter fallback response
-                                self:mergeSequentialChapterDelta(data, batch_items[1], batch_items[1].toc_index or 1, true)
-                            end
-
-                            self:checkpointHorizonScan()
-                            collectgarbage("step", 200)
-
-                            for _, bi in ipairs(batch_items) do
-                                self.chapters_fetched[bi.unique_id] = true
-                                self.active_sequential_completed = self.active_sequential_completed + 1
-                                markChapterItemComplete(bi)
-                            end
-                            self.active_sequential_status = "Batch completed. Pacing..."
-                            notifyProgress()
-
-                            self:log(string.format("XRayPlugin: Batch completed (%d/%d chapters, %d/%d segments). Pacing cooldown: waiting 3s before next batch...",
-                                self.active_sequential_completed_chapters or self.active_sequential_completed,
-                                self.active_sequential_total_chapters or self.active_sequential_total,
-                                self.active_sequential_completed,
-                                self.active_sequential_total))
-
-                            releaseSequentialSlot()
-                            -- 3s pacing cooldown between batches to prevent rate limits (HTTP 429)
-                            UIManager:scheduleIn(3, processNext)
-                        else
-                            releaseSequentialSlot()
-                            local retry_count = batch_items._retries or 0
-                            if retry_count < 2 then
-                                batch_items._retries = retry_count + 1
-                                self:log(string.format("XRayPlugin: Batch failed (%s). Re-queuing to retry in 5s (attempt %d/2)...", tostring(p_err), retry_count + 1))
-                                self.active_sequential_status = string.format("Temporary error (%s). Retrying in 5s...", tostring(p_err))
-                                for i = #batch_items, 1, -1 do
-                                    table.insert(q, 1, batch_items[i])
+                                self:log("XRayPlugin: Batch finish start")
+                                restoreScanMarks()
+                                local ok_ckpt, err_ckpt = pcall(function() self:checkpointHorizonScan() end)
+                                if not ok_ckpt then
+                                    local tb_ckpt = "n/a"
+                                    if debug and debug.traceback then tb_ckpt = debug.traceback(err_ckpt, 2) end
+                                    self:log("XRayPlugin: CHECKPOINT ERROR: " .. tostring(err_ckpt))
+                                    self:log("XRayPlugin: CHECKPOINT TRACEBACK:\n" .. tostring(tb_ckpt))
                                 end
-                                UIManager:scheduleIn(5, processNext)
-                            else
-                                self:log(string.format("XRayPlugin: Batch failed after %d retries (%s). Advancing queue.", retry_count, tostring(p_err)))
-                                self.active_sequential_status = "Batch skipped after repeated errors. Advancing..."
+                                answerSaved()
+                                self:log("XRayPlugin: Batch finish after checkpoint")
+                                collectgarbage("step", 200)
+                                self:log("XRayPlugin: Batch finish after gc")
+
                                 for _, bi in ipairs(batch_items) do
                                     self.chapters_fetched[bi.unique_id] = true
                                     self.active_sequential_completed = self.active_sequential_completed + 1
                                     markChapterItemComplete(bi)
                                 end
+                                restoreScanMarks()
+                                self.active_sequential_status = "Batch completed. Pacing..."
                                 notifyProgress()
+                                if self.noteScan then
+                                    self:noteScan(current_titles, true)
+                                    local total = self.active_sequential_total_chapters
+                                    -- A single chapter the reader asked for has its own message
+                                    if not self.active_sequential_on_done or (total or 0) > 1 then
+                                        self:tellScanDone(current_titles, self.active_sequential_completed_chapters, total)
+                                    end
+                                end
+                                self:log("XRayPlugin: Batch finish after notifyProgress")
+
+                                self:log(string.format("XRayPlugin: Batch completed (%d/%d chapters, %d/%d segments). Pacing cooldown: waiting 3s before next batch...",
+                                    self.active_sequential_completed_chapters or self.active_sequential_completed,
+                                    self.active_sequential_total_chapters or self.active_sequential_total,
+                                    self.active_sequential_completed,
+                                    self.active_sequential_total))
+
+                                releaseSequentialSlot()
+                                resetBatch()
+                                -- 3s pacing cooldown between batches to prevent rate limits (HTTP 429)
+                                UIManager:scheduleIn(3, processNext)
+                            end
+                            local function merge_relations_then_finish()
+                                if self.destroyed or self.active_sequential_cancelled then
+                                    releaseSequentialSlot()
+                                    return
+                                end
+                                -- Merging an empty list would replace the relations stored for the chapter.
+                                if batch_only and not batch_only.characters then pending_relations = {} end
+                                self:log("XRayPlugin: Relations merge starting for " .. tostring(#pending_relations) .. " pending deltas")
+                                for _, item in ipairs(pending_relations) do
+                                    if self.mergeChapterDeltaRelations then
+                                        local ok_rel, err_rel = pcall(function()
+                                            self:mergeChapterDeltaRelations(item.delta, {
+                                                chapter_index = item.chapter_index,
+                                                page_hint = item.page_hint,
+                                                characters = self.characters,
+                                            })
+                                        end)
+                                        if not ok_rel then
+                                            local tb_rel = "n/a"
+                                            if debug and debug.traceback then tb_rel = debug.traceback(err_rel, 2) end
+                                            self:log("XRayPlugin: RELATIONS MERGE ERROR ch='" .. tostring(item.delta and item.delta.chapter_title) .. "': " .. tostring(err_rel))
+                                            self:log("XRayPlugin: RELATIONS MERGE TRACEBACK:\n" .. tostring(tb_rel))
+                                        end
+                                    end
+                                end
+                                self:log("XRayPlugin: Relations merge done, scheduling batch finish")
+                                UIManager:scheduleIn(0, finish_merged_batch)
+                            end
+                            -- Entity merge and relation merge each get their own tick
+                            -- so a page turn is not stuck behind both at once.
+                            UIManager:scheduleIn(0, function()
+                                if self.destroyed or self.active_sequential_cancelled then
+                                    releaseSequentialSlot()
+                                    return
+                                end
+                                local function merge_or_abort(ch_delta, target_item, resolved_idx, defer_sort)
+                                    local ok, err = pcall(function()
+                                        if self.checkChapterEvidence then
+                                            self:checkChapterEvidence(ch_delta, target_item.evidence, resolved_idx)
+                                        end
+                                        if target_item.companion_repair then
+                                            self:mergeCompanionRepairDelta(ch_delta, target_item, resolved_idx)
+                                        else
+                                            self:mergeSequentialChapterDelta(ch_delta, target_item, resolved_idx, true, defer_sort)
+                                        end
+                                    end)
+                                    if ok then return true end
+                                    self:log(string.format("XRayPlugin: MERGE ERROR ch='%s' idx=%s: %s",
+                                        tostring(target_item.title), tostring(resolved_idx), tostring(err)))
+                                    local tb = "n/a"
+                                    if debug and debug.traceback then tb = debug.traceback(err, 2) end
+                                    self:log("XRayPlugin: MERGE TRACEBACK:\n" .. tostring(tb))
+                                    -- Roll back to the last saved cache so a partial merge
+                                    -- cannot leak into the on-disk book data.
+                                    if self.autoLoadCache then pcall(function() self:autoLoadCache() end) end
+                                    if self.rebuildEntityIndex then self:rebuildEntityIndex() end
+                                    markScanFailed(target_item)
+                                    answerSaved() -- it would fail again
+                                    self.active_sequential_status = "Merge failed for '" .. tostring(target_item.title) .. "'. Manual rescan required."
+                                    self:log("XRayPlugin: Merge failed; rolled back to last saved cache. Manual rescan required for this chapter.")
+                                    resetBatch()
+                                    -- Without this the scanner stays busy and no later chapter is scanned.
+                                    finishScan(false, "Merge failed")
+                                    return false
+                                end
+                                if batch_only then
+                                    if type(data.chapters) == "table" then
+                                        for i, ch_delta in ipairs(data.chapters) do
+                                            data.chapters[i] = M.scopeChapterDelta(ch_delta, batch_only)
+                                        end
+                                    else
+                                        data = M.scopeChapterDelta(data, batch_only)
+                                    end
+                                end
+                                if data.chapters and type(data.chapters) == "table" then
+                                    for _, ch_delta in ipairs(data.chapters) do
+                                        local target_item = nil
+                                        local target_idx = ch_delta.chapter_index
+                                        if target_idx then
+                                            -- The number the prompt gave comes first: another chapter
+                                            -- of the batch may have it as its place in the contents.
+                                            for _, bi in ipairs(batch_items) do
+                                                if (bi.narrative_chapter or bi.toc_index or bi.chapter_index) == target_idx then
+                                                    target_item = bi
+                                                    break
+                                                end
+                                            end
+                                            if not target_item then
+                                                for _, bi in ipairs(batch_items) do
+                                                    if bi.toc_index == target_idx then
+                                                        target_item = bi
+                                                        break
+                                                    end
+                                                end
+                                            end
+                                        end
+                                        if not target_item and ch_delta.chapter_title then
+                                            for _, bi in ipairs(batch_items) do
+                                                if bi.title == ch_delta.chapter_title then
+                                                    target_item = bi
+                                                    break
+                                                end
+                                            end
+                                        end
+                                        target_item = target_item or batch_items[1]
+                                        local resolved_idx = target_item.narrative_chapter or target_item.toc_index or target_idx or 1
+                                        if not merge_or_abort(ch_delta, target_item, resolved_idx, true) then return end
+                                        table.insert(pending_relations, {
+                                            delta = ch_delta,
+                                            chapter_index = resolved_idx,
+                                            page_hint = target_item.page,
+                                        })
+                                    end
+                                else
+                                    local resolved_idx = batch_items[1].narrative_chapter or batch_items[1].toc_index or 1
+                                    if not merge_or_abort(data, batch_items[1], resolved_idx, true) then return end
+                                    table.insert(pending_relations, {
+                                        delta = data,
+                                        chapter_index = resolved_idx,
+                                        page_hint = batch_items[1].page,
+                                    })
+                                end
+                                sortAllEntityStates(self)
+                                -- Rebuild index once more after the full batch so the next
+                                -- batch (and later lookups) see every entity from this batch.
+                                local rebuild_fn = self.rebuildEntityIndex or M.rebuildEntityIndex
+                                if rebuild_fn then
+                                    local ok_idx, err_idx = pcall(function() rebuild_fn(self) end)
+                                    if ok_idx then
+                                        self:log(string.format("XRayPlugin: BATCH REBUILD INDEX OK (chars=%d locations=%d terms=%d)",
+                                            #(self.characters or {}), #(self.locations or {}), #(self.terms or {})))
+                                        if self._rebuildEntityNameIndex then
+                                            pcall(function() self:_rebuildEntityNameIndex() end)
+                                        end
+                                    else
+                                        local tb_idx = "n/a"
+                                        if debug and debug.traceback then tb_idx = debug.traceback(err_idx, 2) end
+                                        self:log("XRayPlugin: BATCH REBUILD INDEX ERROR: " .. tostring(err_idx))
+                                        self:log("XRayPlugin: BATCH REBUILD INDEX TRACEBACK:\n" .. tostring(tb_idx))
+                                    end
+                                else
+                                    self:log("XRayPlugin: BATCH REBUILD INDEX MISSING (no method on self or M)")
+                                end
+                                self:log("XRayPlugin: Batch merge complete, scheduling relations finish")
+                                UIManager:scheduleIn(0, merge_relations_then_finish)
+                            end)
+                        else
+                            releaseSequentialSlot()
+                            -- Counted apart from the batch, which is made anew for each try. A request
+                            -- set aside for another one did not fail.
+                            local count_id = tostring(batch_items[1].unique_id)
+                            local left = p_err == "error_stale" and (batch_left[count_id] or 0) < 10
+                            if left then batch_left[count_id] = (batch_left[count_id] or 0) + 1 end
+                            local retry_count = batch_failures[count_id] or 0
+                            if left or retry_count < 2 then
+                                if not left then batch_failures[count_id] = retry_count + 1 end
+                                self:log(string.format("XRayPlugin: Batch failed (%s). Re-queuing to retry in 5s (attempt %d/2)...", tostring(p_err), retry_count + 1))
+                                self.active_sequential_status = string.format("Temporary error (%s). Retrying in 5s...", tostring(p_err))
+                                for i = #batch_items, 1, -1 do
+                                    table.insert(q, 1, batch_items[i])
+                                end
+                                resetBatch()
+                                UIManager:scheduleIn(5, processNext)
+                            else
+                                self:log(string.format("XRayPlugin: Batch failed after %d retries (%s). Advancing queue.", retry_count, tostring(p_err)))
+                                self.active_sequential_status = "Batch skipped after repeated errors. Advancing..."
+                                for _, bi in ipairs(batch_items) do
+                                    markScanFailed(bi)
+                                    self.active_sequential_completed = self.active_sequential_completed + 1
+                                    markChapterItemComplete(bi)
+                                end
+                                restoreScanMarks()
+                                notifyProgress()
+                                if self.noteScan then
+                                    self:noteScan(current_titles, false, "ai")
+                                    self:tellScanStopped(current_titles, "ai")
+                                end
+                                resetBatch()
                                 UIManager:scheduleIn(3, processNext)
                             end
                         end
@@ -4790,6 +5976,9 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
                 UIManager:scheduleIn(2, pollResult)
             end,
             cancel = function()
+                if self.active_sequential_user_requested then
+                    return
+                end
                 self:cancelSequentialChapterScan()
             end,
             on_rejected = function(reason)
@@ -4798,25 +5987,760 @@ function M:queueSequentialChapterScan(target_chapter_indices, is_manual, on_prog
         })
     end
 
-    processNext()
+    -- Yield before extracting chapter text so a page turn is not held by the scan.
+    UIManager:scheduleIn(0, processNext)
 end
 
-function M:cancelSequentialChapterScan()
+-- `keep`: something else goes first. The answer is kept, and the scan is taken up again after.
+function M:cancelSequentialChapterScan(keep)
     self.active_sequential_cancelled = true
+    self._scan_stopped_by_reader = not keep
+    self._scan_after_wake = nil
     local done_cb = self._sequential_slot_done
     self._sequential_slot_done = nil
     if type(done_cb) == "function" then
         pcall(done_cb)
     end
     if self._active_sequential_pid and self.ai_helper and self.ai_helper.cancelAsyncChild then
-        self.ai_helper:cancelAsyncChild(self._active_sequential_pid)
+        local pid = self._active_sequential_pid
+        if keep and self.ai_helper.keepAnswers then
+            self.ai_helper:keepAnswers(function() self.ai_helper:cancelAsyncChild(pid) end)
+        else
+            self.ai_helper:cancelAsyncChild(pid)
+        end
+    end
+    if keep and self.schedulePrefetchHorizon and not self.destroyed then
+        pcall(function() self:schedulePrefetchHorizon(20) end)
     end
     self._active_sequential_pid = nil
     self.active_sequential_queue = nil
     self.active_sequential_current_batch = nil
     self.active_sequential_batch_start_time = nil
     self.active_sequential_status = nil
+    self.active_sequential_user_requested = false
     self.is_sequential_scan_active = false
+end
+
+local function copy_scan_chapter(ch)
+    local copy = {}
+    for k, v in pairs(ch or {}) do copy[k] = v end
+    copy.force_rescan = true
+    return copy
+end
+
+function M:expandedScanToc()
+    local toc = self._getFlatToc and self:_getFlatToc() or {}
+    local ChapterAnalyzer = require(plugin_path .. "xray_chapteranalyzer")
+    local total_pages = self.ui and self.ui.document and self.ui.document.getPageCount and self.ui.document:getPageCount() or 0
+    if ChapterAnalyzer and ChapterAnalyzer.expandOversizedTocChapters then
+        return ChapterAnalyzer:expandOversizedTocChapters(toc, total_pages, 60) or toc
+    end
+    return toc
+end
+
+function M:forcedScanChapterGroup(which)
+    local toc = self:expandedScanToc()
+    if not toc or #toc == 0 then return nil end
+    local cur_page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage())
+        or (self.ui and self.ui.getCurrentPage and self.ui:getCurrentPage()) or 1
+    local cur_idx = 1
+    for i, ch in ipairs(toc) do
+        if ch.page and ch.page <= cur_page then
+            cur_idx = i
+        else
+            break
+        end
+    end
+    local function parent_key(ch, idx)
+        return ch.parent_toc_index or ch.toc_index or idx
+    end
+    local current_key = parent_key(toc[cur_idx], cur_idx)
+    local target_key = current_key
+    if which == "next" then
+        target_key = nil
+        for i = cur_idx + 1, #toc do
+            local ch = toc[i]
+            local key = parent_key(ch, i)
+            if key ~= current_key
+                and not (self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or ""))
+                and not (self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, i)) then
+                target_key = key
+                break
+            end
+        end
+        if not target_key then return nil end
+    end
+    local group = {}
+    local story = self.isAnthologyMode and self:isAnthologyMode() and self.getCurrentStory and self:getCurrentStory(cur_page)
+    for i, ch in ipairs(toc) do
+        if parent_key(ch, i) == target_key then
+            if story and ch.page and story.end_page and ch.page > story.end_page then
+                break
+            end
+            local item = copy_scan_chapter(ch)
+            item.toc_index = item.toc_index or i
+            if story then
+                item.story_id = item.story_id or story.story_id
+                item.story_title = item.story_title or story.story_title
+            end
+            table.insert(group, item)
+        end
+    end
+    if #group == 0 then return nil end
+    return group
+end
+
+-- Chapters of one scan range: "current", "next", "new" (read since the last scan) or
+-- "remaining" (never fully scanned). Returns copies, ready to be queued.
+function M:scanRangeChapters(range)
+    if range == "current" or range == "next" then return self:forcedScanChapterGroup(range) or {} end
+    local toc = self:expandedScanToc() or {}
+    local page = self.getReadingProgressPage and self:getReadingProgressPage()
+        or (self.getCurrentDocPage and self:getCurrentDocPage()) or 1
+    local since = tonumber(self.book_data and self.book_data.last_fetch_page) or 0
+    local group, wanted = {}, nil
+    for i, ch in ipairs(toc) do
+        local start_page = tonumber(ch.page)
+        local readable = start_page
+            and not (self.isNonNarrativeChapter and self:isNonNarrativeChapter(ch.title or ch.parent_title or ""))
+            and not (self.isTocChapterContainer and self:isTocChapterContainer(ch, toc, i))
+        if readable then
+            local take
+            if range == "read" then
+                take = start_page <= page
+            elseif range == "new" then
+                local next_page = toc[i + 1] and tonumber(toc[i + 1].page)
+                take = start_page <= page and page > since and (not next_page or next_page > since + 1)
+            elseif range == "unscanned" then
+                -- The first one ahead, with all its parts when it is a long one
+                local key = ch.parent_toc_index or ch.toc_index or i
+                if not wanted and start_page > page and not self:isChapterScanned(ch, i) then wanted = key end
+                take = wanted == key
+            else
+                take = not self:isChapterScanned(ch, i)
+            end
+            if take then
+                local item = copy_scan_chapter(ch)
+                item.toc_index = item.toc_index or i
+                table.insert(group, item)
+            end
+        end
+    end
+    return group
+end
+
+-- Scan a range of chapters now. `only` limits it to some of characters, terms and places.
+function M:forceScanChapterAndRelations(which, only)
+    local function notify(text, timeout)
+        if not text:find("^X%-Ray") then text = "X-Ray\n\n" .. text end
+        UIManager:show(InfoMessage:new{ text = text, timeout = timeout or 4 })
+    end
+    if self.is_sequential_scan_active or self.bg_fetch_active or self.bg_fetch_pending then
+        notify(self.loc and self.loc:t("force_scan_busy") or "A scan is already running. Try again in a moment.")
+        return
+    end
+    if not self.ai_helper or not self.ai_helper.hasApiKey or not self.ai_helper:hasApiKey() then
+        notify(self.loc and self.loc:t("no_api_key") or "No API key set!")
+        return
+    end
+    if utils.isSilentNetworkAvailable and not utils:isSilentNetworkAvailable() then
+        notify(self.loc and self.loc:t("force_scan_offline") or "This scan needs a connection.")
+        return
+    end
+    local group = self:scanRangeChapters(which)
+    if #group == 0 then
+        if which == "new" or which == "remaining" then
+            notify(which == "new"
+                and (self.loc and self.loc:t("force_scan_no_new") or "No new pages since the last scan.")
+                or (self.loc and self.loc:t("pregeneration_already_up_to_date") or "All chapters are already up to date."))
+            return
+        end
+        notify((which == "next" or which == "unscanned")
+            and (self.loc and self.loc:t("force_scan_no_next") or "There is no next chapter to scan.")
+            or (self.loc and self.loc:t("force_scan_no_current") or "The current chapter could not be found."))
+        return
+    end
+
+    local function start()
+        self._companion_repair_attempted = self._companion_repair_attempted or {}
+        for _, chapter in ipairs(group) do
+            local idx = tonumber(chapter.narrative_chapter or chapter.toc_index or chapter.chapter_index)
+            if idx ~= nil then self._companion_repair_attempted[idx] = nil end
+        end
+        if self.book_data then
+            self.book_data.companion_repair_attempted = self._companion_repair_attempted
+        end
+        local title = group[1].parent_title or group[1].title or "?"
+        self:log("XRayPlugin: Forced chapter scan and relations for " .. tostring(which) .. " chapter '" .. tostring(title) .. "'.")
+        local hidden = self.loc and self.loc:t("force_scan_started")
+            or "Chapter scan started in the background. Unread pages stay hidden."
+        notify(self.scanStartedText and (self:scanStartedText(self:scanTitles(group)) .. "\n\n" .. hidden) or hidden, 6)
+        -- Keep the read cursor in place and later facts gated, but treat this
+        -- as a scan the reader asked for so suspend does not cancel it.
+        self._sequential_user_requested = true
+        self._scan_corrections = 0
+        self:queueSequentialChapterScan(group, false, nil, function(success)
+            if self.destroyed then return end
+            if not success then
+                notify(self.loc and self.loc:t("force_scan_failed")
+                    or "The chapter scan did not finish.")
+                return
+            end
+            local function announce(published)
+                local corrected = self._scan_corrections or 0
+                if corrected > 0 then
+                    notify((self.loc and self.loc:t("force_scan_corrected")
+                        or "%d mistakes corrected. See Maintenance → Corrections made by the AI."):format(corrected), 10)
+                end
+                if which == "next" or which == "unscanned" then
+                    notify(self.loc and self.loc:t("force_scan_done_next")
+                        or "Next chapter scan finished. It stays hidden on the companion until you reach that chapter.", 8)
+                elseif published then
+                    notify(self.loc and self.loc:t("force_scan_done_companion")
+                        or "Chapter scan finished. The companion has the new data.", 8)
+                else
+                    notify(self.loc and self.loc:t("force_scan_done_local")
+                        or "Chapter scan finished and saved. The companion could not be updated.", 8)
+                end
+            end
+            if self.publishCompanionAfterScan then
+                self:publishCompanionAfterScan(function(published)
+                    if self.destroyed then return end
+                    announce(published)
+                end)
+            else
+                if self.scheduleCompanionSync then
+                    self:scheduleCompanionSync()
+                end
+                announce(false)
+            end
+        end, false, only)
+    end
+
+    start()
+end
+
+-- The place in the text says which words were meant. The page is only used without it: it
+-- changes with the layout.
+local function _sameOccurrence(entry, page, start_xp)
+    if start_xp and start_xp ~= "" and entry.start_xp and entry.start_xp ~= "" then
+        return entry.start_xp == start_xp
+    end
+    return tonumber(entry.page) == page
+end
+
+function M:saveMentionBinding(text, character, opts)
+    if not text or text == "" or type(character) ~= "table" or not character.name then return end
+    opts = opts or {}
+    local page = tonumber(opts.page) or _getCurrentPage(self)
+    local start_xp = opts.start_xp or opts.pos0
+    self.book_data = self.book_data or {}
+    self.book_data.mention_bindings = self.book_data.mention_bindings or {}
+    local kept = {}
+    local want = tostring(text):lower()
+    for _, binding in ipairs(self.book_data.mention_bindings) do
+        local same_text = binding and tostring(binding.text or ""):lower() == want
+        if not (same_text and _sameOccurrence(binding, page, start_xp)) then
+            table.insert(kept, binding)
+        end
+    end
+    table.insert(kept, {
+        text = text,
+        page = page,
+        start_xp = start_xp,
+        end_xp = opts.end_xp or opts.pos1,
+        chosen = character.name,
+    })
+    self.book_data.mention_bindings = kept
+    if self._retargetEntityMentionOnPage then
+        pcall(function()
+            self:_retargetEntityMentionOnPage(text, character.name, page, { start_xp = start_xp }, "character")
+        end)
+    end
+    self._entity_box_cache_sig = nil
+    local doc_file = self.ui and self.ui.document and self.ui.document.file
+    if doc_file then
+        if not self.cache_manager then self.cache_manager = require(plugin_path .. "xray_cachemanager"):new() end
+        self.cache_manager:asyncSaveCache(doc_file, self.book_data)
+    end
+end
+
+function M:mentionBindingFor(text, opts)
+    opts = opts or {}
+    local bindings = self.book_data and self.book_data.mention_bindings
+    if type(bindings) ~= "table" or not text or text == "" then return nil end
+    local page = tonumber(opts.page) or _getCurrentPage(self)
+    local want = tostring(text):lower()
+    local start_xp = opts.start_xp
+    for i = #bindings, 1, -1 do
+        local binding = bindings[i]
+        if binding and tostring(binding.text or ""):lower() == want then
+            if _sameOccurrence(binding, page, start_xp) then
+                local kind = binding.category or "character"
+                local list = kind == "location" and self.locations or kind == "term" and self.terms or self.characters
+                for _, entry in ipairs(list or {}) do
+                    if entry.name == binding.chosen then
+                        return { item = entry, item_type = kind, score = 100 }
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function _mentionGivenName(name)
+    return tostring(name or ""):match("^(%S+)") or ""
+end
+
+-- A corrected bare name must not become a book-wide alias on someone else.
+function M:mentionMayUseGlobalAlias(selected, host_name)
+    selected = tostring(selected or "")
+    host_name = tostring(host_name or "")
+    if selected == "" or host_name == "" then return false end
+    if selected:lower() == host_name:lower() then return false end
+    if not selected:find("%s") and host_name:find("%s") then
+        return _mentionGivenName(host_name):lower() == selected:lower()
+    end
+    return true
+end
+
+local function _mentionNameEqual(a, b)
+    return tostring(a or ""):lower() == tostring(b or ""):lower()
+end
+
+function M:mentionBlockedNames(text, opts)
+    opts = opts or {}
+    local blocks = self.book_data and self.book_data.mention_blocks
+    if type(blocks) ~= "table" or not text or text == "" then return {} end
+    local page = tonumber(opts.page) or _getCurrentPage(self)
+    local blocked = {}
+    local want = tostring(text):lower()
+    local start_xp = opts.start_xp
+    for _, block in ipairs(blocks) do
+        if block and tostring(block.text or ""):lower() == want then
+            if _sameOccurrence(block, page, start_xp) then
+                for _, name in ipairs(block.blocked or {}) do
+                    blocked[tostring(name):lower()] = true
+                end
+            end
+        end
+    end
+    return blocked
+end
+
+function M:breakWrongMentionLink(selected, rejected_names, opts)
+    opts = opts or {}
+    if selected == "" then return end
+    local function is_rejected(name)
+        for _, rejected in ipairs(rejected_names or {}) do
+            if _mentionNameEqual(rejected, name) then return true end
+        end
+        return false
+    end
+    local page = tonumber(opts.page) or _getCurrentPage(self)
+  self.characters = self.characters or {}
+    for _, character in ipairs(self.characters) do
+        if is_rejected(character.name) and type(character.aliases) == "table" then
+            local kept = {}
+            for _, alias in ipairs(character.aliases) do
+                if not _mentionNameEqual(alias, selected) then
+                    table.insert(kept, alias)
+                end
+            end
+            character.aliases = kept
+        end
+    end
+    self:stripHomonymAliasesFromCharacters()
+
+    self.book_data = self.book_data or {}
+    local bindings = self.book_data.mention_bindings
+    if type(bindings) == "table" then
+        local kept = {}
+        for _, binding in ipairs(bindings) do
+            local same_occ = _mentionNameEqual(binding.text, selected) and _sameOccurrence(binding, page, opts.start_xp)
+            if same_occ and is_rejected(binding.chosen) then
+            else
+                table.insert(kept, binding)
+            end
+        end
+        self.book_data.mention_bindings = kept
+    end
+
+    self.book_data.mention_blocks = self.book_data.mention_blocks or {}
+    table.insert(self.book_data.mention_blocks, {
+        text = selected,
+        page = page,
+        start_xp = opts.start_xp,
+        blocked = rejected_names,
+    })
+
+    if self._clearWrongEntityMention then
+        pcall(function() self:_clearWrongEntityMention(selected, rejected_names, page, opts) end)
+    end
+
+    self.book_data.characters = self.characters
+    local doc_file = self.ui and self.ui.document and self.ui.document.file
+    if doc_file then
+        if not self.cache_manager then self.cache_manager = require(plugin_path .. "xray_cachemanager"):new() end
+        self.cache_manager:asyncSaveCache(doc_file, self.book_data)
+    end
+end
+
+local function _nameWords(text)
+    text = utils:utf8Lower(tostring(text or "")):gsub("’", "'"):gsub("[%s%-'%.,%(%)]+", " ")
+    return " " .. text:gsub("^ ", ""):gsub(" $", "") .. " "
+end
+
+-- True when another person could also be called by this lone word: it is one of their
+-- names, or a word of their name. "Madame de Clairval" does not claim "Clairval", as
+-- someone known by a title is not called by the bare family name.
+local function _aliasClaimedByAnother(lists, item, alias)
+    local want = _nameWords(alias)
+    local own_name = _nameWords(item.name)
+    for _, list in ipairs(lists) do
+        for _, other in ipairs(list or {}) do
+            local other_name = _nameWords(other.name)
+            if other ~= item and other_name ~= own_name then
+                if other_name == want then return true end
+                local title = other_name:match("^ (%S+)")
+                if not utils.PERSON_HONORIFICS[title or ""] and other_name:find(want, 1, true) then return true end
+                for _, other_alias in ipairs(type(other.aliases) == "table" and other.aliases or {}) do
+                    if _nameWords(other_alias) == want then return true end
+                end
+            end
+        end
+    end
+    return false
+end
+
+-- Drop one-word aliases that would send a shared name to the wrong person.
+function M:stripHomonymAliasesFromCharacters()
+    local lists = { self.characters or {}, self.historical_figures or {} }
+    for _, list in ipairs(lists) do
+        for _, item in ipairs(list or {}) do
+            if item.aliases and type(item.aliases) == "table" then
+                local kept = {}
+                for _, alias in ipairs(item.aliases) do
+                    local same = tostring(alias):lower() == tostring(item.name or ""):lower()
+                    if M.mentionMayUseGlobalAlias(self, alias, item.name)
+                        or (alias ~= "" and not same and not _aliasClaimedByAnother(lists, item, alias)) then
+                        table.insert(kept, alias)
+                    end
+                end
+                item.aliases = kept
+            end
+        end
+    end
+end
+
+function M:correctMentionIdentity(rejected, opts)
+    opts = opts or {}
+    local selected = opts.lookup_text or opts.original_text or ""
+    if selected == "" and rejected and rejected.name then
+        selected = rejected.name
+    end
+    if selected == "" then return end
+    opts.lookup_text = selected
+    opts.page = opts.page or _getCurrentPage(self)
+    local rejected_names = {}
+    local seen = {}
+    local function add_rejected(name)
+        if not name or name == "" or seen[tostring(name):lower()] then return end
+        seen[tostring(name):lower()] = true
+        table.insert(rejected_names, name)
+    end
+    for _, name in ipairs(opts.rejected_names or {}) do add_rejected(name) end
+    if rejected and rejected.name then add_rejected(rejected.name) end
+
+    -- The wrong link is only removed once an answer is accepted
+    if not self.reviewNameCorrection then self:breakWrongMentionLink(selected, rejected_names, opts) end
+
+    local hint_dialog
+    hint_dialog = InputDialog:new{
+        title = self.loc:t("mention_correction_hint_title") or "Who is this person?",
+        input = opts.user_hint or "",
+        input_hint = self.loc:t("mention_correction_hint_placeholder")
+            or "e.g. Philip's daughter, under five years old",
+        description = self.loc:t("mention_correction_hint_description")
+            or "Optional hint for the AI. The wrong link is removed on this page.",
+        buttons = {{
+            {
+                text = self.loc:t("cancel") or "Cancel",
+                callback = function() UIManager:close(hint_dialog) end,
+            },
+            {
+                text = self.loc:t("mention_correction_analyze") or "Analyze again",
+                is_enter_default = true,
+                callback = function()
+                    opts.user_hint = hint_dialog:getInputText() or ""
+                    UIManager:close(hint_dialog)
+                    self:_runMentionCorrectionAI(selected, rejected_names, opts)
+                end,
+            },
+        }},
+    }
+    UIManager:show(hint_dialog)
+    hint_dialog:onShowKeyboard()
+end
+
+function M:_runMentionCorrectionAI(selected, rejected_names, opts)
+    opts = opts or {}
+    require("ui/network/manager"):runWhenOnline(function()
+        if self.destroyed or not self.ui or not self.ui.document then return end
+        if self._active_ai_cancel or (self.ai_helper and self.ai_helper._async_child_pid) then
+            self:cancelActiveAIRequest("Previous AI request replaced by mention correction")
+        end
+
+        local current_page = _getCurrentPage(self)
+        local request_pid, result_file
+        local is_cancelled = false
+        local progress_msg
+        local function cancelLookup(reason)
+            if is_cancelled then return end
+            is_cancelled = true
+            if request_pid and self.ai_helper and self.ai_helper.cancelAsyncChild then
+                self.ai_helper:cancelAsyncChild(request_pid)
+            end
+            if result_file then pcall(function() os.remove(result_file) end) end
+            if progress_msg then UIManager:close(progress_msg) end
+            if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
+            if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
+            self:log("XRayPlugin: " .. (reason or "Mention correction cancelled"))
+        end
+
+        progress_msg = ButtonDialog:new{
+            modal = true,
+            title = (self.loc:t("mention_correction_wait") or "Reading this passage again..."),
+            buttons = {{{
+                text = self.loc:t("cancel") or "Cancel",
+                callback = function() cancelLookup("Mention correction cancelled by user") end,
+            }}},
+        }
+        self._active_ai_dialog = progress_msg
+        self._active_ai_cancel = cancelLookup
+        UIManager:show(progress_msg)
+
+        UIManager:scheduleIn(0.3, function()
+            if is_cancelled or self.destroyed or not self.ui or not self.ui.document then return end
+            if not self.chapter_analyzer then
+                self.chapter_analyzer = require(plugin_path .. "xray_chapteranalyzer"):new()
+            end
+            local start_page = math.max(1, current_page - 1)
+            local passage = self.chapter_analyzer:getTextFromPageRange(self.ui, start_page, current_page, 12000) or ""
+            local known = {}
+            for _, character in ipairs(self.characters or {}) do
+                if character.name then table.insert(known, "- " .. character.name) end
+                if #known >= 80 then break end
+            end
+            local rules
+            if self.personLookupRules then
+                passage = require(plugin_path .. "xray_person_lookup").clampPassage(passage, selected)
+                local ok_rules, text_rules = pcall(self.personLookupRules, self, selected, passage, true)
+                if ok_rules then rules = text_rules else self:log("XRayPlugin: person lookup rules failed: " .. tostring(text_rules)) end
+            end
+            opts.passage = passage
+            local rejected_label = table.concat(rejected_names, " / ")
+            local DataStorage = require("datastorage")
+            result_file = DataStorage:getSettingsDir() .. "/xray/mention_fix_" .. tostring(os.time()) .. ".json"
+            local pid, err_code, err_msg = self.ai_helper:mentionCorrectionAsync(
+                selected, rejected_label, passage, rules and "Listed below" or table.concat(known, "\n"), result_file, opts.user_hint, rules)
+            request_pid = pid
+            if not request_pid then
+                cancelLookup("Mention correction failed to start")
+                UIManager:show(InfoMessage:new{
+                    text = tostring(err_msg or err_code or "AI request failed"),
+                    timeout = 5,
+                })
+                return
+            end
+            local started = os.time()
+            local function poll()
+                if is_cancelled then return end
+                local data, p_err_code, p_err_msg = self.ai_helper:checkAsyncResult(result_file, request_pid)
+                if data == nil then
+                    if not self:isRequestTimedOut(started, 300) then
+                        UIManager:scheduleIn(2, poll)
+                    else
+                        cancelLookup("Mention correction timed out")
+                        UIManager:show(InfoMessage:new{ text = self.loc:t("error_timeout") or "Timed out", timeout = 5 })
+                    end
+                    return
+                end
+                if progress_msg then UIManager:close(progress_msg) end
+                if self._active_ai_dialog == progress_msg then self._active_ai_dialog = nil end
+                if self._active_ai_cancel == cancelLookup then self._active_ai_cancel = nil end
+                if data == false then
+                    UIManager:show(InfoMessage:new{ text = tostring(p_err_msg or p_err_code), timeout = 5 })
+                    return
+                end
+                if self.reviewNameCorrection then
+                    self:reviewNameCorrection(data, selected, rejected_names, current_page, opts)
+                else
+                    self:_applyMentionCorrection(data, selected, rejected_names, current_page, opts)
+                end
+            end
+            UIManager:scheduleIn(2, poll)
+        end)
+    end)
+end
+
+function M:_applyMentionCorrection(result, selected, rejected_names, current_page, opts)
+    if type(result) ~= "table" or type(result.item) ~= "table" or not result.item.name or result.item.name == "" then
+        UIManager:show(InfoMessage:new{
+            text = self.loc:t("mention_correction_failed") or "The passage could not be reassigned.",
+            timeout = 5,
+        })
+        return
+    end
+    local chosen = result.item
+    local chosen_name = tostring(chosen.name)
+    local function same_name(a, b)
+        return tostring(a or ""):lower() == tostring(b or ""):lower()
+    end
+    local same = result.same_person == true or result.same_person == "true"
+    if not same then
+        for _, name in ipairs(rejected_names or {}) do
+            if same_name(name, chosen_name) then same = true end
+        end
+    end
+    if same then
+        UIManager:show(InfoMessage:new{
+            text = self.loc:t("mention_correction_same") or "This passage still points to the same person.",
+            timeout = 6,
+        })
+        return
+    end
+    local bare_selected = selected ~= "" and not selected:find("%s")
+    if bare_selected and not (opts and opts.accepted) and not same_name(_mentionGivenName(chosen_name), selected) then
+        UIManager:show(InfoMessage:new{
+            text = self.loc:t("mention_correction_failed") or "The passage could not be reassigned.",
+            timeout = 6,
+        })
+        return
+    end
+
+    self.characters = self.characters or {}
+    local PersonLookup = self.findLookedUpPerson and require(plugin_path .. "xray_person_lookup") or nil
+    local here = self._buildGateForPage and self:_buildGateForPage(current_page)
+        or { chapter_index = self.getCurrentChapterIndex and self:getCurrentChapterIndex(current_page) or 1,
+            page_hint = current_page, chapter_pct = 0.0 }
+    here.book_index = tonumber(self.book_data and (self.book_data.series_index or self.book_data.book_index))
+    local held_death
+    if PersonLookup then
+        held_death = PersonLookup.tidyAnswer(chosen, opts and opts.passage, selected, PersonLookup.storyYear(self))
+    end
+    local existing
+    if PersonLookup then
+        existing = self:findLookedUpPerson(chosen, selected, rejected_names)
+    else
+        for _, character in ipairs(self.characters) do
+            if same_name(character.name, chosen_name) then existing = character; break end
+        end
+    end
+    if not existing then
+        chosen.aliases = type(chosen.aliases) == "table" and chosen.aliases or {}
+        local has_alias = false
+        for _, alias in ipairs(chosen.aliases) do
+            if same_name(alias, selected) then has_alias = true end
+        end
+        if selected ~= "" and not same_name(selected, chosen_name) and not has_alias
+            and self:mentionMayUseGlobalAlias(selected, chosen_name) then
+            table.insert(chosen.aliases, selected)
+        end
+        chosen.visible_from = chosen.visible_from or here
+        table.insert(self.characters, chosen)
+        existing = chosen
+    else
+        -- One sentence of the book says less than a sheet that is already filled
+        for _, field in ipairs({ "description", "role" }) do
+            if type(chosen[field]) == "string" and chosen[field] ~= "" and (not existing[field] or existing[field] == "") then
+                existing[field] = chosen[field]
+            end
+        end
+        if existing.visible_from and self.isPositionGateUnlocked
+            and not self:isPositionGateUnlocked(existing.visible_from, here.chapter_index, current_page) then
+            existing.visible_from = here
+            if chosen.first_mention then existing.first_mention = chosen.first_mention end
+        end
+        existing.aliases = existing.aliases or {}
+        local has_alias = same_name(existing.name, selected)
+        for _, alias in ipairs(existing.aliases) do
+            if same_name(alias, selected) then has_alias = true end
+        end
+        if selected ~= "" and not has_alias and self:mentionMayUseGlobalAlias(selected, existing.name) then
+            table.insert(existing.aliases, selected)
+        end
+    end
+
+    self:stripHomonymAliasesFromCharacters()
+
+    self.book_data = self.book_data or {}
+    self.book_data.mention_bindings = self.book_data.mention_bindings or {}
+    table.insert(self.book_data.mention_bindings, {
+        text = selected,
+        page = current_page,
+        start_xp = opts and opts.start_xp or nil,
+        end_xp = opts and opts.end_xp or nil,
+        chosen = existing.name,
+        rejected = rejected_names,
+    })
+    self.book_data.characters = self.characters
+
+    local RichFields = require(plugin_path .. "xray_rich_fields")
+    RichFields.reconcileBirthAtStoryTime(
+        existing,
+        self,
+        (opts.user_hint or "") .. " " .. tostring(chosen.description or "") .. " " .. tostring(chosen.age or "")
+    )
+    if PersonLookup then
+        if existing ~= chosen then RichFields.mergeCharacterRichFields(existing, chosen, here) end
+        self:holdDeath(existing, held_death, here)
+        self:joinSamePerson(existing)
+        self._visibility_cache = nil
+        local ok_links, err_links = pcall(function()
+            self:addLookupRelations(result.relations, existing, { chosen_name, selected }, here)
+        end)
+        if not ok_links then self:log("XRayPlugin: links of the corrected person not saved: " .. tostring(err_links)) end
+        if self.addEntityToUnderlines then pcall(function() self:addEntityToUnderlines(existing, "character") end) end
+    elseif self.mergeChapterRichFieldsFromDelta then
+        pcall(function()
+            self:mergeChapterRichFieldsFromDelta({
+                new_characters = { existing },
+                character_profiles = { chosen },
+            }, { title = "", page = current_page }, self.getCurrentChapterIndex and self:getCurrentChapterIndex(current_page) or 1, {})
+        end)
+    end
+    if not PersonLookup and type(result.relations) == "table" and self.mergeChapterDeltaRelations then
+        pcall(function()
+            self:mergeChapterDeltaRelations({
+                relations = result.relations,
+                new_characters = { existing },
+            }, {
+                chapter_index = self.getCurrentChapterIndex and self:getCurrentChapterIndex(current_page) or 1,
+                page_hint = current_page,
+                characters = self.characters,
+            })
+        end)
+    end
+
+    local doc_file = self.ui and self.ui.document and self.ui.document.file
+    if self._retargetEntityMentionOnPage then
+        pcall(function()
+            self:_retargetEntityMentionOnPage(selected, existing.name, current_page, opts, "character")
+        end)
+    end
+
+    local doc_file = self.ui and self.ui.document and self.ui.document.file
+    if doc_file then
+        if not self.cache_manager then self.cache_manager = require(plugin_path .. "xray_cachemanager"):new() end
+        self.cache_manager:asyncSaveCache(doc_file, self.book_data)
+    end
+    if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
+    if self.lookup_manager then
+        self.lookup_manager:showResult(existing, "character", opts)
+    end
 end
 
 return M

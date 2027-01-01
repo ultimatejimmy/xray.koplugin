@@ -398,8 +398,6 @@ JSONを返す前に、すべてのフィールド（特にキャラクターの�
     chapter_delta = [[
 書籍: %s
 著者: %s
-分析中の章: %s
-
 タスク: この単一の章のみを分析してください。この章で新たに登場した「新規エンティティ」と、既存エンティティの「差分更新（状態の変化）」を特定してください。
 有効なJSONオブジェクトのみを出力してください。
 
@@ -474,6 +472,7 @@ JSONを返す前に、すべてのフィールド（特にキャラクターの�
   "new_terms": [
     {
       "name": "用語名",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "初言及時の初期定義。",
       "page": 99,
@@ -491,7 +490,7 @@ JSONを返す前に、すべてのフィールド（特にキャラクターの�
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "この章の出来事の要約"
   }
 }
@@ -503,8 +502,6 @@ JSONを返す前に、すべてのフィールド（特にキャラクターの�
     batch_chapter_delta = [[
 書籍: %s
 著者: %s
-このバッチ内の章: %s
-
 タスク: 提供された連続する章のバッチを順番に分析してください。
 バッチ内の「各章」について、以下を特定してください:
 1. その章で新たに登場した「新規エンティティ」（キャラクター、場所、用語）。
@@ -591,6 +588,7 @@ JSONを返す前に、すべてのフィールド（特にキャラクターの�
       "new_terms": [
         {
           "name": "用語名",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "初言及時の初期定義。",
           "page": 99,

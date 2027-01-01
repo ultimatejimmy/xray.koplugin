@@ -28,6 +28,7 @@ local ok_ds, DataStorage = pcall(require, "datastorage")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local theme = require(plugin_path .. "xray_theme")
+local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 
 local function sc(val)
     return (Screen and Screen.scaleBySize and Screen:scaleBySize(val)) or val
@@ -403,6 +404,7 @@ local function getEntityRole(entity, plugin)
         if not is_full_book or entity.user_edits then
             local r = plugin:resolveEntityState(entity)
             if r and r ~= "" then return r end
+            if not is_full_book and entity.states and #entity.states > 0 then return nil end
         end
     end
     if entity.role and entity.role ~= "" then return entity.role end
@@ -435,7 +437,7 @@ local function getChapterCount(entity)
     return count
 end
 
-local function calculateImportanceScore(entity, plugin)
+local function importanceScore(entity, plugin)
     local r_score = getRoleScore(getEntityRole(entity, plugin))
     local ch_count = getChapterCount(entity)
     local m_count = (entity.mentions and #entity.mentions) or 0
@@ -446,7 +448,7 @@ local function calculateImportanceScore(entity, plugin)
     end
 end
 
-local function getAppearanceOrder(entity, plugin)
+local function appearanceOrder(entity, plugin)
     if not entity then return 9999, 999999 end
     local min_chap = nil
     local min_page = nil
@@ -495,8 +497,13 @@ local function getAppearanceOrder(entity, plugin)
     end
 
     -- If we have chapter but no page, try to resolve page from toc
-    if min_chap and not min_page and plugin and plugin.toc and plugin.toc[min_chap] then
-        local tp = tonumber(plugin.toc[min_chap].page)
+    if min_chap and not min_page and plugin then
+        local tp = nil
+        if plugin.pageForNarrativeChapter then
+            tp = tonumber(plugin:pageForNarrativeChapter(min_chap))
+        elseif plugin.toc and plugin.toc[min_chap] then
+            tp = tonumber(plugin.toc[min_chap].page)
+        end
         if tp and tp > 0 then min_page = tp end
     end
 
@@ -547,7 +554,8 @@ function EntityListOverlay:buildStorySections(items)
     local is_spoiler_free = (p and p.ai_helper and p.ai_helper.settings and p.ai_helper.settings.spoiler_setting or "spoiler_free") == "spoiler_free"
     local show_all = (self.reveal_future == true) or (not is_spoiler_free) or (p and p.anthology_show_all_stories == true) or (self.search_query and self.search_query ~= "")
 
-    local cur_page = p.getCurrentDocPage and p:getCurrentDocPage()
+    local cur_page = p.getReadingProgressPage and p:getReadingProgressPage()
+        or (p.getCurrentDocPage and p:getCurrentDocPage())
     local cur_story = p.getCurrentStory and p:getCurrentStory(cur_page)
     local cur_story_id = cur_story and cur_story.story_id
 
@@ -756,8 +764,18 @@ function EntityListOverlay:buildStorySections(items)
 end
 
 function EntityListOverlay:prepareItems()
+    local started = os.clock()
+    EntityListOverlay.collectItems(self)
     local p = self.plugin
-    local cur_page = p and p.getCurrentDocPage and p:getCurrentDocPage()
+    if p and p.log then
+        p:log(string.format("XRayPlugin: List %s prepared in %.0f ms (%d entries)", tostring(self.mode), (os.clock() - started) * 1000, #(self.items or {})))
+    end
+end
+
+function EntityListOverlay:collectItems()
+    local p = self.plugin
+    local cur_page = p and ((p.getReadingProgressPage and p:getReadingProgressPage())
+        or (p.getCurrentDocPage and p:getCurrentDocPage()))
     local cur_chap = p and p.getCurrentChapterIndex and p:getCurrentChapterIndex(cur_page)
     local is_spoiler_free = (p and p.ai_helper and p.ai_helper.settings and p.ai_helper.settings.spoiler_setting or "spoiler_free") == "spoiler_free"
 
@@ -769,7 +787,7 @@ function EntityListOverlay:prepareItems()
                 local t = title
                 if not idx and page and p and p.getCurrentChapterIndex then
                     local looked_up = p:getCurrentChapterIndex(page)
-                    if looked_up and looked_up > 0 then idx = looked_up end
+                    if looked_up ~= nil then idx = looked_up end
                 end
                 if not idx and t and p and p.toc then
                     for i, ch in ipairs(p.toc) do
@@ -779,8 +797,12 @@ function EntityListOverlay:prepareItems()
                         end
                     end
                 end
-                if idx and not t and p and p.toc and p.toc[idx] then
-                    t = p.toc[idx].title
+                if idx and not t and p then
+                    if p.titleForNarrativeChapter then
+                        t = p:titleForNarrativeChapter(idx)
+                    elseif p.toc and p.toc[idx] then
+                        t = p.toc[idx].title
+                    end
                 end
                 return idx, t
             end
@@ -792,6 +814,7 @@ function EntityListOverlay:prepareItems()
                 resolveChapter = resolveChapter,
                 plugin = p,
             }
+            if p and p.addSeriesEvolution then p:addSeriesEvolution(self.entity, ctx) end
             local all_milestones = Evolution.build(self.entity, ctx)
             self.all_milestones = all_milestones
             if self.filter_key_only ~= false then
@@ -856,9 +879,13 @@ function EntityListOverlay:prepareItems()
 
         if visible then
             unfiltered_visible_count = unfiltered_visible_count + 1
-            local name = ((p and p.getDisplayName and p:getDisplayName(entity, cur_page))
+            local name = q and ((p and p.getDisplayName and p:getDisplayName(entity, cur_page))
                 or entity.name or entity.chapter or ""):lower()
-            local desc_resolved = (p and p.resolveDescriptionForPage and p:resolveDescriptionForPage(entity, cur_page))
+            -- The texts are only needed to search in them
+            local desc_resolved = not q and "" or (p and p.resolveDescriptionForPage and p:resolveDescriptionForPage(entity, cur_page))
+            if p and p.readableText and (not desc_resolved or desc_resolved == "---") then
+                desc_resolved = p:readableText(entity) or entity.event or entity.snippet or ""
+            end
             if not desc_resolved or desc_resolved == "---" then
                 desc_resolved = entity.description or entity.definition or entity.biography or entity.event or entity.snippet or ""
             end
@@ -882,6 +909,33 @@ function EntityListOverlay:prepareItems()
     end
     self.unfiltered_visible_count = unfiltered_visible_count
 
+    -- A sort compares each entry many times: what it compares is worked out once per entry
+    local scores, orders, sort_names = {}, {}, {}
+    local function calculateImportanceScore(entity, plugin)
+        local score = scores[entity]
+        if not score then
+            score = importanceScore(entity, plugin)
+            scores[entity] = score
+        end
+        return score
+    end
+    local function getAppearanceOrder(entity, plugin)
+        local order = orders[entity]
+        if not order then
+            order = { appearanceOrder(entity, plugin) }
+            orders[entity] = order
+        end
+        return order[1], order[2]
+    end
+    local function sortName(entity)
+        local name = sort_names[entity]
+        if not name then
+            name = ((p and p.getDisplayName and p:getDisplayName(entity)) or entity.name or entity.chapter or ""):lower()
+            sort_names[entity] = name
+        end
+        return name
+    end
+
     -- Sorting (timeline and mentions have their own sequence, others use sort modes)
     if self.mode == "mentions" then
         table.sort(entries, function(a, b)
@@ -895,9 +949,7 @@ function EntityListOverlay:prepareItems()
             table.sort(entries, function(a, b)
                 local ea = (self.mode == "linked_entries" and a.item.item) or a.item
                 local eb = (self.mode == "linked_entries" and b.item.item) or b.item
-                local pl = self.plugin
-                local na = ((pl and pl.getDisplayName and pl:getDisplayName(ea)) or ea.name or ea.chapter or ""):lower()
-                local nb = ((pl and pl.getDisplayName and pl:getDisplayName(eb)) or eb.name or eb.chapter or ""):lower()
+                local na, nb = sortName(ea), sortName(eb)
                 if na == nb then return a._orig_idx < b._orig_idx end
                 return na < nb
             end)
@@ -1285,6 +1337,7 @@ function EntityListOverlay:handleEvent(ev)
         elseif CLOSE_KEYS[key] then
             if self.mode == "evolution_detail" then
                 self.mode = "evolution"
+                self.current_page = self.evolution_list_page or 1
                 self:buildUI()
                 UIManager:setDirty(self, "ui")
                 return true
@@ -1304,7 +1357,7 @@ function EntityListOverlay:handleEvent(ev)
             return self:showSearchDialog()
         elseif (key == "t" or key == "T") and self.mode == "evolution" then
             return self:showEvolutionFilterDialog()
-        elseif (key == "m" or key == "M") and (self.mode == "characters" or self.mode == "locations") then
+        elseif (key == "m" or key == "M") and (self.mode == "characters" or self.mode == "locations" or self.mode == "terms") then
             return self:showMergeDialog()
         elseif (key == "+" or key == "=" or key == "a" or key == "A") and (self.mode == "characters" or self.mode == "terms") then
             if self.mode == "characters" and self.plugin then self.plugin:fetchMoreCharacters(); return true
@@ -1356,14 +1409,42 @@ function EntityListOverlay:close()
     end
 end
 
+-- An icon alone does not say what it does: tell it, with the number of places concerned
+function EntityListOverlay:showCoordinatesDialog()
+    local p = self.plugin
+    local Places = require(plugin_path .. "xray_places")
+    local function t(key, fallback)
+        local text = p.loc and p.loc:t(key)
+        return text and text ~= key and text or fallback
+    end
+    local missing = 0
+    for _, location in ipairs(p.locations or {}) do if not Places.alreadyResolved(location) then missing = missing + 1 end end
+    local total = #(p.locations or {})
+    local dialog
+    local buttons = { { text = t("close", "Close"), callback = function() UIManager:close(dialog) end } }
+    if missing > 0 then
+        table.insert(buttons, { text = t("menu_locate_places", "Get missing coordinates"), is_enter_default = true, callback = function()
+            UIManager:close(dialog)
+            p:locateRealPlacesInBackground()
+        end })
+    end
+    dialog = require("ui/widget/buttondialog"):new{ modal = true,
+        title = missing == 0 and t("places_all_placed", "All %d places have coordinates."):format(total)
+            or t("places_some_missing", "%d of %d places have no coordinates and are not on the map."):format(missing, total),
+        buttons = { buttons },
+    }
+    UIManager:show(dialog)
+end
+
 function EntityListOverlay:showMergeDialog()
     local p = self.plugin
     if not p then return end
     local ButtonDialog = require("ui/widget/buttondialog")
     local loc = p.loc
-    local items_to_merge = (self.mode == "characters") and p.characters or p.locations or {}
+    local items_to_merge = p[self.mode] or {}
     local entity_type = self.mode
-    local entity_label = (self.mode == "characters") and ((loc and loc:t("entity_label_characters")) or "characters") or ((loc and loc:t("entity_label_locations")) or "locations")
+    local entity_label = (self.mode == "characters") and ((loc and loc:t("entity_label_characters")) or "characters") or (self.mode == "terms") and ((loc and loc:t("entity_label_terms")) or "terms")
+        or ((loc and loc:t("entity_label_locations")) or "locations")
 
     local merge_dialog
     merge_dialog = ButtonDialog:new{
@@ -1376,6 +1457,14 @@ function EntityListOverlay:showMergeDialog()
                     callback = function()
                         UIManager:close(merge_dialog)
                         p:showAIFindDuplicatesFlow(items_to_merge, entity_type, entity_label)
+                    end,
+                },
+                {
+                    text = (loc and loc:t("local_scan")) or "Local name/alias scan",
+                    callback = function()
+                        UIManager:close(merge_dialog)
+                        local pairs = p:findLocalDuplicates(items_to_merge, entity_type)
+                        p:walkDuplicatePairs(items_to_merge, entity_type, pairs)
                     end,
                 },
                 {
@@ -1643,16 +1732,18 @@ function EntityListOverlay:toggleEvolutionRevealFuture()
     UIManager:setDirty(self, "ui")
 
     local p = self.plugin
-    local cur_page = p and p.getCurrentDocPage and p:getCurrentDocPage()
+    local cur_page = p and ((p.getReadingProgressPage and p:getReadingProgressPage())
+        or (p.getCurrentDocPage and p:getCurrentDocPage()))
     local cur_chap = p and p.getCurrentChapterIndex and p:getCurrentChapterIndex(cur_page)
     local total_m = #(self.all_milestones or {})
     local has_any_locked = false
     if self.all_milestones then
         for _, m in ipairs(self.all_milestones) do
-            if m.chapter_index and cur_chap and m.chapter_index > cur_chap then
+            if m.is_prior_book then -- already read
+            elseif m.chapter_index and cur_chap and m.chapter_index > cur_chap then
                 has_any_locked = true
                 break
-            elseif m.page and cur_page and m.page > cur_page then
+            elseif p and p.isPositionGateUnlocked and not p:isPositionGateUnlocked(m, cur_chap, cur_page) then
                 has_any_locked = true
                 break
             end
@@ -1690,26 +1781,26 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
     local is_prior = (item.source == "series_prior")
 
     if is_timeline and is_prior then
-        local raw_ch = item.chapter or ""
-        local num_match, name_match = raw_ch:match("^%[?Book%s+(%d+%.?%d*)%s*:%s*(.-)%]?$")
-        local title_str = "Prior Book"
-        if num_match and name_match and name_match ~= "" then
-            title_str = string.format("Book %s: %s", num_match, name_match)
+        local SeriesManager = (p and p.series_manager) or require(plugin_path .. "xray_seriesmanager")
+        local title_str
+        if SeriesManager and SeriesManager.displayBookChapterLabel then
+            title_str = SeriesManager.displayBookChapterLabel(item.chapter, item.source_book, loc)
         else
-            local num_only = raw_ch:match("^%[?Book%s+(%d+%.?%d*)%]?$")
-            if num_only then
-                title_str = "Book " .. num_only
-            elseif item.source_book then
-                title_str = string.format("Book %s: %s", tostring(item.source_book), raw_ch:gsub("^%[", ""):gsub("%]$", ""))
-            else
-                title_str = (raw_ch ~= "") and raw_ch:gsub("^%[", ""):gsub("%]$", "") or "Prior Book"
-            end
+            local raw_ch = item.chapter or ""
+            title_str = (raw_ch ~= "") and raw_ch:gsub("^%[", ""):gsub("%]$", "") or "Prior Book"
         end
 
         local pad_left = sc(28)
         local pad_right = sc(16)
         local inner_w = content_w - pad_left - pad_right
 
+        local recap_text = "Recap"
+        if loc and loc.t then
+            local translated = loc:t("series_recap_badge")
+            if type(translated) == "string" and translated ~= "" and translated ~= "series_recap_badge" then
+                recap_text = translated
+            end
+        end
         local recap_pill = FrameContainer:new{
             padding = 0,
             padding_left = sc(6),
@@ -1720,7 +1811,7 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
             radius = sc(3),
             background = Blitbuffer.Color8(220),
             TextWidget:new{
-                text = "Recap",
+                text = recap_text,
                 face = Font:getFace("cfont", 11),
                 bold = true,
                 fgcolor = Blitbuffer.Color8(60),
@@ -2024,7 +2115,9 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
         if p and p.resolveDescriptionForPage then
             desc_str = p:resolveDescriptionForPage(actual_item) or ""
         end
-        if not desc_str or desc_str == "" or desc_str == "---" then
+        if p and p.readableText and (not desc_str or desc_str == "" or desc_str == "---") then
+            desc_str = p:readableText(actual_item) or ""
+        elseif not desc_str or desc_str == "" or desc_str == "---" then
             if item_type == "term" then
                 desc_str = actual_item.definition or actual_item.description or ""
             elseif item_type == "historical" then
@@ -2038,7 +2131,7 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
             desc_str = p:resolveDescriptionForPage(item) or ""
         end
         if not desc_str or desc_str == "" or desc_str == "---" then
-            desc_str = item.definition or item.description or ""
+            desc_str = p and p.readableText and (p:readableText(item) or "") or not (p and p.readableText) and (item.definition or item.description) or ""
         end
     else
         if p and p.resolveDescriptionForPage then
@@ -2046,6 +2139,12 @@ function EntityListOverlay:renderRow(item, content_w, row_h, is_focused, idx)
         else
             desc_str = item.description or item.biography or ""
         end
+    end
+    if p and p.series_manager and p.series_manager.displaySeriesDescription then
+        desc_str = p.series_manager.displaySeriesDescription(desc_str, p.loc)
+    elseif desc_str ~= "" then
+        local SeriesManager = require(plugin_path .. "xray_seriesmanager")
+        desc_str = SeriesManager.displaySeriesDescription(desc_str, p and p.loc)
     end
     desc_str = desc_str:gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
     if #desc_str > 185 then
@@ -2211,6 +2310,7 @@ function EntityListOverlay:onItemSelect(item)
             return
         end
         self.mode = "evolution_detail"
+        self.evolution_list_page = self.current_page
         self.current_page = item.idx or 1
         self:buildUI()
         UIManager:setDirty(self, "ui")
@@ -2327,6 +2427,8 @@ function EntityListOverlay:renderEvolutionCard(item, content_w, card_h, is_focus
         ch_label = t
     elseif idx then
         ch_label = string.format("Chapter %d", idx)
+    elseif item.is_prior_book and item.page then
+        ch_label = string.format("p. %d", item.page)
     else
         ch_label = string.format("Milestone %d", item.idx)
     end
@@ -2481,6 +2583,7 @@ function EntityListOverlay:buildEvolutionDetailUI()
     local cur_item = self.items and self.items[cur_idx]
     if not cur_item then
         self.mode = "evolution"
+        self.current_page = self.evolution_list_page or 1
         self:buildUI()
         return
     end
@@ -2496,6 +2599,7 @@ function EntityListOverlay:buildEvolutionDetailUI()
         allow_flash = false,
         callback = function()
             self.mode = "evolution"
+            self.current_page = self.evolution_list_page or 1
             self:buildUI()
             UIManager:setDirty(self, "ui")
         end,
@@ -2539,6 +2643,11 @@ function EntityListOverlay:buildEvolutionDetailUI()
         ch_info_str = string.format("p. %d", cur_item.page)
     else
         ch_info_str = string.format("Milestone %d", cur_idx)
+    end
+    if cur_item.is_prior_book then
+        -- The chapter title would crowd out the name here
+        ch_info_str = SeriesManager.displayBookChapterLabel(nil, cur_item.book_index, self.plugin and self.plugin.loc)
+            .. (cur_item.page and string.format(" · p. %d", cur_item.page) or "")
     end
 
     local ch_info_w = TextWidget:new{
@@ -2665,7 +2774,7 @@ function EntityListOverlay:buildEvolutionDetailUI()
             end
         end
         if #change_lines == 0 then
-            if cur_item.kind == "reworded" then
+            if cur_item.kind == "reworded" or cur_item.kind == "volume_start" then
                 table.insert(change_lines, "Reworded only: no new facts recorded since the previous milestone.")
             elseif cur_idx == 1 then
                 table.insert(change_lines, "Initial character introduction.")
@@ -2688,6 +2797,9 @@ function EntityListOverlay:buildEvolutionDetailUI()
             text = table.concat(change_lines, "\n"),
             face = Font:getFace("cfont", change_fs),
             width = inner_w,
+            height = math.floor(sh * 0.45),
+            height_adjust = true,
+            height_overflow_show_ellipsis = true,
             alignment = "left",
             fgcolor = Blitbuffer.COLOR_BLACK,
         }
@@ -2717,13 +2829,43 @@ function EntityListOverlay:buildEvolutionDetailUI()
         end
 
         local desc_fs = (#desc_text > 550) and math.max(16, book_fs - 2) or body_fs
-        local desc_box = TextBoxWidget:new{
-            text = desc_text,
-            face = Font:getFace("cfont", desc_fs),
-            width = inner_w,
-            alignment = "left",
-            fgcolor = Blitbuffer.COLOR_BLACK,
-        }
+        local function descriptionBox(height)
+            return TextBoxWidget:new{
+                text = desc_text,
+                face = Font:getFace("cfont", desc_fs),
+                width = inner_w,
+                height = height,
+                height_adjust = height and true or nil,
+                height_overflow_show_ellipsis = height and true or nil,
+                alignment = "left",
+                fgcolor = Blitbuffer.COLOR_BLACK,
+            }
+        end
+        local desc_box = descriptionBox()
+        -- What does not fit above the footer is read through the full-text button.
+        local used_h = header_frame:getSize().h + sc(8) + sc(48) + sc(8)
+        for _, widget in ipairs(content_items) do
+            used_h = used_h + ((widget.getSize and widget:getSize() or {}).h or 0)
+        end
+        local free_h = sh - used_h
+        local desc_h = (desc_box.getSize and desc_box:getSize() or {}).h or 0
+        local ev_box
+        if cur_item.evidence and cur_item.evidence ~= "" and cur_item.evidence ~= "---" then
+            local ev_clean = cur_item.evidence:gsub('^"(.*)"$', '%1')
+            ev_box = TextBoxWidget:new{
+                text = "“" .. ev_clean .. "”",
+                face = Font:getFace("cfont", ev_fs),
+                width = inner_w,
+                alignment = "left",
+                fgcolor = Blitbuffer.Color8(60),
+            }
+        end
+        local ev_h = ev_box and (((ev_box.getSize and ev_box:getSize() or {}).h or 0) + sc(48)) or 0
+        if desc_h + ev_h > free_h then is_truncated = true end
+        if is_truncated and desc_h > free_h - sc(48) then
+            if desc_box.free then desc_box:free() end
+            desc_box = descriptionBox(math.max(sc(30), free_h - sc(48)))
+        end
         table.insert(content_items, desc_box)
 
         if is_truncated then
@@ -2748,14 +2890,16 @@ function EntityListOverlay:buildEvolutionDetailUI()
                 UIManager:show(TextViewer:new{
                     modal = true,
                     title = name_str .. " - " .. ch_info_str,
-                    text = cur_item.description or "",
+                    text = (cur_item.description or "")
+                        .. ((cur_item.evidence and cur_item.evidence ~= "" and cur_item.evidence ~= "---")
+                            and ("\n\n" .. cur_item.evidence) or ""),
                 })
             end)
             table.insert(content_items, read_more_btn)
         end
 
         -- 3. EVIDENCE Section (if present)
-        if cur_item.evidence and cur_item.evidence ~= "" and cur_item.evidence ~= "---" then
+        if ev_box and not is_truncated then
             table.insert(content_items, VerticalSpan:new{ width = sc(12) })
             table.insert(content_items, TextWidget:new{
                 text = "EVIDENCE",
@@ -2769,14 +2913,6 @@ function EntityListOverlay:buildEvolutionDetailUI()
                 dimen = Geom:new{ w = inner_w, h = sc(1) },
             })
             table.insert(content_items, VerticalSpan:new{ width = sc(4) })
-            local ev_clean = cur_item.evidence:gsub('^"(.*)"$', '%1')
-            local ev_box = TextBoxWidget:new{
-                text = "“" .. ev_clean .. "”",
-                face = Font:getFace("cfont", ev_fs),
-                width = inner_w,
-                alignment = "left",
-                fgcolor = Blitbuffer.Color8(60),
-            }
             table.insert(content_items, ev_box)
         end
     end
@@ -3029,9 +3165,13 @@ function EntityListOverlay:buildUI()
                 end
             end)
         else
-            -- B. Merge Duplicates button (characters and locations only)
-            if self.mode == "characters" or self.mode == "locations" then
+            -- B. Merge Duplicates button
+            if self.mode == "characters" or self.mode == "locations" or self.mode == "terms" then
                 addHeaderAction("merge", "git-merge.svg", function() self:showMergeDialog() end)
+            end
+
+            if self.mode == "locations" and p and p.locateRealPlaces then
+                addHeaderAction("coordinates", "map-pin.svg", function() self:showCoordinatesDialog() end)
             end
 
             -- C. Fetch More button (Characters & Terms; Timeline specifically omits it per user requirement)
@@ -3139,6 +3279,21 @@ function EntityListOverlay:buildUI()
     local is_anthology = p and p.isAnthologyMode and p:isAnthologyMode()
     if is_anthology and not is_mentions and not is_evolution then
         display_items = self:buildStorySections(self.items or {})
+    elseif is_evolution and self.items and self.items[1] and self.items[1].book_index then
+        -- One heading per volume
+        local last_index
+        for _, it in ipairs(self.items) do
+            if it.book_index ~= last_index then
+                last_index = it.book_index
+                local label = last_index and it.book_title
+                    and string.format("Book %s: %s", SeriesManager.formatIndex(last_index), it.book_title) or nil
+                table.insert(display_items, {
+                    is_current_header = true,
+                    title = SeriesManager.displayBookChapterLabel(label, last_index, loc),
+                })
+            end
+            table.insert(display_items, it)
+        end
     elseif is_timeline then
         local has_prior = false
         local prior_count = 0
@@ -3175,7 +3330,20 @@ function EntityListOverlay:buildUI()
                     or (self.plugin and self.plugin.ui and self.plugin.ui.document and self.plugin.ui.document.getProps and self.plugin.ui.document:getProps())
                 local cur_book_title = (self.plugin and self.plugin.book_data and (self.plugin.book_data.book_title or self.plugin.book_data.title))
                     or (doc_props and doc_props.title)
-                local cur_header_title = (cur_book_title and cur_book_title ~= "") and ("Current Book: " .. cur_book_title) or "Current Book Timeline"
+                local function _tr(key, default)
+                    if not loc or not loc.t then return default end
+                    local res = loc:t(key)
+                    if not res or res == "" or res == key then return default end
+                    return res
+                end
+                local cur_header_title
+                if cur_book_title and cur_book_title ~= "" then
+                    local fmt = _tr("series_current_book_header", "Current Book: %s")
+                    local ok, labeled = pcall(string.format, fmt, cur_book_title)
+                    cur_header_title = (ok and labeled) or ("Current Book: " .. cur_book_title)
+                else
+                    cur_header_title = _tr("series_current_book_timeline", "Current Book Timeline")
+                end
                 table.insert(display_items, {
                     is_current_header = true,
                     title = cur_header_title,
@@ -3405,7 +3573,15 @@ function EntityListOverlay:buildUI()
                 end
             elseif it.is_current_header then
                 local cur_txt = TextWidget:new{
-                    text = it.title or "Current Book Timeline",
+                    text = it.title or ((function()
+                        if loc and loc.t then
+                            local translated = loc:t("series_current_book_timeline")
+                            if type(translated) == "string" and translated ~= "" and translated ~= "series_current_book_timeline" then
+                                return translated
+                            end
+                        end
+                        return "Current Book Timeline"
+                    end)()),
                     face = Font:getFace("cfont", 15),
                     bold = true,
                     fgcolor = Blitbuffer.COLOR_BLACK,

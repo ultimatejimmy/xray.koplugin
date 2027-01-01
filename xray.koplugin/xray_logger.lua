@@ -60,10 +60,20 @@ function Logger:flush()
     self._buf_count = 0
 end
 
-function Logger:log(message)
+function Logger:log(message, ...)
     self._buf = self._buf or {}
     self._buf_count = (self._buf_count or 0) + 1
-    table.insert(self._buf, os.date("%Y-%m-%d %H:%M:%S") .. " " .. tostring(message) .. "\n")
+    local n = select("#", ...)
+    if n > 0 then
+        local parts = { tostring(message) }
+        for i = 1, n do
+            parts[#parts + 1] = tostring(select(i, ...))
+        end
+        message = table.concat(parts, "\t")
+    end
+    local line = os.date("%Y-%m-%d %H:%M:%S") .. " " .. tostring(message)
+    table.insert(self._buf, line .. "\n")
+    if self.on_line then self.on_line(line) end
 
     if self._buf_count >= (self._buffer_limit or 20) then
         self:flush()

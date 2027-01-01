@@ -300,5 +300,17 @@ describe("xray_data", function()
             assert.are.equal(1, #result[1].states)
         end)
     end)
-end)
 
+    it("treats a straight and a curly apostrophe as the same name", function()
+        local Data = require("xray_data")
+        local list = Data:deduplicateByName({
+            { name = "Béatrice d'Hirson", description = "own", states = { { chapter_index = 1 } } },
+            { name = "Béatrice d’Hirson", source = "series_prior", aliases = { "Demoiselle d’Hirson" } },
+            { name = "Mahaut d'Hirson" },
+        }, "name", { isAnthologyMode = function() return false end })
+        assert.are.equal(2, #list)
+        assert.are.equal("own", list[1].description)
+        assert.is_nil(list[1].source)
+        assert.are.equal("Demoiselle d’Hirson", list[1].aliases[1])
+    end)
+end)

@@ -31,6 +31,7 @@ ALLOWLIST = {
     'ok',                      # "OK"
     'val',                     # "???"
     'unit_book_type_manga',    # "Manga"
+    'graph_sheet_header',      # "%s — %s"
 }
 
 # Per-language allowlist for verified cognates that are legitimately identical to English
@@ -44,6 +45,7 @@ LANG_ALLOWLIST = {
         'book_mode_auto', 'book_mode_fiction', 'book_type_fiction',
         'illustration', 'menu_maintenance', 'popup_font_size_normal',
         'unit_underline_double', 'unit_underline_invisible', 'edit_field_description',
+        'label_opinions', 'label_political_opinions',
     },
     'id': {'popup_font_size_normal', 'edit_field_status'},
     'it': {'no'},

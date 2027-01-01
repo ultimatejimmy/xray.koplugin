@@ -8,6 +8,9 @@ if not ok or type(lfs) ~= "table" then
 end
 local logger = require("logger")
 local DataStorage = require("datastorage")
+local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
+local utils = require(plugin_path .. "xray_utils")
+local Memory = require(plugin_path .. "xray_memory")
 
 local SeriesManager = {}
 
@@ -284,6 +287,15 @@ local function splitSections(text)
     return own, prior
 end
 
+-- The current book's own paragraphs, without "[From Book N]" sections copied from earlier volumes
+function SeriesManager.currentBookText(text)
+    if type(text) ~= "string" or text == "" then return text end
+    if not SeriesManager.hasPriorSection(text) then return text end
+    local own = splitSections(text)
+    if #own == 0 then return text end
+    return table.concat(own, "\n\n")
+end
+
 -- Only the "[From Book N]" sections of a description, or nil if there are none
 function SeriesManager.priorSections(text)
     if not SeriesManager.hasPriorSection(text) then return nil end
@@ -303,9 +315,29 @@ function SeriesManager.labelPriorText(text, index)
     return SeriesManager.reorderSeriesDescription(table.concat(prior, "\n\n"))
 end
 
+local function sectionBody(sec)
+    if type(sec) ~= "string" then return "" end
+    return (sec:gsub("^%[From Book [%d%.]+%]%s*", ""):gsub("%s+", " "):match("^%s*(.-)%s*$")) or ""
+end
+
+function SeriesManager.descriptionContainsSection(text, candidate)
+    local wanted = sectionBody(candidate)
+    if wanted == "" or type(text) ~= "string" or text == "" then return false end
+    local own, prior = splitSections(text)
+    for _, sec in ipairs(own) do
+        if sectionBody(sec) == wanted then return true end
+    end
+    for _, sec in ipairs(prior) do
+        if sectionBody(sec) == wanted then return true end
+    end
+    return false
+end
+
 -- Re-orders entity descriptions containing "[From Book ...]" sections so that
 -- the current book description appears FIRST, followed by each prior series description
 -- in chronological book order ([From Book 1], [From Book 2], etc.).
+-- Identical paragraphs are kept once: a later book that only repeats an earlier
+-- description does not get its own "[From Book N]" copy.
 function SeriesManager.reorderSeriesDescription(text)
     if not text or type(text) ~= "string" or not text:find("%[From Book [%d%.]+%]") then
         return text
@@ -352,14 +384,96 @@ function SeriesManager.reorderSeriesDescription(text)
     end)
 
     local combined = {}
+    local seen = {}
     if #current_parts > 0 then
-        table.insert(combined, table.concat(current_parts, "\n\n"))
+        local current = table.concat(current_parts, "\n\n")
+        table.insert(combined, current)
+        local body = sectionBody(current)
+        if body ~= "" then seen[body] = true end
     end
     for _, pb in ipairs(prior_books) do
-        table.insert(combined, pb.text)
+        local body = sectionBody(pb.text)
+        if body ~= "" and not seen[body] then
+            seen[body] = true
+            table.insert(combined, pb.text)
+        end
     end
 
+    if #combined == 0 then return text end
     return table.concat(combined, "\n\n")
+end
+
+-- Replace the stored "[From Book N]" marker with a localized display label.
+-- Storage and parsers keep the English marker so existing caches stay readable.
+function SeriesManager.localizePriorLabels(text, label_fmt)
+    if type(text) ~= "string" or text == "" then return text end
+    label_fmt = (type(label_fmt) == "string" and label_fmt ~= "") and label_fmt or "[From Book %s]"
+    local function repl(idx)
+        local ok, labeled = pcall(string.format, label_fmt, idx)
+        if ok and type(labeled) == "string" then return labeled end
+        return "[From Book " .. tostring(idx) .. "]"
+    end
+    text = text:gsub("%[From Book ([%d%.]+)%]", repl)
+    text = text:gsub("%[From book ([%d%.]+)%]", repl)
+    return text
+end
+
+function SeriesManager.displaySeriesDescription(text, loc)
+    text = SeriesManager.reorderSeriesDescription(text)
+    local fmt = "[From Book %s]"
+    if loc and loc.t then
+        local translated = loc:t("series_from_book_label")
+        if type(translated) == "string" and translated ~= "" and translated ~= "series_from_book_label" then
+            fmt = translated
+        end
+    end
+    return SeriesManager.localizePriorLabels(text, fmt)
+end
+
+local function locText(loc, key, fallback)
+    if loc and loc.t then
+        local translated = loc:t(key)
+        if type(translated) == "string" and translated ~= "" and translated ~= key then
+            return translated
+        end
+    end
+    return fallback
+end
+
+local function formatLoc(fmt, ...)
+    local ok, labeled = pcall(string.format, fmt, ...)
+    if ok and type(labeled) == "string" then return labeled end
+    return nil
+end
+
+-- Localize stored "[Book N: Title]" chronology labels at display time.
+-- Cache and parsers keep the English marker so existing series caches stay readable.
+function SeriesManager.displayBookChapterLabel(chapter, source_book, loc)
+    local raw = type(chapter) == "string" and chapter or ""
+    local inner = raw:gsub("^%s*%[", ""):gsub("%]%s*$", ""):match("^%s*(.-)%s*$") or ""
+    local title_fmt = locText(loc, "series_book_n_title", "Book %s: %s")
+    local num_fmt = locText(loc, "series_book_n", "Book %s")
+    local prior_fallback = locText(loc, "series_prior_book", "Prior Book")
+
+    local num, name = inner:match("^[Bb]ook%s+(%d+%.?%d*)%s*:%s*(.+)$")
+    if num and name and name ~= "" then
+        return formatLoc(title_fmt, num, name) or string.format("Book %s: %s", num, name)
+    end
+
+    local num_only = inner:match("^[Bb]ook%s+(%d+%.?%d*)$")
+    if num_only then
+        return formatLoc(num_fmt, num_only) or ("Book " .. num_only)
+    end
+
+    -- Already-localized labels (and ordinary chapter titles) stay unchanged.
+    if inner ~= "" then return inner end
+
+    if source_book ~= nil and tostring(source_book) ~= "" then
+        local idx = SeriesManager.formatIndex and SeriesManager.formatIndex(source_book) or tostring(source_book)
+        return formatLoc(num_fmt, idx) or ("Book " .. tostring(idx))
+    end
+
+    return prior_fallback
 end
 
 -- Books on the device whose metadata places them before the current book in this series
@@ -539,6 +653,13 @@ function SeriesManager:saveSeriesCache(slug, data)
         return false
     end
     
+    local Library = require(plugin_path .. "xray_library")
+    if Library.available() then
+        data.cached_at, data.cache_version = os.time(), "6.0"
+        if self._series_cache_mem then self._series_cache_mem:forget(slug) end
+        return Library.saveSeries(slug, data)
+    end
+
     local cache_file = self:getSeriesCachePath(slug)
     if not cache_file then return false end
     
@@ -591,6 +712,7 @@ function SeriesManager:saveSeriesCache(slug, data)
         return false
     end
 
+    if self._series_cache_mem then self._series_cache_mem:forget(slug) end
     return true
 end
 
@@ -599,20 +721,73 @@ function SeriesManager:loadSeriesCache(slug)
     if not slug or slug == "" then return nil end
     local cache_file = self:getSeriesCachePath(slug)
     if not cache_file then return nil end
-    
+
+    self._series_cache_mem = self._series_cache_mem or Memory.shelf()
+    local Library = require(plugin_path .. "xray_library")
+    if Library.available() then
+        local stamp = Library.seriesStamp(slug)
+        local known = stamp and self._series_cache_mem:get(slug, stamp)
+        if type(known) == "table" then return known end
+        -- What the old file knew besides the volumes: where the books are, summaries
+        if stamp and not Library.keepsSeries(slug) then
+            local old = utils.loadLuaTableFile and utils.loadLuaTableFile(cache_file)
+            if type(old) == "table" and old.cache_version == "6.0" then Library.saveSeries(slug, old) end
+        end
+        local data = Library.series(slug)
+        if data then self._series_cache_mem:put(slug, Library.seriesStamp(slug), data) end
+        if stamp then return data end
+    end
+    local key = "0:0"
     if lfs then
         local attr = lfs.attributes(cache_file)
-        if not attr then return nil end
+        if not attr then
+            self._series_cache_mem:forget(slug)
+            return nil
+        end
+        key = tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)
     else
         local f = io.open(cache_file, "r")
-        if f then f:close() else return nil end
+        if f then f:close() else
+            self._series_cache_mem:forget(slug)
+            return nil
+        end
     end
-    
-    local success, data = pcall(dofile, cache_file)
-    if success and type(data) == "table" and data.cache_version == "6.0" then
+
+    local known = self._series_cache_mem:get(slug, key)
+    if type(known) == "table" then return known end
+
+    local data = utils.loadLuaTableFile and utils.loadLuaTableFile(cache_file) or nil
+    if type(data) == "table" and data.cache_version == "6.0" then
+        self._series_cache_mem:put(slug, key, data)
         return data
     end
+    self._series_cache_mem:forget(slug)
     return nil
+end
+
+-- The series cache remembers which file is tome 1, tome 2, and so on.
+-- KOReader metadata can name the series and still omit series_index.
+function SeriesManager:seriesIndexForPath(slug, book_path)
+    if not slug or slug == "" or not book_path or book_path == "" then return nil end
+    local cache = self:loadSeriesCache(slug)
+    if not cache or type(cache.book_paths) ~= "table" then return nil end
+    local want = tostring(book_path)
+    local want_name = want:match("([^/\\]+)$")
+    local basename_hit = nil
+    for idx, path in pairs(cache.book_paths) do
+        if path and tostring(path) == want then
+            return tonumber(idx)
+        end
+        local name = path and tostring(path):match("([^/\\]+)$")
+        if want_name and name == want_name then
+            if basename_hit then
+                basename_hit = nil
+                break
+            end
+            basename_hit = tonumber(idx)
+        end
+    end
+    return basename_hit
 end
 
 -- Resolve series information from book_data or document metadata
@@ -887,12 +1062,49 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
 
     local changed = is_new_cache
 
+    -- A slot number says nothing about whose data it holds: books get renumbered. Only the
+    -- same book may inherit what is already in the slot.
+    local VolumeStore = require(plugin_path .. "xray_volume_store")
+    local slot, slot_path = cache_data.books[index], cache_data.book_paths[index]
+    local same_book = false
+    if slot then
+        if slot_path and book_path and book_path ~= "" then
+            same_book = slot_path == book_path
+        elseif slot.title and title then
+            same_book = slot.title:lower() == title:lower()
+        else
+            same_book = true
+        end
+        if not same_book then
+            logger.info("SeriesManager: slot " .. tostring(index) .. " held another book, not reusing its data")
+            -- Its analysis must survive losing the slot.
+            if slot_path and SeriesManager.hasBookEntities(slot) and not VolumeStore.meta(slot_path) then
+                local entry = VolumeStore.fromSeriesEntry(slot, slug, index)
+                if entry then require(plugin_path .. "xray_cachemanager"):new():saveVolume(slot_path, entry) end
+            end
+        end
+    end
+
     -- Later books need to know what was deleted here, but not the deleted text
     local deleted = {}
     for _, tomb in ipairs(book_data.deleted_entities or {}) do
         local aliases = {}
         for _, a in ipairs(tomb.aliases or {}) do table.insert(aliases, a) end
         table.insert(deleted, { category = tomb.category, name = tomb.name, aliases = aliases })
+    end
+    local merges = VolumeStore.mergesForSeries(book_data.entity_merges)
+    if not SeriesManager.hasBookEntities(book_data) and #deleted == 0 and book_path and book_path ~= "" then
+        -- Nothing in hand for this book: use its permanent record when it has one.
+        local record = VolumeStore.load(book_path)
+        if record and SeriesManager.hasBookEntities(record.data) then
+            local filled = {}
+            for k, v in pairs(book_data) do filled[k] = v end
+            for _, k in ipairs({ "characters", "locations", "terms", "timeline", "timeline_summarized" }) do
+                filled[k] = record.data[k]
+            end
+            filled.source = "local_xray"
+            book_data = filled
+        end
     end
     local has_new_entities = SeriesManager.hasBookEntities(book_data) or #deleted > 0
     local prev_matching_entry = nil
@@ -927,7 +1139,7 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
         end
     end
 
-    local existing_entry = cache_data.books[index] or prev_matching_entry
+    local existing_entry = (same_book and cache_data.books[index]) or prev_matching_entry
     local characters = filterCurrentOnly(book_data.characters)
     local locations = filterCurrentOnly(book_data.locations)
     local terms = filterCurrentOnly(book_data.terms)
@@ -943,6 +1155,7 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
         terms = existing_entry.terms or terms
         timeline = existing_entry.timeline or timeline
         deleted = existing_entry.deleted_entities or deleted
+        merges = merges or existing_entry.entity_merges
         source = existing_entry.source or "local_xray"
         if timeline_summarized == nil then
             timeline_summarized = existing_entry.timeline_summarized
@@ -961,9 +1174,11 @@ function SeriesManager:syncBookToSeriesCache(slug, index, book_data, book_path, 
         source = source,
         timeline_summarized = timeline_summarized,
         deleted_entities = #deleted > 0 and deleted or nil,
+        entity_merges = merges,
     }
 
-    if not existing_entry or not deepEqual(existing_entry, new_entry) then
+    -- A book that moved here is written even when its data did not change: its old slot is gone.
+    if not same_book or not deepEqual(cache_data.books[index], new_entry) then
         cache_data.books[index] = new_entry
         changed = true
     end
@@ -984,8 +1199,8 @@ local function safeLoadCacheFile(file_path)
     local f = io.open(file_path, "r")
     if not f then return nil end
     f:close()
-    local success, data = pcall(dofile, file_path)
-    if success and type(data) == "table" then
+    local data = utils.loadLuaTableFile and utils.loadLuaTableFile(file_path) or nil
+    if type(data) == "table" then
         return data
     end
     return nil
@@ -1032,6 +1247,26 @@ function SeriesManager:findLocalBookXRay(series_info, target_index, current_book
                         break
                     end
                 end
+            end
+            -- The series cache file can be newer than a book sidecar while still
+            -- holding an older, shorter copy of that book. Prefer the sidecar.
+            local sidecar_loaded = nil
+            if tracked_path then
+                if cache_manager and cache_manager.loadCache then
+                    sidecar_loaded = cache_manager:loadCache(tracked_path)
+                end
+                if not sidecar_loaded then
+                    local cand_dirs = self:getCandidateSidecarDirs(tracked_path)
+                    for _, sdr_dir in ipairs(cand_dirs) do
+                        sidecar_loaded = safeLoadCacheFile(sdr_dir .. "/xray_cache.lua")
+                        if sidecar_loaded then break end
+                    end
+                end
+            end
+            if sidecar_loaded and SeriesManager.hasBookEntities(sidecar_loaded) then
+                if entry.timeline_summarized then summarized_entry = entry end
+                local ok, updated = self:syncBookToSeriesCache(slug, target_index, keepSummary(sidecar_loaded), tracked_path)
+                return updated and updated.books and updated.books[target_index] or sidecar_loaded
             end
             if not sidecar_newer then
                 if not force_reload then
@@ -1528,7 +1763,7 @@ function SeriesManager:serializeToFile(f, obj, indent, seen)
             if type(v) ~= "function" and type(v) ~= "userdata" and type(v) ~= "thread" and (type(k) ~= "string" or k:sub(1, 1) ~= "_") then
                 f:write(child_indent)
                 if type(k) == "string" then
-                    if k:match("^[%a_][%w_]*$") then
+                    if utils.isSafeLuaKey(k) then
                         f:write(k)
                         f:write(" = ")
                     else

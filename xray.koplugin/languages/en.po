@@ -5,6 +5,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "age_in_this_chapter"
+msgstr "in this chapter"
+
 msgid "ai_error"
 msgstr "AI Error: "
 
@@ -53,6 +56,9 @@ msgstr "Remove the alias %s?"
 msgid "alias_was_wrong"
 msgstr "It was wrong"
 
+msgid "analyze_selection"
+msgstr "Analyze this name with AI"
+
 msgid "anthology_detected_status"
 msgstr "Currently active: Anthology Mode (%d stories detected)"
 
@@ -70,6 +76,24 @@ msgstr "Born: "
 
 msgid "author_died"
 msgstr "Died: "
+
+msgid "auto_chapter_fetch_done"
+msgstr "Chapter extraction finished."
+
+msgid "auto_chapter_fetch_failed"
+msgstr "Chapter extraction did not finish."
+
+msgid "auto_chapter_fetch_started"
+msgstr "Extracting the current chapter in the background."
+
+msgid "auto_chapter_scan_done"
+msgstr "Automatic chapter scan finished."
+
+msgid "auto_chapter_scan_failed"
+msgstr "Automatic chapter scan did not finish."
+
+msgid "auto_chapter_scan_started"
+msgstr "Automatic chapter scan started in the background."
 
 msgid "auto_dupe_check_disabled"
 msgstr "Disabled"
@@ -127,6 +151,9 @@ msgstr "Beta Channel Enabled"
 
 msgid "beta_preference_desc"
 msgstr "Select your update channel preference:"
+
+msgid "birth_about"
+msgstr "c. "
 
 msgid "book_mode_auto"
 msgstr "Auto"
@@ -188,6 +215,21 @@ msgstr "Cancel"
 msgid "cancel_scan"
 msgstr "Cancel Scan"
 
+msgid "character_correction_analyze"
+msgstr "Correct"
+
+msgid "character_correction_failed"
+msgstr "Could not correct the sheet."
+
+msgid "character_correction_hint_description"
+msgstr "The AI rewrites the sheet from the passage and your note."
+
+msgid "character_correction_hint_placeholder"
+msgstr "What is wrong? e.g. under 5 years old in June 1316"
+
+msgid "character_correction_hint_title"
+msgstr "Fix this sheet"
+
 msgid "character_not_found"
 msgstr "No character found matching '%s'"
 
@@ -199,6 +241,60 @@ msgstr "Close"
 
 msgid "cloud_setup_title"
 msgstr "Connect via Phone/PC"
+
+msgid "companion_export_zip"
+msgstr "Export companion zip"
+
+msgid "companion_next_token"
+msgstr "Next: token"
+
+msgid "companion_saved"
+msgstr "Companion server saved. Live updates are on."
+
+msgid "companion_settings"
+msgstr "Live companion server"
+
+msgid "companion_settings_hint"
+msgstr "Enter the companion server URL hosted on your Mac or home server."
+
+msgid "companion_pull_updates"
+msgstr "Pull updates from companion"
+
+msgid "companion_sync_settings"
+msgstr "Live sync settings"
+
+msgid "companion_sync_title"
+msgstr "Live sync"
+
+msgid "companion_sync_desc"
+msgstr "Pull updates made on the companion website to this device.\nAuto-pull is off by default."
+
+msgid "companion_pull_now"
+msgstr "Pull updates now"
+
+msgid "companion_auto_pull"
+msgstr "Auto-pull: %s"
+
+msgid "companion_pull_interval"
+msgstr "Poll interval: %ds"
+
+msgid "companion_updated"
+msgstr "Updated from companion."
+
+msgid "companion_up_to_date"
+msgstr "Already up to date."
+
+msgid "companion_pull_failed"
+msgstr "Could not update from companion: %s"
+
+msgid "companion_token"
+msgstr "Companion token"
+
+msgid "companion_token_hint"
+msgstr "Token printed by the local server"
+
+msgid "companion_zip_saved"
+msgstr "Companion zip saved to:\n%s"
 
 msgid "config_default_gemini"
 msgstr "Default (Gemini)"
@@ -223,6 +319,9 @@ msgstr "Clear the configured API key for %s?"
 
 msgid "continue_in_background"
 msgstr "Close"
+
+msgid "correct_this_person"
+msgstr "Fix this sheet"
 
 msgid "current_mode"
 msgstr "Current: "
@@ -572,11 +671,488 @@ msgstr "This may take a moment.\nTap Cancel to stop."
 msgid "find_mentions"
 msgstr "Find Mentions"
 
+msgid "force_scan_busy"
+msgstr "A scan is already running. Try again in a moment."
+
+msgid "force_scan_done_companion"
+msgstr "Chapter scan finished. The companion has the new data."
+
+msgid "force_scan_done_local"
+msgstr "Chapter scan finished and saved. The companion could not be updated."
+
+msgid "force_scan_done_next"
+msgstr "Next chapter scan finished. It stays hidden on the companion until you reach that chapter."
+
+msgid "force_scan_failed"
+msgstr "The chapter scan did not finish."
+
+msgid "force_scan_next_confirm"
+msgstr "Scan the next chapter in the background? Characters, places, timeline and relations stay hidden until you reach it."
+
+msgid "force_scan_next_go"
+msgstr "Scan next chapter"
+
+msgid "force_scan_no_current"
+msgstr "The current chapter could not be found."
+
+msgid "force_scan_no_next"
+msgstr "There is no next chapter to scan."
+
+msgid "force_scan_offline"
+msgstr "This scan needs a connection."
+
+msgid "force_scan_started"
+msgstr "Chapter scan started in the background. Unread pages stay hidden."
+
 msgid "full_book_option"
 msgstr "Full Book Mode"
 
 msgid "gemini_key_hint"
 msgstr "Enter your free Gemini key from Google AI Studio (starts with AQ. or AIzaSy...):"
+
+msgid "graph_add_as_child"
+msgstr "Other is child"
+
+msgid "graph_add_as_parent"
+msgstr "Other is parent"
+
+msgid "graph_add_asso"
+msgstr "Other link (ally, rival…)"
+
+msgid "graph_add_relation"
+msgstr "Add relationship…"
+
+msgid "graph_analyze"
+msgstr "Catch up missing relationships"
+
+msgid "graph_analyze_busy"
+msgstr "X-Ray is busy with another request. Try again shortly."
+
+msgid "graph_analyze_cancel"
+msgstr "Cancel analysis"
+
+msgid "graph_analyze_cancelled"
+msgstr "X-Ray - Relationship analysis cancelled."
+
+msgid "graph_analyze_confirm"
+msgstr "Catch up missing relationships among %d known characters by rereading cached sheets in %d batch(es), up to your reading position?"
+
+msgid "graph_analyze_done"
+msgstr "Added %d relationship(s) to the series graph."
+
+msgid "graph_analyze_error"
+msgstr "Relationship analysis failed: %s"
+
+msgid "graph_analyze_failed"
+msgstr "The relationship analysis could not be read."
+
+msgid "graph_analyze_low_memory"
+msgstr "X-Ray - Relationship analysis paused: device memory is low."
+
+msgid "graph_analyze_no_people"
+msgstr "Need at least two visible characters before analyzing relationships."
+
+msgid "graph_analyze_none"
+msgstr "No new relationships were found among the known characters."
+
+msgid "graph_analyze_nothing_to_resume"
+msgstr "No paused relationship analysis to resume."
+
+msgid "graph_analyze_offline"
+msgstr "Relationship analysis needs a connection and an API key."
+
+msgid "graph_analyze_pause"
+msgstr "Pause"
+
+msgid "graph_analyze_paused"
+msgstr "X-Ray - Relationship analysis paused"
+
+msgid "graph_analyze_paused_dialog"
+msgstr "You can resume the analysis now, or later as follows:\n1. Tap the top of the screen to open the KOReader menu.\n2. Tap the tools tab (wrench icon).\n3. Tap %s.\n4. Tap %s.\n5. Tap %s.\n6. Tap %s."
+
+msgid "graph_analyze_paused_menu"
+msgstr "Relationship analysis paused"
+
+msgid "graph_analyze_progress"
+msgstr "Analyzing relationships among known characters..."
+
+msgid "graph_analyze_progress_batch"
+msgstr "X-Ray - Relationships: batch %s/%s"
+
+msgid "graph_analyze_resume"
+msgstr "Resume"
+
+msgid "graph_analyze_resume_now"
+msgstr "Resume analysis"
+
+msgid "graph_analyze_started"
+msgstr "X-Ray - Relationship catch-up started in the background."
+
+msgid "graph_asso_hint"
+msgstr "Ally, Rival, Mentor…"
+
+msgid "graph_asso_in"
+msgstr "linked as %s"
+
+msgid "graph_asso_out"
+msgstr "%s of"
+
+msgid "graph_asso_prompt"
+msgstr "%s is … of %s"
+
+msgid "graph_character_map"
+msgstr "See full chronological tree"
+
+msgid "graph_determine_ai"
+msgstr "Determine the link with AI"
+
+msgid "graph_determine_ai_done"
+msgstr "Link added from the cached sheets."
+
+msgid "graph_determine_ai_failed"
+msgstr "The link could not be determined."
+
+msgid "graph_determine_ai_none"
+msgstr "The cache does not establish a real link between these two characters."
+
+msgid "graph_determine_ai_progress"
+msgstr "AI is reading the cached sheets for this link…"
+
+msgid "graph_export_failed"
+msgstr "Could not export the GEDCOM file: %s"
+
+msgid "graph_export_map"
+msgstr "See full chronological tree"
+
+msgid "graph_import_done"
+msgstr "Imported %d people, %d families, %d associations."
+
+msgid "graph_import_failed"
+msgstr "Could not import the GEDCOM file: %s"
+
+msgid "graph_import_found"
+msgstr "Import %s"
+
+msgid "graph_import_map"
+msgstr "Import character map / GEDCOM"
+
+msgid "graph_import_none"
+msgstr "No GEDCOM file found. Copy a .ged file to the device and try again."
+
+msgid "graph_import_pick"
+msgstr "Choose a GEDCOM file"
+
+msgid "graph_need_other_person"
+msgstr "Add another visible character before creating a relationship."
+
+msgid "graph_no_person"
+msgstr "This character is not in the series graph yet."
+
+msgid "graph_no_relations"
+msgstr "No relationships recorded at this point."
+
+msgid "graph_open_instructions"
+msgstr "A GEDCOM snapshot of the series at your current reading position was saved to:\n%s\n\nThe character-map website cannot load a file from this e-reader automatically. After the site opens, use the file picker and choose that .ged file."
+
+msgid "graph_person_not_in_book"
+msgstr "%s is in the series graph but not in this book's X-Ray list."
+
+msgid "graph_pick_person"
+msgstr "Related character"
+
+msgid "graph_pick_type"
+msgstr "How is %s related to %s?"
+
+msgid "graph_rel_pair"
+msgstr "%s and %s are %s"
+
+msgid "graph_rel_sentence"
+msgstr "%s is %s of %s"
+
+msgid "graph_relations_count"
+msgstr "%d relationship(s)"
+
+msgid "graph_relationships"
+msgstr "Relationships"
+
+msgid "graph_role_child"
+msgstr "Child"
+
+msgid "graph_role_child_f"
+msgstr "daughter"
+
+msgid "graph_role_child_m"
+msgstr "son"
+
+msgid "graph_role_child_n"
+msgstr "child"
+
+msgid "graph_role_cousin_f"
+msgstr "cousin"
+
+msgid "graph_role_cousin_m"
+msgstr "cousin"
+
+msgid "graph_role_cousin_n"
+msgstr "cousin"
+
+msgid "graph_role_ancestor_f"
+msgstr "ancestor"
+
+msgid "graph_role_ancestor_m"
+msgstr "ancestor"
+
+msgid "graph_role_ancestor_n"
+msgstr "ancestor"
+
+msgid "graph_role_descendant_f"
+msgstr "descendant"
+
+msgid "graph_role_descendant_m"
+msgstr "descendant"
+
+msgid "graph_role_descendant_n"
+msgstr "descendant"
+
+msgid "graph_role_distant_cousin_f"
+msgstr "distant cousin"
+
+msgid "graph_role_distant_cousin_m"
+msgstr "distant cousin"
+
+msgid "graph_role_distant_cousin_n"
+msgstr "distant cousin"
+
+msgid "graph_role_distant_relative_f"
+msgstr "distant relative"
+
+msgid "graph_role_distant_relative_m"
+msgstr "distant relative"
+
+msgid "graph_role_distant_relative_n"
+msgstr "distant relative"
+
+msgid "graph_role_great_grandchild_f"
+msgstr "great-granddaughter"
+
+msgid "graph_role_great_grandchild_m"
+msgstr "great-grandson"
+
+msgid "graph_role_great_grandchild_n"
+msgstr "great-grandchild"
+
+msgid "graph_role_great_grandparent_f"
+msgstr "great-grandmother"
+
+msgid "graph_role_great_grandparent_m"
+msgstr "great-grandfather"
+
+msgid "graph_role_great_grandparent_n"
+msgstr "great-grandparent"
+
+msgid "graph_role_great_niece_f"
+msgstr "great-niece"
+
+msgid "graph_role_great_niece_m"
+msgstr "great-nephew"
+
+msgid "graph_role_great_niece_n"
+msgstr "great-niece or great-nephew"
+
+msgid "graph_role_great_uncle_f"
+msgstr "great-aunt"
+
+msgid "graph_role_great_uncle_m"
+msgstr "great-uncle"
+
+msgid "graph_role_great_uncle_n"
+msgstr "great-uncle or great-aunt"
+
+msgid "graph_role_half_sibling_f"
+msgstr "half-sister"
+
+msgid "graph_role_half_sibling_m"
+msgstr "half-brother"
+
+msgid "graph_role_half_sibling_n"
+msgstr "half-sibling"
+
+msgid "graph_deduced_hint"
+msgstr "This link is deduced from recorded marriages, parents and siblings. To change it, change those."
+
+msgid "graph_edit_type"
+msgstr "Change to a family link…"
+
+msgid "graph_section_deduced"
+msgstr "Deduced from the family tree"
+
+msgid "graph_section_family"
+msgstr "Recorded family links (hold to change)"
+
+msgid "graph_section_other"
+msgstr "Other links (hold to change)"
+
+msgid "back"
+msgstr "Back"
+
+msgid "companion_check_every"
+msgstr "Check for updates every:"
+
+msgid "companion_server_address"
+msgstr "Address of the X-Ray Companion server"
+
+msgid "companion_server_menu"
+msgstr "Server address and token…"
+
+msgid "force_scan_continue"
+msgstr "Continue"
+
+msgid "force_scan_cost"
+msgstr "%d chapters, about %d AI requests"
+
+msgid "force_scan_kind_characters"
+msgstr "Characters & relationships"
+
+msgid "force_scan_kind_places"
+msgstr "Places"
+
+msgid "force_scan_kind_terms"
+msgstr "Terms"
+
+msgid "force_scan_menu"
+msgstr "Force AI scan…"
+
+msgid "force_scan_no_new"
+msgstr "No new pages since the last scan."
+
+msgid "force_scan_nothing"
+msgstr "nothing to scan"
+
+msgid "force_scan_pick_one"
+msgstr "Choose at least one thing to scan."
+
+msgid "force_scan_range_current"
+msgstr "Current chapter"
+
+msgid "force_scan_range_new"
+msgstr "Pages read since the last scan"
+
+msgid "force_scan_range_next"
+msgstr "Next chapter"
+
+msgid "force_scan_range_unscanned"
+msgstr "Next chapter not scanned yet"
+
+msgid "force_scan_range_remaining"
+msgstr "All chapters not scanned yet"
+
+msgid "force_scan_what"
+msgstr "What should the AI look for?\n\nThe timeline is updated when everything is selected."
+
+msgid "force_scan_where"
+msgstr "Which pages should it read?\n\nAnything you have not read yet stays hidden."
+
+msgid "graph_find_missing"
+msgstr "Look for missing links with AI (known sheets only)"
+
+msgid "menu_companion_settings"
+msgstr "X-Ray Companion"
+
+msgid "menu_include_volumes"
+msgstr "Show earlier volumes in this book"
+
+msgid "menu_open_companion"
+msgstr "Open X-Ray Companion"
+
+msgid "menu_rebuild_series"
+msgstr "Rebuild the series from its volumes (no AI)"
+
+msgid "menu_reimport_volumes"
+msgstr "Import earlier volumes again"
+
+msgid "menu_scan_volumes"
+msgstr "Scan several volumes with AI…"
+
+msgid "series_index_rebuilt"
+msgstr "Series rebuilt from %d volumes. No AI was used."
+
+msgid "graph_role_grandchild_f"
+msgstr "granddaughter"
+
+msgid "graph_role_grandchild_m"
+msgstr "grandson"
+
+msgid "graph_role_grandchild_n"
+msgstr "grandchild"
+
+msgid "graph_role_grandparent_f"
+msgstr "grandmother"
+
+msgid "graph_role_grandparent_m"
+msgstr "grandfather"
+
+msgid "graph_role_grandparent_n"
+msgstr "grandparent"
+
+msgid "graph_role_niece_f"
+msgstr "niece"
+
+msgid "graph_role_niece_m"
+msgstr "nephew"
+
+msgid "graph_role_niece_n"
+msgstr "niece or nephew"
+
+msgid "graph_role_parent"
+msgstr "Parent"
+
+msgid "graph_role_parent_f"
+msgstr "mother"
+
+msgid "graph_role_parent_m"
+msgstr "father"
+
+msgid "graph_role_parent_n"
+msgstr "parent"
+
+msgid "graph_role_sibling"
+msgstr "Sibling"
+
+msgid "graph_role_sibling_f"
+msgstr "sister"
+
+msgid "graph_role_sibling_m"
+msgstr "brother"
+
+msgid "graph_role_sibling_n"
+msgstr "sibling"
+
+msgid "graph_role_spouse"
+msgstr "Spouse"
+
+msgid "graph_role_spouse_f"
+msgstr "wife"
+
+msgid "graph_role_spouse_m"
+msgstr "husband"
+
+msgid "graph_role_spouse_n"
+msgstr "spouse"
+
+msgid "graph_role_uncle_f"
+msgstr "aunt"
+
+msgid "graph_role_uncle_m"
+msgstr "uncle"
+
+msgid "graph_role_uncle_n"
+msgstr "uncle or aunt"
+
+msgid "graph_share_instructions"
+msgstr "A GEDCOM snapshot of the series at your current reading position was saved to:\n%s\n\nThis device cannot open a browser from KOReader. Copy the file to a phone or computer, open:\n%s\nand load the .ged with the file picker."
+
+msgid "graph_sheet_header"
+msgstr "%s — %s"
 
 msgid "highlight_menu_btn"
 msgstr "Highlight Menu"
@@ -662,11 +1238,113 @@ msgstr "[OK] Connected (%d ms)"
 msgid "keys_cleared"
 msgstr "All API keys cleared."
 
+msgid "label_age"
+msgstr "Age"
+
 msgid "label_aliases"
 msgstr "Aliases"
 
+msgid "label_birth"
+msgstr "Birth"
+
 msgid "label_category"
 msgstr "CATEGORY"
+
+msgid "label_death"
+msgstr "Death"
+
+msgid "label_decisive_actions"
+msgstr "Decisive actions"
+
+msgid "term_category_faction"
+msgstr "Faction or family"
+
+msgid "term_category_organization"
+msgstr "Organisation"
+
+msgid "term_category_title"
+msgstr "Title or office"
+
+msgid "term_category_object"
+msgstr "Object or technique"
+
+msgid "term_category_measure"
+msgstr "Money or measure"
+
+msgid "term_category_custom"
+msgstr "Custom or law"
+
+msgid "term_category_event"
+msgstr "Event or feast"
+
+msgid "term_category_creature"
+msgstr "Animal or creature"
+
+msgid "term_category_magic"
+msgstr "Magic"
+
+msgid "term_category_language"
+msgstr "Language"
+
+msgid "term_category_acronym"
+msgstr "Acronym"
+
+msgid "term_category_technical"
+msgstr "Technical term"
+
+msgid "term_category_concept"
+msgstr "Concept"
+
+msgid "term_category_jargon"
+msgstr "Vocabulary"
+
+msgid "term_category_lore"
+msgstr "History and traditions"
+
+msgid "underline_word_stop"
+msgstr "Do not underline “%s”"
+
+msgid "underline_word_stop_done"
+msgstr "“%s” is no longer underlined in this series. This sheet can bring it back."
+
+msgid "underline_word_add"
+msgstr "Underline “%s”"
+
+msgid "underline_word_add_done"
+msgstr "“%s” is now underlined and opens this sheet."
+
+msgid "underline_word_shared"
+msgstr "“%s” can also mean something else. Only this place will open this sheet."
+
+msgid "underline_word_again"
+msgstr "Underline “%s” again"
+
+msgid "underline_word_again_done"
+msgstr "“%s” is underlined again."
+
+msgid "switch_pause"
+msgstr "Pause X-Ray"
+
+msgid "switch_pause_help"
+msgstr "No underlines, no automatic analysis and no exchange with the companion until the pause ends. Lists and actions of this menu still work."
+
+msgid "switch_paused_status"
+msgstr "X-Ray is paused"
+
+msgid "switch_companion"
+msgstr "Use X-Ray Companion"
+
+msgid "switch_companion_help"
+msgstr "When this is off, nothing is sent to the website or read from it. The address and the token are kept."
+
+msgid "switch_paused_no_sync"
+msgstr "X-Ray is paused. End the pause in its menu to exchange with the companion."
+
+msgid "switch_companion_off_no_sync"
+msgstr "X-Ray Companion is switched off. Switch it on in its menu first."
+
+msgid "label_in_passage"
+msgstr "IN THIS PASSAGE"
 
 msgid "label_definition"
 msgstr "DEFINITION"
@@ -674,11 +1352,20 @@ msgstr "DEFINITION"
 msgid "label_description"
 msgstr "DESCRIPTION"
 
+msgid "label_events"
+msgstr "EVENTS"
+
 msgid "label_expanded"
 msgstr "STANDS FOR"
 
+msgid "label_first_mention"
+msgstr "First mention"
+
 msgid "label_gender"
 msgstr "GENDER"
+
+msgid "label_mental_traits"
+msgstr "Mental traits"
 
 msgid "label_name"
 msgstr "NAME"
@@ -686,11 +1373,35 @@ msgstr "NAME"
 msgid "label_occupation"
 msgstr "OCCUPATION"
 
+msgid "label_opinions"
+msgstr "Opinions"
+
+msgid "label_physical_traits"
+msgstr "Physical traits"
+
+msgid "label_place"
+msgstr "Place"
+
+msgid "label_political_opinions"
+msgstr "Opinions"
+
+msgid "label_quotes"
+msgstr "Quotes"
+
 msgid "label_reasoning"
 msgstr "AI Reasoning"
 
 msgid "label_role"
 msgstr "ROLE"
+
+msgid "label_sex"
+msgstr "SEX"
+
+msgid "label_status"
+msgstr "STATUS"
+
+msgid "label_when"
+msgstr "When"
 
 msgid "lang_follow_book"
 msgstr "Automatic (Follow Book)"
@@ -718,6 +1429,9 @@ msgstr "THIS STORY"
 
 msgid "linked_entries"
 msgstr "Linked Entries"
+
+msgid "more_actions"
+msgstr "More…"
 
 msgid "linked_entries_disabled"
 msgstr "Disabled"
@@ -805,6 +1519,27 @@ msgstr "Volume #"
 
 msgid "manual_pick"
 msgstr "Manual Pick"
+
+msgid "mention_correction_analyze"
+msgstr "Analyze again"
+
+msgid "mention_correction_failed"
+msgstr "The passage could not be reassigned."
+
+msgid "mention_correction_hint_description"
+msgstr "Optional hint for the AI. Nothing changes until you accept the answer."
+
+msgid "mention_correction_hint_placeholder"
+msgstr "e.g. Philip's daughter, under five years old"
+
+msgid "mention_correction_hint_title"
+msgstr "What does this name mean?"
+
+msgid "mention_correction_same"
+msgstr "This passage still points to the same entry."
+
+msgid "mention_correction_wait"
+msgstr "Reading this passage again..."
 
 msgid "mention_dismiss_btn"
 msgstr "✕"
@@ -924,10 +1659,16 @@ msgid "menu_fetch_more_terms"
 msgstr "Fetch More Terms"
 
 msgid "menu_fetch_series_context"
-msgstr "Fetch / Refresh Series Context"
+msgstr "Refresh recap of previous books"
 
 msgid "menu_fetch_xray"
-msgstr "Fetch X-Ray Data"
+msgstr "Fetch characters of this book"
+
+msgid "menu_force_scan_current"
+msgstr "Force scan and relations of the current chapter"
+
+msgid "menu_force_scan_next"
+msgstr "Force scan and relations of the next chapter"
 
 msgid "menu_frequency"
 msgstr "Frequency"
@@ -946,6 +1687,9 @@ msgstr "Language"
 
 msgid "menu_linked_entries_settings"
 msgstr "Linked Entries Settings"
+
+msgid "menu_locate_places"
+msgstr "Get missing coordinates"
 
 msgid "menu_locations"
 msgstr "Locations"
@@ -969,7 +1713,7 @@ msgid "menu_prefetch_horizon"
 msgstr "Prefetch Horizon (Offline Readers)"
 
 msgid "menu_pregenerate_book"
-msgstr "Pre-generate Entire Book"
+msgstr "Scan remaining chapters of this book"
 
 msgid "menu_primary_ai_model"
 msgstr "Primary AI Model"
@@ -978,10 +1722,16 @@ msgid "menu_reasoning_effort"
 msgstr "AI Model Reasoning Effort"
 
 msgid "menu_rebuild_xray"
-msgstr "Rebuild X-Ray Data (Clean Fetch)"
+msgstr "Erase and rescan this book from scratch"
+
+msgid "menu_scan_help"
+msgstr "When to use these actions"
 
 msgid "menu_secondary_ai_model"
 msgstr "Secondary AI Model"
+
+msgid "menu_series"
+msgstr "Series"
 
 msgid "menu_series_context"
 msgstr "Series Context"
@@ -1007,6 +1757,9 @@ msgstr "Glossary"
 msgid "menu_test_key"
 msgstr "Re-test"
 
+msgid "menu_this_book"
+msgstr "This book"
+
 msgid "menu_timeline"
 msgstr "Timeline"
 
@@ -1023,7 +1776,7 @@ msgid "menu_unit_converter"
 msgstr "Unit Converter"
 
 msgid "menu_update_xray"
-msgstr "Update X-Ray Data (Merge)"
+msgstr "Update this book with newly read pages"
 
 msgid "menu_validate_all_keys"
 msgstr "Test & Validate All API Keys"
@@ -1160,6 +1913,12 @@ msgstr "No timeline data yet.\n\nPlease use 'Fetch X-Ray Data' first.\n\nAI will
 msgid "no_toc_found"
 msgstr "No table of contents found in this document."
 
+msgid "none_of_these_people"
+msgstr "None of these"
+
+msgid "not_this_person"
+msgstr "This name means something else"
+
 msgid "ok"
 msgstr "OK"
 
@@ -1186,6 +1945,27 @@ msgstr "List"
 
 msgid "picker_no_books_found"
 msgstr "No ebook files found in this folder."
+
+msgid "places_locate_done"
+msgstr "Places located: %d of %d."
+
+msgid "places_locate_failed"
+msgstr "Place lookup failed: %s"
+
+msgid "places_locate_no_ai"
+msgstr "AI is not available to locate places."
+
+msgid "places_locate_none"
+msgstr "Every place has already been checked."
+
+msgid "places_locate_progress"
+msgstr "Looking up places… %d / %d"
+
+msgid "places_open_wikipedia"
+msgstr "Wikipedia"
+
+msgid "places_start_companion"
+msgstr "Start the companion to see more details."
 
 msgid "plugin_description"
 msgstr "Transform your reading experience with AI-powered book analysis, just like Amazon Kindle X-Ray!"
@@ -1224,7 +2004,7 @@ msgid "pregeneration_complete"
 msgstr "Pre-generation complete!"
 
 msgid "pregeneration_progress"
-msgstr "Pre-generating X-Ray: Chapter %d of %d..."
+msgstr "Scanning this book: chapter %d of %d..."
 
 msgid "pregeneration_started"
 msgstr "Pre-generation started in background."
@@ -1237,9 +2017,6 @@ msgstr "Prev"
 
 msgid "quick_menu_title"
 msgstr "X-Ray Quick Menu"
-
-msgid "read_more"
-msgstr "Read More"
 
 msgid "reason"
 msgstr "Reason"
@@ -1260,13 +2037,13 @@ msgid "reasoning_unset"
 msgstr "Unset (Default)"
 
 msgid "rebuild_confirm_btn"
-msgstr "Rebuild"
+msgstr "Erase and rescan"
 
 msgid "rebuild_confirm_text"
-msgstr "This will discard all cached X-Ray data for this book and fetch fresh data from AI.\n\nContinue?"
+msgstr "This deletes this book's cached X-Ray data, then fetches it again. It does not repair the series graph.\n\nContinue?"
 
 msgid "rebuild_confirm_title"
-msgstr "Rebuild X-Ray Data"
+msgstr "Erase and rescan this book from scratch"
 
 msgid "rebuild_done"
 msgstr "Updated the later history of %s."
@@ -1319,6 +2096,9 @@ msgstr "Review"
 msgid "save"
 msgstr "Save Series"
 
+msgid "scan_actions_help"
+msgstr "Use these actions for different jobs.\n\nThis book\n• Fetch characters of this book: first extraction for the open book.\n• Update this book with newly read pages: add what you have read since the last fetch. Existing data is kept.\n• Scan remaining chapters of this book: background scan of this book only, up to the end or your chosen range.\n\nSeries\n• Scan the other books of the series: read previous volumes in the background and fill their caches. A finished scan rebuilds the series graph. After an enriching scan, missing relationships are caught up automatically. The launch screen has a checkbox if you want to turn that off.\n• Catch up missing relationships: do not reread book text. Use this only when characters are already cached but family or other links are missing.\n• See full chronological tree / Live companion: view the series graph. They do not scan.\n\nMaintenance\n• Erase and rescan this book from scratch: deletes this book's cache, then fetches it again. Do not use this to repair a series graph."
+
 msgid "scope_correction"
 msgstr "Correction (whole book)"
 
@@ -1349,23 +2129,38 @@ msgstr "Search Terms"
 msgid "series_ask_later_msg"
 msgstr "Series recap postponed. We will ask again when you open/resume this book."
 
+msgid "series_book_n"
+msgstr "Book %s"
+
+msgid "series_book_n_title"
+msgstr "Book %s: %s"
+
 msgid "series_cache_cleared"
 msgstr "Series cache cleared for '%s'."
 
 msgid "series_context_enabled_toggle"
-msgstr "Enable Series Context"
+msgstr "Enable recap of previous books"
 
 msgid "series_context_loaded"
 msgstr "Series context loaded (%d prior books)."
 
 msgid "series_context_prompt_text"
-msgstr "This appears to be Book %d of '%s'. Load a recap of the previous %d book(s)?\n\n(You can disable this in Settings → Series Context)"
+msgstr "This appears to be Book %d of '%s'. Load a recap of the previous %d book(s)?\n\n(You can disable this in X-Ray → Series)"
 
 msgid "series_context_prompt_title"
 msgstr "Series Detected"
 
+msgid "series_current_book_header"
+msgstr "Current Book: %s"
+
+msgid "series_current_book_timeline"
+msgstr "Current Book Timeline"
+
 msgid "series_disabled_msg"
 msgstr "Auto-prompt disabled for this book. You can manually fetch recap from X-Ray menu."
+
+msgid "series_from_book_label"
+msgstr "[From Book %s]"
 
 msgid "series_link_no_chooser"
 msgstr "File picker is not available on this device."
@@ -1373,11 +2168,146 @@ msgstr "File picker is not available on this device."
 msgid "series_no_prior_detected"
 msgstr "No prior books detected for this series."
 
+msgid "series_prior_book"
+msgstr "Prior Book"
+
 msgid "series_prior_books_header"
 msgstr "── Prior Books ──"
 
 msgid "series_prior_label"
 msgstr "[Prior]"
+
+msgid "series_recap_badge"
+msgstr "Recap"
+
+msgid "series_scan_analyze_chained"
+msgstr "X-Ray - Series scan finished. Catching up missing relationships in the background."
+
+msgid "series_scan_analyze_now"
+msgstr "Catch up missing relationships"
+
+msgid "series_scan_analyze_offer"
+msgstr "Scan finished. Catch up missing relationships among known characters now?"
+
+msgid "series_scan_book_start"
+msgstr "%s\nStart at: %s"
+
+msgid "series_scan_book_start_enrich"
+msgstr "%s\nEnrich from: %s"
+
+msgid "series_scan_busy_pregenerate"
+msgstr "A series scan is running. Pause it before scanning the remaining chapters of this book."
+
+msgid "series_scan_cancel"
+msgstr "Cancel scan"
+
+msgid "series_scan_cancelled"
+msgstr "X-Ray - Series scan cancelled."
+
+msgid "series_scan_change_start"
+msgstr "Choose another chapter"
+
+msgid "series_scan_continue"
+msgstr "Continue with selected books"
+
+msgid "series_scan_current"
+msgstr "(current)"
+
+msgid "series_scan_done"
+msgstr "X-Ray - Series scan finished."
+
+msgid "series_scan_error"
+msgstr "X-Ray - Series scan stopped: %s"
+
+msgid "series_scan_later"
+msgstr "Later"
+
+msgid "series_scan_low_memory"
+msgstr "X-Ray - Series scan paused: device memory is low."
+
+msgid "series_scan_menu"
+msgstr "Scan the other books of the series"
+
+msgid "series_scan_mode_enrich"
+msgstr "Enrich already cached chapters"
+
+msgid "series_scan_mode_skip"
+msgstr "Skip already complete chapters"
+
+msgid "series_scan_mode_title"
+msgstr "How should already scanned chapters be handled?\n\nEnrich (recommended): re-read cached chapters in the background, keep existing characters, and add missing relations plus richer fields.\nFix: read every chapter again and correct what the book proves wrong.\nSkip: leave already complete chapters unchanged."
+
+msgid "series_scan_no_books"
+msgstr "No series books selected."
+
+msgid "series_scan_none_found"
+msgstr "No series books were found on this device."
+
+msgid "series_scan_nothing_to_resume"
+msgstr "No paused series scan to resume."
+
+msgid "series_scan_open_failed"
+msgstr "Could not open %s: %s"
+
+msgid "series_scan_pause"
+msgstr "Pause"
+
+msgid "series_scan_paused"
+msgstr "X-Ray - Series scan paused"
+
+msgid "series_scan_paused_dialog"
+msgstr "You can resume the scan now, or later as follows:\n1. Tap the top of the screen to open the KOReader menu.\n2. Tap the tools tab (wrench icon).\n3. Tap %s.\n4. Tap %s.\n5. Tap %s.\n6. Tap %s."
+
+msgid "series_scan_paused_menu"
+msgstr "Series scan paused"
+
+msgid "series_scan_pick_books"
+msgstr "Select series books to scan"
+
+msgid "series_scan_pick_start"
+msgstr "Start chapter for %s"
+
+msgid "series_scan_progress"
+msgstr "X-Ray - Series scan: tome %s, chapter %s/%s"
+
+msgid "series_scan_resume"
+msgstr "Resume"
+
+msgid "series_scan_resume_hint"
+msgstr "A series scan is paused. Resume it from X-Ray → Series."
+
+msgid "series_scan_resume_scan"
+msgstr "Resume scan"
+
+msgid "series_scan_review"
+msgstr "Scan these books in the background?"
+
+msgid "series_scan_review_enrich"
+msgstr "Already cached chapters will be re-read in the background. Existing characters are kept; missing relations and richer fields are added."
+
+msgid "series_scan_review_skip"
+msgstr "Already complete chapters will be skipped."
+
+msgid "series_scan_review_then_analyze"
+msgstr "When the scan finishes, missing relationships will be caught up in the background."
+
+msgid "series_scan_start"
+msgstr "Start scan"
+
+msgid "series_scan_started"
+msgstr "X-Ray - Series scan started in the background."
+
+msgid "series_scan_then_analyze_checkbox"
+msgstr "Catch up missing relationships when the scan finishes"
+
+msgid "series_scan_use_default"
+msgstr "Use this start chapter"
+
+msgid "sex_female"
+msgstr "Female"
+
+msgid "sex_male"
+msgstr "Male"
 
 msgid "single_key_cleared"
 msgstr "%s API key cleared."
@@ -1706,6 +2636,9 @@ msgstr "Later"
 msgid "updater_btn_open_browser"
 msgstr "Open in browser"
 
+msgid "updater_btn_quit_koreader"
+msgstr "Quit KOReader"
+
 msgid "updater_btn_restart"
 msgstr "Restart"
 
@@ -1747,6 +2680,9 @@ msgstr "No automatic update file was found.\n\nOpen the releases page on GitHub?
 
 msgid "updater_release_notes_title"
 msgstr "X-Ray %s Release Notes"
+
+msgid "updater_success_quit"
+msgstr "X-Ray %s successfully installed.\n\nQuit KOReader to apply the update?"
 
 msgid "updater_success_restart"
 msgstr "X-Ray %s successfully installed.\n\nRestart KOReader to apply the update?"
@@ -1859,6 +2795,701 @@ msgstr "Button in Menu (Default)"
 msgid "xray_mode_desc"
 msgstr "Adds an 'X-Ray' button to dictionary and selection menus for instant lookups."
 
+msgid "years_old"
+msgstr "years"
+
 msgid "yes"
 msgstr "Yes"
 
+msgid "graph_fix_relation"
+msgstr "Fix with AI"
+
+msgid "graph_fix_relation_desc"
+msgstr "The AI will correct the relationship from the passage and your note."
+
+msgid "graph_fix_relation_analyze"
+msgstr "Fix"
+
+msgid "graph_fix_relation_done"
+msgstr "Relationship updated."
+
+msgid "graph_remove_relation"
+msgstr "Remove"
+
+msgid "status_alive"
+msgstr "Alive"
+
+msgid "status_dead"
+msgstr "Deceased"
+
+msgid "edit_quotes_title"
+msgstr "Quotes (one per line)"
+
+msgid "menu_force_sync_companion"
+msgstr "Force Sync with X-Ray Companion"
+
+msgid "companion_auto_sync_menu"
+msgstr "X-Ray Companion Automatic Sync"
+
+msgid "sync_title"
+msgstr "Sync with X-Ray Companion"
+
+msgid "sync_step_edits"
+msgstr "Get the changes made on the website"
+
+msgid "sync_step_graph"
+msgstr "Bring the family graph up to date"
+
+msgid "sync_step_prepare"
+msgstr "Prepare what you can see at this page"
+
+msgid "sync_step_send"
+msgstr "Send it to X-Ray Companion"
+
+msgid "sync_detail_send"
+msgstr "%d people, up to chapter %s"
+
+msgid "sync_detail_no_edits"
+msgstr "Nothing new"
+
+msgid "sync_detail_edits"
+msgstr "%d received"
+
+msgid "sync_detail_failed"
+msgstr "%d could not be applied (see the website)"
+
+msgid "menu_book_versions"
+msgstr "Restore an earlier version of this book"
+
+msgid "versions_none"
+msgstr "No earlier version of this book has been kept yet. One is made each day the analysis changes, and whenever entries disappear."
+
+msgid "versions_line"
+msgstr "%s · %d characters, %d places, %d terms"
+
+msgid "version_daily"
+msgstr "daily copy"
+
+msgid "version_lost"
+msgstr "before entries disappeared"
+
+msgid "version_cleared"
+msgstr "before clearing"
+
+msgid "version_before_restore"
+msgstr "before a restore"
+
+msgid "version_other"
+msgstr "kept copy"
+
+msgid "version_unreadable"
+msgstr "This version cannot be read."
+
+msgid "version_missing"
+msgstr "This version has %d entries that are no longer in the book:"
+
+msgid "version_nothing"
+msgstr "Nothing from this version is missing from the book."
+
+msgid "version_put_back"
+msgstr "Put back what is missing"
+
+msgid "version_replace"
+msgstr "Replace everything"
+
+msgid "version_replace_confirm"
+msgstr "Replace this book's whole analysis with this version? What was added since will go. The current analysis is kept as a version first."
+
+msgid "version_put_back_done"
+msgstr "%d entries put back."
+
+msgid "version_replace_done"
+msgstr "The earlier version is back."
+
+msgid "version_failed"
+msgstr "Nothing was changed: the current analysis could not be copied first."
+
+msgid "loss_title"
+msgstr "Entries have disappeared"
+
+msgid "loss_text"
+msgstr "%d entries of “%s” are gone, and you did not delete them. A copy from before was kept."
+
+msgid "loss_details"
+msgstr "Many details of “%s” are gone (texts, quotes or relationships). A copy from before was kept."
+
+msgid "loss_other_book"
+msgstr "To put them back, open that book, then X-Ray → Maintenance → Restore an earlier version."
+
+msgid "loss_later"
+msgstr "Later"
+
+msgid "loss_see_copy"
+msgstr "See the copy"
+
+msgid "loss_faded"
+msgstr "%d entries of “%s” are still listed, but lost what this book said of them. A copy from before was kept."
+
+msgid "loss_faded_too"
+msgstr "%d others are still listed, but lost what this book said of them."
+
+msgid "version_faded"
+msgstr "%d entries are still in the book, with what earlier books say of them, but without this book's own notes. This version has those notes:"
+
+msgid "version_put_back_notes"
+msgstr "Put back this book's notes too"
+
+msgid "versions_hidden"
+msgstr "%d from chapters you have not read yet, not named here"
+
+msgid "and_more"
+msgstr "and %d more"
+
+msgid "kind_timeline"
+msgstr "Timeline"
+
+msgid "sync_detail_clash"
+msgstr "%d also changed here: choose on the website"
+
+msgid "companion_clash"
+msgstr "The same detail was changed here and on the website. This device's value was kept. To choose, press Sync on the website."
+
+msgid "sync_done"
+msgstr "Done. The website is up to date."
+
+msgid "sync_hide"
+msgstr "Continue in the background"
+
+msgid "sync_error_token"
+msgstr "The server refused the token. Check it in X-Ray → X-Ray Companion."
+
+msgid "sync_error_server"
+msgstr "The server answered with an error (%s)."
+
+msgid "sync_error_series"
+msgstr "This book is not part of a series X-Ray knows, so there is nothing to sync."
+
+msgid "sync_error_unreachable"
+msgstr "The server did not answer. Check the Wi-Fi and that X-Ray Companion is running."
+
+msgid "companion_scan"
+msgstr "Scan this code with your phone, or open the address on any device on the same network.\n\nIt contains your private key: share it only with people you trust."
+
+msgid "companion_scan_no_server"
+msgstr "No companion server is set up. Scan this code to open the public website, then load the file made by Maintenance → Export companion zip."
+
+msgid "companion_copy_address"
+msgstr "Copy the address"
+
+msgid "companion_address_copied"
+msgstr "Address copied."
+
+msgid "companion_address_not_copied"
+msgstr "This device could not copy the address."
+
+msgid "companion_open_site"
+msgstr "Open the website on this device"
+
+msgid "companion_no_browser"
+msgstr "No app on this device can open the website. Scan the QR code with your phone, or copy the address."
+
+msgid "companion_zip_about"
+msgstr "This file lets you open your series on the website without a server. It holds, up to the page you have reached:\n\n• the family tree (.ged)\n• the characters, places and chapter timelines (.xray.json)\n• the series, volume and page it was made at (manifest.json)"
+
+msgid "companion_zip_running"
+msgstr "Preparing the file… You can keep reading meanwhile."
+
+msgid "menu_corrections"
+msgstr "Corrections made by the AI"
+
+msgid "corrections_empty"
+msgstr "The AI has not corrected anything yet."
+
+msgid "correction_link"
+msgstr "Wrong link removed: %s — %s — %s"
+
+msgid "correction_link_parent"
+msgstr "parent of"
+
+msgid "correction_link_spouse"
+msgstr "spouse of"
+
+msgid "correction_link_sibling"
+msgstr "brother or sister of"
+
+msgid "correction_link_other"
+msgstr "link"
+
+msgid "correction_alias"
+msgstr "“%s” is not another name of %s"
+
+msgid "correction_merge"
+msgstr "%s and %s are the same person"
+
+msgid "correction_delete"
+msgstr "%s is not a person"
+
+msgid "correction_where"
+msgstr "Volume %s, chapter %s"
+
+msgid "correction_undo"
+msgstr "Undo"
+
+msgid "correction_merge_final"
+msgstr "Two merged sheets cannot be separated again automatically."
+
+msgid "correction_delete_where"
+msgstr "It can be restored in Maintenance → Deleted Entries."
+
+msgid "force_scan_range_read"
+msgstr "Everything read so far, to check and fix it"
+
+msgid "force_scan_corrected"
+msgstr "%d mistakes corrected. See Maintenance → Corrections made by the AI."
+
+msgid "series_scan_mode_fix"
+msgstr "Read everything again and fix mistakes"
+
+msgid "fix_link_parent"
+msgstr "child of"
+
+msgid "fix_link_child"
+msgstr "parent of"
+
+msgid "fix_link_spouse"
+msgstr "married to"
+
+msgid "fix_link_sibling"
+msgstr "brother or sister of"
+
+msgid "fix_alias_add"
+msgstr "Add the name “%s”"
+
+msgid "fix_alias_remove"
+msgstr "Remove the name “%s”"
+
+msgid "fix_link_remove"
+msgstr "Remove: %s"
+
+msgid "fix_title_name"
+msgstr "Other names"
+
+msgid "fix_title_link"
+msgstr "Relationship"
+
+msgid "fix_before"
+msgstr "BEFORE"
+
+msgid "fix_after"
+msgstr "AFTER"
+
+msgid "fix_nothing"
+msgstr "nothing"
+
+msgid "fix_removed"
+msgstr "removed"
+
+msgid "fix_proof"
+msgstr "IN THE BOOK (volume %s, chapter %s)"
+
+msgid "fix_from_note"
+msgstr "From your note, not from the book."
+
+msgid "fix_own"
+msgstr "⚠ You chose the current value yourself."
+
+msgid "fix_refuse"
+msgstr "Refuse"
+
+msgid "fix_accept"
+msgstr "Accept"
+
+msgid "fix_list"
+msgstr "All changes"
+
+msgid "fix_apply"
+msgstr "Apply the %d checked changes"
+
+msgid "fix_apply_none"
+msgstr "Refuse everything"
+
+msgid "fix_failed"
+msgstr "The changes could not be saved."
+
+msgid "fix_done"
+msgstr "%d changes saved."
+
+msgid "fix_review_title"
+msgstr "Proposed changes: %s"
+
+msgid "fix_ai_failed"
+msgstr "The AI could not be asked."
+
+msgid "fix_reading"
+msgstr "The AI is reading %d passages about %s…"
+
+msgid "fix_nothing_found"
+msgstr "The AI read %d passages and found nothing to change that the book proves."
+
+msgid "fix_no_text"
+msgstr "The text of this book could not be read."
+
+msgid "fix_no_passage"
+msgstr "not named here"
+
+msgid "fix_count"
+msgstr "%d passages"
+
+msgid "fix_count_cut"
+msgstr "%d of %d passages"
+
+msgid "fix_cost"
+msgstr "about %s tokens"
+
+msgid "fix_scope_series"
+msgstr "The series so far"
+
+msgid "fix_scope_book"
+msgstr "This book so far"
+
+msgid "fix_scope_chapter"
+msgstr "This chapter"
+
+msgid "fix_scope_full"
+msgstr "The whole text of this chapter"
+
+msgid "fix_opening"
+msgstr "Reading volume %d of %d: %s\n\nThis is slow only the first time."
+
+msgid "fix_series_ready"
+msgstr "volumes 1 to %s"
+
+msgid "fix_series_open"
+msgstr "the earlier volumes are opened first"
+
+msgid "fix_nowhere"
+msgstr "None of the names was found."
+
+msgid "fix_unread"
+msgstr "Could not be read: %s"
+
+msgid "fix_go"
+msgstr "Ask the AI"
+
+msgid "fix_forget"
+msgstr "Forget the %d changes I refused"
+
+msgid "fix_where"
+msgstr "Where should the AI look?\n\nOnly the passages naming %s are sent, up to the page you have reached."
+
+msgid "fix_searching"
+msgstr "Looking for %s in the book…"
+
+msgid "fix_note_hint"
+msgstr "What is wrong? You can leave this empty."
+
+msgid "entity_label_terms"
+msgstr "terms"
+
+msgid "dup_title"
+msgstr "Possible duplicate"
+
+msgid "dup_keep"
+msgstr "KEEP"
+
+msgid "dup_merge_into"
+msgstr "MERGE INTO IT"
+
+msgid "dup_swap"
+msgstr "Swap"
+
+msgid "dup_different"
+msgstr "Not the same"
+
+msgid "dup_born"
+msgstr "born %s"
+
+msgid "dup_also"
+msgstr "Also: %s"
+
+msgid "dup_same_name"
+msgstr "“%s” names both"
+
+msgid "dup_shared_name"
+msgstr "both are also called “%s”"
+
+msgid "dup_same_page"
+msgstr "same Wikipedia page"
+
+msgid "dup_spelling"
+msgstr "nearly the same spelling"
+
+msgid "dup_part"
+msgstr "one name is part of the other"
+
+msgid "merge_pick_title"
+msgstr "Merge by hand"
+
+msgid "merge_search"
+msgstr "Search a name…"
+
+msgid "merge_search_for"
+msgstr "Search: %s"
+
+msgid "merge_show_all"
+msgstr "Show all"
+
+msgid "merge_tick_two"
+msgstr "Tick the entries that are the same one"
+
+msgid "merge_ticked"
+msgstr "Merge the %d ticked entries…"
+
+msgid "merge_keep_which"
+msgstr "Which one do you want to keep? The others become its other names."
+
+msgid "merge_warn_title"
+msgstr "These may be different people:"
+
+msgid "merge_warn_number"
+msgstr "their numbers differ (like Edric III and Edric IV)"
+
+msgid "merge_warn_gender"
+msgstr "one is a man, the other a woman"
+
+msgid "merge_warn_birth"
+msgstr "their birth dates differ"
+
+msgid "merge_warn_relatives"
+msgstr "they are recorded as relatives of each other"
+
+msgid "merge_warn_verified"
+msgstr "verified facts say they are two people"
+
+msgid "merge_warn_final"
+msgstr "A merge cannot be undone automatically."
+
+msgid "merge_anyway"
+msgstr "Merge anyway"
+
+msgid "merge_done"
+msgstr "%d entries merged into %s."
+
+msgid "menu_view_crashes"
+msgstr "View errors"
+
+msgid "crash_none"
+msgstr "No error has been recorded."
+
+msgid "crash_closed"
+msgstr "KOReader closed because of an error."
+
+msgid "crash_survived"
+msgstr "X-Ray met an error and carried on."
+
+msgid "crash_details"
+msgstr "Details"
+
+msgid "person_not_met"
+msgstr "You have not met this person yet at this point of the book."
+
+msgid "correction_person"
+msgstr "person"
+
+msgid "correction_place"
+msgstr "place"
+
+msgid "correction_term"
+msgstr "term"
+
+msgid "correction_known"
+msgstr "already in X-Ray"
+
+msgid "correction_new"
+msgstr "new entry"
+
+msgid "correction_accept"
+msgstr "Accept"
+
+msgid "sheet_open_entry"
+msgstr "Open: %s"
+
+msgid "sheet_wrong_link"
+msgstr "Wrong link: choose another…"
+
+msgid "sheet_make_link"
+msgstr "Link to a person or place…"
+
+msgid "sheet_no_link"
+msgstr "No link here"
+
+msgid "sheet_link_title"
+msgstr "Who or what is “%s”?"
+
+msgid "sheet_add_entry"
+msgstr "Add to X-Ray (AI)"
+
+msgid "sheet_dictionary"
+msgstr "Dictionary"
+
+msgid "scan_and_more"
+msgstr "and %d more"
+
+msgid "scan_msg_started"
+msgstr "X-Ray: scanning %s in the background"
+
+msgid "scan_msg_resumed"
+msgstr "X-Ray: picking up the interrupted scan of %s"
+
+msgid "scan_msg_done"
+msgstr "X-Ray: %s scanned"
+
+msgid "scan_msg_stopped"
+msgstr "X-Ray: %s not scanned (%s)"
+
+msgid "scan_reason_network"
+msgstr "no connection: it goes on when there is one"
+
+msgid "scan_reason_paused"
+msgstr "set aside for another request; the answer is kept"
+
+msgid "scan_reason_memory"
+msgstr "the device is short of memory"
+
+msgid "scan_reason_stopped"
+msgstr "stopped"
+
+msgid "scan_reason_ai"
+msgstr "the AI did not answer: next try when the book is opened again"
+
+msgid "scan_line_running"
+msgstr "Scan running: %s"
+
+msgid "scan_line_fetch"
+msgstr "Scan running: pages just read"
+
+msgid "scan_line_kept"
+msgstr "Scan to finish: %s"
+
+msgid "scan_line_last"
+msgstr "No scan running. Last one: %s"
+
+msgid "scan_line_none"
+msgstr "No scan running"
+
+msgid "scan_not_done"
+msgstr "not done"
+
+msgid "scan_ok"
+msgstr "done"
+
+msgid "scan_step_asleep"
+msgstr "Waiting for the device to wake up"
+
+msgid "scan_step_ai"
+msgstr "Waiting for the AI's answer"
+
+msgid "scan_step_work"
+msgstr "Reading the text or saving the results"
+
+msgid "scan_step_count"
+msgstr "%d of %d chapters done"
+
+msgid "scan_kept_ready"
+msgstr "the answer has arrived"
+
+msgid "scan_kept_running"
+msgstr "the AI is still answering"
+
+msgid "scan_last_ones"
+msgstr "Last scans:"
+
+msgid "scan_stop"
+msgstr "Stop the scan"
+
+msgid "place_kind"
+msgstr "Place"
+
+msgid "place_kind_approximate"
+msgstr "Place, approximate position on the map"
+
+msgid "place_kind_unplaced"
+msgstr "Place, not on the map yet"
+
+msgid "places_all_placed"
+msgstr "All %d places have coordinates."
+
+msgid "places_some_missing"
+msgstr "%d of %d places have no coordinates and are not on the map."
+
+msgid "place_show_on_map"
+msgstr "Show on the map"
+
+msgid "place_map_shown"
+msgstr "X-Ray: « %s » is on the companion's map."
+
+msgid "place_map_no_page"
+msgstr "X-Ray: no page of the companion is open. Open it now to see « %s »?"
+
+msgid "place_map_failed"
+msgstr "X-Ray: the companion does not answer."
+
+msgid "place_map_old_server"
+msgstr "X-Ray: the companion does not know this book yet, or it needs an update."
+
+msgid "graph_section_marriage"
+msgstr "By marriage, deduced from the family tree"
+
+msgid "graph_and"
+msgstr "and"
+
+msgid "position_question"
+msgstr "You were reading %s, and this is %s.\nHave you read up to here?"
+
+msgid "position_here"
+msgstr "Yes, I am reading here now"
+
+msgid "position_look"
+msgstr "No, I am only looking"
+
+msgid "position_back"
+msgstr "Go back to my page"
+
+msgid "unit_cat_money"
+msgstr "Old money (livre, sou, denier, florin…)"
+
+msgid "lookup_started"
+msgstr "Looking for “%s”… You can go on reading."
+
+msgid "lookup_ready"
+msgstr "“%s” is ready: tap the word to open its sheet."
+
+msgid "menu_merged_entries"
+msgstr "Merged entries"
+
+msgid "merged_entries_empty"
+msgstr "No merge can be undone in this book."
+
+msgid "unmerge_confirm"
+msgstr "Make “%s” and “%s” two entries again? Each keeps what it knew, and its own links."
+
+msgid "unmerge_button"
+msgstr "Separate"
+
+msgid "unmerge_done"
+msgstr "They are two entries again."
+
+msgid "unmerge_failed"
+msgstr "Nothing was changed: this merge could not be undone."
+
+msgid "merge_warn_undo"
+msgstr "You can undo it later: Maintenance, Merged entries."
+
+msgid "edit_since_question"
+msgstr "The old text comes from an earlier chapter. Was it a mistake, or is this new in the story?"
+
+msgid "edit_since_start"
+msgstr "Correct everywhere"
+
+msgid "edit_since_here"
+msgstr "From here on"

@@ -4,6 +4,19 @@ require("spec/spec_helper")
 describe("AIHelper", function()
     local AIHelper
 
+    it("asks chapter extraction for dense sheets and dated friezes", function()
+        local helper = require("xray_aihelper")
+        local text = helper:chapterDeltaRichFieldsInstruction(false)
+        assert.truthy(text:find("character_profiles", 1, true))
+        assert.truthy(text:find("YYYY-MM-DD", 1, true))
+        assert.truthy(text:find("birth.estimated", 1, true))
+        assert.truthy(text:find("ABT YYYY", 1, true))
+        assert.truthy(text:find("accuracy_km", 1, true))
+        assert.truthy(text:find("wikipedia_title", 1, true))
+        assert.truthy(text:find("travels", 1, true))
+        assert.truthy(text:find("3 to 7 moments", 1, true))
+    end)
+
     setup(function()
         -- Load the real module
         AIHelper = require("xray_aihelper")
@@ -546,7 +559,10 @@ describe("AIHelper", function()
     end)
 
     describe("async child cancellation", function()
-        it("reuses the module-level FFI fallback when ffiutil is unavailable", function()
+        -- waitpid does not exist on Windows
+        local linux = package.config:sub(1, 1) == "/"
+        local run = linux and it or function(name) skip(name, "needs Linux") end
+        run("reuses the module-level FFI fallback when ffiutil is unavailable", function()
             local old_ffiutil = package.loaded["ffi/util"]
             local old_ffiutil_alias = package.loaded["ffiutil"]
             local old_preload = package.preload["ffi/util"]
@@ -1238,7 +1254,7 @@ custom1_model = google/gemini-2.5-flash
             AIHelper.executeUnifiedRequest = orig_exec
             AIHelper.prompts = orig_prompts
             assert.is_truthy(captured_prompt)
-            assert.is_truthy(captured_prompt:find("DISTINCT people", 1, true))
+            assert.is_truthy(captured_prompt:find("\"Nick\" and \"Nick's Dad\"", 1, true))
         end)
     end)
 

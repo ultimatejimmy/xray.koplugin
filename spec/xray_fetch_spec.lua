@@ -127,19 +127,20 @@ describe("xray_fetch", function()
         end)
 
         it("continues when the reader document is available", function()
-            local analyzer_called = false
+            local checked = {}
             plugin.ui.getCurrentPage = function() return 10 end
             plugin.ai_helper.hasApiKey = function() return true end
-            plugin.chapter_analyzer = {
-                getTextForAnalysis = function(_, ui, limit, _, current_page)
-                    analyzer_called = ui == plugin.ui and limit == 15000 and current_page == 10
-                    return "text"
-                end,
-            }
+            plugin.characters = { { name = "A" }, { name = "B" } }
+            plugin.locations = {}
+            plugin.ai_helper.findDuplicatesAsync = function(_, _, _, list) table.insert(checked, #list); return nil end
 
-            plugin:runPostFetchDuplicateCheck("Title", "Author", 50, true)
+            plugin:runPostFetchDuplicateCheck("Title", "Author", 50, false)
 
-            assert.is_true(analyzer_called)
+            assert.are.equal(2, checked[1])
+            -- The same list again is not worth a request.
+            plugin.hasUncheckedEntries = function() return false end
+            plugin:runPostFetchDuplicateCheck("Title", "Author", 50, false)
+            assert.are.equal(1, #checked)
         end)
 
         it("skips safely when the plugin is destroyed", function()
@@ -692,7 +693,7 @@ describe("xray_fetch", function()
             assert.is_true(cancelled)
         end)
 
-        it("shows a Cancel button that terminates the lookup child", function()
+        it("shows no panel, and stops the lookup child when another request takes over", function()
             local UIManager = require("ui/uimanager")
             local old_schedule = UIManager.scheduleIn
             local scheduled = {}
@@ -716,10 +717,10 @@ describe("xray_fetch", function()
 
             local ok, err = pcall(function()
                 plugin:fetchSingleWord("TestTerm", 1, 2)
-                assert.are.equal("ButtonDialog", plugin._active_ai_dialog.type)
+                assert.is_nil(plugin._active_ai_dialog)
                 table.remove(scheduled, 1)()
                 table.remove(scheduled, 1)()
-                plugin._active_ai_dialog.args.buttons[1][1].callback()
+                plugin._active_ai_cancel("replaced")
                 assert.are.equal(1001, cancelled_pid)
                 assert.is_nil(plugin._active_ai_dialog)
                 assert.is_nil(plugin._active_ai_cancel)
@@ -755,7 +756,7 @@ describe("xray_fetch", function()
 
             local ok, err = pcall(function()
                 plugin:fetchSingleWord("TestTerm", 1, 2)
-                plugin._active_ai_dialog.args.buttons[1][1].callback()
+                plugin._active_ai_cancel("replaced")
                 while #scheduled > 0 do
                     table.remove(scheduled, 1)()
                 end
@@ -775,21 +776,54 @@ describe("xray_fetch", function()
             assert.is_nil(err)
         end)
 
-        it("ensures progress dialog has modal = true", function()
+        it("lets the reader go on: the sheet opens where they asked, a notice says it elsewhere", function()
             local UIManager = require("ui/uimanager")
-            local old_schedule = UIManager.scheduleIn
-            UIManager.scheduleIn = function(self, delay, cb) end
-
-            plugin.ui.getCurrentPage = function() return 1 end
-            plugin.ai_helper = {
-                hasApiKey = function() return true end,
+            local old_schedule, old_show, old_stack = UIManager.scheduleIn, UIManager.show, UIManager._window_stack
+            local scheduled, shown, sheets, asked, page = {}, {}, {}, {}, 1
+            UIManager.scheduleIn = function(_, _, callback) table.insert(scheduled, callback) end
+            UIManager.show = function(_, widget) table.insert(shown, tostring((widget.args or widget).text)) end
+            UIManager._window_stack = { { widget = { name = "reader" } } }
+            plugin.ui.getCurrentPage = function() return page end
+            plugin.chapter_analyzer = {
+                getDetailedChapterSamples = function() return {}, {} end,
+                getEndPageForCurrentPage = function(_, _, at) return at end,
+                getTextFromPageRange = function(_, _, _, to) return "text of page " .. to end,
             }
-            plugin:fetchSingleWord("TestTerm", 1, 2)
-            assert.is_not_nil(plugin._active_ai_dialog)
-            assert.are.equal("ButtonDialog", plugin._active_ai_dialog.type)
-            assert.is_true(plugin._active_ai_dialog.args.modal)
-            plugin:cancelActiveAIRequest("Test cleanup")
-            UIManager.scheduleIn = old_schedule
+            local answer
+            plugin.ai_helper = {
+                hasApiKey = function() return true end, cancelAsyncChild = function() return true end,
+                lookupSingleWordAsync = function(_, text, context)
+                    table.insert(asked, text .. " " .. context.book_text:match("text of page %d"))
+                    return 1000 + #asked
+                end,
+                checkAsyncResult = function() return answer end,
+            }
+            plugin.lookup_manager = { showResult = function(_, item) table.insert(sheets, item.name) end }
+            plugin.cache_manager = { asyncSaveCache = function() end, loadCache = function() return {} end }
+            local function run(count) for _ = 1, count do local task = table.remove(scheduled, 1) if task then task() end end end
+            local function reply(name) answer = { is_valid = true, type = "location", item = { name = name, description = "A town." } } end
+            local ok, err = pcall(function()
+                plugin:fetchSingleWord("Brest")
+                plugin:fetchSingleWord("Brest") -- tapped twice
+                run(3)
+                page = 2
+                plugin:fetchSingleWord("Dinan") -- a second word waits, and keeps its own page
+                assert.are.same({ "Brest text of page 1" }, asked)
+                reply("Brest")
+                run(1)
+                assert.are.same({}, sheets) -- the page was turned
+                assert.truthy(shown[#shown]:find("Brest", 1, true))
+                answer = nil
+                run(4)
+                assert.are.same({ "Brest text of page 1", "Dinan text of page 2" }, asked)
+                reply("Dinan")
+                run(3)
+                assert.are.same({ "Dinan" }, sheets)
+                assert.is_nil(plugin._word_lookup)
+                assert.is_nil(plugin._active_ai_cancel)
+            end)
+            UIManager.scheduleIn, UIManager.show, UIManager._window_stack = old_schedule, old_show, old_stack
+            if not ok then error(err, 0) end
         end)
 
         it("resolves current page via ui.paging or ui.document when ui.getCurrentPage is nil", function()
@@ -809,7 +843,7 @@ describe("xray_fetch", function()
             end)
             assert.is_true(ok)
             assert.is_nil(err)
-            assert.is_not_nil(plugin._active_ai_dialog)
+            assert.is_not_nil(plugin._active_ai_cancel)
             plugin:cancelActiveAIRequest("Test cleanup")
             UIManager.scheduleIn = old_schedule
         end)
@@ -846,9 +880,14 @@ describe("xray_fetch", function()
                 item = { name = "Napoleon", biography = "Emperor of France", role = "Emperor" }
             }, "Napoleon", "book text", 10)
 
-            assert.are.equal("historical_figure", shown_type)
-            assert.are.equal(1, #plugin.historical_figures)
-            assert.are.equal("Napoleon", plugin.historical_figures[1].name)
+            -- The family tree is built from characters, so a real person is stored as one
+            assert.are.equal("character", shown_type)
+            assert.are.equal(0, #plugin.historical_figures)
+            local napoleon
+            for _, character in ipairs(plugin.characters) do
+                if character.name == "Napoleon" then napoleon = character end
+            end
+            assert.are.equal("Emperor of France", napoleon.description)
 
             -- Test "Location"
             plugin:_processSingleWordResult({
@@ -1116,6 +1155,224 @@ describe("xray_fetch", function()
             assert.are.equal(20, plugin.timeline[2].page)
         end)
 
+        -- One chapter through the whole scan, with a canned AI answer.
+        local function run_scan(only)
+            local toc = { { title = "Chapter 1", page = 5 }, { title = "Chapter 2", page = 15 } }
+            plugin.ui.document.getToc = function() return toc end
+            plugin.characters = { { name = "Known", states = { { chapter_index = 2 }, { chapter_index = 1 } } } }
+            plugin.locations, plugin.terms, plugin.timeline, plugin.chapters_fetched = {}, {}, {}, {}
+            plugin.book_data = { last_fetch_page = 3 }
+            local ChapterAnalyzer = require("xray_chapteranalyzer")
+            local orig_text = ChapterAnalyzer.getSingleChapterText
+            ChapterAnalyzer.getSingleChapterText = function() return string.rep("Sample chapter content for analysis test. ", 10) end
+            local sent, merged_relations, result
+            plugin.mergeChapterDeltaRelations = function(_, delta) merged_relations = delta.relations or {} end
+            plugin.ai_helper = {
+                hasApiKey = function() return true end, settings = {},
+                buildChapterDeltaPrompt = function() return "prompt", nil, { cache_prefix = "p", cache_variable = "v" } end,
+                buildBatchChapterDeltaPrompt = function() return "prompt", nil, { cache_prefix = "p", cache_variable = "v" } end,
+                buildComprehensiveRequest = function(_, _, _, _, prompt, opts) sent = { prompt, opts.cache_variable } return { url = "mock" } end,
+                makeRequestAsync = function() return 1 end,
+                checkAsyncResult = function()
+                    return { chapters = { {
+                        chapter_index = 1, chapter_title = "Chapter 1", timeline_event = "It happened",
+                        new_characters = { { name = "Newcomer", description = "d" } },
+                        new_terms = { { name = "Conclave", definition = "d" } },
+                        new_locations = { { name = "Lyon", description = "d" } },
+                        relations = { { kind = "FAM", type = "spouse", from = "Known", to = "Newcomer" } },
+                    } } }
+                end,
+            }
+            plugin:queueSequentialChapterScan({ { title = "Chapter 1", page = 5, end_page = 14, toc_index = 1, force_rescan = true } },
+                true, nil, function(ok, err) result = { ok, err } end, false, only)
+            for _ = 1, 20 do if not result then advance_time(5) end end
+            ChapterAnalyzer.getSingleChapterText = orig_text
+            assert.is_not_nil(result)
+            assert.is_true(result[1])
+            return sent, merged_relations
+        end
+
+        it("saves everything a full chapter scan returns", function()
+            local sent = run_scan(nil)
+            assert.are.equal("prompt", sent[1])
+            assert.are.equal(2, #plugin.characters)
+            assert.are.equal("Conclave", plugin.terms[1].name)
+            assert.are.equal("Lyon", plugin.locations[1].name)
+            assert.are.equal(1, #plugin.timeline)
+            assert.is_true(plugin.chapters_fetched["Chapter 1_5"])
+            assert.are.equal(1, plugin.characters[1].states[1].chapter_index)
+        end)
+
+        it("files relations under the chapter's own number when a prologue shifts the contents", function()
+            local ChapterAnalyzer = require("xray_chapteranalyzer")
+            local orig_text, orig_yield = ChapterAnalyzer.getSingleChapterText, ChapterAnalyzer.extractChapterTextYielding
+            ChapterAnalyzer.extractChapterTextYielding = nil
+            ChapterAnalyzer.getSingleChapterText = function() return string.rep("Sample chapter content for analysis. ", 10) end
+            local toc = { { title = "Prologue", page = 1 }, { title = "I One", page = 5 }, { title = "II Two", page = 15 } }
+            plugin.ui.document.getToc = function() return toc end
+            plugin.narrativeChapterForTocIndex = function(_, index) return index - 1 end
+            -- Chapter II exists as an event number that equals chapter I's place in the contents.
+            plugin.timeline = {}
+            plugin.chapters_fetched = {}
+            local filed, asked, result = {}, nil, nil
+            plugin.mergeChapterDeltaRelations = function(_, delta, opts) filed[delta.chapter_title] = opts.chapter_index end
+            plugin.ai_helper = {
+                hasApiKey = function() return true end, settings = {}, prompts = { batch_chapter_delta = "x" },
+                buildBatchChapterDeltaPrompt = function(_, _, _, items) asked = items[1].narrative_chapter return "prompt" end,
+                buildComprehensiveRequest = function() return { url = "mock" } end,
+                makeRequestAsync = function() return 1 end,
+                checkAsyncResult = function()
+                    return { chapters = {
+                        { chapter_index = 1, chapter_title = "one", timeline_event = "First" },
+                        { chapter_index = 2, chapter_title = "two", timeline_event = "Second" },
+                    } }
+                end,
+            }
+            plugin:queueSequentialChapterScan({
+                { title = "I One", page = 5, end_page = 14, toc_index = 2 },
+                { title = "II Two", page = 15, end_page = 24, toc_index = 3 },
+            }, true, nil, function(ok) result = ok end)
+            for _ = 1, 20 do if result == nil then advance_time(5) end end
+            ChapterAnalyzer.getSingleChapterText, ChapterAnalyzer.extractChapterTextYielding = orig_text, orig_yield
+            assert.is_true(result)
+            assert.are.equal(1, asked)
+            assert.are.equal(1, filed.one)
+            assert.are.equal(2, filed.two)
+        end)
+
+        local function scan_with(answers)
+            local ChapterAnalyzer = require("xray_chapteranalyzer")
+            local orig_text, orig_yield = ChapterAnalyzer.getSingleChapterText, ChapterAnalyzer.extractChapterTextYielding
+            ChapterAnalyzer.extractChapterTextYielding = nil
+            ChapterAnalyzer.getSingleChapterText = function() return string.rep("Sample chapter content for analysis. ", 10) end
+            for name, fn in pairs(require("xray_scan_status")) do plugin[name] = fn end
+            plugin.ui.document.getToc = function() return { { title = "One", page = 5 } } end
+            plugin.timeline, plugin.chapters_fetched = {}, {}
+            plugin.mergeChapterDeltaRelations = function() end
+            plugin.noteScan = function(_, titles, ok, reason) plugin.noted = { titles[1], ok, reason } end
+            plugin.tellScanStopped, plugin.tellScanDone, plugin.tellScanStarted = function() end, function() end, function() end
+            local seen, result = { asked = 0, keys = {}, saved = {} }, nil
+            plugin.ai_helper = {
+                hasApiKey = function() return true end, settings = {}, prompts = { batch_chapter_delta = "x" },
+                buildBatchChapterDeltaPrompt = function() return "prompt" end,
+                buildComprehensiveRequest = function() return { url = "mock" } end,
+                makeRequestAsync = function(_, _, _, opts)
+                    seen.asked = seen.asked + 1
+                    seen.keys[seen.asked], seen.meta = opts.key, opts.meta
+                    return seen.asked
+                end,
+                answerUsed = function(_, key) table.insert(seen.saved, key) end,
+                checkAsyncResult = function() return answers(seen.asked, plugin) end,
+            }
+            plugin:queueSequentialChapterScan({ { title = "One", page = 5, end_page = 14, toc_index = 1 } },
+                true, nil, function(ok) result = ok end)
+            for _ = 1, 60 do if result == nil then advance_time(5) end end
+            ChapterAnalyzer.getSingleChapterText, ChapterAnalyzer.extractChapterTextYielding = orig_text, orig_yield
+            for name in pairs(require("xray_scan_status")) do plugin[name] = nil end
+            return seen, result
+        end
+
+        it("stops asking for a chapter that always fails", function()
+            local seen, result = scan_with(function() return false, "error_api", "HTTP 400" end)
+            assert.is_true(result)
+            assert.are.equal(3, seen.asked)
+            assert.are.same({ "One", false, "ai" }, plugin.noted)
+        end)
+
+        it("asks again under the same name after it was set aside, and lets the answer go once saved", function()
+            local seen, result = scan_with(function(asked)
+                if asked < 6 then return false, "error_stale" end
+                return { chapter_index = 1, chapter_title = "One", timeline_event = "It happened" }
+            end)
+            assert.is_true(result)
+            assert.are.equal(6, seen.asked) -- being set aside is not a failure
+            assert.are.equal(seen.keys[1], seen.keys[6])
+            assert.are.same({ "1:1:One" }, seen.meta.chapters)
+            assert.are.same({ seen.keys[1] }, seen.saved)
+            assert.are.same({ "One", true }, plugin.noted)
+        end)
+
+        it("does not give up because the device slept", function()
+            local original_time, slept = os.time, 0
+            os.time = function(...) return ... and original_time(...) or original_time() + slept end
+            local looks = 0
+            local seen, result = scan_with(function()
+                looks = looks + 1
+                slept = slept + 4000
+                if looks < 4 then return nil end
+                return { chapter_index = 1, chapter_title = "One", timeline_event = "It happened" }
+            end)
+            os.time = original_time
+            assert.is_true(result)
+            assert.are.equal(1, seen.asked)
+        end)
+
+        it("reads a chapter again when the pages move during the scan", function()
+            local ChapterAnalyzer = require("xray_chapteranalyzer")
+            local orig_yield = ChapterAnalyzer.extractChapterTextYielding
+            local shift, pages, read, result = 0, 100, {}, nil
+            plugin.ui.document.getPageCount = function() return pages end
+            plugin.ui.document.getToc = function()
+                return { { title = "One", page = 5 + shift }, { title = "Two", page = 15 + shift } }
+            end
+            ChapterAnalyzer.extractChapterTextYielding = function(_, _, chapter, _, _, callback)
+                table.insert(read, chapter.page .. "-" .. chapter.end_page)
+                if #read == 1 then shift, pages = 3, 110 end
+                callback(string.rep("Sample chapter content for analysis. ", 10))
+            end
+            plugin.timeline, plugin.chapters_fetched = {}, {}
+            plugin.mergeChapterDeltaRelations = function() end
+            plugin.ai_helper = {
+                hasApiKey = function() return true end, settings = {}, prompts = { batch_chapter_delta = "x" },
+                buildBatchChapterDeltaPrompt = function() return "prompt" end,
+                buildComprehensiveRequest = function() return { url = "mock" } end,
+                makeRequestAsync = function() return 1 end,
+                checkAsyncResult = function() return { timeline_event = "First" } end,
+            }
+            plugin:queueSequentialChapterScan({ { title = "One", page = 5, end_page = 14, toc_index = 1, part_index = 1 } },
+                true, nil, function(ok) result = ok end)
+            for _ = 1, 20 do if result == nil then advance_time(5) end end
+            ChapterAnalyzer.extractChapterTextYielding = orig_yield
+            assert.is_true(result)
+            assert.are.equal("5-14 8-17", table.concat(read, " "))
+            assert.is_true(plugin.chapters_fetched["One_8"])
+            assert.is_nil(plugin.chapters_fetched["One_5"])
+        end)
+
+        it("has its entity index helpers before the first scan", function()
+            local M = dofile("xray.koplugin/xray_fetch.lua")
+            for _, name in ipairs({ "rebuildEntityIndex", "findEntityFast", "indexNewEntity" }) do
+                assert.are.equal("function", type(M[name]))
+            end
+        end)
+
+        it("does not call a chapter scanned when saving it failed, and frees the scanner", function()
+            local merge = plugin.mergeSequentialChapterDelta
+            local fetch_module = require("xray_fetch")
+            local module_merge = fetch_module.mergeSequentialChapterDelta
+            local broken = function() error("broken merge") end
+            plugin.mergeSequentialChapterDelta, fetch_module.mergeSequentialChapterDelta = broken, broken
+            plugin.autoLoadCache = function() end
+            pcall(run_scan, nil) -- its own assertions expect a success
+            plugin.mergeSequentialChapterDelta, fetch_module.mergeSequentialChapterDelta = merge, module_merge
+            assert.is_nil(plugin.chapters_fetched["Chapter 1_5"])
+            assert.is_true(plugin._chapter_scan_failed["Chapter 1_5"])
+            assert.is_false(plugin.is_sequential_scan_active)
+        end)
+
+        it("saves only the terms of a terms scan, and does not call the chapter scanned", function()
+            local sent, relations = run_scan({ terms = true })
+            assert.truthy(sent[1]:find("new_terms", 1, true))
+            assert.truthy(sent[2]:find("new_terms", 1, true))
+            assert.are.equal("Conclave", plugin.terms[1].name)
+            assert.are.equal(1, #plugin.characters)
+            assert.are.equal(0, #plugin.locations)
+            assert.are.equal(0, #plugin.timeline)
+            assert.is_nil(relations)
+            assert.is_nil(plugin.chapters_fetched["Chapter 1_5"])
+            assert.are.equal(3, plugin.book_data.last_fetch_page)
+        end)
+
         it("skips chapters already present in chapters_fetched or timeline in queueSequentialChapterScan", function()
             plugin.timeline = {
                 { chapter = "Chapter 1", page = 5, chapter_index = 1, event = "Already done" }
@@ -1298,10 +1555,25 @@ describe("xray_fetch", function()
             local attempts = 0
             local scheduled_delay = nil
             local scheduled_cb = nil
+            local queued = {}
             local orig_schedule = UIManager.scheduleIn
             UIManager.scheduleIn = function(self_ui, delay, cb)
-                scheduled_delay = delay
-                scheduled_cb = cb
+                local fn = type(delay) == "function" and delay or cb
+                local wait = type(delay) == "number" and delay or 0
+                if wait < 1 then -- the text is read in short steps
+                    table.insert(queued, fn)
+                    return
+                end
+                scheduled_delay = wait
+                scheduled_cb = fn
+            end
+            local function drain()
+                local guard = 0
+                while #queued > 0 and guard < 40 do
+                    guard = guard + 1
+                    local fn = table.remove(queued, 1)
+                    fn()
+                end
             end
 
             plugin.timeline = nil
@@ -1329,6 +1601,7 @@ describe("xray_fetch", function()
 
             local ok, err_run = pcall(function()
                 plugin:queueSequentialChapterScan({ { title = "Chapter 1", page = 5, toc_index = 1 } }, true)
+                drain()
 
                 assert.are.equal(1, attempts)
                 assert.are.equal(2, scheduled_delay)
@@ -1336,6 +1609,7 @@ describe("xray_fetch", function()
 
                 -- Invoke scheduled retry
                 scheduled_cb()
+                drain()
                 assert.are.equal(2, attempts)
                 assert.is_true(plugin.is_sequential_scan_active)
             end)
@@ -1369,6 +1643,21 @@ describe("xray_fetch", function()
             assert.are.equal("Part One: Blood Sport (2/4)", expanded[2].title)
             assert.is_true(expanded[2].page > 1)
             assert.is_true(expanded[2].end_page >= expanded[2].page)
+        end)
+
+        it("gives an update to the entry of that name, not to one with that alias", function()
+            local Fetch = require("xray_fetch")
+            local smith = { name = "Smith", aliases = {} }
+            local lord = { name = "Lord Smith", aliases = { "Smith", "The Lord" } }
+            for _, list in ipairs({ { smith, lord }, { lord, smith } }) do
+                local host = setmetatable({ characters = list, terms = {}, locations = {} }, { __index = Fetch })
+                host:rebuildEntityIndex()
+                assert.are.equal("Smith", host:findEntityFast("characters", "Smith").name)
+                assert.are.equal("Lord Smith", host:findEntityFast("characters", "The Lord").name)
+                local new = { name = "The Lord" }
+                host:indexNewEntity("characters", new)
+                assert.are.equal(new, host:findEntityFast("characters", "The Lord"))
+            end
         end)
 
         it("does not split normal-sized TOC chapters", function()
@@ -1732,6 +2021,8 @@ describe("xray_fetch", function()
     end)
 
     describe("checkWeeklyUpdate", function()
+        before_each(function() require("xray_updater").OWN_RELEASES = true end)
+        after_each(function() require("xray_updater").OWN_RELEASES = false end)
         local orig_time, orig_schedule
         local now, scheduled
 
@@ -1914,6 +2205,60 @@ describe("xray_fetch", function()
             assert.are.equal(2, present.visible_from.chapter_index)
         end)
     end)
+
+    describe("scans limited to some kinds", function()
+        local Fetch = require("xray_fetch")
+        it("keeps only the chosen kinds of an answer", function()
+            local delta = { chapter_index = 3, chapter_title = "III", new_terms = { 1 }, new_characters = { 2 },
+                relations = { 3 }, new_locations = { 4 }, timeline_event = "x" }
+            local scoped = Fetch.scopeChapterDelta(delta, { terms = true })
+            assert.are.equal(3, scoped.chapter_index)
+            assert.is_not_nil(scoped.new_terms)
+            for _, field in ipairs({ "new_characters", "relations", "new_locations", "timeline_event" }) do
+                assert.is_nil(scoped[field])
+            end
+            assert.are.equal(delta, Fetch.scopeChapterDelta(delta, nil))
+        end)
+
+        it("tells the AI what to leave out", function()
+            local text = Fetch.scanScopeInstruction({ places = true })
+            assert.truthy(text:find("ONLY these fields for each chapter, as completely as possible: new_locations", 1, true))
+            assert.truthy(text:find("return empty: timeline_event, new_characters", 1, true))
+            assert.is_nil(Fetch.scanScopeInstruction(nil))
+        end)
+
+        it("finds the chapters of each range", function()
+            local plugin = { chapters_fetched = { ["I_1"] = true }, timeline = {}, book_data = { last_fetch_page = 12 } }
+            for k, v in pairs(Fetch) do plugin[k] = v end
+            plugin.isChapterScanned = require("xray_horizon").isChapterScanned
+            plugin.expandedScanToc = function()
+                return { { title = "I", page = 1 }, { title = "II", page = 10 }, { title = "III", page = 20 }, { title = "IV", page = 30 } }
+            end
+            plugin.getReadingProgressPage = function() return 22 end
+            local function titles(range)
+                local out = {}
+                for _, ch in ipairs(plugin:scanRangeChapters(range)) do table.insert(out, ch.title) end
+                return table.concat(out, ",")
+            end
+            assert.are.equal("II,III", titles("new"))
+            assert.are.equal("II,III,IV", titles("remaining"))
+            assert.are.equal("IV", titles("unscanned")) -- ahead of the reader only
+            plugin.getReadingProgressPage = function() return 1 end
+            assert.are.equal("II", titles("unscanned"))
+            plugin.expandedScanToc = function()
+                return { { title = "I", page = 1 }, { title = "II (1/2)", page = 10, toc_index = 2, parent_toc_index = 2 },
+                    { title = "II (2/2)", page = 15, toc_index = 2, parent_toc_index = 2 }, { title = "III", page = 20 } }
+            end
+            assert.are.equal("II (1/2),II (2/2)", titles("unscanned")) -- a long chapter with all its parts
+            plugin.isChapterScanned = function() return true end
+            assert.are.equal("", titles("unscanned"))
+            plugin.isChapterScanned = require("xray_horizon").isChapterScanned
+            plugin.expandedScanToc = function()
+                return { { title = "I", page = 1 }, { title = "II", page = 10 }, { title = "III", page = 20 }, { title = "IV", page = 30 } }
+            end
+            plugin.getReadingProgressPage = function() return 22 end
+            plugin.book_data.last_fetch_page = 22
+            assert.are.equal("", titles("new"))
+        end)
+    end)
 end)
-
-

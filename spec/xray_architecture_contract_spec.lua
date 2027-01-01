@@ -2,6 +2,8 @@
 -- Architecture Contract Tests: Snapshot & enforce module exports, mixin surface, and plugin lifecycle
 require("spec/spec_helper")
 
+local createMockPlugin = _G.createMockPlugin
+
 describe("X-Ray Architecture Contract Spec", function()
     local main_plugin
     local xray_ui
@@ -15,6 +17,7 @@ describe("X-Ray Architecture Contract Spec", function()
     local xray_anthology, xray_booktype, xray_style_cards, xray_menu_builder
     local xray_duplicates, xray_onboarding, xray_horizon, xray_images_ui
     local xray_bottom_popup, xray_log_viewer, xray_series_ui, xray_conductor
+    local xray_places, xray_companion
 
     setup(function()
         main_plugin = dofile("xray.koplugin/main.lua")
@@ -38,11 +41,26 @@ describe("X-Ray Architecture Contract Spec", function()
         xray_aihelper = require("xray_aihelper")
         xray_utils = require("xray_utils")
         xray_conductor = require("xray_conductor")
+        xray_places = require("xray_places")
+        xray_companion = require("xray_companion")
     end)
 
     describe("Module Export Contracts", function()
         it("xray_aihelper exports the custom slot reasoning method", function()
             assert.are.equal("function", type(xray_aihelper.configureCustomReasoningPayload))
+            assert.are.equal("function", type(xray_aihelper.buildCompanionRepairPrompt))
+            assert.are.equal("function", type(xray_aihelper.extractionThinkingConfig))
+        end)
+
+        it("extraction cache and slim manifest helpers are exported", function()
+            local cache = require("xray_gemini_cache")
+            assert.are.equal("function", type(cache.prepare))
+            assert.are.equal("function", type(cache.hash))
+            assert.are.equal("function", type(xray_fetch.buildChapterPresenceNotes))
+            assert.are.equal("function", type(xray_fetch.mergeCompanionRepairDelta))
+            local rich = require("xray_rich_fields")
+            assert.are.equal("function", type(rich.missingSheetFieldsNote))
+            assert.are.equal("function", type(rich.entityMentionedInText))
         end)
 
         it("xray_ui exports all required methods", function()
@@ -57,7 +75,10 @@ describe("X-Ray Architecture Contract Spec", function()
                 "startFullBookPreGeneration", "confirmAndRebuildXRay",
                 "showImages", "showImageActions", "openImageViewer", "jumpToImagePage",
                 "showManageSeriesDialog", "showSeriesContextPrompt", "checkSeriesContext",
-                "getCurrentDocPage", "getCurrentChapterIndex", "getChapterPageBounds",
+                "getCurrentDocPage", "getCurrentChapterIndex", "getCurrentTocIndex", "getChapterPageBounds",
+                "narrativeChapterForTocIndex", "narrativeChapterMap", "migrateChapterNumbering",
+                "migrateGraphChapterNumbering", "pageForNarrativeChapter", "titleForNarrativeChapter",
+                "isTocChapterContainer",
                 "isPositionGateUnlocked", "getUnlockedAliases", "getUnlockedStateCount",
                 "isEntityVisibleAtCurrentPosition", "resolveEntityState", "resolveDescriptionForPage",
                 "showPastEvolution", "hasEntityEvolution",
@@ -84,7 +105,20 @@ describe("X-Ray Architecture Contract Spec", function()
                 "cancelTimelineRegeneration", "regenerateTimelineEvent", "showTimelineEditor",
                 "confirmDeleteTimelineEvent", "getTimelineButtons", "addTimelineButtons",
                 "getPromptEntries", "getReaderCorrections", "addIconRow", "applyButtonIcons",
-                "showChoiceCard"
+                "showChoiceCard",
+                "addCharacterGraphButtons", "showCharacterRelationships", "showCompanionAddress", "exportCompanionZipInBackground",
+                "syncSeriesGraphFromBook", "characterGraphSummary", "exportSeriesGedcom",
+                "importCharacterMapGedcom", "importGedcomFile", "mergeChapterDeltaRelations",
+                "rebuildSeriesGraphFromCaches", "cacheSliceForSeriesGraph",
+                "confirmGraphAnalyze", "startGraphAnalyze", "cancelGraphAnalyze",
+                "pauseGraphAnalyze", "resumeGraphAnalyze", "isGraphAnalyzeActive",
+                "buildGraphAnalyzePrompt", "applyGraphAnalyzeResult",
+                "onGraphAnalyzeReaderReady", "showGraphAnalyzePausedDialog",
+                "showSeriesScanDialog", "startSeriesScan", "pauseSeriesScan", "resumeSeriesScan",
+                "cancelSeriesScan", "isSeriesScanActive", "getSeriesScanProgressText",
+                "listSeriesScanBooks", "defaultSeriesScanStart", "buildSeriesScanChapters",
+                "isSeriesScanChapterComplete", "openSeriesScanDocument", "onSeriesScanReaderReady",
+                "showSeriesScanPausedDialog", "getSeriesScanPausedInstructions"
             }
             for _, m in ipairs(expected_ui_methods) do
                 assert.is_not_nil(xray_ui[m], "Missing method on xray_ui: " .. m)
@@ -192,7 +226,8 @@ describe("X-Ray Architecture Contract Spec", function()
                 "_startEntityScanSubprocess", "_cancelEntityScanChild",
                 "_resolveEntityHighlightBoxes", "_isEntityAllowedByVisibility",
                 "mountEntityTapHandler", "_handleEntityTap",
-                "_rebuildEntityPageBuckets", "_scheduleRebuildEntityPageBuckets", "_deduplicateEntityHits"
+                "_rebuildEntityPageBuckets", "_scheduleRebuildEntityPageBuckets",
+                "_refreshVisibleChapterEntityPages", "_deduplicateEntityHits"
             }
             for _, m in ipairs(expected_entity_methods) do
                 assert.is_not_nil(xray_entityscanner[m], "Missing method on xray_entityscanner: " .. m)
@@ -231,7 +266,8 @@ describe("X-Ray Architecture Contract Spec", function()
             end
 
             local expected_menu_methods = {
-                "getMenuCounts", "getSubMenuItems", "addToMainMenu"
+                "getMenuCounts", "getSubMenuItems", "addToMainMenu",
+                "getSeriesMenuItems", "getCompanionMenuItems"
             }
             for _, m in ipairs(expected_menu_methods) do
                 assert.is_not_nil(xray_menu_builder[m], "Missing method on xray_menu_builder: " .. m)
@@ -260,8 +296,11 @@ describe("X-Ray Architecture Contract Spec", function()
             end
 
             local expected_horizon_methods = {
-                "getCurrentDocPage", "getCurrentChapterIndex", "hasEntityEvolution",
-                "getChapterPageBounds", "isPositionGateUnlocked", "getUnlockedAliases",
+                "getCurrentDocPage", "getCurrentChapterIndex", "getCurrentTocIndex", "hasEntityEvolution",
+                "getChapterPageBounds", "narrativeChapterForTocIndex", "narrativeChapterMap",
+                "migrateChapterNumbering", "migrateGraphChapterNumbering",
+                "pageForNarrativeChapter", "titleForNarrativeChapter", "isTocChapterContainer",
+                "isPositionGateUnlocked", "getUnlockedAliases",
                 "getUnlockedStateCount", "isEntityVisibleAtCurrentPosition",
                 "resolveEntityState", "resolveDescriptionForPage", "showPastEvolution"
             }
@@ -304,6 +343,78 @@ describe("X-Ray Architecture Contract Spec", function()
                 assert.are.equal("function", type(xray_series_ui[m]), "Expected function for xray_series_ui." .. m)
             end
 
+            local xray_series_graph = require("xray_series_graph")
+            for _, m in ipairs({
+                "getGraphPath", "getExportPath", "load", "save", "emptyGraph",
+                "feedFromBook", "upsertCharacter", "snapshotAt", "listRelations",
+                "addSpouse", "addParentChild", "addAssociation", "addSibling",
+                "mergeAnalyzedRelations", "resolvePersonRef", "isPersonVisible",
+                "relationsFromChapterDelta", "stampChapterRelationGates",
+                "importParsedGedcom", "findPersonForGedcom", "firstSeenFromSnapshots",
+                "feedChapterNarratives",
+            }) do
+                assert.are.equal("function", type(xray_series_graph[m]), "Missing xray_series_graph." .. m)
+            end
+            local xray_gedcom = require("xray_gedcom")
+            for _, m in ipairs({ "write", "writeFile", "formatName", "parse", "parseFile", "parseName", "listChapterSnapshots" }) do
+                assert.are.equal("function", type(xray_gedcom[m]), "Missing xray_gedcom." .. m)
+            end
+            local xray_graph_ui = require("xray_graph_ui")
+            for _, m in ipairs({
+                "addCharacterGraphButtons", "showCharacterRelationships", 
+                "syncSeriesGraphFromBook", "characterGraphSummary", "exportSeriesGedcom",
+                "importCharacterMapGedcom", "importGedcomFile", "mergeChapterDeltaRelations",
+                "rebuildSeriesGraphFromCaches", "cacheSliceForSeriesGraph",
+            }) do
+                assert.are.equal("function", type(xray_graph_ui[m]), "Missing xray_graph_ui." .. m)
+            end
+            local xray_series_scan = require("xray_series_scan")
+            for _, m in ipairs({
+                "showSeriesScanDialog", "startSeriesScan", "pauseSeriesScan", "resumeSeriesScan",
+                "cancelSeriesScan", "isSeriesScanActive", "getSeriesScanProgressText",
+                "listSeriesScanBooks", "defaultSeriesScanStart", "buildSeriesScanChapters",
+                "isSeriesScanChapterComplete", "openSeriesScanDocument", "closeSeriesScanDocument",
+                "loadSeriesScanJob", "saveSeriesScanJob", "gedcomCoverageForBook",
+                "feedSeriesGraphFromScan", "onSeriesScanReaderReady",
+                "extractSeriesScanChapterText",
+                "showSeriesScanPausedDialog", "getSeriesScanPausedInstructions",
+                "fillSeriesScanChapterPages", "isSeriesScanChapterEnriched",
+            }) do
+                assert.are.equal("function", type(xray_series_scan[m]), "Missing xray_series_scan." .. m)
+            end
+            local xray_rich_fields = require("xray_rich_fields")
+            for _, m in ipairs({
+                "mergeChapterRichFields", "formatCharacterSheet", "formatTimelineSheet",
+                "buildSidecar", "writeSidecar", "chapterNeedsEnrichment", "markChapterEnriched",
+                "mergeChapterRichFieldsFromDelta", "formatRichCharacterSheet", "formatRichTimelineSheet",
+                "restoreNarrativeMoments", "estimateMissingBirths", "scheduleReadingEnrichment",
+            }) do
+                assert.is_true(xray_rich_fields[m] ~= nil, "Missing xray_rich_fields." .. m)
+            end
+            local xray_companion = require("xray_companion")
+            for _, m in ipairs({
+                "companionSettings", "companionConfigured", "companionLiveUrl",
+                "syncCompanionNow", "scheduleCompanionSync",
+                "ensureCompanionGraph", "scheduleCompanionSnapshot", "noteSyncStep",
+            }) do
+                assert.is_true(xray_companion[m] ~= nil, "Missing xray_companion." .. m)
+            end
+            local xray_companion_progress = require("xray_companion_progress")
+            for _, m in ipairs({ "forceCompanionSync", "companionSyncText", "noteSyncStep" }) do
+                assert.is_true(xray_companion_progress[m] ~= nil, "Missing xray_companion_progress." .. m)
+            end
+            local xray_graph_analyze = require("xray_graph_analyze")
+            for _, m in ipairs({
+                "confirmGraphAnalyze", "startGraphAnalyze", "cancelGraphAnalyze",
+                "pauseGraphAnalyze", "resumeGraphAnalyze", "isGraphAnalyzeActive",
+                "buildGraphAnalyzePrompt", "applyGraphAnalyzeResult", "parseGraphAnalyzePayload",
+                "collectGraphAnalyzePeople", "buildGraphAnalyzeManifest",
+                "buildGraphAnalyzeBatches", "saveGraphAnalyzeJob", "loadGraphAnalyzeJob",
+                "onGraphAnalyzeReaderReady", "showGraphAnalyzePausedDialog",
+            }) do
+                assert.are.equal("function", type(xray_graph_analyze[m]), "Missing xray_graph_analyze." .. m)
+            end
+
             local expected_timeline_summary_methods = {
                 "getTimelineSummaryEvents", "getTimelineSummaryKey", "getSavedTimelineSummary",
                 "buildTimelineSummaryPrompt", "generateTimelineSummary", "cancelTimelineSummary",
@@ -316,6 +427,16 @@ describe("X-Ray Architecture Contract Spec", function()
             local xray_timeline_summary = require("xray_timeline_summary")
             for _, m in ipairs(expected_timeline_summary_methods) do
                 assert.are.equal("function", type(xray_timeline_summary[m]), "Expected function for xray_timeline_summary." .. m)
+            end
+
+            local expected_places_methods = {
+                "wikipediaTarget", "wikipediaOpener", "placeWikipediaAction", "openPlaceWikipedia",
+                "collectCompanionPlaces", "locateRealPlaces", "accuracyKm",
+                "applyChapterPlacesFromDelta",
+            }
+            for _, m in ipairs(expected_places_methods) do
+                assert.is_not_nil(xray_places[m], "Missing method on xray_places: " .. m)
+                assert.are.equal("function", type(xray_places[m]), "Expected function for xray_places." .. m)
             end
 
             local expected_conductor_methods = {
@@ -333,6 +454,7 @@ describe("X-Ray Architecture Contract Spec", function()
                 "onMemoryReclaim", "reclaimMemory", "isXRayForegroundOpen", "cancelBackgroundWork",
                 "onReaderReady", "onPageUpdate", "onDispatcherRegisterActions",
                 "addToMainMenu", "getSubMenuItems", "getMenuCounts",
+                "getSeriesMenuItems", "getCompanionMenuItems",
                 "isAnthologyMode", "getCurrentStory", "resolveEntityStory", "ensureAnthologyDecision",
                 "detectBookTypeHeuristic", "getEffectiveBookType", "triggerBookTypeDetection",
                 "showUnitStyleCard", "showEntityStyleCard", "checkPrefetchHorizon",
@@ -369,6 +491,16 @@ describe("X-Ray Architecture Contract Spec", function()
             local des_ok, des_err = pcall(function() inst:destroy() end)
             assert.is_true(des_ok, "destroy threw error: " .. tostring(des_err))
             assert.is_true(inst.destroyed)
+        end)
+    it("xray_companion exports the live sync pull API", function()
+            for _, m in ipairs({
+                "pullCompanionUpdates",
+                "companionPullUrl", "companionAutoPullEnabled", "companionPullIntervalSeconds",
+                "toggleCompanionAutoPull", "cycleCompanionPullInterval", "startCompanionPolling",
+                "stopCompanionPolling", "showCompanionSettings", "loadLiveSyncState", "saveLiveSyncState",
+            }) do
+                assert.are.equal("function", type(xray_companion[m]), "Missing function xray_companion." .. m)
+            end
         end)
     end)
 end)

@@ -10,6 +10,15 @@ local logger = require("logger")
 local DocSettings = require("docsettings")
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local AIHelper = require(plugin_path .. "xray_aihelper")
+local utils = require(plugin_path .. "xray_utils")
+local ReferenceFacts = require(plugin_path .. "xray_reference_facts")
+local Corrections = require(plugin_path .. "xray_correction_store")
+local ReaderWords = require(plugin_path .. "xray_reader_words")
+local Memory = require(plugin_path .. "xray_memory")
+local RichFields = require(plugin_path .. "xray_rich_fields")
+local VolumeStore = require(plugin_path .. "xray_volume_store")
+local PriorCopies = require(plugin_path .. "xray_prior_copies")
+local Library = require(plugin_path .. "xray_library")
 
 local CURRENT_CACHE_VERSION = "6.1"
 local SUPPORTED_CACHE_VERSIONS = {
@@ -19,6 +28,9 @@ local SUPPORTED_CACHE_VERSIONS = {
 local SUPPORTED_SCHEMA_VERSIONS = {
     ["1.0"] = true,
 }
+-- Quiet time after a cache save before the book's permanent record is written
+local VOLUME_SAVE_DELAY = 4
+local LIBRARY_SAVE_DELAY = 1.5
 local MAX_JSON_CACHE_BYTES = 5 * 1024 * 1024 -- 5MB safety guard for low-RAM e-ink devices
 
 local function getJsonModule()
@@ -40,6 +52,8 @@ local CacheManager = {
     MAX_JSON_CACHE_BYTES = MAX_JSON_CACHE_BYTES,
     _active_by_file = {},
     _pending_by_file = {},
+    _volume_dirty = {},
+    _volume_timer = {},
 }
 
 local function atomicRename(temp_file, cache_file)
@@ -57,7 +71,12 @@ function CacheManager:new(o)
     setmetatable(o, self)
     self.__index = self
     o._active_saves = {}
+    o._loaded_caches = Memory.shelf()
     return o
+end
+
+function CacheManager:forgetLoadedCache(book_path)
+    if self._loaded_caches and book_path then self._loaded_caches:forget(book_path) end
 end
 
 function CacheManager:cancelAsyncSaves(flush)
@@ -139,11 +158,73 @@ function CacheManager:flushAsyncSaves()
     self._active_saves = {}
 
     for _, item in pairs(to_save) do
-        local ok = self:saveCache(item.book_path, item.data)
+        -- A permanent record has no book path here: it is still marked dirty, see below.
+        local ok = item.book_path and self:saveCache(item.book_path, item.data) or false
         for _, cb in ipairs(item.callbacks) do
             pcall(cb, ok)
         end
     end
+
+    local dirty = {}
+    for book_path, data in pairs(CacheManager._volume_dirty) do dirty[book_path] = data end
+    for book_path, data in pairs(dirty) do self:saveVolume(book_path, data) end
+end
+
+-- Write the book's permanent record now. See xray_volume_store.lua.
+function CacheManager:saveVolume(book_path, data)
+    CacheManager._volume_dirty[book_path] = nil
+    local file, record, count = VolumeStore.prepare(book_path, data)
+    if not file then return false end
+    local temp_file = file .. ".tmp"
+    local f = io.open(temp_file, "w")
+    if not f then return false end
+    local ok = pcall(function()
+        f:write("-- X-Ray analysis of one book. Permanent: not a cache.\nreturn ")
+        self:serializeToFile(f, record, "")
+        f:write("\n")
+    end)
+    f:close()
+    if not ok or not atomicRename(temp_file, file) then
+        pcall(os.remove, temp_file)
+        logger.warn("CacheManager: could not save the permanent record of", book_path)
+        return false
+    end
+    return VolumeStore.commit(file, record, count)
+end
+
+-- Saves come in bursts while the reader turns pages. Write the permanent record once
+-- things are quiet, in the same small slices as the cache.
+function CacheManager:scheduleVolumeSave(book_path, data)
+    if not VolumeStore.hasAnalysis(data) then return end
+    CacheManager._volume_dirty[book_path] = data
+    if CacheManager._volume_timer[book_path] then return end
+    local ok_ui, UIManager = pcall(require, "ui/uimanager")
+    if not ok_ui or not UIManager then
+        self:saveVolume(book_path, data)
+        return
+    end
+    CacheManager._volume_timer[book_path] = true
+    UIManager:scheduleIn(VOLUME_SAVE_DELAY, function()
+        CacheManager._volume_timer[book_path] = nil
+        local latest = CacheManager._volume_dirty[book_path]
+        if not latest then return end
+        local file, record, count = VolumeStore.prepare(book_path, latest)
+        if not file then
+            CacheManager._volume_dirty[book_path] = nil
+            return
+        end
+        if CacheManager._active_by_file[file] then
+            self:scheduleVolumeSave(book_path, latest)
+            return
+        end
+        self:_startAsyncSave(file, nil, record, { function(ok)
+            if not ok then return end
+            VolumeStore.commit(file, record, count)
+            if CacheManager._volume_dirty[book_path] == latest and not CacheManager._volume_timer[book_path] then
+                CacheManager._volume_dirty[book_path] = nil
+            end
+        end })
+    end)
 end
 
 
@@ -157,9 +238,57 @@ function CacheManager:getCachePath(book_path)
     local cache_dir = DocSettings:getSidecarDir(book_path)
     local cache_file = cache_dir .. "/xray_cache.lua"
     
-    logger.info("CacheManager: Cache path:", cache_file)
-    AIHelper:log("CacheManager: Cache path: " .. tostring(cache_file))
     return cache_file
+end
+
+function CacheManager:writeCacheStamp(cache_file, cached_at)
+    if not cache_file or not cached_at then return end
+    local f = io.open(cache_file .. ".stamp", "w")
+    if not f then return end
+    f:write(tostring(cached_at))
+    f:close()
+end
+
+-- Rewriting a cache updates cached_at even when the sheets did not change.
+-- The companion signature uses this content stamp so a rewrite alone does not
+-- republish the graph to every open companion.
+function CacheManager:writeContentStamp(cache_file, data)
+    if not cache_file or type(data) ~= "table" then return end
+    local hash = 5381
+    local function add(text)
+        hash = (hash * 33 + PriorCopies.textHash(tostring(text or ""))) % 2147483647
+    end
+    -- Everything the website shows about an entry, not only its text: coordinates found
+    -- later or a corrected date must reach it too.
+    local FIELDS = { "role", "status", "birth_date", "death_date", "lat", "lon", "wikipedia_url" }
+    local function add_list(list, field)
+        for _, item in ipairs(list or {}) do
+            if type(item) == "table" then
+                add(item.name)
+                add(item[field])
+                for _, key in ipairs(FIELDS) do
+                    if item[key] ~= nil then add(key) add(item[key]) end
+                end
+                for _, alias in ipairs(type(item.aliases) == "table" and item.aliases or {}) do add(alias) end
+                add(type(item.quotes) == "table" and #item.quotes or 0)
+                add(type(item.states) == "table" and #item.states or 0)
+            end
+        end
+    end
+    add_list(data.characters, "description")
+    add_list(data.locations, "description")
+    add_list(data.terms, "definition")
+    add(#(data.characters or {}))
+    add(#(data.locations or {}))
+    add(#(data.terms or {}))
+    local narr = 0
+    for _ in pairs(data.chapter_narratives or {}) do narr = narr + 1 end
+    add(narr)
+    add(#(data.timeline or {}))
+    local f = io.open(cache_file .. ".content", "w")
+    if not f then return end
+    f:write(tostring(hash))
+    f:close()
 end
 
 -- Get external JSON cache file path for a book (read-only by X-Ray)
@@ -222,6 +351,142 @@ function CacheManager:ensureDirectory(path)
     return true
 end
 
+local function applyReferenceFacts(data)
+    Corrections.applyToPeople(Corrections.load(data.series_slug), data.characters)
+    ReaderWords.applyToBook(data)
+    local index = ReferenceFacts.forSeries(data.series_slug)
+    if not index then return end
+    ReferenceFacts.apply(index, data.characters)
+    ReferenceFacts.apply(index, data.historical_figures)
+end
+
+-- The entries copied from earlier volumes go to their own file, written when they changed.
+-- Returns what is left to write, and the signature of the copies when there are any. Without a
+-- way to list files, or when that file cannot be written, everything stays together.
+function CacheManager:setCopiesApart(cache_file, data, write)
+    if not lfs or not lfs.dir then return data end
+    local main, copies, signature = PriorCopies.split(data)
+    if not main then return data end
+    local path = PriorCopies.fileFor(cache_file, signature)
+    if lfs.attributes(path) then return main, signature end
+    local out = io.open(path .. ".tmp", "w")
+    if not out then return data end
+    out:write("return ")
+    local ok = pcall(write, out, copies)
+    out:write("\n")
+    out:close()
+    if not ok or not atomicRename(path .. ".tmp", path) then
+        os.remove(path .. ".tmp")
+        return data
+    end
+    return main, signature
+end
+
+-- What the old files of a book hold, for the library to bring over. Not what another program prepared
+-- and marked read_only: that is read where it is, as before.
+function CacheManager.oldFile(book_path)
+    local data = CacheManager:new():readCache(book_path)
+    if not data or CacheManager:isReadOnly(data) then return nil end
+    return data
+end
+
+-- Returns the data, and whether the library answered. When its file cannot be opened the old files are
+-- shown rather than nothing; saveToLibrary then refuses to write.
+function CacheManager:loadFromLibrary(book_path)
+    -- Changed a moment ago and not written yet
+    local cache_file = self:getCachePath(book_path)
+    local waiting = cache_file and CacheManager._pending_by_file[cache_file]
+    if waiting then return waiting.data, true end
+    local stamp, problem = Library.stamp(book_path)
+    if problem then return nil, false end
+    self._loaded_caches = self._loaded_caches or Memory.shelf()
+    if stamp then
+        local known = self._loaded_caches:get(book_path, stamp)
+        if type(known) == "table" then return known, true end
+    end
+    local data
+    data, problem = Library.load(book_path)
+    if not data then return nil, false end
+    local mark = type(data.prior_copies) == "table" and data.prior_copies.signature
+    if mark and not PriorCopies.join(data, utils.loadLuaTableFile(PriorCopies.fileFor(cache_file, tostring(mark)))) then
+        AIHelper:log("CacheManager: the entries of earlier volumes are missing, they will be copied again")
+    end
+    data.series_context_loaded = data.series_prior_stamps ~= nil or nil
+    applyReferenceFacts(data)
+    AIHelper:log("CacheManager: Loaded from the library: " .. tostring(book_path))
+    self._loaded_caches:put(book_path, Library.stamp(book_path), data)
+    return data, true
+end
+
+-- A direct save answers for those that waited, once it is done
+local function answerLater(callbacks)
+    if #callbacks == 0 then return end
+    local ok, UIManager = pcall(require, "ui/uimanager")
+    if not ok or not UIManager.scheduleIn then return end
+    UIManager:scheduleIn(0, function() for _, callback in ipairs(callbacks) do pcall(callback, true) end end)
+end
+
+-- Saves come in bursts while pages are turned: one write, once things are quiet for a moment.
+-- flushAsyncSaves() writes at once what still waits, when the book closes or the device sleeps.
+function CacheManager:saveToLibrarySoon(book_path, data, on_done_cb)
+    local cache_file = self:getCachePath(book_path)
+    local ok_ui, UIManager = pcall(require, "ui/uimanager")
+    if not cache_file or not ok_ui or not UIManager.scheduleIn or self:isReadOnly(data) then
+        local saved = self:saveToLibrary(book_path, data)
+        if on_done_cb then on_done_cb(saved) end
+        return saved
+    end
+    local waiting = CacheManager._pending_by_file[cache_file]
+    if waiting then
+        waiting.data = data
+        if on_done_cb then table.insert(waiting.callbacks, on_done_cb) end
+        return true
+    end
+    CacheManager._pending_by_file[cache_file] = { book_path = book_path, data = data, callbacks = on_done_cb and { on_done_cb } or {}, cm = self }
+    UIManager:scheduleIn(LIBRARY_SAVE_DELAY, function()
+        local now = CacheManager._pending_by_file[cache_file]
+        if not now then return end -- written meanwhile
+        CacheManager._pending_by_file[cache_file] = nil
+        local saved = self:saveToLibrary(book_path, now.data)
+        for _, callback in ipairs(now.callbacks) do pcall(callback, saved) end
+    end)
+    return true
+end
+
+function CacheManager:saveToLibrary(book_path, data)
+    self:forgetLoadedCache(book_path)
+    -- What waited is older than this
+    local cache_file = self:getCachePath(book_path)
+    local waiting = cache_file and CacheManager._pending_by_file[cache_file]
+    if waiting then
+        CacheManager._pending_by_file[cache_file] = nil
+        answerLater(waiting.callbacks)
+    end
+    if self:isReadOnly(data) then
+        AIHelper:log("CacheManager: Cache is marked read_only, skipping save")
+        return false
+    end
+    if not cache_file or not self:ensureDirectory(cache_file) then return false end
+    applyReferenceFacts(data)
+    data.cached_at = data.cached_at or os.time()
+    data.cache_version = CURRENT_CACHE_VERSION
+    local written, mark = self:setCopiesApart(cache_file, data, function(out, copies) self:serializeToFile(out, copies, "") end)
+    local saved, news = Library.save(book_path, written)
+    if not saved then
+        logger.warn("CacheManager: the library did not take", book_path)
+        return false
+    end
+    -- The stamps wake the tree, the word search and the website: only for something new
+    if news then
+        data.cached_at = os.time()
+        self:writeCacheStamp(cache_file, data.cached_at)
+        self:writeContentStamp(cache_file, data)
+    end
+    PriorCopies.clean(lfs, cache_file, mark)
+    -- No copy as text beside it: the library keeps its own, of the last two days it was used (Store:dailyCopy)
+    return true
+end
+
 -- Save book data to cache.
 -- Writes the serialized data directly to the file handle token-by-token so
 -- that no large string ever exists in RAM. Peak memory is just the recursion
@@ -231,6 +496,8 @@ function CacheManager:saveCache(book_path, data)
         logger.warn("CacheManager: Cannot save cache - invalid parameters")
         return false
     end
+    if Library.available() then return self:saveToLibrary(book_path, data) end
+    self:forgetLoadedCache(book_path)
     if self:isReadOnly(data) then
         logger.info("CacheManager: Cache is marked read_only, skipping save")
         AIHelper:log("CacheManager: Cache is marked read_only, skipping save")
@@ -287,10 +554,14 @@ function CacheManager:saveCache(book_path, data)
     end
     
     -- Add timestamp
+    applyReferenceFacts(data)
     data.cached_at = os.time()
     data.cache_version = CURRENT_CACHE_VERSION
+    self:writeCacheStamp(cache_file, data.cached_at)
+    self:writeContentStamp(cache_file, data)
     
     local temp_file = cache_file .. ".tmp"
+    local written, copies_mark = self:setCopiesApart(cache_file, data, function(out, copies) self:serializeToFile(out, copies, "") end)
     local success, err = pcall(function()
         local f, open_err = io.open(temp_file, "w")
         
@@ -305,7 +576,7 @@ function CacheManager:saveCache(book_path, data)
         f:write("return ")
         
         local ok2, write_err = pcall(function()
-            self:serializeToFile(f, data, "")
+            self:serializeToFile(f, written, "")
         end)
         
         f:write("\n")
@@ -325,6 +596,7 @@ function CacheManager:saveCache(book_path, data)
             AIHelper:log("CacheManager: Failed to rename temp file: " .. tostring(ren_err or "unknown"))
             return false
         end
+        PriorCopies.clean(lfs, cache_file, copies_mark)
         logger.info("CacheManager: Saved cache to:", cache_file)
         AIHelper:log("CacheManager: Saved cache to: " .. tostring(cache_file))
         return true
@@ -336,7 +608,8 @@ function CacheManager:saveCache(book_path, data)
         AIHelper:log("CacheManager: Failed to save cache: " .. tostring(err or "unknown error"))
         return false
     end
-    
+
+    self:saveVolume(book_path, data)
     return success
 end
 
@@ -349,15 +622,62 @@ function CacheManager:_triggerPendingSave(cache_file)
     end
 end
 
+function CacheManager:isCacheSavePending(book_path)
+    local cache_file = book_path and self.getCachePath and self:getCachePath(book_path)
+    if not cache_file then return false end
+    if CacheManager._active_by_file and CacheManager._active_by_file[cache_file] then
+        return true
+    end
+    if CacheManager._pending_by_file and CacheManager._pending_by_file[cache_file] then
+        return true
+    end
+    return false
+end
+
+-- Companion rebuilds read the cache file. Wait until the cooperative write has
+-- replaced that file, including a save that was queued behind the current one.
+function CacheManager:whenCacheSaved(book_path, callback)
+    if type(callback) ~= "function" then return end
+    if not self:isCacheSavePending(book_path) then
+        callback(true)
+        return
+    end
+    local cache_file = self:getCachePath(book_path)
+    local function done(ok)
+        if self:isCacheSavePending(book_path) then
+            self:whenCacheSaved(book_path, callback)
+            return
+        end
+        callback(ok and true or false)
+    end
+    local pending = cache_file and CacheManager._pending_by_file and CacheManager._pending_by_file[cache_file]
+    if pending then
+        pending.callbacks = pending.callbacks or {}
+        table.insert(pending.callbacks, done)
+        return
+    end
+    local active = cache_file and CacheManager._active_by_file and CacheManager._active_by_file[cache_file]
+    if active then
+        active.callbacks = active.callbacks or {}
+        table.insert(active.callbacks, done)
+        return
+    end
+    callback(true)
+end
+
 -- Save book data to cache asynchronously using a cooperative coroutine-based recursive serializer.
 -- Writing is executed in the background by yielding to KOReader's UIManager loop periodically,
 -- ensuring that all database tables (characters, terms, locations, etc.) are saved incrementally
 -- without blocking the UI thread. Concurrent saves to the same book cache are serialized and coalesced.
 function CacheManager:asyncSaveCache(book_path, data, on_done_cb)
+    self:forgetLoadedCache(book_path)
     if not book_path or not data then
         logger.warn("CacheManager: Cannot save cache async - invalid parameters")
         if on_done_cb then on_done_cb(false) end
         return false
+    end
+    if Library.available() then
+        return self:saveToLibrarySoon(book_path, data, on_done_cb)
     end
     if self:isReadOnly(data) then
         logger.info("CacheManager: Cache is marked read_only, skipping async save")
@@ -379,8 +699,12 @@ function CacheManager:asyncSaveCache(book_path, data, on_done_cb)
         return false
     end
 
+    applyReferenceFacts(data)
     data.cached_at = os.time()
     data.cache_version = CURRENT_CACHE_VERSION
+    self:writeCacheStamp(cache_file, data.cached_at)
+    self:writeContentStamp(cache_file, data)
+    self:scheduleVolumeSave(book_path, data)
 
     -- Check if an active save is already in progress for this cache file
     if CacheManager._active_by_file and CacheManager._active_by_file[cache_file] then
@@ -452,8 +776,8 @@ function CacheManager:_startAsyncSave(cache_file, book_path, data, callbacks)
             end
         end
 
-        local write_count = 0
-        local serializeCo
+        local write_count, copies_mark = 0, nil
+        local main_file, serializeCo = f, nil
         serializeCo = function(obj, indent, seen)
             seen = seen or {}
             local t = type(obj)
@@ -472,7 +796,7 @@ function CacheManager:_startAsyncSave(cache_file, book_path, data, callbacks)
                         f:write(child_indent)
                         if type(k) == "number" then
                             f:write("[" .. k .. "] = ")
-                        elseif type(k) == "string" and k:match("^[%a_][%w_]*$") then
+                        elseif type(k) == "string" and utils.isSafeLuaKey(k) then
                             f:write(k .. " = ")
                         else
                             f:write("[" .. string.format("%q", tostring(k)) .. "] = ")
@@ -489,6 +813,7 @@ function CacheManager:_startAsyncSave(cache_file, book_path, data, callbacks)
                     end
                 end
                 f:write(indent .. "}")
+                seen[obj] = nil -- only a table inside itself is circular, not one used twice
             elseif t == "string" then
                 f:write(string.format("%q", obj))
             elseif t == "number" or t == "boolean" then
@@ -499,7 +824,27 @@ function CacheManager:_startAsyncSave(cache_file, book_path, data, callbacks)
         end
 
         local co = coroutine.create(function()
-            serializeCo(data, "")
+            local written, mark, copies = data, nil, nil
+            if lfs and lfs.dir then written, copies, mark = PriorCopies.split(data) end
+            if not written then written = data end
+            if mark then
+                local path = PriorCopies.fileFor(cache_file, mark)
+                if not lfs.attributes(path) then
+                    local out = io.open(path .. ".tmp", "w")
+                    if out then
+                        f = out
+                        f:write("return ")
+                        serializeCo(copies, "")
+                        f:write("\n")
+                        f = main_file
+                        out:close()
+                        if not atomicRename(path .. ".tmp", path) then out = nil end
+                    end
+                    if not out then written, mark = data, nil end
+                end
+            end
+            copies_mark = mark
+            serializeCo(written, "")
             f:write("\n")
         end)
 
@@ -534,6 +879,7 @@ function CacheManager:_startAsyncSave(cache_file, book_path, data, callbacks)
                     pcall(os.remove, temp_file)
                     for _, cb in ipairs(save_entry.callbacks) do pcall(cb, false) end
                 else
+                    PriorCopies.clean(lfs, cache_file, copies_mark)
                     logger.info("CacheManager: Saved cache asynchronously (cooperative) to:", cache_file)
                     AIHelper:log("CacheManager: Saved cache asynchronously (cooperative) to: " .. tostring(cache_file))
                     for _, cb in ipairs(save_entry.callbacks) do pcall(cb, true) end
@@ -700,8 +1046,39 @@ function CacheManager:loadJsonCache(json_file)
     return data
 end
 
--- Load book data from cache (supports both native xray_cache.lua and external xray_cache.json)
+-- Load a book's data. The working copy is rebuilt from the permanent record when it is
+-- missing or unreadable, so losing it never costs an AI request.
 function CacheManager:loadCache(book_path)
+    if not book_path then return nil end
+    if Library.available() then
+        local data, handled = self:loadFromLibrary(book_path)
+        if handled then return data end
+    end
+    local data = self:readCache(book_path)
+    if data then
+        applyReferenceFacts(data)
+        self._volume_checked = self._volume_checked or {}
+        if not self._volume_checked[book_path] and not self:isReadOnly(data) then
+            self._volume_checked[book_path] = true
+            local meta = VolumeStore.meta(book_path)
+            if not meta or meta.saved_at < (tonumber(data.cached_at) or 0) then
+                self:scheduleVolumeSave(book_path, data)
+            end
+        end
+        return data
+    end
+
+    local rebuilt = VolumeStore.rebuild(book_path)
+    if not rebuilt then return nil end
+    AIHelper:log("CacheManager: Rebuilt the working copy from the permanent record of " .. tostring(book_path)
+        .. " (" .. tostring(VolumeStore.count(rebuilt)) .. " entries, no AI)")
+    if RichFields.restoreNarrativeMoments then RichFields.restoreNarrativeMoments(rebuilt) end
+    self:saveCache(book_path, rebuilt)
+    return self:readCache(book_path) or rebuilt
+end
+
+-- Read the working copy (supports both native xray_cache.lua and external xray_cache.json)
+function CacheManager:readCache(book_path)
     if not book_path then
         return nil
     end
@@ -751,10 +1128,41 @@ function CacheManager:loadCache(book_path)
         return nil
     end
 
+    local function file_stamp(path)
+        if not path then return "0:0" end
+        local size = 0
+        if lfs then
+            local attr = lfs.attributes(path)
+            size = tonumber(attr and attr.size) or 0
+        end
+        local cached_at = ""
+        local f = io.open(path, "r")
+        if f then
+            for _ = 1, 30 do
+                local line = f:read("*l")
+                if not line then break end
+                local value = line:match("cached_at%s*=%s*(%d+)")
+                if value then
+                    cached_at = value
+                    break
+                end
+            end
+            f:close()
+        end
+        return cached_at .. ":" .. tostring(size)
+    end
+    local mem_key = tostring(lua_mtime) .. ":" .. tostring(json_mtime)
+        .. ":" .. file_stamp(lua_exists and cache_file or nil)
+        .. ":" .. file_stamp(json_exists and json_file or nil)
+    self._loaded_caches = self._loaded_caches or Memory.shelf()
+    local cached = self._loaded_caches:get(book_path, mem_key)
+    if type(cached) == "table" then return cached end
+
     -- Prefer xray_cache.json when xray_cache.lua is absent or JSON has a newer modification time
     if json_exists and (not lua_exists or json_mtime > lua_mtime) then
         local json_data = self:loadJsonCache(json_file)
         if json_data then
+            self._loaded_caches:put(book_path, mem_key, json_data)
             return json_data
         end
         if not lua_exists then
@@ -762,18 +1170,23 @@ function CacheManager:loadCache(book_path)
         end
     end
 
-    -- Load native Lua cache
-    local success, data = pcall(function()
-        return dofile(cache_file)
-    end)
+    -- Load native Lua cache, repairing reserved keys such as `end` when needed.
+    local data, load_err = utils.loadLuaTableFile(cache_file)
 
-    if not success or not data or type(data) ~= "table" then
-        logger.warn("CacheManager: Failed to load cache:", tostring(data or "unknown error"))
-        AIHelper:log("CacheManager: Failed to load cache: " .. tostring(data or "unknown error"))
+    if not data or type(data) ~= "table" then
+        logger.warn("CacheManager: Failed to load cache:", tostring(load_err or "unknown error"))
+        AIHelper:log("CacheManager: Failed to load cache: " .. tostring(load_err or "unknown error"))
         if json_exists then
             return self:loadJsonCache(json_file)
         end
         return nil
+    end
+    local mark = type(data.prior_copies) == "table" and data.prior_copies.signature
+    if mark and not PriorCopies.join(data, utils.loadLuaTableFile(PriorCopies.fileFor(cache_file, tostring(mark)))) then
+        AIHelper:log("CacheManager: the entries of earlier volumes are missing, they will be copied again")
+    end
+    if RichFields.restoreNarrativeMoments then
+        RichFields.restoreNarrativeMoments(data)
     end
 
     -- Check cache version (support current 6.1 and legacy 6.0)
@@ -794,6 +1207,13 @@ function CacheManager:loadCache(book_path)
         AIHelper:log("CacheManager: Cache age: " .. tostring(cache_age_days) .. " days")
     end
 
+    self._loaded_caches:put(book_path, mem_key, data)
+    local content_file = io.open(cache_file .. ".content", "r")
+    if content_file then
+        content_file:close()
+    else
+        self:writeContentStamp(cache_file, data)
+    end
     return data
 end
 
@@ -817,7 +1237,7 @@ function CacheManager:serializeToFile(f, obj, indent, seen)
             if type(v) ~= "function" and type(v) ~= "userdata" and type(v) ~= "thread" and (type(k) ~= "string" or k:sub(1, 1) ~= "_") then
                 f:write(child_indent)
                 if type(k) == "string" then
-                    if k:match("^[%a_][%w_]*$") then
+                    if utils.isSafeLuaKey(k) then
                         f:write(k)
                         f:write(" = ")
                     else
@@ -836,6 +1256,7 @@ function CacheManager:serializeToFile(f, obj, indent, seen)
         end
         f:write(indent)
         f:write("}")
+        seen[obj] = nil -- only a table inside itself is circular, not one used twice
 
     elseif t == "string" then
         f:write(string.format("%q", obj))
@@ -859,7 +1280,7 @@ function CacheManager:serialize(obj, indent, seen)
         for k, v in pairs(obj) do
             if type(v) ~= "function" and type(v) ~= "userdata" and type(v) ~= "thread" and (type(k) ~= "string" or k:sub(1, 1) ~= "_") then
                 local key
-                if type(k) == "string" and k:match("^[%a_][%w_]*$") then
+                if type(k) == "string" and utils.isSafeLuaKey(k) then
                     key = k .. " = "
                 elseif type(k) == "string" then
                     key = "[" .. string.format("%q", k) .. "] = "
@@ -869,6 +1290,7 @@ function CacheManager:serialize(obj, indent, seen)
                 table.insert(parts, indent .. "  " .. key .. self:serialize(v, indent .. "  ", seen) .. ",")
             end
         end
+        seen[obj] = nil
         return "{\n" .. table.concat(parts, "\n") .. "\n" .. indent .. "}"
     elseif t == "string" then
         return string.format("%q", obj)
@@ -881,6 +1303,18 @@ end
 
 -- Clear cache for a book (removes both native xray_cache.lua and external xray_cache.json)
 function CacheManager:clearCache(book_path)
+    self:forgetLoadedCache(book_path)
+    if Library.available() then
+        -- The text copy may be a day old: what is thrown away now is kept first
+        local now = Library.peek(book_path)
+        if now then self:saveVolume(book_path, now) end
+        Library.clear(book_path)
+    end
+    -- Cleared on purpose, so it must not come back by itself. The analysis moves to history/.
+    CacheManager._volume_dirty[book_path or ""] = nil
+    if not VolumeStore.retire(book_path, "cleared") then
+        logger.warn("CacheManager: could not archive the analysis, keeping it:", book_path)
+    end
     local removed_any = false
     local cache_file = self:getCachePath(book_path)
     if cache_file then
@@ -888,6 +1322,7 @@ function CacheManager:clearCache(book_path)
         if success then
             logger.info("CacheManager: Cleared cache:", cache_file)
             removed_any = true
+            PriorCopies.clean(lfs, cache_file, nil)
         else
             logger.warn("CacheManager: Failed to clear cache:", err or "unknown")
         end

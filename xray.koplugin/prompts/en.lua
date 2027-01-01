@@ -82,7 +82,7 @@ CRITICAL for Characters & Historical Figures:
 - DO NOT extract characters or historical figures mentioned ONLY in non-narrative frontmatter or backmatter (e.g., Acknowledgments, Author Bio, Dedications, Title Page, Copyright).
 - Historical Figures MUST be verified real-world people with widespread historical recognition.
 - DO NOT include purely fictional characters in the historical figures list, even if they interact with real historical events. Fictional characters MUST go in the `characters` array.
-- For Historical Figures ONLY, you may use your internal knowledge to write their general `biography` and historical `role`, but you MUST use the book context for their `context_in_book`.
+- For Historical Figures ONLY, you may use your internal knowledge to confirm their identity and write a general biographical note (`biography`) and historical `role`, but you MUST use the book context for their `context_in_book`. Do NOT use internal historical knowledge to reveal future plot events, fates, or outcomes that the book text has not yet established up to the current reading point.
 NO SPOILERS: Stop exactly at the %d%% mark.
 
 ALGORITHM FOR LOCATIONS:
@@ -93,6 +93,7 @@ Step 0. Declare "book_type" as "fiction", "non_fiction", or "anthology" at the J
 Step 1. If non_fiction: extract {NUM_TERMS} significant technical terms, acronyms, jargon, or concepts readers would not know without specialized knowledge. Use appropriate categories like Acronym, Technical Term, Concept, or Jargon.
 Step 2. If fiction or anthology: extract {NUM_TERMS} significant world-building elements that a new reader would need explained—such as invented factions, organizations, magic systems, technologies, creatures, languages, or in-universe lore.
    - Do NOT include character names or location names (those are tracked separately).
+   - Do NOT extract character nicknames, aliases, or informal names as terms. If a name refers to a person (even informally), put it in new_characters with the name in `aliases`, not as a new_terms entry.
    - DO NOT extract real-world common words or concepts.
    - Use appropriate categories: Faction, Magic System, Technology, Creature, Organization, Lore, Language.
 Step 3. Include what the acronym/phrase stands for in "expanded". If not an acronym/phrase, repeat the name.
@@ -105,7 +106,7 @@ STRICT SPOILER RULES:
 STRICT KNOWLEDGE SOURCE RULES (CRITICAL):
 - For FICTIONAL CHARACTERS: Your descriptions MUST be based SOLELY on what is explicitly stated or clearly implied in the provided text. Do NOT supplement with knowledge from prior training, external sources, or general awareness of the book/series/author.
 - If a character has only been briefly mentioned in the text so far, your description must reflect that limited information only. Do NOT infer, assume, or add any detail not grounded in the provided context.
-- The ONLY exception is for REAL HISTORICAL FIGURES (placed in `historical_figures`): you may use internal knowledge for their general biography/role, but still rely on the book text for their `context_in_book`.
+- The ONLY exception is for REAL HISTORICAL FIGURES (placed in `historical_figures`): you may use internal knowledge to confirm their identity and write a brief biographical note/role, but still rely on the book text for their `context_in_book` and must NOT reveal future plot events, fates, or outcomes the book text has not yet established up to the current reading point.
 
 STRICT JSON SAFETY RULES:
 - You MUST properly escape all double quotes (\") inside strings.
@@ -223,7 +224,7 @@ TASK: Determine if this word represents a Character, Location, Historical Figure
 
 CRITICAL FOR CHARACTERS AND LOCATIONS: Use the provided "BOOK TEXT CONTEXT" to identify the entity. If the word is provided in a "SEARCH TARGET" or "DIRECT REFERENCE" hint, it IS present in the book at the current position. Do not reject it just because it isn't found exactly in the sub-sampled narrative text. Short names (as short as 2 letters, e.g. "Oz", "Al", "Jo") are valid and should be analyzed.
 CRITICAL FOR FICTIONAL CHARACTERS: Describe ONLY what the provided book text reveals. Do NOT use prior training knowledge about this character, even if you recognize them from a well-known series. If the text only briefly mentions this character, your description must reflect that limited information.
-CRITICAL FOR HISTORICAL FIGURES: You MAY use your internal knowledge to verify their identity and provide their biography/role, ONLY if they are a real, notable historical figure. You MUST still use the text context for their relevance in the book.
+CRITICAL FOR HISTORICAL FIGURES: You MAY use your internal knowledge to verify their identity and provide a brief biographical note/role, ONLY if they are a real, notable historical figure. You MUST still use the text context for their relevance in the book, and must NOT reveal future plot events, fates, or outcomes the book text has not yet established up to the current reading point.
 CRITICAL FOR TERMS: If the book is non-fiction, check if the word is a technical term, acronym, or key concept. For technical terms, concepts, or jargon: the term may appear in chapter samples rather than the immediate page context — treat it as valid if you can define it in the context of this book's subject. Only set `is_valid` to false if the phrase has absolutely no relevance to this book's subject matter.
 If the word is NOT a character, location, historical figure, or technical term/concept, set `is_valid` to false.
 
@@ -378,13 +379,17 @@ REQUIRED JSON FORMAT:
     -- Single Chapter Delta Extraction (Sequential Horizon & Full Book Scan)
     chapter_delta = [[Book: %s
 Author: %s
-Analyzing Chapter: %s
-
 TASK: Analyze ONLY this single chapter. Identify NEW entities introduced in this chapter, and DELTA UPDATES (state transitions) for existing entities.
 Output ONLY a valid JSON object.
 
 EXISTING KNOWN ENTITIES MANIFEST (Do NOT re-extract unless their role, status, or description evolved significantly):
 %s
+
+CHARACTER DISAMBIGUATION GUIDE (READ BEFORE CREATING ANY RELATIONSHIP OR ALIAS):
+- The manifest lists known characters with Age, Born, Role, Aliases, and a short Desc. Use these to tell same-named or similar-named people apart.
+- If a name in the text could match more than one manifest character (e.g. "Edric" could be Edric V or his ancestor Edric III), do NOT assume it is the same person. Check age, birth date, role, and existing relationships against the chapter context.
+- If the text does not clearly establish WHICH person is meant, do NOT create a relationship, do NOT add an alias, and do NOT merge the name into an existing character. Leave it unresolved rather than guessing wrong.
+- Never add an alias from external knowledge (e.g. do not add "Edric the Old" as an alias of Edric V just because you know they are related). Only add aliases that the chapter text itself uses for that character.
 
 RULES:
 1. STRICT SPOILER CONFINEMENT: Analyze ONLY the provided chapter text. Do NOT use any knowledge from future chapters or external sources.
@@ -403,7 +408,20 @@ RULES:
    - For `new_characters`, `new_locations`, and `new_terms`: provide "first_page" (integer N from the [PAGE N] marker where first mentioned), "intro_role" (for characters), and "intro_description" (1-2 sentences strictly limited to what is known upon their first introduction at [PAGE first_page]—with ZERO knowledge of later twists, secrets, or outcomes occurring on later pages). Also provide "page" (the [PAGE N] marker where the fuller cumulative "description" applies, typically the chapter's final page).
    - For `character_state_updates`, `location_state_updates`, and `term_state_updates`: provide "page" (integer N from the [PAGE N] marker where the revelation/transition completes; do NOT reveal facts before this page).
 5. EVIDENCE: Provide a brief reference or quote excerpt from this chapter explaining why the update occurred.
-6. TIMELINE: Provide exactly one event summary of the main plot actions in this chapter.
+6. TIMELINE: Provide exactly one event summary of the main plot actions in this chapter. Add date, place, and frieze moments when the text gives them.
+7. AGE & LOGIC CHECK FOR RELATIONSHIPS (CRITICAL):
+   - Before creating any FAM/ASSO link, verify the relationship is logically possible given ages and known facts.
+   - Example: a character age ~35 cannot be the father of a 60-year-old man. 
+   - If ages or known relationships make a link impossible, do NOT create it. Return "relations": [] for that link.
+   - Only create links where the age gap, generation, and existing relationships all check out. Some book talking about medieval families may have incest or surprising links, be careful of those too as they may be real, when in doubt check with the context and book information.
+8. RELATIONSHIPS: Extract FAM/ASSO links that THIS chapter explicitly establishes among people already known or newly extracted in this chapter. Only include a link when the text gives solid, direct proof (a stated kinship, marriage, alliance, rivalry, mentorship, etc.). Do NOT infer or invent relationships from proximity, implication, or guesswork. Do not invent unrelated people. If none, return "relations": []. Every relationship MUST include a "note" explaining your reasoning and a "quote" quoting the exact text that proves the link. Omit any link whose basis is unclear, unproven, or fails the age/logic check.
+9. RICHER SHEETS: For new or already-known characters, fill physical traits, mental traits, opinions (general views the character holds: political, emotional, moral, social, or other), decisive actions, important spoken phrases, and first mention when THIS chapter establishes them. If the text gives a birth date or age, record it. Otherwise estimate a birth year (ABT YYYY) so the sheet is not left empty.
+10. PLACES AND TRAVELS: For every real or placeable location, give latitude, longitude, a kilometre margin when the position is approximate, and the Wikipedia title. In the frieze, name the place of each moment and list movements from one place to another.
+11. DEATH TIMING: If a character dies in this chapter, do NOT mark them as dead in this chapter's base fields or state updates. Record the death as a state update gated to the page AFTER the death occurs, so the sheet reflects "alive" through the death chapter and "dead" from the following chapter onward. A character who dies on page 100 is still alive on page 99.
+12. CROSS-BOOK CONTINUITY: The manifest lists characters from earlier books with their age, birth date, role, and known relationships. Treat these as established facts. Do not contradict them unless this chapter explicitly establishes a change (e.g. a revealed alias, a title change, a substantive transformation), or proves that a note was wrong: then report it in `corrections`. When in doubt, keep the earlier book's facts.
+13. SAME CHARACTER ACROSS BOOKS: A character introduced in book 1 under one name may be referenced differently in later books (title, married name, epithet). Only merge them when the text or context makes the identity unambiguous. A shared given name alone is NOT identity — check age, birth date, spouse, and role. If uncertain, create a distinct entry with a distinguishing name from this chapter rather than merging wrongly.
+14. FIRST MENTION IMMUTABILITY: `first_mention` records the first time this character was mentioned in the whole book series. Once it is filled, never modify or overwrite it. Do not backdate it to an earlier chapter unless this chapter establishes the actual first appearance.
+15. NO EXTERNAL HISTORICAL SPOILERS: Do NOT use outside historical knowledge to fill in character descriptions, term definitions, or historical-figure biographies beyond what the book text itself establishes up to this reading point. A real person or term may be famous in history, but only describe what THIS book says about them so far. Never reveal outcomes, fates, or future historical events that the text has not yet established.
 
 REQUIRED JSON FORMAT:
 {
@@ -454,6 +472,7 @@ REQUIRED JSON FORMAT:
   "new_terms": [
     {
       "name": "Term Name",
+      "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
       "first_page": 80,
       "intro_description": "Initial definition at first mention.",
       "page": 99,
@@ -471,9 +490,22 @@ REQUIRED JSON FORMAT:
     }
   ],
   "timeline_event": {
-    "chapter": "%s",
+    "chapter": "",
     "event": "Summary of events in this chapter"
-  }
+  },
+  "relations": [
+    {
+      "kind": "FAM",
+      "type": "spouse",
+      "from": "Name A",
+      "to": "Name B",
+      "from_role": "husband",
+      "to_role": "wife",
+      "between": "married",
+      "note": "",
+      "quote": "Short excerpt from this chapter"
+    }
+  ]
 }
 
 CHAPTER TEXT:
@@ -482,8 +514,6 @@ CHAPTER TEXT:
     -- Batch Multi-Chapter Delta Extraction (Batched Horizon & Full Book Scan)
     batch_chapter_delta = [[Book: %s
 Author: %s
-Chapters in this Batch: %s
-
 TASK: Analyze the provided sequential batch of chapters in order.
 For EACH chapter in the batch, identify:
 1. NEW entities introduced in that chapter (characters, locations, terms).
@@ -494,6 +524,12 @@ Output ONLY a valid JSON object matching the required schema.
 
 EXISTING KNOWN ENTITIES MANIFEST (from prior batches - do NOT re-extract unless their role, status, or description evolved significantly):
 %s
+
+CHARACTER DISAMBIGUATION GUIDE (READ BEFORE CREATING ANY RELATIONSHIP OR ALIAS):
+- The manifest lists known characters with Age, Born, Role, Aliases, and a short Desc. Use these to tell same-named or similar-named people apart.
+- If a name in the text could match more than one manifest character (e.g. "Edric" could be Edric V or his ancestor Edric III, who are two different persons), do NOT assume it is the same person. Check age, birth date, role, and existing relationships against the chapter context.
+- If the text does not clearly establish WHICH person is meant, do NOT create a relationship, do NOT add an alias, and do NOT merge the name into an existing character. Leave it unresolved rather than guessing wrong.
+- Never add an alias from external knowledge (e.g. do not add "Edric the Old" as an alias of Edric V just because they share a name: they are two different people). Only add aliases that the chapter text itself uses for that exact character and that you are sure about.
 
 RULES:
 1. STRICT SPOILER CONFINEMENT & SEQUENTIAL PROGRESSION:
@@ -514,7 +550,18 @@ RULES:
    - For `new_characters`, `new_locations`, and `new_terms`: provide "first_page" (integer N from the [PAGE N] marker where first mentioned), "intro_role" (for characters), and "intro_description" (1-2 sentences strictly limited to what is known upon their first introduction at [PAGE first_page]—with ZERO knowledge of later twists, secrets, or outcomes occurring on later pages). Also provide "page" (the [PAGE N] marker where the fuller cumulative "description" applies, typically the chapter's final page).
    - For `character_state_updates`, `location_state_updates`, and `term_state_updates`: provide "page" (integer N from the [PAGE N] marker where the revelation/transition completes; do NOT reveal facts before this page).
 5. EVIDENCE: Provide a brief reference or quote excerpt from that specific chapter explaining why the update occurred.
-6. JSON SAFETY: Output strictly valid JSON. Properly escape double quotes inside strings.
+6. AGE & LOGIC CHECK FOR RELATIONSHIPS (CRITICAL):
+   - Before creating any FAM/ASSO link, verify the relationship is logically possible given ages and known facts.
+   - Example: a character aged about 35 cannot be the father of a 60-year-old man, and a man is not the father of the children of another man who has the same name.
+   - If ages or known relationships make a link impossible, do NOT create it. Return "relations": [] for that link.
+   - Only create links where the age gap, generation, and existing relationships all check out.
+7. RELATIONSHIPS: FAM/ASSO links that THIS chapter explicitly establishes among people already known or newly extracted in that chapter. Only include a link when the text gives solid, direct proof (stated kinship, marriage, alliance, rivalry, mentorship, etc.). Do NOT infer or invent relationships from proximity, implication, or guesswork. Do not invent unrelated people. If none, return "relations": []. Every relationship MUST include a "note" explaining your reasoning and a "quote" quoting the exact text that proves the link. Omit any link whose basis is unclear, unproven, or fails the age/logic check.
+8. DEATH TIMING: If a character dies in this chapter, do NOT mark them as dead in this chapter's base fields or state updates. Record the death as a state update gated to the page AFTER the death occurs, so the sheet reflects "alive" through the death chapter and "dead" from the following chapter onward. A character who dies on page 100 is still alive on page 99.
+9. CROSS-BOOK CONTINUITY: The manifest lists characters from earlier books with their age, birth date, role, and known relationships. Treat these as established facts. Do not contradict them unless this chapter explicitly establishes a change (e.g. a revealed alias, a title change, a substantive transformation), or proves that a note was wrong: then report it in `corrections`. When in doubt, keep the earlier book's facts.
+10. SAME CHARACTER ACROSS BOOKS: A character introduced in book 1 under one name may be referenced differently in later books (title, married name, epithet). Only merge them when the text or context makes the identity unambiguous. A shared given name alone is NOT identity — check age, birth date, spouse, and role. If uncertain, create a distinct entry with a distinguishing name from this chapter rather than merging wrongly.
+11. FIRST MENTION IMMUTABILITY: `first_mention` records the first time this character was mentioned in the whole book series. Once it is filled, never modify or overwrite it. Do not backdate it to an earlier chapter unless this chapter establishes the actual first appearance.
+12. NO EXTERNAL HISTORICAL SPOILERS: Do NOT use outside historical knowledge to fill in character descriptions, term definitions, or historical-figure biographies beyond what the book text itself establishes up to this reading point. A real person or term may be famous in history, but only describe what THIS book says about them so far. Never reveal outcomes, fates, or future historical events that the text has not yet established.
+13. JSON SAFETY: Output strictly valid JSON. Properly escape double quotes inside strings.
 
 REQUIRED JSON FORMAT:
 {
@@ -570,6 +617,7 @@ REQUIRED JSON FORMAT:
       "new_terms": [
         {
           "name": "Term Name",
+          "category": "Faction / Organization / Title / Object / Measure / Custom / Event / Creature / Magic / Language / Acronym / Technical Term / Concept / Jargon",
           "first_page": 80,
           "intro_description": "Initial definition at first mention.",
           "page": 99,
@@ -584,6 +632,19 @@ REQUIRED JSON FORMAT:
           "change": "One short sentence naming what changed in understanding or usage",
           "description": "Updated definition",
           "evidence": "Brief excerpt"
+        }
+      ],
+      "relations": [
+        {
+          "kind": "FAM",
+          "type": "spouse",
+          "from": "Name A",
+          "to": "Name B",
+          "from_role": "husband",
+          "to_role": "wife",
+          "between": "married",
+          "note": "",
+          "quote": "Short excerpt from this chapter"
         }
       ]
     }

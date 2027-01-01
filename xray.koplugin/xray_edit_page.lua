@@ -82,6 +82,7 @@ end
 -- content() returns fields = { { label, value, callback } },
 --   description = { label, value, button, callback }, on_reset and footer = { text, callback },
 --   and is read on every draw.
+-- Rows that do not fit are put on further pages, reached with the arrows or a swipe.
 -- Returns the overlay: it stays open under any dialog, and refresh() redraws it afterwards.
 -- It also exposes fields, description, reset, back and close.
 function M:showEditPage(args)
@@ -93,6 +94,16 @@ function M:showEditPage(args)
     local device = require("device")
     local focus_visible = not (device.isTouchDevice and device:isTouchDevice())
     local overlay, targets, render
+    local page_no, page_count = 1, 1
+
+    local function turnPage(step)
+        local wanted = math.max(1, math.min(page_count, page_no + step))
+        if wanted ~= page_no then
+            page_no, focus = wanted, 1
+            render()
+        end
+        return true
+    end
 
     local function close()
         UIManager:close(overlay, "ui")
@@ -197,12 +208,47 @@ function M:showEditPage(args)
         gap(sc(6))
         add(rule(sc(2)))
 
-        for _, field in ipairs(fields) do
-            add(fieldRow(field))
+        -- Share the rows out over as many pages as they need
+        local BUTTON_H, NAV_H = sc(48), sc(52)
+        local first_row, last_row, show_description = 1, #fields, description ~= nil
+        local row_h = sc(34) + sc(6) * 2 + theme.border_focus * 2 + sc(1)
+        if fields[1] then
+            local before = #targets
+            local _, measured = sizeOf(fieldRow(fields[1]))
+            while #targets > before do table.remove(targets) end
+            row_h = math.max(row_h, measured + sc(1))
+        end
+        local room_all = sh - pad * 2 - used
+        local description_h = description and sc(190) or 0
+        local footer_h = footer and (BUTTON_H + sc(20)) or 0
+        if #fields * row_h + description_h + footer_h <= room_all then
+            page_no, page_count = 1, 1
+        else
+            local room = room_all - NAV_H - footer_h
+            local per_page = math.max(1, math.floor(room / row_h))
+            page_count = math.max(1, math.ceil(#fields / per_page))
+            local on_last = #fields - (page_count - 1) * per_page
+            local description_page = page_count
+            if description and room - on_last * row_h < description_h then
+                page_count = page_count + 1
+                description_page = page_count
+            end
+            page_no = math.min(page_no, page_count)
+            first_row = (page_no - 1) * per_page + 1
+            last_row = math.min(#fields, page_no * per_page)
+            show_description = description ~= nil and page_no == description_page
+        end
+        overlay.page_no, overlay.page_count = page_no, page_count
+        overlay.shown_rows = { first_row, last_row }
+        overlay.shows_description = show_description
+        local nav_h = page_count > 1 and NAV_H or 0
+
+        for i = first_row, last_row do
+            add(fieldRow(fields[i]))
             add(rule())
         end
 
-        if description then
+        if show_description then
             local text_focused = target(description.callback)
             local function pageButton(text, button_width, callback)
                 local button_focused = target(callback)
@@ -238,7 +284,7 @@ function M:showEditPage(args)
             -- The description takes whatever is left above the button
             local _, button_h = sizeOf(button)
             if button_h == 0 then button_h = sc(44) end
-            local room = math.max(sc(60), sh - pad * 2 - used - button_h - sc(32))
+            local room = math.max(sc(60), sh - pad * 2 - used - button_h - sc(32) - nav_h)
             local text_args = {
                 text = description.value or "",
                 face = Font:getFace("cfont", 19),
@@ -277,8 +323,47 @@ function M:showEditPage(args)
             }
             local _, button_h = sizeOf(button)
             if button_h == 0 then button_h = sc(44) end
-            gap(math.max(sc(12), sh - pad * 2 - used - button_h - sc(8)))
+            gap(math.max(sc(12), sh - pad * 2 - used - button_h - sc(8) - nav_h))
             add(button)
+        end
+
+        if page_count > 1 then
+            local side = math.floor(width / 3)
+            local function arrow(name, step)
+                if page_no + step < 1 or page_no + step > page_count then
+                    return HorizontalSpan:new{ width = side }
+                end
+                local function go() turnPage(step) end
+                local focused = target(go)
+                return tappable(FrameContainer:new{
+                    padding = 0,
+                    margin = 0,
+                    bordersize = theme.border_focus,
+                    radius = theme.radius_btn,
+                    color = focused and theme.color_focus_border or theme.color_bg,
+                    background = focused and theme.color_focus_bg or theme.color_bg,
+                    CenterContainer:new{
+                        dimen = Geom:new{ w = side - theme.border_focus * 2, h = sc(40) },
+                        icon(name, sc(26)),
+                    },
+                }, side, go)
+            end
+            local previous = arrow("chevron-left.svg", -1)
+            local following = arrow("chevron-right.svg", 1)
+            gap(math.max(0, sh - pad * 2 - used - sc(44)))
+            add(HorizontalGroup:new{
+                align = "center",
+                previous,
+                CenterContainer:new{
+                    dimen = Geom:new{ w = width - side * 2, h = sc(40) },
+                    TextWidget:new{
+                        text = string.format("%d / %d", page_no, page_count),
+                        face = Font:getFace("cfont", 18),
+                        fgcolor = Blitbuffer.COLOR_BLACK,
+                    },
+                },
+                following,
+            })
         end
 
         overlay[1] = FrameContainer:new{
@@ -301,8 +386,21 @@ function M:showEditPage(args)
             FocusDown = { { "Down" }, { "Right" } },
             Select = { { "Return" }, { "Press" }, { "KP_Enter" }, { "Select" }, { "Space" } },
             Close = { { "Escape" }, { "Back" }, { "q" } },
+            NextEditPage = { { "PgFwd" }, { "RPgFwd" }, { "LPgFwd" } },
+            PreviousEditPage = { { "PgBack" }, { "RPgBack" }, { "LPgBack" } },
+        },
+        ges_events = {
+            Swipe = { GestureRange:new{ ges = "swipe", range = Geom:new{ x = 0, y = 0, w = sw, h = sh } } },
         },
     }
+    overlay.onNextEditPage = function() return turnPage(1) end
+    overlay.onPreviousEditPage = function() return turnPage(-1) end
+    overlay.onSwipe = function(_, _, ges)
+        local direction = ges and ges.direction
+        if direction == "west" or direction == "north" then return turnPage(1) end
+        if direction == "east" or direction == "south" then return turnPage(-1) end
+        return true
+    end
     local function move(step)
         if focus_visible then
             focus = (focus - 1 + step) % math.max(1, #targets) + 1
@@ -323,7 +421,7 @@ function M:showEditPage(args)
         back()
         return true
     end
-    overlay.back, overlay.close, overlay.refresh = back, close, render
+    overlay.back, overlay.close, overlay.refresh, overlay.turnPage = back, close, render, turnPage
 
     render()
     UIManager:show(overlay, "ui")
