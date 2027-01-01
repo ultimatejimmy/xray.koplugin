@@ -1297,7 +1297,9 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
         if field == "quote" then return link.quote end
         local mine, back = store:linkText(graph, link, ctx)
         if field == "rela" then return mine or "" end
-        return back
+        if present(back) then return back end
+        local side = store:otherSide(graph, link, ctx)
+        return side and (store:linkText(graph, side, ctx))
     end
     local function change(field, value, from_here)
         local link = current()
@@ -1336,6 +1338,7 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
         return { label = label, value = value or "", callback = function()
             local dialog
             dialog = InputDialog:new{
+                modal = true, -- above the page
                 title = title or label,
                 input = tostring(value or ""),
                 input_hint = hint,
@@ -1346,7 +1349,7 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
                         local typed = dialog:getInputText()
                         UIManager:close(dialog)
                         if typed == nil or typed == (value or "") then return end
-                        if present(typed) and present(value) and store:mayChangeFrom(graph, current(), field, ctx) then return ask(field, typed) end
+                        if present(typed) and (present(value) or field == "to_role") and store:mayChangeFrom(graph, current(), field, ctx) then return ask(field, typed) end
                         change(field, typed, false)
                     end },
                 }},

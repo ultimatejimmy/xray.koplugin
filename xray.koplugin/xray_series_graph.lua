@@ -3779,7 +3779,11 @@ local function side_of(self, graph, asso, field, ctx)
     end
 end
 
--- May this word be changed "from here on"? Not when it was first said in this very chapter, nor a family tie.
+-- The link of the other direction, where it has one of its own here
+function SeriesGraph:otherSide(graph, asso, ctx) return side_of(self, graph, asso, "to_role", ctx) end
+
+-- May this word be changed "from here on"? Not when it was first said in this very chapter, nor when it says
+-- nothing but a family tie: that one has no end.
 function SeriesGraph:mayChangeFrom(graph, asso, field, ctx)
     if field == "between_label" then
         return self:mayChangeFrom(graph, asso, "rela", ctx)
@@ -3787,13 +3791,16 @@ function SeriesGraph:mayChangeFrom(graph, asso, field, ctx)
     end
     if field ~= "rela" and field ~= "from_role" and field ~= "to_role" then return false end
     local here, side = gate_here(ctx), side_of(self, graph, asso, field, ctx)
-    if not here or not side and not present(asso.to_role) then return false end
-    local words = side and words_of(side) or { { text = asso.to_role } }
+    if not here then return false end
+    local words, kin, others = side and words_of(side) or { { text = asso.to_role } }, false, false
     for _, aspect in ipairs(words) do
         for _, text in ipairs(RelationText.parts(aspect.text)) do
-            if RelationLabels.isKinship(text) and (aspect.kept or RelationText.holds(aspect, function(gate) return self:isGateVisible(gate, ctx) end)) then return false end
+            if aspect.kept or RelationText.holds(aspect, function(gate) return self:isGateVisible(gate, ctx) end) then
+                if RelationLabels.isKinship(text) then kin = true else others = true end
+            end
         end
     end
+    if kin and not others then return false end
     local first = (side or asso).visible_from
     if type(first) ~= "table" or not tonumber(first.chapter_index) then return true end
     if (tonumber(first.book_index) or here.book_index) ~= here.book_index then return tonumber(first.book_index) < here.book_index end
@@ -3834,7 +3841,12 @@ function SeriesGraph:changeWordFrom(graph, asso, field, value, ctx)
         for i, text in ipairs(RelationText.parts(asso.to_role)) do made.aspects[i] = { text = text, visible_from = copy_gate(asso.visible_from) } end
         side = side or made
     end
-    if not side then return false end
+    if not side then
+        -- Nobody said yet what this one is to the other: a link that begins here
+        table.insert(graph.associations, { from = asso.to, to = asso.from, rela = table.concat(wanted, " / "), visible_from = here })
+        self:markPairEdited(graph, asso.from, asso.to, true)
+        return true
+    end
     local words, touched, ended = {}, false, {}
     for _, aspect in ipairs(words_of(side)) do
         for _, text in ipairs(RelationText.parts(aspect.text)) do
@@ -3866,6 +3878,8 @@ function SeriesGraph:changeWordFrom(graph, asso, field, value, ctx)
                 else set(word, false, true) end
                 touched = true
             end
+        elseif stands(word) and RelationLabels.isKinship(word.text) then
+            kept[#kept + 1] = word -- a cousin who becomes an enemy is still a cousin
         elseif stands(word) then
             touched = true
             ended[#ended + 1] = word.text
@@ -3894,7 +3908,7 @@ function SeriesGraph:changeWordFrom(graph, asso, field, value, ctx)
     local standing = false
     for _, one in ipairs(graph.associations) do
         if of_pair(one, asso.from, asso.to) and reached(one.visible_from) then
-            for _, word in ipairs(words_of(one)) do if stands(word) and not is_wanted(word.text) then standing = true end end
+            for _, word in ipairs(words_of(one)) do if stands(word) and not is_wanted(word.text) and not RelationLabels.isKinship(word.text) then standing = true end end
         end
     end
     local shared = {}

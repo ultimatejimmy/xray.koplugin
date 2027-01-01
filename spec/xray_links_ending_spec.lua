@@ -155,6 +155,22 @@ describe("links that end", function()
             assert.are.equal("enemy", (both(8)))
         end)
 
+        it("leave the family tie that is said with the rest, and can say what nobody said yet", function()
+            graph.associations = { { from = "I1", to = "I2", rela = "ally / cousin", visible_from = gate(2), aspects = { { text = "ally", visible_from = gate(2) }, { text = "cousin", visible_from = gate(3) } } } }
+            local asso = graph.associations[1]
+            assert.is_true(store:mayChangeFrom(graph, asso, "rela", here(7)))
+            assert.is_true(store:changeWordFrom(graph, asso, "rela", "enemy", here(7)))
+            local words = store:standingWords(asso, here(7))
+            assert.truthy(words:find("cousin", 1, true))
+            assert.truthy(words:find("enemy", 1, true))
+            assert.is_nil(words:find("ally", 1, true))
+            assert.truthy(store:standingWords(asso, here(6)):find("ally", 1, true))
+            assert.is_true(store:mayChangeFrom(graph, asso, "to_role", here(7)))
+            assert.is_true(store:changeWordFrom(graph, asso, "to_role", "victim", here(7)))
+            assert.are.equal("victim", (store:linkText(graph, store:otherSide(graph, asso, here(7)), here(7))))
+            assert.is_nil(store:otherSide(graph, asso, here(6)))
+        end)
+
         it("change the word for the two of them at once", function()
             say(2, { from_role = "ally", to_role = "ally", between = "allies" })
             local asso = graph.associations[1]
@@ -192,6 +208,8 @@ describe("links that end", function()
                 assert.are.equal("ally", fields[2].value:lower())
                 assert.truthy(footer.text)
                 local function change() args.content()[1].callback() dialog.buttons[1][2].callback() return dialog end
+                args.content()[1].callback()
+                assert.is_true(dialog.modal) -- or it opens under the page
                 change().buttons[3][1].callback()
                 assert.are.equal(0, saved)
                 change().buttons[2][1].callback()
