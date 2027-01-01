@@ -200,7 +200,7 @@ end
 -- Kept answers about names and pages are out of date
 local function redraw(plugin)
     for _, key in ipairs({ "_entity_box_cache_sig", "_entity_underline_page_stash", "_visibility_cache", "_entity_name_index", "_bare_name_index",
-        "_bare_claims", "_full_names", "_sheet_mention_indexes" }) do plugin[key] = nil end
+        "_bare_claims", "_full_names", "_first_pages", "_sheet_mention_indexes" }) do plugin[key] = nil end
 end
 
 local function names_changed(plugin, list_name)
@@ -210,6 +210,13 @@ end
 
 local function note(plugin, text)
     if plugin.log then plugin:log("XRayPlugin: " .. text) end
+end
+
+-- The words the reader selected in the text, as they are written there
+function M.selected(plugin)
+    local out = {}
+    for _, entry in ipairs(entries(plugin)) do if entry.kind == "said" and type(entry.name) == "string" then out[#out + 1] = entry.name end end
+    return out
 end
 
 -- —— Decisions ——————————————————————————————————————————————————————
@@ -255,9 +262,21 @@ function M.choose(plugin, text, entity, kind, opts)
     end
     redraw(plugin)
     if not opts.no_search and not is_found(plugin, word, group) and plugin.addEntityToUnderlines then
-        plugin:addEntityToUnderlines(item, item_kind)
+        plugin:addEntityToUnderlines(item, item_kind, name)
     end
     return true
+end
+
+-- The sheet opened at once for the selected word. A proper name becomes one of its names, as if it had been
+-- chosen from a list; the sheet can take it back.
+function M.opened(plugin, text, entity, kind, opts)
+    local name, group = clean(text), GROUP_OF[kind]
+    local item = name and group and type(entity) == "table" and stored(plugin, entity, group)
+    if not item then return end
+    local word = key_of(name)
+    if is_name_of(item, word) then return M.ensure(plugin, text, entity, kind) end
+    if group == "term" or utils:utf8Lower(name) == name or find_quiet(plugin, word, group) or is_found(plugin, word, group) then return end
+    M.choose(plugin, text, entity, kind, opts)
 end
 
 -- The word is a name of this entry already, and was never looked for in the book
@@ -268,8 +287,18 @@ function M.ensure(plugin, text, entity, kind)
     if not item or not plugin.entity_xp_matches or not plugin.addEntityToUnderlines then return end
     local word = key_of(name)
     if is_name_of(item, word) and not find_quiet(plugin, word, group) and not is_found(plugin, word, group) then
-        plugin:addEntityToUnderlines(item, item_kind)
+        -- A name already, written otherwise in the book: kept for the next search of the whole book
+        if item.name ~= name then
+            remember(plugin, { kind = "said", name = name, field = group, other = item.name,
+                book_index = tonumber(plugin.book_data and (plugin.book_data.series_index or plugin.book_data.book_index)) })
+        end
+        plugin:addEntityToUnderlines(item, item_kind, name)
     end
+end
+
+-- Who is on the page and in the chapter, for the website
+local function tell_companion(plugin)
+    if plugin.companionNamesChanged then pcall(function() plugin:companionNamesChanged() end) end
 end
 
 function M.stop(plugin, text, entity, kind)
@@ -288,6 +317,7 @@ function M.stop(plugin, text, entity, kind)
     end
     names_changed(plugin, list_name)
     redraw(plugin)
+    tell_companion(plugin)
     return true
 end
 
@@ -305,6 +335,7 @@ function M.again(plugin, quiet, entity, kind)
     end
     names_changed(plugin, list_name)
     redraw(plugin)
+    tell_companion(plugin)
     if restored and plugin.addEntityToUnderlines then plugin:addEntityToUnderlines(item, item_kind) end
 end
 

@@ -514,6 +514,26 @@ describe("xray_entityscanner async background scanning & overlay", function()
         plugin.ui.document.findAllText = orig_findAllText
     end)
 
+    it("looks for a title in lower case too, as inside a sentence", function()
+        local terms = plugin._collectEntityTerms({ characters = { { name = "Madame Reed", aliases = { "Élder Reed", "The regent", "Anna", "Reine Élise" } } }, historical_figures = {}, locations = {}, terms = {} }, {})
+        local has = {}
+        for _, term in ipairs(terms) do has[term] = true end
+        assert.is_true(has["Madame Reed"] and has["madame Reed"] and has["reine Élise"])
+        assert.is_nil(has["élder Reed"]) -- not a title we know
+        assert.is_nil(has["the regent"]) -- any regent
+        assert.is_nil(has["anna"])
+
+        plugin.ai_helper = { settings = { entity_footnotes_enabled = true } }
+        plugin.entity_xp_matches = {}
+        local asked, original = "", plugin.ui.document.findAllText
+        plugin.ui.document.findAllText = function(_, pattern) asked = asked .. pattern return {} end
+        plugin:addEntityToUnderlines({ name = "Madame Reed" }, "character", "madame reed")
+        advance_time(5)
+        plugin.ui.document.findAllText = original
+        assert.truthy(asked:find("madame\\s+Reed", 1, true))
+        assert.truthy(asked:find("madame\\s+reed", 1, true)) -- as it was selected
+    end)
+
     it("addEntityToUnderlines does nothing when entity_footnotes_enabled is false", function()
         plugin.ai_helper = {
             settings = {

@@ -45,7 +45,7 @@ local ENTITY_LOW_MEM_MAX_RETRIES = 3    -- Max retries when deferred due to low 
 local ENTITY_LOW_MEM_RETRY_DELAY = 60   -- Seconds between low-memory retries
 local ENTITY_AUTO_RETRY_DELAY = 30      -- Seconds before single auto-scan subprocess retry
 local ENTITY_BUCKET_SLICE_SIZE = 100    -- Matches processed per slice during async bucket rebuild
-local ENTITY_CACHE_LOGIC_VERSION = "v14" -- v14: "bas" is left alone in "là-bas"
+local ENTITY_CACHE_LOGIC_VERSION = "v15" -- v15: "madame Reed" is found as "Madame Reed"
 local MIN_TERM_LEN = 3                  -- Minimum character length for entity terms
 local MAX_REGEX_LEN = 3000              -- SRELL regex engine safe chunk size
 
@@ -315,6 +315,17 @@ local function _lowerCaseTermVariants(clean)
     return variants
 end
 
+-- "Madame Reed", "Count of Arl": inside a sentence the title is written in lower case. The rest keeps a
+-- capital, or "The regent" would underline every regent. A title we do not know is found once the reader selects it.
+local function _lowerCaseTitleVariant(clean)
+    local first, rest = clean:match("^([%z\1-\127\194-\244][\128-\191]*)(.*)$")
+    if not rest or not xray_utils:isGenericNameWord(clean:match("^%S+")) then return nil end
+    local after = rest:match("%s(.+)$")
+    if not after or xray_utils:utf8Lower(after) == after then return nil end
+    local variant = xray_utils:utf8Lower(first) .. rest
+    return variant ~= clean and variant or nil
+end
+
 local function _collectEntityTerms(self, settings)
     local groups = {
         { list = self.characters, category = "character", enabled = settings.entity_cat_characters ~= false, is_person = true },
@@ -356,6 +367,7 @@ local function _collectEntityTerms(self, settings)
         if title ~= clean and title ~= upper then
             add_term(title)
         end
+        if person and lookup[lower] == info then add_term(_lowerCaseTitleVariant(clean)) end
         if info.category == "term" then
             for _, variant in ipairs(_lowerCaseTermVariants(clean)) do
                 -- Keyed as the scan looks hits up; a person or place with that name keeps it.
@@ -472,6 +484,12 @@ local function _collectEntityTerms(self, settings)
                 ambiguous = #claims > 1,
             })
         end
+    end
+
+    -- As the reader selected them in the text, whatever their capitals
+    for _, text in ipairs(ReaderWords.selected(self)) do
+        text = xray_utils.foldApostrophes(_normalize(text))
+        if lookup[text:lower()] then add_term(text) end
     end
 
     return terms, lookup
@@ -2333,7 +2351,8 @@ function M:_retargetEntityMentionOnPage(selected, entity_name, page, opts, categ
     end
 end
 
-function M:addEntityToUnderlines(entity, category)
+-- selected: a name of this entry as the reader selected it in the text, whatever its capitals
+function M:addEntityToUnderlines(entity, category, selected)
     if self.destroyed or not self.ui or not self.ui.document then return end
     if not entity or not entity.name or entity.name == "" then return end
 
@@ -2431,9 +2450,13 @@ function M:addEntityToUnderlines(entity, category)
             end
             if category == "term" then
                 for _, variant in ipairs(_lowerCaseTermVariants(clean)) do add_term(variant) end
+            elseif is_person then
+                add_term(_lowerCaseTitleVariant(clean))
             end
         end
     end
+
+    if selected then add_term(xray_utils.foldApostrophes(_normalize(selected))) end
 
     if #terms == 0 then return end
 
@@ -2582,6 +2605,7 @@ function M:_addEntityHits(entity, new_hits)
         UIManager:setDirty(nil, "ui")
     end
     log(string.format("addEntityToUnderlines: added matches for '%s'", entity.name))
+    if self.companionNamesChanged then pcall(function() self:companionNamesChanged() end) end
 end
 
 -- ===== Overlay Underline Drawing =====
@@ -2667,6 +2691,7 @@ function M:dropWordUnderlines(word, entity_name, group, key_of)
 end
 
 function M:clearEntityUnderlines()
+    if self.entity_xp_matches then self._companion_names_stale = true end
     self.entity_boxes = nil
     self.entity_xp_matches = nil
     self.entity_matches_by_page = nil

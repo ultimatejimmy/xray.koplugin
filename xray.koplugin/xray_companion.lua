@@ -854,8 +854,28 @@ end
 -- would lack the people of this page until the reader turns it.
 function M:companionNamesFound()
     if self.destroyed or not self:companionConfigured() then return end
+    if self._companion_names_stale then return self:companionNamesChanged() end
     if not self._page_people_missing and not self:companionLacksNamed(self._companion_snapshot_at) then return end
     self._page_people_due = self._page_people_missing or nil
+    self:scheduleCompanionSync()
+end
+
+-- The reader gave or took away a name: who is on this page, and in the chapters, goes again at once. Somebody
+-- this page no longer names is told apart (page_people_gone), as the website adds up the pages of an event.
+function M:companionNamesChanged()
+    self._companion_names_stale = nil
+    if self.destroyed or not self:companionConfigured() then return end
+    local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
+    local now, sent, here = {}, self._page_people_sent, {}
+    self:addPagePeople(now, ctx)
+    if sent and now.page_people and sent.book == tonumber(ctx.book_index) and sent.page == tonumber(ctx.page) then
+        for _, id in ipairs(now.page_people) do here[id] = true end
+        self._page_people_gone = self._page_people_gone or {}
+        for _, id in ipairs(sent.ids) do if not here[id] then self._page_people_gone[id] = true end end
+    end
+    for id in pairs(here) do if self._page_people_gone then self._page_people_gone[id] = nil end end
+    self._page_people_due = true
+    if self._companion_snapshot_at then self._companion_snapshot_at.named = nil end
     self:scheduleCompanionSync()
 end
 
@@ -876,6 +896,14 @@ function M:syncCompanionPosition(ctx, callback)
     payload.vis_sig = prev.vis_sig
     self:addPagePeople(payload, ctx)
     self._page_people_due = nil
+    if payload.page_people then
+        self._page_people_sent = { book = tonumber(ctx.book_index), page = tonumber(ctx.page), ids = payload.page_people }
+    end
+    local gone = {}
+    for id in pairs(self._page_people_gone or {}) do gone[#gone + 1] = id end
+    table.sort(gone)
+    if #gone > 0 then payload.page_people_gone = gone end
+    self._page_people_gone = nil
     payload.snapshot_pending = self:companionNeedsSnapshot(ctx)
         or self._companion_snapshot_running
         or false

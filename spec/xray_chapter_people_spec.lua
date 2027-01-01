@@ -153,6 +153,40 @@ describe("people named in a chapter", function()
             assert.is_nil(payload.page_people)
         end)
 
+        it("leave the website at once when their last word goes", function()
+            local Words = require("xray_reader_words")
+            local filter, posted, synced = Words.filter, {}, 0
+            local plugin = setmetatable({ _series_graph = { people = people }, getSeriesGraphStore = function() return { isPersonVisible = function() return true end } end,
+                getSeriesGraphContext = function() return ctx end, companionConfigured = function() return true end, scheduleCompanionSync = function() synced = synced + 1 end,
+                companionSettings = function() return { url = "http://here", token = "t" } end, buildCompanionManifest = function() return {} end,
+                companionNeedsSnapshot = function() return false end, httpPostJsonAsync = function(_, _, payload) table.insert(posted, payload) end,
+                _companion_snapshot_at = { named = Companion.NAMED_LISTS } },
+                { __index = function(_, key) return Companion[key] or host[key] end })
+            plugin:syncCompanionPosition(ctx)
+            assert.are.equal("Anna de Clairval, Tom Hale", names(posted[1].page_people))
+            assert.is_nil(posted[1].page_people_gone)
+            Words.filter = function(_, list)
+                local kept = {}
+                for _, match in ipairs(list) do if match.matched_text ~= "Tom Hale" then kept[#kept + 1] = match end end
+                return kept
+            end
+            local ok, why = pcall(function()
+                plugin:companionNamesChanged()
+                assert.are.equal(1, synced)
+                assert.is_nil(plugin._companion_snapshot_at.named) -- the chapters go again too
+                plugin:syncCompanionPosition(ctx)
+                assert.are.equal("Anna de Clairval", names(posted[2].page_people))
+                assert.are.equal("Tom Hale", names(posted[2].page_people_gone))
+                assert.is_nil((host:peopleNamedByChapter(people, ctx) or {})[9])
+            end)
+            Words.filter = filter
+            if not ok then error(why, 0) end
+            plugin:companionNamesChanged()
+            plugin:syncCompanionPosition(ctx)
+            assert.are.equal("Anna de Clairval, Tom Hale", names(posted[3].page_people))
+            assert.is_nil(posted[3].page_people_gone)
+        end)
+
         it("cover both pages of a wide screen", function()
             host.ui.document.getVisiblePageCount = function() return 2 end
             page, ctx.page = 24, 24

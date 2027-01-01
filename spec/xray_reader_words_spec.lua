@@ -46,6 +46,32 @@ describe("words the reader underlines or not", function()
         assert.are.equal(3, #list)
     end)
 
+    it("makes a name of the word whose sheet opened at once", function()
+        local p = plugin("a_series")
+        Words.opened(p, "Lady Anna", p.characters[1], "character", {})
+        assert.are.equal("Lady Anna", p.characters[1].aliases[2])
+        assert.are.equal(1, #list)
+        -- A name already: looked for only
+        Words.opened(p, "miss Reed", p.characters[1], "character", {})
+        assert.are.equal("Lady Anna|miss Reed", table.concat(Words.selected(p), "|")) -- as the book writes it
+        assert.are.equal(2, #p.searched)
+        -- Not a proper name, a term, or a word the reader has refused
+        Words.opened(p, "the tall one", p.characters[1], "character", {})
+        Words.opened(p, "Hose", p.terms[1], "term", {})
+        Words.stop(p, "Lady Anna", p.characters[1], "character")
+        Words.opened(p, "Lady Anna", p.characters[1], "character", {})
+        assert.are.equal("Miss Reed", table.concat(p.characters[1].aliases, ","))
+        assert.are.equal(2, #p.searched)
+    end)
+
+    it("tells the website when a word is no longer underlined", function()
+        local p = plugin("a_series")
+        local told = 0
+        p.companionNamesChanged = function() told = told + 1 end
+        Words.stop(p, "Anna Reed", p.characters[1], "character")
+        assert.are.equal(1, told)
+    end)
+
     it("keeps a word that can mean others, or a title, to this place", function()
         local p = plugin("a_series")
         for _, word in ipairs({ "Tom", "le roi", "Miss Reed", "Brest" }) do

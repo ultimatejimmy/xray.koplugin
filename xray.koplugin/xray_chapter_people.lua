@@ -7,6 +7,11 @@ local utils = require(plugin_path .. "xray_utils")
 
 local M = {}
 
+-- A word the reader does not want underlined names nobody
+local function wanted(self, matches)
+    return require(plugin_path .. "xray_reader_words").filter(self, matches)
+end
+
 -- name -> id, for people of the snapshot: only those the reader has met. A name goes before an
 -- alias, and an alias that two people share leads to nobody. The second function tells who a lone
 -- word stands for, when only one person can be called so. `everybody`: all the entries of the
@@ -67,7 +72,7 @@ function M:peopleNamedByChapter(people, ctx)
     if type(matches) ~= "table" or #matches == 0 or not current or not self.getCurrentChapterIndex then return nil end
     local id_of, id_of_word = known_people(people or {}, self.characters)
     local chapter_of, found, page_of = {}, {}, live_pages(self)
-    for _, match in ipairs(matches) do
+    for _, match in ipairs(wanted(self, matches)) do
         local page = (match.category == "character" or match.category == "historical_figure") and page_of(match)
         if page and (match.category == "character" or match.category == "historical_figure") then
             if chapter_of[page] == nil then chapter_of[page] = tonumber(self:getCurrentChapterIndex(page)) or false end
@@ -108,7 +113,7 @@ function M:firstPagesInChapter(ctx)
         local key = utils.nameKey(name)
         if key ~= "" and (not pages[key] or page < pages[key]) then pages[key] = page end
     end
-    for _, match in ipairs(matches) do
+    for _, match in ipairs(wanted(self, matches)) do
         local page, text = tonumber(match.page), tostring(match.matched_text)
         if page and (match.category == "character" or match.category == "historical_figure")
             and text:find("%s") and not is_description(text) then page = page_of(match) else page = nil end
@@ -263,6 +268,7 @@ function M:peopleOnPage(people, ctx)
     else
         look(self.entity_xp_matches)
     end
+    here = wanted(self, here)
     local order = xp_order(self)
     local place = {}
     for i, match in ipairs(here) do place[match] = i end
@@ -328,7 +334,7 @@ function M:placesNamedByChapter(places, ctx)
         end
     end
     local chapter_of, found, page_of = {}, {}, live_pages(self)
-    for _, match in ipairs(matches) do
+    for _, match in ipairs(wanted(self, matches)) do
         if match.category == "location" then
             local key = utils.nameKey(match.entity_name)
             local name, page = names[key] or aliases[key], nil

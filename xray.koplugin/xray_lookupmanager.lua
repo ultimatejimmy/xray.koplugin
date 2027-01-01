@@ -516,7 +516,7 @@ function LookupManager:handleLookup(text, pos0, pos1, opts)
             match_opts.pos1           = pos1
             match_opts.score          = match.score
         end
-        if (match.score or 100) >= 95 then ReaderWords.ensure(self.plugin, text, match.item, match.item_type) end
+        ReaderWords.opened(self.plugin, text, match.item, match.item_type, opts)
         self:showResult(match.item, match.item_type, match_opts)
 
     elseif #all > 0 then
