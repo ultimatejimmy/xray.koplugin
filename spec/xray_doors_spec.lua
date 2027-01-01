@@ -307,6 +307,37 @@ describe("the two doors of the library", function()
         assert.is_nil(sheet.soon)
     end)
 
+    it("puts a link and a birth where the text of the chapter tells them", function()
+        local index = require("xray_evidence").index("Karl was born at Arl in May 1416, a friend of Nora from the cradle. " .. ("The rain went on. "):rep(80))
+        Library.with(function(store)
+            store:write(function()
+                local function row(name, values)
+                    values.known_story, values.known_chapter, values.known_at, values.source = "b2#1", 4, 1, values.source or "import"
+                    return store:add(name, values)
+                end
+                row("fact", { entity_id = id.karl, field = "birth_date", value = "1416-05" })
+                row("fact", { entity_id = id.nora, field = "birth_date", value = "1390" }) -- printed nowhere
+                local tie = row("link", { kind = "tie", from_id = id.karl, to_id = id.nora, word_from = "friend / rival", passage = "a friend of Nora from the cradle" })
+                row("link", { kind = "tie", from_id = id.karl, to_id = id.nora, word_from = "friend", part_of = tie })
+                row("link", { kind = "tie", from_id = id.karl, to_id = id.nora, word_from = "rival", part_of = tie })
+                row("link", { kind = "tie", from_id = id.nora, to_id = id.karl, word_from = "debtor", passage = "she owed him more than money" })
+                row("link", { kind = "parent", from_id = id.karl, to_id = id.nora, passage = "a friend of Nora from the cradle", source = "reader" })
+            end)
+        end)
+        assert.are.equal(4, Library.endOfChapter(TWO, 4))
+        assert.are.equal(2, Library.placeByText(TWO, 4, index))
+        assert.are.equal(2, Library.endOfChapter(TWO, 4))
+        assert.are.equal(0, Library.placeByText(TWO, 4, index))
+        assert.are.equal("1416-05", Reader.sheet(TWO, at(4, 0.2), id.karl).details.birth_date)
+        Library.with(function(store)
+            local view = require("xray_view").new(store, { story = "b2#1", chapter = 4, at = 0.2 })
+            local seen = {}
+            for _, link in ipairs(view:links("tie")) do seen[#seen + 1] = link.word_from .. (link.part_of and "*" or "") end
+            table.sort(seen)
+            assert.are.equal("friend / rival|friend*", table.concat(seen, "|"))
+        end)
+    end)
+
     it("knows the names the reader wrote", function()
         assert.is_nil(Reader.sheet(TWO, at(4), id.karl).own_names)
         person(at(4), { aliases = { "the Fox", "Old Karl" } })

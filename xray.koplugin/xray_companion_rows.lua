@@ -333,6 +333,13 @@ end
 -- session could not send would wait for the next chapter: looked at once, and later again if it failed.
 -- At once when the website says that rows of its own wait.
 M.ROWS_RETRY = 600
+-- Births and links go where the chapter tells them, before the rows leave
+local function place_chapter(self)
+    if not self.getSpoilerPage then return end
+    local placed, problem = pcall(require(plugin_path .. "xray_told").placeChapter, self)
+    if not placed and self.log then self:log("XRayPlugin: links of the chapter not placed: " .. tostring(problem)) end
+end
+
 function M:companionRowsOnContact(response)
     local waiting = type(response) == "string" and response:find('"rows_waiting"%s*:%s*true') ~= nil
     if waiting and self._companion_rows_told then
@@ -340,6 +347,7 @@ function M:companionRowsOnContact(response)
     end
     if self._companion_rows_told or os.time() - (self._companion_rows_tried or 0) < M.ROWS_RETRY then return end
     self._companion_rows_tried = os.time()
+    place_chapter(self)
     local function send() if not self.destroyed then self:sendCompanionRows() end end
     -- Where each name is first used is looked up at a new chapter. The very first time, at once
     if self.keepNamesMet and not Library.hasNamesMet() then self:keepNamesMet(send) else send() end
@@ -349,6 +357,8 @@ end
 function M:sendChapterRows(finish)
     local tries = 0
     self:runInSteps(function(pause)
+        place_chapter(self)
+        pause()
         local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
         local data_sig = self:companionDataSignature()
         pause()

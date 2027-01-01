@@ -398,6 +398,7 @@ The results are the same, down to the character. The update of the website is ma
 ### Fixed on 30 December, in the evening
 
 - **Labels of links (`xray_relation_text.lua`).** The graph joined every word the chapters used for a link, "A / B / C", under the date of the first one, so words of later chapters showed early. Each word now has its own place (`asso.aspects`), and the screen shows two short ones at most: those reached, family first, then the latest, and ties rather than offices. `linkText` gives the text shown; `rela` stays the full list and the identity of the link. What the reader writes is shown as it is.
+- **Where a chapter tells it (`xray_told.lua`).** A scan reads a whole chapter, so a link or a birth was known at its end. The quote that proves a link, and the year printed near a name, now give the place. Rows of earlier scans are placed the same way when their chapter is read, before the website gets them.
 - **Links that end.** A scan is told the known links of the people of the chapter and says in `ends` which words no longer hold, with the passage that proves it. `endWords` in `xray_series_graph.lua` notes the place on the word (`aspect.changes`), on both sides; before that place the word still shows. Family ties and what the reader wrote never end.
 - **Lone first names.** The only bearer with something written for the chapter no longer wins when the book names another one in full at least twice as often (`SPOKEN_OF_OFTEN` when the first is never named in full).
 - **Problem 12, the old import.** Its mark no longer counts once the book has chapters analysed on this device.
@@ -468,7 +469,7 @@ To look into: let the scan give the equivalent of each measure or time it meets,
 | 13 | Closing the book, sleeping, or looking a word up ended the running AI request, which was sent and paid again | The request goes on and its answer is kept. See "An answer that was paid for is not thrown away" in section 4. Not yet seen on the tablet |
 | 9 | "Already scanned" depended on the page number | A chapter is also recognised by title and number |
 | 14 | People were recorded as known too early: 74 of 224, most of them as "volume 1". A spoiler when going back to an earlier volume | Each rebuild takes the dates from the volumes themselves (`xray_person_dates.lua`), so a wrong date no longer stays. Nobody is written into the list of a volume that does not contain them |
-| 11 | 182 tests failed on this PC, so the code that saves the data was changed without a safety net | All 1,968 tests pass and all test files are in the full run. One is skipped because it needs Linux. See "Running the tests" below |
+| 11 | 182 tests failed on this PC, so the code that saves the data was changed without a safety net | All 1,972 tests pass and all test files are in the full run. One is skipped because it needs Linux. See "Running the tests" below |
 | 10 | A book could lose part of its analysis unnoticed | A loss is noticed by name, a copy is kept, the reader is told, and an earlier version can be restored. See "When a book loses data" in section 3. What caused the loss of 29 December is still unknown |
 
 Also fixed the same day, found while using the plugin:

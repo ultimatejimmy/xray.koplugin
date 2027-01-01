@@ -1526,6 +1526,10 @@ function SeriesGraph:stampChapterRelationGates(relations, gate)
             local copy = {}
             for k, v in pairs(item) do copy[k] = v end
             if gate then copy.visible_from = copy_gate(gate) end
+            -- The text of the chapter says where: see xray_told.lua
+            if gate and tonumber(item.told_at) and gate.chapter_index then
+                copy.visible_from = { book_index = gate.book_index, chapter_index = gate.chapter_index, chapter_pct = tonumber(item.told_at) }
+            end
             table.insert(stamped, copy)
         end
     end

@@ -42,6 +42,9 @@ function M.where(index, person)
     end
 end
 
+local function share(at, index) return math.max(0.001, math.min(1, at / #index)) end
+M.share = share
+
 -- Notes on the people of a scan's answer how far into the chapter each of these is told: told_at = { field = 0..1 }
 function M.mark(delta, index)
     for _, list in ipairs({ "new_characters", "character_state_updates", "character_profiles" }) do
@@ -52,11 +55,42 @@ function M.mark(delta, index)
                     birth_place = one.birth_place or birth.place, first_mention = text_of(one.first_mention) or one.evidence })
                 if next(found) then
                     one.told_at = {}
-                    for field, at in pairs(found) do one.told_at[field] = math.max(0.001, math.min(1, at / #index)) end
+                    for field, at in pairs(found) do one.told_at[field] = share(at, index) end
                 end
             end
         end
     end
+    -- A link is told where its proof is
+    for _, one in ipairs(type(delta.relations) == "table" and delta.relations or {}) do
+        local at = type(one) == "table" and Evidence.where(index, one.quote)
+        if at then one.told_at = share(at, index) end
+    end
+end
+
+-- What earlier scans put at the end of the chapter being read goes where its text says it. Once the pages are
+-- turned this changes nothing for the sheets; before, it also tells the website, which has no text.
+-- Returns how many rows took another place.
+function M.placeChapter(plugin)
+    local Library = require(plugin_path .. "xray_library")
+    local path = plugin.ui and plugin.ui.document and plugin.ui.document.file
+    local page = tonumber(plugin:getSpoilerPage())
+    local chapter = page and tonumber(plugin:getCurrentChapterIndex(page))
+    if not path or not chapter or Library.open_path ~= path or plugin._placed_chapter == chapter .. "|" .. Library.endOfChapter(path, chapter) then return 0 end
+    if Library.endOfChapter(path, chapter) == 0 then return 0 end
+    local first, last = plugin:getChapterPageBounds(chapter)
+    if not first or not last then return 0 end
+    local analyzer = require(plugin_path .. "xray_chapteranalyzer")
+    local text = analyzer:getTextFromPageRange(plugin.ui, first, last + 1, 400000)
+    if not text_of(text) then return 0 end
+    -- What is on the screen and not written yet goes first
+    if plugin.cache_manager and plugin.cache_manager.flushAsyncSaves then plugin.cache_manager:flushAsyncSaves() end
+    local count = Library.placeByText(path, chapter, Evidence.index(text)) or 0
+    plugin._placed_chapter = chapter .. "|" .. Library.endOfChapter(path, chapter)
+    if count > 0 then
+        if plugin.log then plugin:log(("XRayPlugin: %d rows placed where the chapter tells them"):format(count)) end
+        if plugin.showTakenRows then plugin:showTakenRows() end
+    end
+    return count
 end
 
 return M

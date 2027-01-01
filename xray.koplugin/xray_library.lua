@@ -951,6 +951,82 @@ function M.change(work)
     end)
 end
 
+local STANDS = " AND known_at >= 0.999 AND source = 'import' AND id NOT IN (SELECT old_id FROM replaces) AND id NOT IN (SELECT subject FROM decision WHERE kind = 'withdrawn')"
+local LINKS_AT_END = "SELECT id FROM link WHERE known_story = ? AND known_chapter = ? AND part_of IS NULL AND passage <> '' AND kind IN ('union', 'parent', 'kin', 'tie')" .. STANDS .. " ORDER BY number"
+local FACTS_AT_END = "SELECT id, entity_id, field, value FROM fact WHERE known_story = ? AND known_chapter = ? AND field IN ('birth_date', 'birth_place', 'first_mention') AND value <> ''" .. STANDS .. " ORDER BY number"
+
+-- How many links and births are known from the end of this chapter only, though its text may tell them sooner
+function M.endOfChapter(path, chapter)
+    return M.with(function(store)
+        local book = book_at(store, path)
+        if not book then return 0 end
+        return #store:query({ "id" }, LINKS_AT_END, book.id .. "#1", chapter)
+            + #store:query({ "id", "entity", "field", "value" }, FACTS_AT_END, book.id .. "#1", chapter)
+    end) or 0
+end
+
+-- Puts them where the text tells them. index: of the whole chapter, from Evidence.index. Returns how many.
+function M.placeByText(path, chapter, index)
+    local Told, Evidence = require(plugin_path .. "xray_told"), require(plugin_path .. "xray_evidence")
+    local moved = 0
+    M.change(function(store, add)
+        local book = book_at(store, path)
+        if not book then return end
+        local story = book.id .. "#1"
+        local function again(name, row, at, more)
+            local copy = {}
+            for key, value in pairs(row) do copy[key] = value end
+            copy.id, copy.made_on, copy.number, copy.made_at = nil, nil, nil, nil
+            copy.known_at = at or row.known_at
+            for key, value in pairs(more or {}) do copy[key] = value end
+            return add(name, copy, { row.id })
+        end
+        for _, one in ipairs(store:query({ "id" }, LINKS_AT_END, story, chapter)) do
+            local row = store:find("link", { id = one.id })[1]
+            local at = Evidence.where(index, row.passage)
+            at = at and Told.share(at, index)
+            if at and at < 0.98 then
+                local parts = store:query({ "id" }, "SELECT id FROM link WHERE part_of = ? AND id NOT IN (SELECT old_id FROM replaces) AND id NOT IN (SELECT subject FROM decision WHERE kind = 'withdrawn') ORDER BY number", row.id)
+                local id = again("link", row, at)
+                for i, part in ipairs(parts) do
+                    part = store:find("link", { id = part.id })[1]
+                    -- The passage proves the first word; the others stay where they are
+                    local with_it = i == 1 and part.known_story == story and part.known_chapter == chapter and part.known_at >= 0.999
+                    again("link", part, with_it and at or nil, { part_of = id })
+                end
+                moved = moved + 1
+            end
+        end
+        local people, order = {}, {}
+        for _, row in ipairs(store:query({ "id", "entity", "field", "value" }, FACTS_AT_END, story, chapter)) do
+            if not people[row.entity] then
+                people[row.entity] = { rows = {}, aliases = {} }
+                order[#order + 1] = row.entity
+                for _, name in ipairs(store:find("name", { entity_id = row.entity })) do
+                    if name.kind == "main" then people[row.entity].name = name.text elseif name.kind ~= "refused" then table.insert(people[row.entity].aliases, name.text) end
+                end
+            end
+            local one = people[row.entity]
+            one[row.field], one.rows[row.field] = row.value, row.id
+        end
+        for _, entity in ipairs(order) do
+            local one = people[entity]
+            -- The place is found beside the year, which may have been placed already
+            if one.birth_place and not one.birth_date then
+                for _, row in ipairs(store:find("fact", { entity_id = entity, field = "birth_date" })) do one.birth_date = row.value end
+            end
+            for field, at in utils.sortedPairs(Told.where(index, one)) do
+                at = Told.share(at, index)
+                if one.rows[field] and at < 0.98 then
+                    again("fact", store:find("fact", { id = one.rows[field] })[1], at)
+                    moved = moved + 1
+                end
+            end
+        end
+    end)
+    return moved
+end
+
 -- The reader cleared this book: it starts again from nothing. Its rows stay, out of every series.
 function M.clear(path)
     sessions[path] = nil

@@ -15,7 +15,6 @@ Pour chacun : **la page, le mot touché ou l'écran, ce qui s'affiche, ce qui é
 - **« Revenir à une copie de la bibliothèque »** : essayé sur ordinateur, jamais sur la tablette.
 - **Fiches qui mélangent deux personnes de même nom** : une mère et sa fille, et un surnom qui appartient à un oncle. À séparer avec l'accord du lecteur.
 - **Liens rompus** : les prochains scans les notent. Restent à réparer les chapitres déjà scannés.
-- **Naissance sur le site** : pour les chapitres déjà scannés, le site ne la montre qu'à la fin du chapitre.
 - **Alias sur le site** : la tablette envoie maintenant l'endroit où chaque nom apparaît (`names_met`). La partie du site est écrite, pas encore en service.
 - **Tome 3** : son répertoire biographique avait été scanné comme un chapitre. Vérifier ce qu'il a laissé.
 - **Alias « Test Migration »** sur la fiche de Robert de Gamaches : reste d'un essai fait depuis le site, déjà refusé. Vérifier qu'il ne s'affiche plus.

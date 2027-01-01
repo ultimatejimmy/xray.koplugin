@@ -88,13 +88,20 @@ function M.hasQuote(index, quote)
     return total >= MIN_WORDS and found / sequences >= MIN_SHARE
 end
 
--- How many letters into the text a quote begins, nil when it is not there
+-- How many letters into the text a quote is read to its end, nil when that is not sure: not there, or only
+-- words that come several times
 function M.where(index, quote)
     if not M.hasQuote(index, quote) then return nil end
     local list = words(quote)
-    for i = 1, math.max(1, #list - 2) do
-        local at = index:find(" " .. table.concat(list, " ", i, math.min(#list, i + 2)) .. " ", 1, true)
-        if at then return at end
+    local whole = " " .. table.concat(list, " ") .. " "
+    local _, last = index:find(whole, 1, true)
+    if last then return last end
+    for _, size in ipairs({ 8, 6, 4 }) do
+        for i = 1, #list - size + 1 do
+            local part = " " .. table.concat(list, " ", i, i + size - 1) .. " "
+            local first = index:find(part, 1, true)
+            if first and not index:find(part, first + 1, true) then return math.min(#index, first + #whole) end
+        end
     end
 end
 
