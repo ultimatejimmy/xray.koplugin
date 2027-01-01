@@ -171,6 +171,23 @@ describe("links that end", function()
             assert.is_nil(store:otherSide(graph, asso, here(6)))
         end)
 
+        it("take a word written better, and keep the reason of the change with the change", function()
+            say(2, { from_role = "ally", to_role = "ally", note = "They fight together.", quote = "Side by side." })
+            local asso = graph.associations[1]
+            assert.is_false(store:setReason(graph, asso, "note", "x", here(7)))
+            store:changeWordFrom(graph, asso, "rela", "enemy", here(7))
+            assert.is_true(store:changeWordFrom(graph, asso, "rela", "Enemy", here(8)))
+            assert.are.equal("Enemy", (store:linkText(graph, asso, here(8))))
+            assert.are.equal("ally", (store:linkText(graph, asso, here(6))):lower())
+            assert.is_false(store:changeWordFrom(graph, asso, "rela", "Enemy", here(8)))
+            assert.is_true(store:setReason(graph, asso, "note", "He was paid.", here(8)))
+            assert.is_true(store:setReason(graph, asso, "quote", "Gold.", here(8)))
+            assert.are.equal("He was paid.", store:noteAt(asso, here(7)))
+            assert.are.equal("Gold.", store:quoteAt(asso, here(7)))
+            assert.are.equal(asso.note, store:noteAt(asso, here(6)))
+            assert.are_not.equal("He was paid.", asso.note)
+        end)
+
         it("change the word for the two of them at once", function()
             say(2, { from_role = "ally", to_role = "ally", between = "allies" })
             local asso = graph.associations[1]

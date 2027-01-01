@@ -1294,7 +1294,7 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
         local link = current()
         if field == "between_label" then return store:betweenAt(graph, link, ctx) end
         if field == "note" then return store:noteAt(link, ctx) end
-        if field == "quote" then return link.quote end
+        if field == "quote" then return store:quoteAt(link, ctx) end
         local mine, back = store:linkText(graph, link, ctx)
         if field == "rela" then return mine or "" end
         if present(back) then return back end
@@ -1303,13 +1303,14 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
     end
     local function change(field, value, from_here)
         local link = current()
-        if field == "note" then
-            -- The reason shown may be that of a later change of the link
-            local before = shown("note")
-            for _, aspect in ipairs(before ~= link.note and link.aspects or {}) do if aspect.note == before then aspect.note = value end end
+        if field == "note" or field == "quote" then
+            if not store:setReason(graph, link, field, value, ctx) then store:editAssociation(graph, link, field, value) end
+        elseif from_here then
+            -- Nothing new: it is so already. Never everywhere instead, which was not asked
+            if not store:changeWordFrom(graph, link, field, value, ctx) then return end
+        else
+            store:editAssociation(graph, link, field, value)
         end
-        if field == "note" and shown("note") == value then -- done just above
-        elseif not (from_here and store:changeWordFrom(graph, link, field, value, ctx)) then store:editAssociation(graph, link, field, value) end
         store:save(ctx.slug, graph)
         if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
         page:refresh()

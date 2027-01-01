@@ -3873,6 +3873,9 @@ function SeriesGraph:changeWordFrom(graph, asso, field, value, ctx)
         if is_wanted(word.text) then
             word.found = true
             kept[#kept + 1] = word
+            for _, text in ipairs(word.reader and wanted or {}) do -- the reader's own word, written better
+                if norm(text) == norm(word.text) and text ~= word.text then word.text, touched = text, true end
+            end
             if not stands(word) then
                 if word.visible_from and not reached(word.visible_from) then word.visible_from, word.changes = copy_gate(here), nil
                 else set(word, false, true) end
@@ -3945,14 +3948,33 @@ function SeriesGraph:changeWordFrom(graph, asso, field, value, ctx)
 end
 
 -- Why it is so, here: the reason given with the last change, or that of the link
-function SeriesGraph:noteAt(asso, ctx)
+local function reason_at(self, asso, field, ctx)
     local function reached(gate) return self:isGateVisible(gate, ctx or {}) end
-    local note, place
+    local said, place
     for _, aspect in ipairs(asso.aspects or {}) do
-        if present(aspect.note) and aspect.visible_from and reached(aspect.visible_from) and RelationText.holds(aspect, reached)
-            and (not place or is_later(aspect.visible_from, place)) then note, place = aspect.note, aspect.visible_from end
+        if present(aspect[field]) and aspect.visible_from and reached(aspect.visible_from) and RelationText.holds(aspect, reached)
+            and (not place or is_later(aspect.visible_from, place)) then said, place = aspect[field], aspect.visible_from end
     end
-    return note or asso.note
+    return said or asso[field]
+end
+function SeriesGraph:noteAt(asso, ctx) return reason_at(self, asso, "note", ctx) end
+function SeriesGraph:quoteAt(asso, ctx) return reason_at(self, asso, "quote", ctx) end
+
+-- field: "note" or "quote". Of a link the reader changed from a place on, it is the reason of that change, on both
+-- sides: the chapters before keep theirs. False when there is no such change: editAssociation.
+function SeriesGraph:setReason(graph, asso, field, value, ctx)
+    local function reached(gate) return self:isGateVisible(gate, ctx or {}) end
+    local done = false
+    for _, one in ipairs(graph.associations or {}) do
+        local last
+        for _, aspect in ipairs(of_pair(one, asso.from, asso.to) and one.aspects or {}) do
+            if aspect.reader and aspect.visible_from and reached(aspect.visible_from) and RelationText.holds(aspect, reached)
+                and (not last or not is_later(last.visible_from, aspect.visible_from)) then last = aspect end
+        end
+        if last then last[field], done = present(value) and trim(value) or nil, true end
+    end
+    if done then self:markPairEdited(graph, asso.from, asso.to, true) end
+    return done
 end
 
 -- Take every link the reader removed out of the graph again. Imports write families
