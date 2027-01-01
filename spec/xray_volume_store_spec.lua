@@ -117,17 +117,10 @@ describe("xray_volume_store", function()
         assert.are.equal(3, #require("xray_utils").loadLuaTableFile(archived).data.characters)
     end)
 
-    it("refuses an empty analysis and archives a record that shrinks a lot", function()
+    it("refuses an empty analysis", function()
         cm:saveVolume(males, book("La Loi des Mâles", "c", 30))
         assert.is_false(cm:saveVolume(males, { characters = {}, chapters_fetched = { a = true } }))
         assert.are.equal(30, #VolumeStore.load(males).data.characters)
-        local reason
-        local archive = VolumeStore.archive
-        VolumeStore.archive = function(path, why) reason = why return archive(path, why) end
-        cm:saveVolume(males, book("La Loi des Mâles", "c", 5))
-        VolumeStore.archive = archive
-        assert.are.equal("lost", reason)
-        assert.are.equal(5, #VolumeStore.load(males).data.characters)
     end)
 
     it("keeps two books with the same file name apart", function()

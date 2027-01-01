@@ -186,6 +186,51 @@ describe("rows in both directions", function()
         end
     end)
 
+    it("goes on after the reader put a copy of the library back", function()
+        Library.with(function(store) store:dailyCopy(true) end)
+        local old_name = Library.with(function(store) return store.device end)
+        Library.with(function(store) said(store, "quote", "Said after the copy") end)
+        assert.is_true((plugin:sync()))
+        said(site.store, "occupation", "Notary")
+        local copies = Library.copies()
+        assert.equals(1, #copies)
+        assert.equals(2, copies[1].people)
+        assert.is_true((Library.putBack(copies[1])))
+
+        -- What the screens still hold belongs to the other library: it is not written in this one
+        local before = here()
+        assert.is_nil(before:find("Said after the copy", 1, true))
+        assert.is_true((Library.save(BOOK, { title = "Other", characters = { person("Zed", "Nobody.") } })))
+        assert.equals(before, here())
+        Library.sealed = nil
+
+        -- New rows never take a number that the website knows for another
+        assert.is_false(old_name == Library.with(function(store) return store.device end))
+        Library.with(function(store) said(store, "quote", "Said since") end)
+        assert.is_true((plugin:sync()))
+        assert.equals(1, site.restart) -- the website forgets the rows of the old name, and takes those of the copy
+        assert.is_not_nil(rows_of(site.store):find("Said since", 1, true))
+        assert.equals("Notary", hugos().user_edits[1].fields.occupation)
+
+        -- And back again to what was there before
+        for _, copy in ipairs(Library.copies()) do if copy.before then assert.is_true((Library.putBack(copy))) break end end
+        Library.sealed = nil
+        assert.is_not_nil(here():find("Said after the copy", 1, true))
+        os.remove(file .. ".sqlite3.before")
+    end)
+
+    it("changes nothing when the copy cannot be read", function()
+        local before = here()
+        local bad = io.open(file .. ".sqlite3.day", "wb")
+        bad:write("not a library")
+        bad:close()
+        assert.equals(0, #Library.copies())
+        local done = Library.putBack({ file = file .. ".sqlite3.day" })
+        assert.is_falsy(done)
+        assert.is_nil(Library.sealed)
+        assert.equals(before, here())
+    end)
+
     it("goes on after an old copy was put back on the tablet", function()
         Library.with(function(store) store:dailyCopy(true) end)
         said(site.store, "occupation", "Notary")

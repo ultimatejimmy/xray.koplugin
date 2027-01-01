@@ -71,7 +71,7 @@ safeRequireMixin("xray_fetch")
 safeRequireMixin("xray_temporal_gates")
 safeRequireMixin("xray_page_layout")
 safeRequireMixin("xray_crash_ui")
-safeRequireMixin("xray_book_versions")
+safeRequireMixin("xray_library_copies")
 safeRequireMixin("xray_unmerge")
 safeRequireMixin("xray_chapter_people")
 safeRequireMixin("xray_person_lookup")
@@ -157,7 +157,6 @@ function XRayPlugin:init()
 
     XRayLogger:init(self.path)
     if self.startCrashRecorder then self:startCrashRecorder() end
-    if self.watchBookLosses then self:watchBookLosses() end
     
     local AIHelper = require(plugin_path .. "xray_aihelper")
     self.ai_helper = AIHelper
@@ -774,6 +773,7 @@ function XRayPlugin:onReaderReady()
     self:clearPendingBackgroundFetch()
     -- The library hands out pages of the present layout for the book that is open
     require(plugin_path .. "xray_library").open_path = self.ui.document.file
+    require(plugin_path .. "xray_library").sealed = nil
     require(plugin_path .. "xray_library").place_of = function(path)
         if self.destroyed or not self.ui or not self.ui.document or self.ui.document.file ~= path then return {} end
         local out = { page_of = function(chapter, at)

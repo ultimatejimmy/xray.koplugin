@@ -386,6 +386,50 @@ local function whole_names(data)
     return function() for item, names in pairs(shown) do item.aliases = names end end
 end
 
+local COPIES = { ".day", ".day2", ".before" }
+
+-- The copies that can be put back, the newest first: { file, made_at, before, people, places, terms }
+function M.copies()
+    local out = {}
+    for _, suffix in ipairs(COPIES) do
+        local file = M.file() .. suffix
+        local handle = io.open(file, "rb")
+        if handle then
+            handle:close()
+            pcall(function()
+                local SQ3 = M.options.SQ3 or require("lua-ljsqlite3/init")
+                local copy = SQ3.open(file)
+                local one = { file = file, before = suffix == ".before" or nil, people = 0, places = 0, terms = 0 }
+                local fine = pcall(function()
+                    for _, name in ipairs({ "person", "place", "term" }) do
+                        one[({ person = "people", place = "places", term = "terms" })[name]] =
+                            tonumber(copy:rowexec("SELECT COUNT(DISTINCT entity_id) FROM fact WHERE field='kind' AND value='" .. name .. "'")) or 0
+                    end
+                    one.made_at = math.floor(tonumber(copy:rowexec("SELECT MAX(CAST(value AS REAL)) FROM housekeeping WHERE key='saved_at'")))
+                end)
+                copy:close()
+                if fine and one.made_at then out[#out + 1] = one end
+            end)
+        end
+    end
+    table.sort(out, function(a, b) return a.made_at > b.made_at end)
+    return out
+end
+
+--[[
+    Puts a copy back, for every book. Nothing more is written until a book is opened: what the
+    screens hold came from the library that went.
+]]
+function M.putBack(copy)
+    local done, why = M.with(function(store) return store:replaceWith(copy.file, M.file() .. ".before") end)
+    if done then
+        M.sealed, M._keys_of = true, nil
+        sessions, given = {}, {}
+        M.sessions = sessions
+    end
+    return done, why
+end
+
 -- Whether what the screens hold of this entry is in the file: an edit is written a moment after it was made
 function M.isWritten(path, item)
     local session = sessions[path]
@@ -557,6 +601,7 @@ end
 ]]
 function M.save(path, data)
     if not path or type(data) ~= "table" then return false end
+    if M.sealed then return true, false end
     local started = os.clock()
     local as_shown = whole_names(data)
     local saved = M.with(function(store)
@@ -1008,6 +1053,7 @@ end
 
 -- Writes the links a graph holds. True when they are in the file.
 function M.saveTree(slug, graph)
+    if M.sealed then return true end
     local Tree = require(plugin_path .. "xray_tree")
     return M.with(function(store)
         if #store:find("book", { series_id = slug }) == 0 then return false end
@@ -1163,6 +1209,7 @@ end
 
 -- Keeps what is not in the library: volumes never analysed here, summaries, where the files are
 function M.saveSeries(slug, data)
+    if M.sealed then return true end
     return M.with(function(store)
         local here = {}
         for _, book in ipairs(store:find("book", { series_id = slug })) do if book.series_number then here[tonumber(book.series_number)] = true end end

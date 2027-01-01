@@ -104,14 +104,9 @@ If several saves arrive together, only the newest one is written. When the book 
 
 ### When a book loses data
 
-Beside each permanent record, `<title>.lua.names` lists its entries. Before every save, `xray_volume_loss.lua` compares that list with what is about to be written.
+**Going back.** The library makes a copy of itself each day it is used and keeps the last two. *Maintenance → Put back a copy of the library* (`xray_library_copies.lua`) lists them. The present library is copied first, so going back can be undone. Every book goes back together, the book is opened again, and this device takes a new name: under the old one its new rows would take numbers that the website knows for others. What was corrected on the website comes back with the next exchange.
 
-- **What counts:** entries that are gone by name, even when as many new ones came, and a drop of 30% in texts, quotes and links. An entry the reader deleted, merged or renamed is not lost. Neither is a copy from an earlier volume.
-- **Gone, or only without its notes:** an entry can still be listed thanks to an earlier volume while having lost what this volume said of it. The windows name the two kinds apart.
-- **2 entries or more:** a dated copy goes to `history/`. **5 or more:** the reader is told too. If that copy cannot be made, the save is refused.
-- **No spoilers:** entries from chapters not read yet are counted, never named, and a restored entry keeps its chapter. For another book of the series, only the number is given.
-- **Copies kept per book:** 7 daily ones, 10 made before a loss, 5 made before a restore and 5 made before clearing. That is 10 to 20 MB per book at the very most.
-- **Maintenance → Restore an earlier version of this book** shows what each version still has that the book lacks. "Put back what is missing" adds only that, and "Put back this book's notes too" also restores the notes of entries that are still listed. "Replace everything" puts the whole version back. Both copy the current analysis first (`xray_book_versions.lua`).
+Until 1 January 2027 each book had dated versions and a list of names to notice a loss. They went with the files they were made of.
 
 ### Opening a book
 
@@ -472,7 +467,7 @@ To look into: let the scan give the equivalent of each measure or time it meets,
 | 13 | Closing the book, sleeping, or looking a word up ended the running AI request, which was sent and paid again | The request goes on and its answer is kept. See "An answer that was paid for is not thrown away" in section 4. Not yet seen on the tablet |
 | 9 | "Already scanned" depended on the page number | A chapter is also recognised by title and number |
 | 14 | People were recorded as known too early: 74 of 224, most of them as "volume 1". A spoiler when going back to an earlier volume | Each rebuild takes the dates from the volumes themselves (`xray_person_dates.lua`), so a wrong date no longer stays. Nobody is written into the list of a volume that does not contain them |
-| 11 | 182 tests failed on this PC, so the code that saves the data was changed without a safety net | All 1,936 tests pass and all test files are in the full run. One is skipped because it needs Linux. See "Running the tests" below |
+| 11 | 182 tests failed on this PC, so the code that saves the data was changed without a safety net | All 1,927 tests pass and all test files are in the full run. One is skipped because it needs Linux. See "Running the tests" below |
 | 10 | A book could lose part of its analysis unnoticed | A loss is noticed by name, a copy is kept, the reader is told, and an earlier version can be restored. See "When a book loses data" in section 3. What caused the loss of 29 December is still unknown |
 
 Also fixed the same day, found while using the plugin:

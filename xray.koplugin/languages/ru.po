@@ -3258,3 +3258,24 @@ msgstr "Отношения обновлены."
 msgid "graph_remove_relation"
 msgstr "Удалить"
 
+
+msgid "menu_library_copies"
+msgstr "Put back a copy of the library"
+
+msgid "copies_none"
+msgstr "No copy of the library has been made yet. One is made each day you read."
+
+msgid "copies_line"
+msgstr "%s · %d people, %d places, %d terms"
+
+msgid "copies_before"
+msgstr "kept before the last time a copy was put back"
+
+msgid "copies_confirm"
+msgstr "Put back the library of %s? What was learnt or corrected since, in every book, will go. The present library is copied first."
+
+msgid "copies_put_back"
+msgstr "Put back"
+
+msgid "copies_failed"
+msgstr "Nothing was changed: the copy cannot be read, or the present library could not be copied first."

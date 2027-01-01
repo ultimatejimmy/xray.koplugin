@@ -273,7 +273,6 @@ local specs = {
     "spec/xray_given_name_spec.lua",
     "spec/xray_person_dates_spec.lua",
     "spec/xray_person_status_spec.lua",
-    "spec/xray_book_versions_spec.lua",
     "spec/xray_chapter_people_spec.lua",
     "spec/xray_page_turn_spec.lua",
     "spec/xray_wasted_work_spec.lua",

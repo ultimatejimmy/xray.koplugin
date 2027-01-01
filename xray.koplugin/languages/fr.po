@@ -3769,96 +3769,6 @@ msgstr "%d reçue(s)"
 msgid "sync_detail_failed"
 msgstr "%d impossible(s) à appliquer (voir le site)"
 
-msgid "menu_book_versions"
-msgstr "Restaurer une version antérieure de ce livre"
-
-msgid "versions_none"
-msgstr "Aucune version antérieure de ce livre n'a encore été gardée. Il s'en crée une chaque jour où l'analyse change, et dès que des entrées disparaissent."
-
-msgid "versions_line"
-msgstr "%s · %d personnages, %d lieux, %d termes"
-
-msgid "version_daily"
-msgstr "copie du jour"
-
-msgid "version_lost"
-msgstr "avant une disparition d'entrées"
-
-msgid "version_cleared"
-msgstr "avant effacement"
-
-msgid "version_before_restore"
-msgstr "avant une restauration"
-
-msgid "version_other"
-msgstr "copie gardée"
-
-msgid "version_unreadable"
-msgstr "Cette version est illisible."
-
-msgid "version_missing"
-msgstr "Cette version contient %d entrées qui ne sont plus dans le livre :"
-
-msgid "version_nothing"
-msgstr "Rien de cette version ne manque dans le livre."
-
-msgid "version_put_back"
-msgstr "Remettre ce qui manque"
-
-msgid "version_replace"
-msgstr "Tout remplacer"
-
-msgid "version_replace_confirm"
-msgstr "Remplacer toute l'analyse de ce livre par cette version ? Ce qui a été ajouté depuis disparaîtra. L'analyse actuelle est d'abord gardée comme version."
-
-msgid "version_put_back_done"
-msgstr "%d entrées remises."
-
-msgid "version_replace_done"
-msgstr "La version antérieure est de retour."
-
-msgid "version_failed"
-msgstr "Rien n'a été changé : l'analyse actuelle n'a pas pu être copiée d'abord."
-
-msgid "loss_title"
-msgstr "Des entrées ont disparu"
-
-msgid "loss_text"
-msgstr "%d entrées de « %s » ont disparu sans que vous les ayez supprimées. Une copie d'avant a été gardée."
-
-msgid "loss_details"
-msgstr "Beaucoup de détails de « %s » ont disparu (textes, citations ou relations). Une copie d'avant a été gardée."
-
-msgid "loss_other_book"
-msgstr "Pour les remettre, ouvrez ce livre, puis X-Ray → Maintenance → Restaurer une version antérieure."
-
-msgid "loss_later"
-msgstr "Plus tard"
-
-msgid "loss_see_copy"
-msgstr "Voir la copie"
-
-msgid "loss_faded"
-msgstr "%d entrées de « %s » sont toujours là, mais ont perdu ce que ce livre disait d'elles. Une copie d'avant a été gardée."
-
-msgid "loss_faded_too"
-msgstr "%d autres sont toujours là, mais ont perdu ce que ce livre disait d'elles."
-
-msgid "version_faded"
-msgstr "%d entrées sont bien dans le livre, avec ce qu'en disent les tomes précédents, mais sans les notes propres à ce livre. Cette version a ces notes :"
-
-msgid "version_put_back_notes"
-msgstr "Remettre aussi les notes de ce livre"
-
-msgid "versions_hidden"
-msgstr "%d viennent de chapitres que vous n'avez pas encore lus et ne sont pas nommées ici"
-
-msgid "and_more"
-msgstr "et %d autres"
-
-msgid "kind_timeline"
-msgstr "Chronologie"
-
 msgid "sync_detail_clash"
 msgstr "%d modifié(s) aussi ici : choisissez sur le site"
 
@@ -4464,3 +4374,24 @@ msgstr "Corriger partout"
 
 msgid "edit_since_here"
 msgstr "À partir d’ici"
+
+msgid "menu_library_copies"
+msgstr "Revenir à une copie de la bibliothèque"
+
+msgid "copies_none"
+msgstr "Aucune copie de la bibliothèque pour l’instant. Une copie est faite chaque jour où tu lis."
+
+msgid "copies_line"
+msgstr "%s · %d personnages, %d lieux, %d termes"
+
+msgid "copies_before"
+msgstr "gardée avant le dernier retour en arrière"
+
+msgid "copies_confirm"
+msgstr "Revenir à la bibliothèque du %s ? Ce qui a été appris ou corrigé depuis, dans tous les livres, disparaîtra. La bibliothèque actuelle est copiée avant."
+
+msgid "copies_put_back"
+msgstr "Revenir à cette copie"
+
+msgid "copies_failed"
+msgstr "Rien n’a changé : la copie est illisible, ou la bibliothèque actuelle n’a pas pu être copiée avant."

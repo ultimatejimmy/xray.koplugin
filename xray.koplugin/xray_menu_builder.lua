@@ -616,9 +616,9 @@ function M:getSubMenuItems()
                 callback = function() self:showMergedEntries() end,
             },
             {
-                text = _t(self, "menu_book_versions", "Restore an earlier version of this book"),
+                text = _t(self, "menu_library_copies", "Put back a copy of the library"),
                 keep_menu_open = true,
-                callback = function() self:showBookVersions() end,
+                callback = function() self:showLibraryCopies() end,
             },
             {
                 text = _t(self, "menu_corrections", "Corrections made by the AI"),

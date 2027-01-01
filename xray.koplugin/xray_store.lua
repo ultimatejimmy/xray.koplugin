@@ -142,7 +142,7 @@ end
 
 --[[
     options: SQ3 (the library), wal (true when the device allows it), now (clock, for tests),
-             pid (function, for tests)
+             pid (function, for tests), renamed (a copy takes the place of the file: see below)
     Returns the store and, when the file was damaged, "restored" or "emptied" and where the
     damaged file was put. Nil and a message when it cannot be opened: the old file is then untouched.
 ]]
@@ -165,7 +165,7 @@ function Store.open(path, options)
             error(err, 0)
         end
     end
-    local ok, err = pcall(start)
+    local ok, err = pcall(start, options.renamed)
     if not ok and isDamage(err) then
         aside = moveAside(path)
         if not aside then return nil, tostring(err) end
@@ -366,27 +366,55 @@ function Store:find(name, where)
         .. " ORDER BY rowid", unpack(values))
 end
 
+local function isSound(SQ3, file)
+    return (pcall(function()
+        local copy = SQ3.open(file)
+        local fine, answer = pcall(copy.rowexec, copy, "PRAGMA quick_check(1)")
+        copy:close()
+        assert(fine and answer == "ok")
+    end))
+end
+
+-- A copy of the whole library, read back before it counts as one
+function Store:copyTo(file)
+    os.remove(file)
+    local ok = pcall(run, self:_use(), "VACUUM INTO ?", { file }, 1) and isSound(self.SQ3, file)
+    if not ok then os.remove(file) end
+    return ok
+end
+
+--[[
+    Puts the copy in `file` in the place of this library, which is copied to `before` first. Closes
+    the store. The file is opened under a new name of this device: under the old one, new rows would
+    take numbers that the website knows for others.
+]]
+function Store:replaceWith(file, before)
+    local new = self.path .. ".new"
+    if not copyFile(file, new) then return false, "the copy cannot be read" end
+    if not isSound(self.SQ3, new) then os.remove(new) return false, "the copy is damaged" end
+    if not self:copyTo(before .. ".tmp") then os.remove(new) return false, "the present library cannot be copied" end
+    self:close()
+    os.remove(before)
+    os.rename(before .. ".tmp", before)
+    for _, suffix in ipairs({ "-wal", "-shm", "-journal" }) do os.remove(self.path .. suffix) end
+    os.remove(self.path)
+    if not os.rename(new, self.path) then return false, "the copy cannot be put in place" end
+    local store, why = Store.open(self.path, { SQ3 = self.SQ3, wal = self.wal, now = self.now, pid = self.pid, renamed = true })
+    if not store then return false, why end
+    store:close()
+    return true
+end
+
 -- One copy a day, and the one before. A copy that cannot be read back never takes the place of a good one.
 -- Returns true when a copy was made.
 function Store:dailyCopy(force)
-    local conn = self:_use()
     if self.depth > 0 then return false end
     local last = tonumber((self:find("housekeeping", { owner = "", key = "copied_at" })[1] or {}).value)
     local now = self.now()
     -- A clock set back must not stop the copies
     if not force and last and now >= last and now - last < DAY and exists(self.path .. ".day") then return false end
     local new = self.path .. ".day.tmp"
-    os.remove(new)
-    local ok = pcall(run, conn, "VACUUM INTO ?", { new }, 1)
-    if ok then
-        ok = pcall(function()
-            local copy = self.SQ3.open(new)
-            local fine, answer = pcall(copy.rowexec, copy, "PRAGMA quick_check(1)")
-            copy:close()
-            assert(fine and answer == "ok")
-        end)
-    end
-    if not ok then os.remove(new) return false end
+    if not self:copyTo(new) then return false end
     if exists(self.path .. ".day") then
         os.remove(self.path .. ".day2")
         os.rename(self.path .. ".day", self.path .. ".day2")
