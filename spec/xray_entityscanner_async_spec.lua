@@ -994,6 +994,27 @@ describe("xray_entityscanner async background scanning & overlay", function()
                 assert.is_false(plugin:loadEntityCache(cache_dir))
             end)
 
+            it("keeps the underlines of before on the screen, but for the words that name nobody now", function()
+                local both = { row[1], { start_xp = "c", end_xp = "d", matched_text = "Zedd", category = "character", entity_name = "Zed", page = 2 } }
+                plugin.characters[1].aliases = { "Zedd" }
+                assert.is_true(plugin:saveEntityCache(cache_dir, both, "t"))
+                plugin.characters[1].aliases = nil
+                table.insert(plugin.characters, { name = "Bob" })
+                plugin.entity_xp_matches = nil
+                local path = plugin._getEntityCachePath
+                plugin._getEntityCachePath = function() return cache_dir .. "/xray_entity_cache.cache" end
+                assert.is_false(plugin:loadEntityCache(cache_dir))
+                assert.is_true(plugin:showEarlierUnderlines())
+                assert.are.equal(1, #plugin.entity_xp_matches)
+                assert.are.equal("Zed", plugin.entity_xp_matches[1].matched_text)
+                assert.is_true(plugin._entity_cache_needs_refresh)
+                assert.is_false(plugin:loadEntityCache(cache_dir)) -- the search is still due
+                -- Another edition of the book: nothing to keep
+                xray_utils.getDocumentDomFingerprint = function() return "9:9" end
+                assert.is_false(plugin:showEarlierUnderlines())
+                plugin._getEntityCachePath = path
+            end)
+
             it("does not rescan on repeated opens with tied sort_order values", function()
                 plugin.characters = {
                     { name = "A", sort_order = 1 }, { name = "B", sort_order = 1 },

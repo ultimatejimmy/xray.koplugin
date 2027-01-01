@@ -884,7 +884,7 @@ function XRayPlugin:onReaderReady()
     end
     -- Load entity cache immediately if available without doing a full scan
     if self.loadEntityCache and settings.entity_footnotes_enabled == true then
-        pcall(function() self:loadEntityCache() end)
+        pcall(function() if not self:loadEntityCache() and self.showEarlierUnderlines then self:showEarlierUnderlines() end end)
     end
 
     -- Run offline scans independently of modal prompt cards

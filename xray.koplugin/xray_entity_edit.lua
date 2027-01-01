@@ -258,6 +258,7 @@ function M:afterEntriesChanged(category, keep_underlines)
         self:clearEntityUnderlines()
         local settings = self.ai_helper and self.ai_helper.settings or {}
         if settings.entity_footnotes_enabled == true and self.scanBookForEntities then
+            if self.showEarlierUnderlines then self:showEarlierUnderlines() end
             UIManager:nextTick(function()
                 if not self.destroyed then self:scanBookForEntities() end
             end)

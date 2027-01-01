@@ -783,7 +783,8 @@ function M:saveEntityCache(resolved_dir, matches, suffix, signature)
     return ok and err == true
 end
 
-function M:loadEntityCache(resolved_dir, expected_sig)
+-- any_names: the underlines of before a name changed will do, until the book is searched again
+function M:loadEntityCache(resolved_dir, expected_sig, any_names)
     local cache_file = self:_getEntityCachePath(resolved_dir)
     if not cache_file then return false end
 
@@ -834,6 +835,19 @@ function M:loadEntityCache(resolved_dir, expected_sig)
         rewrite_sig = true
         log("loadEntityCache: kept underline cache after duplicate names were merged")
     end
+    local still_named
+    if not sig_ok and any_names then
+        local saved, expected = _signatureFields(signature), _signatureFields(expected_sig)
+        local same_book = true
+        for _, i in ipairs({ 1, 2, 3, 4, 5, 10 }) do same_book = same_book and saved[i] == expected[i] end
+        if same_book then
+            -- A word that names nobody any more is left out at once
+            local _, lookup = _collectEntityTerms(self, settings)
+            still_named = function(text) return lookup[xray_utils.foldApostrophes(_normalize(text)):lower()] ~= nil end
+            sig_ok, needs_refresh = true, true
+            log("loadEntityCache: earlier underlines kept on screen until the book is searched again")
+        end
+    end
     if not sig_ok then
         f:close()
         log("loadEntityCache: signature mismatch, cache invalidated")
@@ -855,7 +869,7 @@ function M:loadEntityCache(resolved_dir, expected_sig)
         saved_layout = saved_layout or line:match("^#layout\t(.*)$")
         local start_xp, end_xp, matched_text, category, entity_name, page_str =
             line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t?([^\t\r\n]*)$")
-        if start_xp and start_xp ~= "" then
+        if start_xp and start_xp ~= "" and (not still_named or still_named(matched_text)) then
             local pg = tonumber(page_str)
             if not pg and doc and doc.getPageFromXPointer then
                 local ok_p, computed_pg = pcall(doc.getPageFromXPointer, doc, start_xp)
@@ -888,7 +902,7 @@ function M:loadEntityCache(resolved_dir, expected_sig)
     self._entity_chapters_refreshed = nil
     self._entity_box_cache_sig = nil
     self._entity_cache_path = cache_file
-    self._entity_cache_sig = signature
+    self._entity_cache_sig = not still_named and signature or nil
     self._entity_cache_expected_sig = expected_sig
     do
         local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
@@ -899,7 +913,7 @@ function M:loadEntityCache(resolved_dir, expected_sig)
         self._entity_cache_file_key = attr and (tostring(attr.modification or 0) .. ":" .. tostring(attr.size or 0)) or nil
     end
     log("loadEntityCache: loaded " .. tostring(#matches) .. " matches from cache")
-    if #matches > 0 and self.companionNamesFound then pcall(function() self:companionNamesFound() end) end
+    if #matches > 0 and not still_named and self.companionNamesFound then pcall(function() self:companionNamesFound() end) end
     if #matches > 0 and next(by_page) == nil and doc and doc.getPageFromXPointer then
         self:_scheduleRebuildEntityPageBuckets(self._entity_bucket_page_count, self._entity_bucket_render_hash)
     end
@@ -913,6 +927,13 @@ function M:loadEntityCache(resolved_dir, expected_sig)
         UIManager:setDirty(nil, "ui")
     end
     return true
+end
+
+-- Shows what the last search found while a new one is due. False when there is nothing to show.
+function M:showEarlierUnderlines()
+    local ok, shown = pcall(self.loadEntityCache, self, nil, nil, true)
+    if not ok then log("showEarlierUnderlines: " .. tostring(shown)) end
+    return ok and shown == true
 end
 
 function M:_rebuildEntityPageBuckets(skip_recompute)
@@ -1434,6 +1455,8 @@ function M:_onEntityScanFinished(resolved_dir, ok, manual)
     end
 
     if not loaded then
+        -- A name changed during the search: what it found is right for all the others
+        if ok and not self.destroyed then self:showEarlierUnderlines() end
         log("Entity scan failed or was cancelled (manual=" .. tostring(manual) .. ")")
         if manual and not self._entity_scan_fallback_used and not self.destroyed and self.ui and self.ui.document then
             self._entity_scan_fallback_used = true
@@ -2766,7 +2789,14 @@ function M:_drawEntityUnderlines(bb)
     if not self.entity_xp_matches and not self._entity_scan_in_progress and not self._entity_scan_attempted then
         local sidecar = DocSettings:getSidecarDir(self.ui.document.file)
         if sidecar and not self:loadEntityCache(sidecar) then
-            self:scanBookForEntities()
+            if self:showEarlierUnderlines() then
+                -- Not now: names still change while a book opens, and the search would be made twice
+                UIManager:scheduleIn(16, function()
+                    if not self.destroyed and self.ui and self.ui.document then self:scanBookForEntities() end
+                end)
+            else
+                self:scanBookForEntities()
+            end
         end
     end
 
