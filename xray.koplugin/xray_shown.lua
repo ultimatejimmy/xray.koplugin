@@ -57,8 +57,9 @@ end
 function M:shownFromLibrary(entity)
     local path = self.ui and self.ui.document and self.ui.document.file
     if type(entity) ~= "table" or not path or Library.open_path ~= path then return nil end
-    if entity.is_timeline or in_list(self.historical_figures, entity) then return nil end
-    if not entity.entity_id and entity.source ~= "series_graph" then return nil end
+    -- Not worth a question when it is a place, a word or a figure of history
+    if entity.source ~= "series_graph" and not (entity.entity_id and in_list(self.characters, entity)) then return nil end
+    local started = os.clock()
     -- A change is written a moment later: now, if it is about this entry
     if not Library.isWritten(path, entity) then
         if self.cache_manager and self.cache_manager.flushAsyncSaves then self.cache_manager:flushAsyncSaves() end
@@ -84,6 +85,7 @@ function M:shownFromLibrary(entity)
     for _, names in ipairs({ sheet.aliases, sheet.hidden }) do for _, name in ipairs(names) do table.insert(shown.aliases, name) end end
     shown.entity_id = sheet.id
     shown.from_library = true
+    if self.log then self:log(("XRayPlugin: the library answered for a sheet in %.0f ms"):format((os.clock() - started) * 1000)) end
     return shown
 end
 

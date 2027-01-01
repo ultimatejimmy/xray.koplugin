@@ -73,6 +73,7 @@ Where the door does not answer as the screen of today, for step 3:
 
 `xray_shown.lua` gives both screens the entry they show. Everything comes from the library, earlier volumes included, so a sheet no longer loads the tree to fill its gaps. This volume's phrases and names come first. What somebody is (person, man or woman) is known from the start of the volume.
 
+- On the tablet the library answers in 22 to 39 ms. The sheet is then drawn in 50 to 190 ms, as before; once a session it takes some 750 ms, as before too, whatever the sheet.
 - Still the old way: figures of history, places and terms (step 4), and an entry whose change could not be written.
 - An edit is written a moment after it is made: a sheet opened before that writes it first.
 - A value said twice in a row is corrected once only by the translator of the old entries. It goes with step 5.

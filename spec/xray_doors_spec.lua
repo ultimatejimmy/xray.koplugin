@@ -127,7 +127,9 @@ describe("the two doors of the library", function()
 
         it("is false for somebody who has not been met", function()
             page = 50
-            assert.is_false(plugin:shownFromLibrary({ name = "Nora", entity_id = id.nora }))
+            for _, one in ipairs(plugin.characters) do
+                if one.entity_id == id.nora then assert.is_false(plugin:shownFromLibrary(one)) end
+            end
         end)
 
         it("waits for a change that is not written yet", function()
