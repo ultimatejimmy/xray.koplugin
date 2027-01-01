@@ -61,6 +61,18 @@ function M.here(path, whole)
     return place and { chapter = place.chapter, at = place.at or 0, whole = whole or nil }
 end
 
+-- The files of the volumes before this one
+function M.booksBefore(path)
+    return Library.with(function(store)
+        local out = {}
+        for _, row in ipairs(store:query({ "path" }, [[SELECT p.value FROM housekeeping h JOIN book b ON b.id = h.owner
+            JOIN book e ON e.series_id = b.series_id AND e.series_number < b.series_number
+            JOIN housekeeping p ON p.owner = e.id AND p.key = 'path'
+            WHERE h.key = 'path' AND h.value = ? ORDER BY e.series_number]], path)) do out[#out + 1] = row.path end
+        return out
+    end)
+end
+
 -- Let go of what is kept, when a book closes
 function M.forget() kept = nil end
 
@@ -116,7 +128,7 @@ end
     { id, kind, name, aliases, hidden, role, status, text, details = { field = value }, quotes, events,
       public = { role, status, text }, birth_estimated, birth_verified, earlier = { { number, title, text, same_series }, ... }, first = { story, chapter, at } }
     public: of a figure of history, what the world knows of them, when the story has words of its own too.
-    hidden: names taken out of the lists, that the book still uses for this one.
+    hidden: names taken out of the lists, that the book still uses for this one. own_names: those the reader wrote.
     text: of this book. earlier: what the volumes before said, the nearest first.
 ]]
 function M.sheet(path, place, id)
@@ -147,7 +159,13 @@ function M.sheet(path, place, id)
             end
         end
         local met = {}
-        for _, row in ipairs(about:_grouped("name")[id] or {}) do if row.kind ~= "refused" then met[View.folded(row.text)] = true end end
+        for _, row in ipairs(about:_grouped("name")[id] or {}) do
+            if row.kind ~= "refused" then met[View.folded(row.text)] = true end
+            if row.source == "reader" then
+                out.own_names = out.own_names or {}
+                table.insert(out.own_names, row.text)
+            end
+        end
         for _, row in ipairs(view:hiddenNames(id)) do
             if met[View.folded(row.other)] then
                 met[View.folded(row.other)] = nil

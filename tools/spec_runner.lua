@@ -247,6 +247,7 @@ local specs = {
     "spec/xray_namesakes_spec.lua",
     "spec/xray_rows_only_spec.lua",
     "spec/xray_doors_spec.lua",
+    "spec/xray_met_names_spec.lua",
     "spec/xray_correct_everywhere_spec.lua",
     "spec/xray_package_shape_spec.lua",
     "spec/xray_rows_both_ways_spec.lua",

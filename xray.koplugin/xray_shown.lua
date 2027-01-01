@@ -90,7 +90,7 @@ function M:shownFromLibrary(entity)
     shown.birth_estimated, shown.birth_verified = sheet.birth_estimated, sheet.birth_verified
     shown.aliases = {}
     for _, names in ipairs({ sheet.aliases, sheet.hidden }) do for _, name in ipairs(names) do table.insert(shown.aliases, name) end end
-    shown.entity_id = sheet.id
+    shown.entity_id, shown.own_names = sheet.id, sheet.own_names
     shown.from_library = true
     if self.log then self:log(("XRayPlugin: the library answered for a sheet in %.0f ms"):format((os.clock() - started) * 1000)) end
     return shown

@@ -269,12 +269,21 @@ function M:renameEntity(entity, new_name, scope)
     return true
 end
 
+-- The aliases an edit page lists: as the sheet, without those the book has not used yet
+local function listed(self, entity)
+    local aliases = self:getUnlockedAliases(entity)
+    local _, category = self:getEditableEntry(entity)
+    if category ~= "characters" or not self.namesMet then return aliases end
+    local shown = self.shownFromLibrary and self:shownFromLibrary(entity)
+    return self:namesMet(entity, aliases, shown and shown.own_names)
+end
+
 function M:addEntityAlias(entity, alias, scope)
     local item, category = self:getEditableEntry(entity)
     alias = trimmed(alias)
     if not item or alias == "" or norm(alias) == norm(item.name) then return false end
     -- Already listed and in use: nothing to do
-    if indexOf(self:getUnlockedAliases(item), alias) then return false end
+    if indexOf(listed(self, item), alias) then return false end
 
     local saved = backup(item)
     forget(item, alias)
@@ -423,7 +432,7 @@ function M:showAliasEditor(entity, on_done)
         rtl = self.isRTL and self:isRTL(),
         content = function()
             local rows = {}
-            for _, alias in ipairs(self:getUnlockedAliases(entity)) do
+            for _, alias in ipairs(listed(self, entity)) do
                 table.insert(rows, {
                     label = alias,
                     value = self.loc:t("alias_remove_button") or "Remove",
@@ -438,7 +447,7 @@ function M:showAliasEditor(entity, on_done)
 end
 
 function M:getNameRows(entity, on_done)
-    local aliases = table.concat(self:getUnlockedAliases(entity), ", ")
+    local aliases = table.concat(listed(self, entity), ", ")
     if aliases == "" then aliases = "—" end
     return {
         {

@@ -59,13 +59,14 @@ local function detail(plugin, entity, field)
     return entity and entity[field]
 end
 
-local function aliases_of(plugin, entity)
+local function aliases_of(plugin, entity, is_person)
     local src = entity and entity.aliases
     if plugin and plugin.getUnlockedAliases then
         src = plugin:getUnlockedAliases(entity) or src
     end
     if type(src) == "string" then src = { src } end
     if type(src) ~= "table" then return nil end
+    if is_person and plugin and plugin.namesMet then src = plugin:namesMet(entity, src, entity.own_names) end
     local name = trim((plugin and plugin.getDisplayName and plugin:getDisplayName(entity)) or (entity and entity.name) or ""):lower()
     local kept = {}
     for _, alias in ipairs(src) do
@@ -270,7 +271,7 @@ function M.fieldsFor(plugin, entity, kind)
     if present(entity.first_mention) then
         add(fields, loc_t(plugin, "label_first_mention", "FIRST MENTION"), "« " .. trim(entity.first_mention) .. " »", true)
     end
-    add(fields, loc_t(plugin, "label_aliases", "ALIAS"), aliases_of(plugin, entity))
+    add(fields, loc_t(plugin, "label_aliases", "ALIAS"), aliases_of(plugin, entity, true))
     add(fields, loc_t(plugin, "label_occupation", "OCCUPATION"), detail(plugin, entity, "occupation"))
     add(fields, loc_t(plugin, "label_birth", "BIRTH"), birth_of(plugin, entity), true)
     add(fields, loc_t(plugin, "label_death", "DEATH"), death_of(entity), true)
