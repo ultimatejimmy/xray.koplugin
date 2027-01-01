@@ -1207,6 +1207,10 @@ function M.personNames(path)
     end) or {}
 end
 
+function M.hasNamesMet()
+    return M.with(function(store) return store:query({ "n" }, "SELECT COUNT(*) FROM housekeeping WHERE key='names_met'")[1].n > 0 end) == true
+end
+
 -- Where the text of the books first uses each name, for the website: one row for each person, also when nothing was found.
 -- volumes: { [number] = { [key_of(name)] = chapter and share as one number, or false } }; upto: the volume being read.
 function M.keepNamesMet(path, volumes, upto, key_of)

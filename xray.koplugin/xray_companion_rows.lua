@@ -340,7 +340,9 @@ function M:companionRowsOnContact(response)
     end
     if self._companion_rows_told or os.time() - (self._companion_rows_tried or 0) < M.ROWS_RETRY then return end
     self._companion_rows_tried = os.time()
-    self:sendCompanionRows()
+    local function send() if not self.destroyed then self:sendCompanionRows() end end
+    -- Where each name is first used is looked up at a new chapter. The very first time, at once
+    if self.keepNamesMet and not Library.hasNamesMet() then self:keepNamesMet(send) else send() end
 end
 
 -- What the website needs at a new chapter, or after a change: who is named in the chapters reached, then the rows. finish(ok, reason)

@@ -272,8 +272,10 @@ describe("the two doors of the library", function()
             return out
         end
         assert.are.equal(4, #Library.personNames(TWO)) -- Karl, the Fox, the King, Nora
+        assert.is_false(Library.hasNamesMet())
         local volumes = { [1] = { karl = 2.5, ["the king"] = false }, [2] = { karl = 1.1, ["the fox"] = 3.25, ["the king"] = false } }
         assert.are.equal(2, Library.keepNamesMet(TWO, volumes, 2, key_of))
+        assert.is_true(Library.hasNamesMet())
         assert.are.same({ "b1#1", 2, 0.5 }, kept()[id.karl]["Karl"]) -- the earliest volume
         assert.are.same({ "b2#1", 3, 0.25 }, kept()[id.karl]["the Fox"])
         assert.is_nil(kept()[id.karl]["the King"])
