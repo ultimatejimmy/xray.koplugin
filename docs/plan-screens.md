@@ -1,0 +1,71 @@
+# The screens on the library
+
+*1 January 2027. A plan: nothing of it is built. The library is described in [data-model.md](data-model.md), the cleaning done so far in [plan-implementation.md](plan-implementation.md), step 14.*
+
+## 1. Where the old entries still are
+
+The library is the master, but the plugin still works on entries of the old form, kept in memory (`self.characters`, `book_data`). `xray_store_export.lua` makes them from the rows. `xray_store_import.lua` and `xray_store_draft.lua` turn them back into rows, and write what differs.
+
+Counted in the code: 69 files touch them in some way. Some 2,500 reads, 440 writes, 80 calls that save.
+
+| | Files that hold most of it |
+|---|---|
+| **Show** | `xray_ui`, `xray_bottom_popup`, `xray_entity_list`, `xray_horizon`, `xray_data` |
+| **Change** | `xray_entity_edit`, `xray_entity_names`, `xray_duplicates`, `xray_timeline_edit`, `xray_corrections` |
+| **Fill, from the AI** | `xray_fetch` (the largest: 700 places), `xray_series_scan`, `xray_graph_analyze`, `xray_anthology` |
+| **Tree** | `xray_series_graph`, `xray_graph_ui`, `xray_tree` |
+
+Three faults of 31 December came from the way there and back: an emptied field that returned, quotes written once more at each save, a correction that came back from a second copy.
+
+## 2. What it becomes
+
+Two doors, and nothing else touches the rows:
+
+- **`xray_reader.lua`, to ask.** "Who is this, at this page?" Made on `xray_view.lua`, which already holds every rule against spoilers and is checked by 316 questions shared with the website.
+- **`xray_writer.lua`, to act.** One function for each thing the reader or the AI does: set a field, rename, merge, delete, add what a chapter says. The same table as the website ([sync-both-ways.md](sync-both-ways.md), section 4), whose `model/edits.js` is the model to follow.
+
+## 3. As fast, and no heavier
+
+| Need | How |
+|---|---|
+| Turning a page | Never asks the library. Words to underline stay in memory, as today: names and ids only |
+| A list | Names, kind, role. Not the long texts |
+| A sheet | Its texts are read when it opens, and let go when it closes |
+| The same question twice | The answers for the present place are kept until the chapter or the data changes |
+
+**Each step is measured before and after:** time to open a book, a sheet and a list, and memory with the same restart (234 MB on 1 January, of which 217 without the plugin). A step that is slower or heavier is not kept.
+
+## 4. Steps
+
+Each one ends with a plugin that works, a commit, and a few days of use. Old entries stay in memory until the last screen has left them.
+
+| | What | Size | Done when |
+|---|---|---|---|
+| **1** | **The net.** A record of what every screen shows, at several places of the four volumes | Small | The same record after each step, or a difference that is explained |
+| **2** | **The two doors**, with the cases of the website | Medium | They answer as `xray_view` and `edits.js` do |
+| **3** | **The sheet of a character** and the small window under a touched word read from the door | Medium | Same record. The most used screen, so the best trial |
+| **4** | **Lists, places and map, terms, timeline** | Medium | Same record |
+| **5** | **Corrections, names, merges, deletions** write through the door | Large | An edit on the tablet makes the same rows as on the website |
+| **6** | **Scans write rows.** With step 9 of the general plan, as both change the same code: link codes, name or title | Large | A chapter scanned again gives the same entries |
+| **7** | **The tree at the place of the reader** (`Tree.at`), no more picture of all volumes | Medium | Same families, children and ties |
+| **8** | **Remove** the old entries and what served them | Medium | No `self.characters` left |
+
+Reading comes before writing: a screen that reads wrongly shows it at once and harms nothing.
+
+## 5. What goes at the end
+
+| Goes whole | Lines |
+|---|---|
+| `xray_store_export`, `xray_store_draft` | 719 |
+| `xray_volume_store`, `xray_volume_loss`, `xray_book_versions` | 1,049 |
+| `xray_prior_copies`, `xray_graph_backup` | 356 |
+
+2,124 lines, and parts of `xray_cachemanager`, `xray_seriesmanager`, `xray_data`, `xray_library` and `xray_tree`, not counted here. `xray_store_import` (927) stays as long as a book or a reader of the original plugin has old files to bring in.
+
+"Restore an earlier version of this book" goes with them: to be replaced by putting back a copy of the library, or dropped. To be decided by the reader at step 8.
+
+## 6. Risks
+
+- **Scans (step 6)** are the largest and the least covered by real use. Not before the reader has scanned a few chapters with the present version.
+- **Two ways at once** during the steps: a screen on the door and another on the old entries. After each edit, the old entry is made again from the rows, never the reverse.
+- **Books not yet in the library** open through the import, as today.
