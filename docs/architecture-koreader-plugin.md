@@ -1,6 +1,6 @@
 # X-Ray plugin for KOReader: how the data flows
 
-*Analysis of the code as installed on the tablet on 30 December 2026, updated the same day. What is fixed and what comes next is in section 7. The other half is in [architecture-companion-app.md](../../docs/architecture-companion-app.md).*
+*Analysis of the code as installed on the tablet on 30 December 2026, updated the same day. What is fixed and what comes next is in section 7. The other half is in [architecture-companion-app.md](../../xray-companion/docs/architecture-companion-app.md).*
 
 ## 1. The short version
 
@@ -518,4 +518,4 @@ Four people are still counted twice in the tree: Comte de Flandre, Louis de Bour
 2. **Stop copying earlier volumes (6).** Store each volume once and join them when reading, as the Évolution page does.
 3. **Clean up.** Remove the unused code listed in section 7.
 
-The website has its own list, in section 8 of [architecture-companion-app.md](../../docs/architecture-companion-app.md).
+The website has its own list, in section 8 of [architecture-companion-app.md](../../xray-companion/docs/architecture-companion-app.md).

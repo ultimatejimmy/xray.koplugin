@@ -1,6 +1,6 @@
 # The website on the new model
 
-*31 December 2026, reviewed the same day by the session that keeps the website. Nothing is built. The website is `xray-companion`; its own notes are in `architecture-companion-app.md`. The model is the one of [data-model.md](data-model.md).*
+*31 December 2026, reviewed the same day by the session that keeps the website. Done on 1 January 2027, step F included. The website is `xray-companion`; its own notes are in [architecture-companion-app.md](../../xray-companion/docs/architecture-companion-app.md). The model is the one of [data-model.md](data-model.md).*
 
 ## 1. Today, and until this is done
 
