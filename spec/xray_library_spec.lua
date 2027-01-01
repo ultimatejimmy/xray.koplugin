@@ -540,4 +540,43 @@ describe("xray_library", function()
             end
         end
     end)
+
+    it("keeps a short name that is only hidden because two people share it", function()
+        local data = book()
+        data.characters = { person("Karl Holt", 1, "A guest.", "guest", { "Holt", "the Fox" }), person("Nora Holt", 1, "A nurse.", "nurse") }
+        assert.is_true(Library.save(BOOK, data))
+        data = Library.load(BOOK)
+        local plugin = setmetatable({ characters = data.characters, historical_figures = {} }, { __index = require("xray_fetch") })
+        for _ = 1, 2 do
+            plugin:stripHomonymAliasesFromCharacters()
+            assert.are.same({ "the Fox" }, data.characters[1].aliases)
+            data.characters[1].states[1].role = data.characters[1].states[1].role .. "!"
+            assert.is_true(Library.save(BOOK, data))
+            assert.are.equal(0, Library.last_report.withdrawn)
+            assert.are.same({ "the Fox" }, data.characters[1].aliases)
+        end
+        assert.are.same({ "Holt", "the Fox" }, Library.peek(BOOK).characters[1].aliases)
+        -- Taken out by the reader: it does not come back with the others
+        data.characters[1].rejected_aliases = { "Holt" }
+        assert.is_true(Library.save(BOOK, data))
+        assert.are.same({ "the Fox" }, Library.peek(BOOK).characters[1].aliases)
+    end)
+
+    it("does not say again a name taken out at another place on another device", function()
+        local data = book()
+        assert.is_true(Library.save(BOOK, data))
+        Library.with(function(store)
+            local first = store:find("name", { text = "the Fox" })[1]
+            store:write(function()
+                store:add("name", { entity_id = first.entity_id, text = "the Fox", key = first.key, kind = "refused", source = "reader",
+                    known_story = first.known_story, known_chapter = 2, known_at = 0.5 })
+            end)
+        end)
+        Library.sessions[BOOK] = nil
+        data = Library.load(BOOK)
+        data.characters[1].states[1].role = "host"
+        assert.is_true(Library.save(BOOK, data))
+        local count = Library.with(function(store) return #store:find("name", { kind = "refused" }) end)
+        assert.are.equal(1, count)
+    end)
 end)

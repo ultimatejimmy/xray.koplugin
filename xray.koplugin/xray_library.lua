@@ -516,9 +516,33 @@ end
     be written, in which case the next save tries everything again. Then whether anything had changed that
     the tree, the other volumes or the website should know.
 ]]
+-- Short names two people share are not shown, but nobody took them out: the entries have them back
+-- while they are compared and written. Returns what to do once it is done.
+local function whole_names(data)
+    local shown = {}
+    for _, list in ipairs(LISTS) do
+        for _, item in ipairs(data[list] or {}) do
+            if item._shared_aliases and type(item.aliases) == "table" then
+                local all, known = {}, {}
+                for i, name in ipairs(item.aliases) do all[i] = name known[Import.fold(name)] = true end
+                for _, name in ipairs(item.rejected_aliases or {}) do known[Import.fold(name)] = true end
+                for _, one in ipairs(item._shared_aliases) do
+                    if not known[Import.fold(one.alias)] then
+                        known[Import.fold(one.alias)] = true
+                        table.insert(all, math.min(one.place, #all + 1), one.alias)
+                    end
+                end
+                shown[item], item.aliases = item.aliases, all
+            end
+        end
+    end
+    return function() for item, names in pairs(shown) do item.aliases = names end end
+end
+
 function M.save(path, data)
     if not path or type(data) ~= "table" then return false end
     local started = os.clock()
+    local as_shown = whole_names(data)
     local saved = M.with(function(store)
         local book = book_at(store, path) or M.bringOver(store, path)
         local own = 0
@@ -680,6 +704,7 @@ function M.save(path, data)
         M.last_report = report
         return true
     end)
+    as_shown()
     if not saved then sessions[path] = nil end
     return saved == true, saved == true and M.last_report ~= nil and M.last_report.news == true
 end

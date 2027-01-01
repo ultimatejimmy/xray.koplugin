@@ -159,7 +159,9 @@ function Draft:apply(store, stories, part, find_only)
                             if type(a) == "boolean" then a = a and 1 or 0 end
                             -- Somebody named in an event: the words count, whoever they were taken for that day
                             local guess = name == "event_entity" and column == "entity_id" and row.named_as ~= nil
-                            if a ~= b and not guess then same = false break end
+                            -- A name taken out is out of the whole story, wherever the reader was that day
+                            local anywhere = name == "name" and row.kind == "refused" and (column == "known_chapter" or column == "known_at")
+                            if a ~= b and not guess and not anywhere then same = false break end
                         end
                         -- A row whose place was taken cannot come back: the same words are then a new row.
                         -- Unless this very draft says that its place is taken.

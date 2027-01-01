@@ -6415,21 +6415,25 @@ local function _aliasClaimedByAnother(lists, item, alias)
     return false
 end
 
--- Drop one-word aliases that would send a shared name to the wrong person.
+-- Drop one-word aliases that would send a shared name to the wrong person. Only from what is
+-- shown: they are put aside, and a save keeps them (xray_library.lua, whole_names).
 function M:stripHomonymAliasesFromCharacters()
     local lists = { self.characters or {}, self.historical_figures or {} }
     for _, list in ipairs(lists) do
         for _, item in ipairs(list or {}) do
             if item.aliases and type(item.aliases) == "table" then
-                local kept = {}
-                for _, alias in ipairs(item.aliases) do
+                local kept, aside = {}, item._shared_aliases or {}
+                for place, alias in ipairs(item.aliases) do
                     local same = tostring(alias):lower() == tostring(item.name or ""):lower()
                     if M.mentionMayUseGlobalAlias(self, alias, item.name)
                         or (alias ~= "" and not same and not _aliasClaimedByAnother(lists, item, alias)) then
                         table.insert(kept, alias)
+                    elseif alias ~= "" and not same then
+                        aside[#aside + 1] = { alias = alias, place = place }
                     end
                 end
                 item.aliases = kept
+                item._shared_aliases = aside[1] and aside or nil
             end
         end
     end
