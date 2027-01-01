@@ -47,6 +47,9 @@ local BOOKKEEPING = { id = true, made_on = true, number = true, made_at = true }
 -- Several of these stand side by side at one place: none takes the place of another
 local MANY = { quote = true, old_description = true, change = true }
 
+-- Texts that follow the story: each holds until the next one
+local CHANGES = { role = true, status = true, description = true, biography = true }
+
 local function subject_of(row, columns)
     local parts = {}
     for i, column in ipairs(columns) do parts[i] = tostring(row[column]) end
@@ -186,6 +189,30 @@ function Draft:apply(store, stories, part, find_only)
                     waiting[#waiting] = nil
                 else
                     waiting[#waiting + 1] = { item, row, replaced, subject }
+                end
+            end
+            -- A value said again further on shows as one: whoever changes it changes both. Left alone, the
+            -- second would bring the old value back.
+            if find_only and name == "fact" then
+                local runs = {}
+                for _, rows in pairs(held) do
+                    for _, row in ipairs(rows) do
+                        if CHANGES[row.field] and not taken[row.id] then
+                            local key = row.entity_id .. "\0" .. row.known_story .. "\0" .. row.field
+                            runs[key] = runs[key] or {}
+                            table.insert(runs[key], row)
+                        end
+                    end
+                end
+                for _, run in pairs(runs) do
+                    table.sort(run, function(a, b)
+                        if a.known_chapter ~= b.known_chapter then return a.known_chapter < b.known_chapter end
+                        if a.known_at ~= b.known_at then return a.known_at < b.known_at end
+                        return a.number < b.number
+                    end)
+                    for i = 2, #run do
+                        if found[run[i - 1].id] and run[i].value == run[i - 1].value and run[i].source == run[i - 1].source then found[run[i].id] = true end
+                    end
                 end
             end
             -- After every match is known, a new row may take the place of one that is gone

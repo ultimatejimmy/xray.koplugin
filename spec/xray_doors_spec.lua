@@ -144,6 +144,14 @@ describe("the two doors of the library", function()
             assert.are.equal(1, flushed)
         end)
 
+        it("changes a value that was said twice in a row", function()
+            local entry = karl()
+            for _, state in ipairs(entry.states) do state.role = "host" end
+            assert.is_true(Library.save(TWO, plugin.book_data))
+            assert.are.equal("host", Reader.sheet(TWO, at(4), id.karl).role)
+            for _, one in ipairs(Library.peek(TWO).characters) do if one.entity_id == id.karl then assert.are.equal("host", one.role) end end
+        end)
+
         it("leaves to the old way what is not a person of the library", function()
             assert.is_nil(plugin:shownFromLibrary({ name = "Somebody" }))
             assert.is_nil(plugin:shownFromLibrary({ name = "Dawn", is_timeline = true }))
