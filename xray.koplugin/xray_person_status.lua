@@ -82,15 +82,42 @@ function M.join(keep, drop)
     table.sort(keep.died_from, function(a, b) return order(a) < order(b) end)
 end
 
--- `reached` answers for a place in the story.
-function M.applyTo(view, person, reached)
+--[[
+    Is this person dead for the reader? The date of a death proves nothing: the AI knows from history
+    when a real person died, and may give it long before the story tells it.
+    status: the one that holds here. said: every status in reach, in order, { status, story, chapter }.
+    As in deathIn(), a death counts when the person does not come back in two or more later chapters
+    of the same volume. The next volume may begin with an old sheet that still says "alive".
+]]
+function M.isToldDead(status, said)
+    if is_dead(status) then return true end
+    local alive_in, story, chapter = 0, nil, nil
+    for i = #(said or {}), 1, -1 do
+        local one = said[i]
+        if one.story ~= story then alive_in, story, chapter = 0, one.story, nil end
+        if is_dead(one.status) then
+            if alive_in < 2 then return true end
+        elseif one.chapter ~= chapter then
+            alive_in, chapter = alive_in + 1, one.chapter
+        end
+    end
+    return false
+end
+
+-- Without a word of the story, nothing of a death shows
+function M.hideUntold(view, status, whole)
+    if not whole and not is_dead(status) then view.death, view.death_date, view.death_place = nil, nil, nil end
+end
+
+-- `reached` answers for a place in the story. whole: the reader chose to see everything.
+function M.applyTo(view, person, reached, whole)
     local first = type(person.died_from) == "table" and person.died_from[1]
-    if not first then return end
+    if not first then return M.hideUntold(view, view.status, whole) end
     if reached(first) then
         view.status = "dead"
     else
         if is_dead(view.status) then view.status = "alive" end
-        view.death_date, view.death_place = nil, nil
+        view.death, view.death_date, view.death_place = nil, nil, nil
     end
 end
 

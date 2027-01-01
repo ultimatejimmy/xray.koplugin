@@ -15,6 +15,7 @@ local RichFields = require(plugin_path .. "xray_rich_fields")
 local SeriesManager = require(plugin_path .. "xray_seriesmanager")
 local utils = require(plugin_path .. "xray_utils")
 local PersonDates = require(plugin_path .. "xray_person_dates")
+local PersonStatus = require(plugin_path .. "xray_person_status")
 local XRayLogger = require(plugin_path .. "xray_logger")
 
 local M = {}
@@ -614,6 +615,8 @@ function M:resolvedCharacterForGraph(character)
         copy.role = role or copy.role
         copy.status = status or copy.status
         copy.description = desc or copy.description
+        local settings = self.ai_helper and self.ai_helper.settings
+        PersonStatus.hideUntold(copy, copy.status, settings and settings.spoiler_setting == "full_book")
     end
     if self.resolveDescriptionForPage and (not copy.description or copy.description == "") then
         copy.description = self:resolveDescriptionForPage(character)

@@ -18,6 +18,7 @@ local VerticalSpan = require("ui/widget/verticalspan")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local RichFields = require(plugin_path .. "xray_rich_fields")
+local PersonStatus = require(plugin_path .. "xray_person_status")
 local xray_utils = require(plugin_path .. "xray_utils")
 local TermCategory = require(plugin_path .. "xray_term_category")
 
@@ -164,6 +165,12 @@ function M.enrichCharacter(plugin, entity)
     for key, value in pairs(entity) do copy[key] = value end
     -- What the reader typed is final, an emptied field included: the graph must not refill it
     local edited = plugin and plugin.applyDetailEdits and plugin:applyDetailEdits(copy) or {}
+    if not edited.death_date and not edited.death_place then
+        local status = copy.status
+        if plugin and plugin.resolveEntityState then status = select(2, plugin:resolveEntityState(entity)) or status end
+        local settings = plugin and plugin.ai_helper and plugin.ai_helper.settings
+        PersonStatus.hideUntold(copy, status, settings and settings.spoiler_setting == "full_book")
+    end
     if not plugin or not plugin.loadOrCreateSeriesGraph then return copy end
     local ok, graph, ctx, store = pcall(function()
         return plugin:loadOrCreateSeriesGraph()

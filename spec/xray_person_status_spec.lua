@@ -26,6 +26,15 @@ describe("Dead or alive at the reader's place", function()
         return view.status, view
     end
 
+    it("tells no death because of a date only", function()
+        local ann = store:upsertCharacter(graph, { name = "Ann Hale", status = "alive", states = states({ 1, "alive" }) }, { book_index = 1 })
+        ann.death_date, ann.death_place = "1322", "Harbour"
+        local status, view = at(ann, 1, 5)
+        assert.are.equal("alive", status)
+        assert.is_nil(view.death_date)
+        assert.is_nil(view.death_place)
+    end)
+
     it("follows a later volume, from the chapter that tells it", function()
         local tom = store:upsertCharacter(graph, { name = "Tom Hale", status = "alive", visible_from = { chapter_index = 1 }, states = states({ 1, "alive" }) }, { book_index = 1 })
         store:upsertCharacter(graph, { name = "Tom Hale", status = "mort", states = states({ 2, "alive" }, { 11, "mort" }) }, { book_index = 2 })

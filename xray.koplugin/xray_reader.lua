@@ -13,6 +13,8 @@
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local Library = require(plugin_path .. "xray_library")
 local View = require(plugin_path .. "xray_view")
+local PersonStatus = require(plugin_path .. "xray_person_status")
+local utils = require(plugin_path .. "xray_utils")
 
 local M = {}
 
@@ -92,6 +94,22 @@ end
 
 local function or_nothing(value) return value ~= "" and value or nil end
 
+-- A death shows once the story has told it, or when the reader wrote it. A date alone may come from history.
+local function settleDeath(view, about, id, out)
+    local said = {}
+    for _, row in ipairs(about:facts(id, "status")) do said[#said + 1] = { status = row.value, story = row.known_story, chapter = row.known_chapter, row = row } end
+    table.sort(said, function(a, b) return view:_later(b.row, a.row) == true end)
+    local _, last = about:fact(id, "status")
+    if not out.details.death_date and not out.details.death_place then return end
+    -- Told, and dated: an old "alive" is a mistake. Told only: the sheet may mix two people of one name.
+    if PersonStatus.isToldDead(out.status, said) and not (last and last.source == "reader") and utils.statusKey(out.status) ~= "dead" then out.status = "dead" end
+    if view.position.whole or utils.statusKey(out.status) == "dead" then return end
+    for _, field in ipairs({ "death_date", "death_place" }) do
+        local _, row = about:fact(id, field)
+        if row and row.source ~= "reader" then out.details[field] = nil end
+    end
+end
+
 --[[
     Everything a sheet shows of one entity, or nil and "not met" when the reader has not met it.
     id: of the entity, or { person = its number in the tree }:
@@ -140,6 +158,7 @@ function M.sheet(path, place, id)
         out.role = value("role") or value("public_role")
         out.status = value("status") or value("public_status")
         for _, field in ipairs(DETAILS) do out.details[field] = value(field) end
+        settleDeath(view, about, id, out)
         if not out.details.sex and not out.details.gender then
             out.details.gender, out.details.sex = anywhere("gender"), anywhere("sex")
         end

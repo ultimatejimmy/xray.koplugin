@@ -1600,7 +1600,7 @@ function SeriesGraph:resolvePersonAt(person, ctx)
             end
         end
     end
-    PersonStatus.applyTo(view, person, function(gate) return self:isGateVisible(gate, ctx) end)
+    PersonStatus.applyTo(view, person, function(gate) return self:isGateVisible(gate, ctx) end, ctx.full_book)
     if not ctx.full_book then
         RichFields.dropUnreached(view, { rich_from = person.rich_from }, function(gate) return self:isGateVisible(gate, ctx) end)
     end

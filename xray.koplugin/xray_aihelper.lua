@@ -3809,6 +3809,7 @@ function AIHelper:chapterDeltaRichFieldsInstruction(batch)
         "- If THIS chapter states a birth date or a precise age, record it. Search the chapter text for that fact even when it is only mentioned in passing.",
         "- When the chapter states an age, compute the birth year from the story date, mark birth.estimated true, and write it as ABT YYYY. Without a stated age or date, leave birth empty: never guess it from a role, a title, or words such as 'son' and 'young'.",
         "- Never change a birth date the manifest already gives, except through `corrections`.",
+        "- `death` only when the text of THIS chapter says that the person is dead. You may know from history when a real person died: never write it, not even a year. The reader has not got there.",
         "- Do not invent traits, quotes, or ages that the chapter does not support. An empty field is better than an invented one.",
         "- Add character_profiles only for people listed under MISSING SHEET FIELDS, and only for the missing fields this chapter supports. Do not repeat fields already stored.",
         "- For every new or updated location, add lat, lon, accuracy_km, approximate, wikipedia_title, and wikipedia_url when the place is real or can be placed approximately. Use decimal coordinates. If the exact spot is unknown but the area is clear, set approximate true and accuracy_km to the likely radius in kilometres. If it cannot be placed, omit coordinates.",

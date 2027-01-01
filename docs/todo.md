@@ -13,6 +13,7 @@ Pour chacun : **la page, le mot touché ou l'écran, ce qui s'affiche, ce qui é
 - **Recherche des mots à souligner** : quand les fiches changent pendant qu'elle tourne (environ 39 s), son résultat est jeté et elle recommence 30 s plus tard. Vu deux fois le 1er janvier. Rien n'est perdu, mais c'est de la batterie gaspillée.
 - **Une fiche lente par session** : environ 750 ms au lieu de 50 à 190. Cause inconnue.
 - **« Revenir à une copie de la bibliothèque »** : essayé sur ordinateur, jamais sur la tablette.
+- **Fiches qui mélangent deux personnes de même nom** : une mère et sa fille, et un surnom qui appartient à un oncle. À séparer avec l'accord du lecteur.
 - **Traductions** : `tools/check_translations.py` signale 17 textes absents de `en.po`.
 
 ## 3. La refonte, après
@@ -41,6 +42,7 @@ Ce que les points 2 à 6 apportent : surtout un code plus propre. En mémoire, e
 
 # FAIT
 
+- **Morts annoncées trop tôt** (1er janvier) : l'IA donnait la date connue par l'Histoire. Elle ne s'affiche plus tant que l'histoire n'a pas raconté la mort.
 - Une seule bibliothèque SQLite, partagée avec le site dans les deux sens.
 - Toutes les fiches et la petite fenêtre lisent la bibliothèque.
 - Retour à une copie de la bibliothèque.

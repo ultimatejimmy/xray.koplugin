@@ -200,6 +200,68 @@ describe("the two doors of the library", function()
         assert.are.equal("1290", sheet.details.birth_date)
     end)
 
+    -- The AI knows from history when a real person died, and may say it long before the story does
+    it("shows no death the story has not told, whatever the date says", function()
+        local function say(field, value, chapter, book, source)
+            Library.with(function(store)
+                store:write(function()
+                    store:add("fact", { entity_id = id.karl, field = field, value = value, known_story = "b" .. (book or 2) .. "#1",
+                        known_chapter = chapter, known_at = 0, source = source or "import" })
+                end)
+            end)
+            Reader.forget()
+        end
+        local function shown(chapter, whole)
+            local sheet = Reader.sheet(TWO, { chapter = chapter, at = 0, whole = whole }, id.karl)
+            return { sheet.status, sheet.details.death_date, sheet.details.death_place }
+        end
+        say("death_date", "1322", 3)
+        say("death_place", "Port", 3)
+        assert.are.same({}, shown(4)) -- nobody said whether he lives
+        say("status", "alive", 2)
+        assert.are.same({ "alive" }, shown(4))
+        assert.are.same({ "alive", "1322", "Port" }, shown(4, true))
+        say("status", "deceased", 6)
+        assert.are.same({ "alive" }, shown(5))
+        assert.are.same({ "deceased", "1322", "Port" }, shown(6))
+        -- said once more by mistake, then he does come back
+        say("status", "alive", 7)
+        assert.are.same({ "dead", "1322", "Port" }, shown(7))
+        say("status", "alive", 8)
+        assert.are.same({ "alive" }, shown(8))
+        -- what the reader writes is theirs
+        say("death_date", "1323", 8, 2, "reader")
+        assert.are.same({ "alive", "1323" }, shown(8))
+    end)
+
+    it("does not call somebody dead for a namesake of an earlier volume", function()
+        Library.with(function(store)
+            store:write(function()
+                for book, status in ipairs({ "dead", "alive" }) do
+                    store:add("fact", { entity_id = id.karl, field = "status", value = status, known_story = "b" .. book .. "#1", known_chapter = 2,
+                        known_at = 0, source = "import" })
+                end
+            end)
+        end)
+        Reader.forget()
+        assert.are.equal("alive", Reader.sheet(TWO, at(4), id.karl).status)
+    end)
+
+    it("remembers a death of the volume before, when this one begins with an old sheet", function()
+        Library.with(function(store)
+            store:write(function()
+                for _, one in ipairs({ { "status", "dead", 1, 8 }, { "death_date", "1316", 1, 8 }, { "status", "alive", 2, 0 }, { "status", "alive", 2, 1 } }) do
+                    store:add("fact", { entity_id = id.karl, field = one[1], value = one[2], known_story = "b" .. one[3] .. "#1", known_chapter = one[4],
+                        known_at = 0, source = "import" })
+                end
+            end)
+        end)
+        Reader.forget()
+        local sheet = Reader.sheet(TWO, at(4), id.karl)
+        assert.are.equal("dead", sheet.status)
+        assert.are.equal("1316", sheet.details.death_date)
+    end)
+
     it("renames, takes a name out and puts it back", function()
         person(at(4), { name = "Karl Holt", aliases = { "Karl" } })
         local sheet = Reader.sheet(TWO, at(4), id.karl)
