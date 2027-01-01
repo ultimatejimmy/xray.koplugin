@@ -1,11 +1,7 @@
 --[[
     xray_companion_edits.lua
-    Edits made on the companion website.
-
-    The website sends what the reader changed, one entry per change, instead of a whole
-    file: a file can say what exists but not what was removed. The server keeps every
-    entry and replays it on our snapshots until a snapshot says it was taken in
-    (`applied_edits`), so an edit is never lost, whichever side syncs first.
+    Changes of people and links that come as a list, in the form the website once used: today those the
+    reader approves after an AI check (xray_fix_ai.lua). Edits made on the website come as rows of the library.
 ]]
 
 local UIManager = require("ui/uimanager")
@@ -14,7 +10,6 @@ local logger = require("logger")
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local Pins = require(plugin_path .. "xray_person_pins")
-local EditClash = require(plugin_path .. "xray_edit_clash")
 local RelationLabels = require(plugin_path .. "xray_relation_labels")
 local utils = require(plugin_path .. "xray_utils")
 
@@ -120,17 +115,6 @@ local function apply_person(store, graph, edit, ctx)
     local old_name = person.name
     local values, order = person_fields(fields, ctx.language)
     local view = store:resolvePersonAt(person, ctx)
-    local clash
-    if ctx.from_site then
-        local before = person_fields(type(edit.base) == "table" and edit.base or {}, ctx.language)
-        local keep
-        keep, clash = EditClash.find(person, view, edit, values, order, before)
-        local rest = {}
-        for _, field in ipairs(order) do
-            if keep[field] then values[field] = nil else table.insert(rest, field) end
-        end
-        order = rest
-    end
     if values.name == nil then values.name = old_name end
     -- What the website showed when the reader changed it.
     local shown_aliases = view.aliases or {}
@@ -145,7 +129,7 @@ local function apply_person(store, graph, edit, ctx)
     if person.name ~= old_name then
         remember_old_name(store, graph, person, old_name, person.aliases)
     end
-    return true, person, old_name, values, order, clash
+    return true, person, old_name, values, order
 end
 
 -- —— Relations ————————————————————————————————————————————————
@@ -287,11 +271,6 @@ local function delete_person(self, store, graph, id)
     return true
 end
 
-function M:appliedCompanionEdits(slug)
-    local _, entry = self:liveSyncEntry(slug)
-    return tonumber(entry.applied_edits) or 0
-end
-
 local function failure_reason(graph, edit)
     local ids = edit.kind == "relation" and { edit.me, edit.other } or { edit.person }
     for _, id in ipairs(ids) do
@@ -300,22 +279,20 @@ local function failure_reason(graph, edit)
     return "refused"
 end
 
--- Make each change in the graph and on the sheet. The caller saves the graph. `origin` is
--- "here" or "from_site".
-local function run_edits(self, edits, store, graph, ctx, origin)
+-- Make each change in the graph and on the sheet. The caller saves the graph.
+local function run_edits(self, edits, store, graph, ctx)
     local lang = self.loc and self.loc.getLanguage and self.loc:getLanguage() or "en"
-    local at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, language = lang, [origin] = true }
+    local at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, language = lang, here = true }
     for _, key in ipairs({ "page", "is_gate_unlocked", "full_book" }) do at[key] = ctx[key] end
     local sheet_changed, names_changed = false, false
-    local failed, clashes = {}, 0
+    local failed = {}
     for _, edit in ipairs(edits) do
-        local ok, done, person, old_name, values, order, clash = pcall(function()
+        local ok, done, person, old_name, values, order = pcall(function()
             if edit.kind == "person" then return apply_person(store, graph, edit, at) end
             if edit.kind == "relation" then return apply_relation(store, graph, edit) end
             if edit.kind == "delete" then return delete_person(self, store, graph, bare(edit.person)) end
         end)
-        -- Removing what is already gone is no failure. Anything else goes back to the website,
-        -- which keeps the edit and shows it: acknowledging it silently would lose it.
+        -- Removing what is already gone is no failure
         local gone = edit.kind == "delete" or (edit.kind == "relation" and edit.action ~= "add")
         if not ok then
             logger.warn("XRay companion edit failed:", tostring(edit.id), tostring(done))
@@ -329,14 +306,9 @@ local function run_edits(self, edits, store, graph, ctx, origin)
             if not shown then logger.warn("XRay companion edit not shown on the sheet:", tostring(changed)) end
             sheet_changed = (shown and changed) or sheet_changed
             names_changed = (shown and renamed) or names_changed
-            if clash then
-                clash.id = tonumber(edit.id)
-                table.insert(failed, clash)
-                clashes = clashes + 1
-            end
         end
     end
-    return failed, sheet_changed, names_changed, clashes
+    return failed, sheet_changed, names_changed
 end
 
 local function show_changes(self, sheet_changed, names_changed)
@@ -352,7 +324,7 @@ end
 function M:applyApprovedEdits(edits)
     local graph, ctx, store = self:ensureCompanionGraph()
     if not graph or not graph.people then return nil end
-    local failed, sheet_changed, names_changed = run_edits(self, edits, store, graph, ctx, "here")
+    local failed, sheet_changed, names_changed = run_edits(self, edits, store, graph, ctx)
     if not store:save(ctx.slug, graph) then return nil end
     self._series_graph = graph
     show_changes(self, sheet_changed, names_changed)
@@ -360,99 +332,6 @@ function M:applyApprovedEdits(edits)
         self:scheduleCompanionSnapshot(nil, { force = true })
     end
     return #edits - #failed
-end
-
--- Returns how many edits were new to this device, how many of those did not work, and how many
--- met a newer change made here.
-function M:applyCompanionEdits(edits, slug)
-    local last = self:appliedCompanionEdits(slug)
-    local fresh = {}
-    for _, edit in ipairs(type(edits) == "table" and edits or {}) do
-        if type(edit) == "table" and (tonumber(edit.id) or 0) > last then table.insert(fresh, edit) end
-    end
-    if #fresh == 0 then return 0 end
-    table.sort(fresh, function(a, b) return tonumber(a.id) < tonumber(b.id) end)
-
-    local graph, ctx, store = self:ensureCompanionGraph()
-    if not graph or not graph.people or graph.series_slug ~= slug then return nil, "no graph" end
-    local failed, sheet_changed, names_changed, clashes = run_edits(self, fresh, store, graph, ctx, "from_site")
-    last = tonumber(fresh[#fresh].id)
-
-    -- Acknowledge only what is safely on disk.
-    if not store:save(slug, graph) then return nil, "cannot save graph" end
-    self._series_graph = graph
-    local state, entry = self:liveSyncEntry(slug)
-    entry.applied_edits = last
-    if #failed > 0 then
-        entry.failed_edits = type(entry.failed_edits) == "table" and entry.failed_edits or {}
-        for _, item in ipairs(failed) do table.insert(entry.failed_edits, item) end
-    end
-    entry.updated_at = os.time()
-    state.series[slug] = entry
-    self:saveLiveSyncState(state)
-    show_changes(self, sheet_changed, names_changed)
-    return #fresh, #failed - clashes, clashes
-end
-
--- Edits this device could not apply and the server has not heard about yet, nil when none.
-function M:failedCompanionEdits(slug)
-    local _, entry = self:liveSyncEntry(slug)
-    local failed = entry.failed_edits
-    return type(failed) == "table" and #failed > 0 and failed or nil
-end
-
-function M:forgetFailedCompanionEdits(slug, up_to)
-    local state, entry = self:liveSyncEntry(slug)
-    local kept = {}
-    for _, item in ipairs(entry.failed_edits or {}) do
-        if item.id > (tonumber(up_to) or 0) then table.insert(kept, item) end
-    end
-    entry.failed_edits = #kept > 0 and kept or nil
-    state.series[slug] = entry
-    self:saveLiveSyncState(state)
-end
-
--- Take the edits in, then send a snapshot that contains them, which acknowledges them.
-function M:receiveCompanionEdits(edits, slug, opts)
-    local count, err, clashes = self:applyCompanionEdits(edits, slug)
-    if not count then return self:reportPullFailure(err, opts) end
-    clashes = clashes or 0
-    if opts and opts.on_edits then
-        opts.on_edits(count, err or 0, clashes)
-    elseif clashes > 0 then
-        local text = self.loc and self.loc.t and self.loc:t("companion_clash")
-        UIManager:show(InfoMessage:new{
-            text = (text and text ~= "companion_clash") and text
-                or "The same detail was changed here and on the website. This device's value was kept. To choose, press Sync on the website.",
-            timeout = 6,
-        })
-    end
-    if #edits > 0 and self.scheduleCompanionSnapshot and not (opts and opts.no_snapshot) then
-        self:scheduleCompanionSnapshot(nil, { force = true })
-    end
-    if opts and opts.feedback and not opts.silent then
-        local key, fallback = "companion_updated", "Updated from companion."
-        if count == 0 then key, fallback = "companion_up_to_date", "Already up to date." end
-        local message = self.loc and self.loc.t and self.loc:t(key)
-        UIManager:show(InfoMessage:new{
-            text = (message and message ~= key) and message or fallback,
-            timeout = 3,
-        })
-    end
-    return true, count > 0 and "updated" or "unchanged"
-end
-
--- Every answer of the server says how many edits are waiting.
-function M:noticeCompanionEdits(response)
-    local ok, data = pcall(require("json").decode, response)
-    local state = ok and type(data) == "table" and data.state
-    if type(state) ~= "table" then return false end
-    local wanted = type(state.sync_requested_at) == "string" and state.sync_requested_at ~= ""
-    if (tonumber(state.pending_edits) or 0) == 0 and not wanted then return false end
-    UIManager:scheduleIn(0, function()
-        if not self.destroyed then self:pullCompanionUpdates({ silent = true }) end
-    end)
-    return true
 end
 
 -- The graph person of a sheet, also right after the sheet was renamed.

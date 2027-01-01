@@ -109,24 +109,6 @@ local function writeJsonFile(path, data)
     return false
 end
 
-local function writeFileAtomic(path, data)
-    if not path then return false, "missing path" end
-    local dir = path:match("^(.*)/[^/]+$")
-    if dir then
-        local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
-        if not ok_lfs or type(lfs) ~= "table" then ok_lfs, lfs = pcall(require, "lfs") end
-        if ok_lfs and lfs and lfs.mkdir and lfs.attributes(dir) == nil then lfs.mkdir(dir) end
-    end
-    local tmp = path .. ".tmp." .. tostring(os.time()) .. "." .. tostring(math.random(1000, 9999))
-    local fh = io.open(tmp, "w")
-    if not fh then return false, "cannot open temporary file" end
-    fh:write(data)
-    fh:close()
-    if os.rename(tmp, path) then return true end
-    os.remove(tmp)
-    return false, "cannot replace file"
-end
-
 function M:liveSyncStatePath()
     if self._live_sync_state_path then return self._live_sync_state_path end
     return companionSettingsFilePath()
@@ -142,52 +124,6 @@ function M:saveLiveSyncState(state)
     state = state or {}
     if type(state.series) ~= "table" then state.series = {} end
     return writeJsonFile(self:liveSyncStatePath(), state)
-end
-
-function M:liveSyncEntry(slug)
-    local state = self:loadLiveSyncState()
-    local entry = state.series and state.series[slug]
-    if type(entry) ~= "table" then entry = {} end
-    return state, entry
-end
-
-function M:storedContentHash(slug)
-    local state, entry = self:liveSyncEntry(slug)
-    if entry.content_hash then return tostring(entry.content_hash) end
-    if state.series_slug == nil or state.series_slug == slug then
-        return state.content_hash and tostring(state.content_hash) or nil
-    end
-    return nil
-end
-
-function M:storedRevision(slug)
-    local state, entry = self:liveSyncEntry(slug)
-    if entry.revision ~= nil then return entry.revision end
-    if state.series_slug == nil or state.series_slug == slug then return state.revision end
-    return nil
-end
-
-function M:localContentHashes(ged_path, sidecar_path)
-    local hashes = {}
-    local ged = ged_path and readFile(ged_path)
-    if not ged then return hashes end
-    local sidecar = sidecar_path and readFile(sidecar_path)
-    local ok_crypto, Crypto = pcall(require, plugin_path .. "xray_crypto")
-    if not ok_crypto or not Crypto then return hashes end
-    local function add(data)
-        local hex = Crypto:bytesToHex(Crypto:sha256(data))
-        hashes[hex] = true
-        hashes["sha256:" .. hex] = true
-    end
-    add(ged)
-    if sidecar then
-        add(sidecar)
-        add(ged .. sidecar)
-        add(ged .. "\0" .. sidecar)
-        add(ged .. "\n" .. sidecar)
-        add(sidecar .. ged)
-    end
-    return hashes
 end
 
 function M:companionPullUrl(slug)
@@ -252,101 +188,6 @@ function M:cycleCompanionPullInterval()
     return next_interval
 end
 
-function M:reportPullFailure(reason, opts)
-    if self._live_sync_warned then return false, tostring(reason) end
-    self._live_sync_warned = true
-    UIManager:show(InfoMessage:new{
-        text = t(self, "companion_pull_failed", "Could not update from companion: %s"):format(tostring(reason)),
-        timeout = 4,
-    })
-    return false, tostring(reason)
-end
-
-function M:applyPulledGedcom(ged_path, sidecar_path, slug, ctx)
-    local Gedcom = require(plugin_path .. "xray_gedcom")
-    local parsed, err = Gedcom.parseFile(ged_path)
-    if not parsed then return false, err or "cannot parse GEDCOM" end
-    local graph, graph_ctx, store = self:syncSeriesGraphFromBook()
-    if not graph and self.ensureCompanionGraph then
-        graph, graph_ctx, store = self:ensureCompanionGraph()
-    end
-    if not graph then return false, "no graph" end
-    if not store and self.getSeriesGraphStore then store = self:getSeriesGraphStore() end
-    if not store then return false, "no graph store" end
-    local first_seen = store.firstSeenFromSnapshots and store:firstSeenFromSnapshots({ parsed }) or nil
-    local import_ctx = {
-        slug = slug,
-        series_name = (ctx and ctx.series_name) or graph.series_name,
-        book_index = tonumber((ctx and ctx.book_index)) or 1,
-        import_chapter = parsed.chapter_index or tonumber((ctx and ctx.chapter_index)) or 1,
-        first_seen = first_seen,
-    }
-    local next_graph, stats = store:importParsedGedcom(graph, parsed, import_ctx)
-    if next_graph then graph = next_graph end
-    graph.series_slug = slug
-    graph.gedcom_coverage = {
-        book_index = import_ctx.book_index,
-        through_chapter = import_ctx.import_chapter,
-        path = ged_path,
-    }
-    if store.save then store:save(slug, graph) end
-    self._series_graph = graph
-    self._series_graph_ctx = graph_ctx or ctx
-    if self.applyImportedGraphToBookCache then self:applyImportedGraphToBookCache(graph, store) end
-    if self.noteSeriesGraphView then self:noteSeriesGraphView(graph_ctx or ctx) end
-    if self.onSeriesGraphRefreshed then pcall(self.onSeriesGraphRefreshed, self, "companion") end
-    if self.refreshSeriesGraphUI then pcall(self.refreshSeriesGraphUI, self) end
-    return true, stats
-end
-
-function M:applyPulledCompanionData(data, slug, ctx, opts)
-    local store = self.getSeriesGraphStore and self:getSeriesGraphStore() or nil
-    local ged_path = store and store.getExportPath and store:getExportPath(slug) or nil
-    if not ged_path then return self:reportPullFailure("missing export path", opts) end
-    if store.ensureDirectory then store:ensureDirectory(ged_path) end
-    local sidecar_path = RichFields.sidecarPathForGedcom(ged_path)
-    local sidecar = data.sidecar
-    local sidecar_text
-    if sidecar == nil then
-        sidecar_text = "{}"
-    elseif type(sidecar) == "string" then
-        sidecar_text = sidecar
-    else
-        sidecar_text = json.encode(sidecar or {})
-    end
-    local ged_backup = readFile(ged_path)
-    local ok_ged, err_ged = writeFileAtomic(ged_path, data.ged)
-    if not ok_ged then return self:reportPullFailure(err_ged, opts) end
-    local ok_side, err_side = writeFileAtomic(sidecar_path, sidecar_text)
-    if not ok_side then
-        if ged_backup then writeFileAtomic(ged_path, ged_backup) end
-        return self:reportPullFailure(err_side, opts)
-    end
-    local ok_apply, apply_reason = self:applyPulledGedcom(ged_path, sidecar_path, slug, ctx)
-    if not ok_apply then return self:reportPullFailure(apply_reason, opts) end
-    local state = self:loadLiveSyncState()
-    state.series = state.series or {}
-    state.series[slug] = {
-        content_hash = data.content_hash,
-        revision = data.revision,
-        version_at = data.version_at,
-        updated_at = os.time(),
-        applied_edits = type(state.series[slug]) == "table" and state.series[slug].applied_edits or nil,
-    }
-    state.content_hash = data.content_hash
-    state.series_slug = slug
-    state.revision = data.revision
-    state.updated_at = os.time()
-    self:saveLiveSyncState(state)
-    if opts and opts.feedback and not opts.silent then
-        UIManager:show(InfoMessage:new{
-            text = t(self, "companion_updated", "Updated from companion."),
-            timeout = 3,
-        })
-    end
-    return true, "updated"
-end
-
 function M:pullCompanionUpdates(opts)
     opts = opts or {}
     if self.destroyed then return false, "destroyed" end
@@ -371,18 +212,6 @@ function M:pullCompanionUpdates(opts)
         return false, "not_configured"
     end
 
-    local stored_hash = self:storedContentHash(slug)
-    local stored_revision = self:storedRevision(slug)
-    local local_hashes = {}
-    do
-        local ok_store, store = pcall(function()
-            return self.getSeriesGraphStore and self:getSeriesGraphStore() or nil
-        end)
-        local ged_path = ok_store and store and store.getExportPath and store:getExportPath(slug) or nil
-        local sidecar_path = ged_path and RichFields.sidecarPathForGedcom(ged_path) or nil
-        local_hashes = self:localContentHashes(ged_path, sidecar_path)
-    end
-
     local function finish(ok, reason)
         self._live_sync_in_progress = false
         if opts.on_done then opts.on_done(ok, reason) end
@@ -390,39 +219,6 @@ function M:pullCompanionUpdates(opts)
     end
 
     self._live_sync_in_progress = true
-    local function check(remote_hash, remote_revision, data)
-        local normalized = remote_hash and tostring(remote_hash):gsub("^sha256:", "") or nil
-        local in_sync = false
-        if stored_hash and normalized and normalized == tostring(stored_hash):gsub("^sha256:", "") then
-            in_sync = true
-        end
-        if not in_sync and normalized then
-            for hash in pairs(local_hashes) do
-                if tostring(hash):gsub("^sha256:", "") == normalized then
-                    in_sync = true
-                    break
-                end
-            end
-        end
-        if not in_sync and not remote_hash and stored_revision and remote_revision
-            and tostring(remote_revision) == tostring(stored_revision) then
-            in_sync = true
-        end
-        if in_sync then
-            if opts.feedback and not opts.silent then
-                UIManager:show(InfoMessage:new{
-                    text = t(self, "companion_up_to_date", "Already up to date."),
-                    timeout = 3,
-                })
-            end
-            return finish(true, "unchanged")
-        end
-        local ok, reason = self:applyPulledCompanionData(data, slug, ctx, opts)
-        return finish(ok, reason)
-    end
-
-    -- A server that keeps a list of edits answers with that list. An older one ignores
-    -- the parameter and answers with the whole file.
     self:httpGetJsonAsync(url .. "&edits_only=1", cfg.token, function(code, response)
         if self.destroyed then return finish(false, "destroyed") end
         if code ~= 200 then return finish(false, "http_" .. tostring(code)) end
@@ -430,18 +226,10 @@ function M:pullCompanionUpdates(opts)
         if not ok or type(data) ~= "table" or data.ok == false then
             return finish(false, "invalid_response")
         end
-        if type(data.edits) == "table" and self.receiveCompanionEdits then
-            local ran, taken, reason = pcall(self.receiveCompanionEdits, self, data.edits, slug, opts)
-            if not ran then return finish(false, taken) end
-            if data.sync_requested == true and #data.edits == 0 and not opts.no_snapshot then
-                self:scheduleCompanionSnapshot(nil, { force = true })
-            end
-            return finish(taken, reason)
+        if data.sync_requested == true and not opts.no_snapshot then
+            self:scheduleCompanionSnapshot(nil, { force = true })
         end
-        if type(data.ged) ~= "string" or data.ged == "" then
-            return finish(false, "missing_ged")
-        end
-        check(data.content_hash, data.revision, data)
+        return finish(true, "unchanged")
     end)
     return true, "queued"
 end
@@ -479,18 +267,6 @@ function M:companionPullIntervalText()
     local seconds = self:companionPullIntervalSeconds()
     local every = seconds < 60 and (seconds .. " s") or (math.floor(seconds / 60) .. " min")
     return t(self, "companion_check_every", "Check for updates every:") .. " " .. every
-end
-
-function M:pullUpdates(opts)
-    return self:pullCompanionUpdates(opts)
-end
-
-function M:checkForCompanionUpdates(opts)
-    return self:pullCompanionUpdates(opts)
-end
-
-function M:pullUpdatedGedcom(opts)
-    return self:pullCompanionUpdates(opts)
 end
 
 function M:buildCompanionManifest(ctx)
@@ -813,40 +589,6 @@ function M.cacheIsNewerThanGraph(graph_updated_at, cache_cached_at)
     return cache_cached_at > graph_updated_at
 end
 
-function M.companionSyncPlan(prev, now)
-    prev = prev or {}
-    now = now or {}
-    if now.force or not now.has_snapshot then
-        return "snapshot"
-    end
-    if tonumber(prev.book_index) ~= tonumber(now.book_index)
-        or tonumber(prev.chapter_index) ~= tonumber(now.chapter_index) then
-        return "snapshot"
-    end
-    if tostring(prev.data_sig or "") ~= tostring(now.data_sig or "")
-        or tostring(prev.vis_sig or "") ~= tostring(now.vis_sig or "") then
-        return "snapshot"
-    end
-    if tonumber(prev.page) ~= tonumber(now.page) then
-        return "position"
-    end
-    return "skip"
-end
-
-function M.companionVisibilitySignature(snap)
-    snap = snap or {}
-    local ids = {}
-    for id, _ in pairs(snap.people or {}) do
-        table.insert(ids, tostring(id))
-    end
-    table.sort(ids)
-    local fam, asso, narr = 0, 0, 0
-    for _ in pairs(snap.families or {}) do fam = fam + 1 end
-    for _ in ipairs(snap.associations or {}) do asso = asso + 1 end
-    for _ in pairs(snap.chapter_narratives or {}) do narr = narr + 1 end
-    return table.concat(ids, ",") .. "|" .. fam .. "|" .. asso .. "|" .. narr .. "|" .. ChapterEvents.count(snap.chapter_narratives)
-end
-
 local function companionBookCaches(self)
     local books = self.seriesBookCaches and self:seriesBookCaches() or {}
     if #books == 0 then
@@ -889,43 +631,6 @@ function M:companionDataSignature()
     return companionSignatureFromStamps(self, true)
 end
 
--- Cache stamps only. The graph stamp changes when the graph is saved, so it
--- cannot tell whether another rebuild would see new book data.
-function M:companionCacheSignature()
-    local parts = {}
-    for _, book in ipairs(companionBookCaches(self)) do
-        local cache_path = cache_path_for(book.path)
-        local cache_stamp = 0
-        local content_file = cache_path and io.open(cache_path .. ".content", "r")
-        if content_file then
-            cache_stamp = tonumber(content_file:read("*l")) or 0
-            content_file:close()
-        end
-        if cache_stamp <= 0 then
-            cache_stamp = file_stamp(cache_path, "cached_at")
-        end
-        if cache_stamp <= 0 then cache_stamp = file_mtime(cache_path) end
-        table.insert(parts, tostring(book.index or 0) .. ":" .. tostring(cache_stamp))
-    end
-    return table.concat(parts, ";")
-end
-
--- A rebuild copies friezes that the caches already contain. If the same caches
--- still look incomplete afterwards, rebuilding again only freezes the reader.
-function M:companionGraphNeedsRebuild(stale, missing, graph, force)
-    if force or stale or not graph or not next(graph.people or {}) then
-        return true
-    end
-    if not missing then
-        return false
-    end
-    local sig = self.companionCacheSignature and self:companionCacheSignature() or ""
-    if sig ~= "" and self._graph_frieze_rebuild_sig == sig then
-        return false
-    end
-    return true
-end
-
 -- Older publishes stored cached_at. A content stamp can replace that clock
 -- without the sheets themselves having changed.
 function M:companionLegacyDataSignature()
@@ -964,71 +669,6 @@ function M:companionGraphIsStale()
     return false
 end
 
-function M:companionGraphMissingFriezes(graph, ctx)
-    graph = graph or self._series_graph
-    if not graph then return true end
-    ctx = ctx or (self.getSeriesGraphContext and self:getSeriesGraphContext()) or {}
-    local store = self.getSeriesGraphStore and self:getSeriesGraphStore() or SeriesGraph:new()
-    if not store.missingTimelineFriezes then return false end
-    if not self.cache_manager then
-        self.cache_manager = require(plugin_path .. "xray_cachemanager"):new()
-    end
-    local books = self.seriesBookCaches and self:seriesBookCaches() or {}
-    for _, book in ipairs(books) do
-        local cache = book.path and self.cache_manager:loadCache(book.path) or nil
-        if type(cache) == "table" and store:missingTimelineFriezes(graph, cache, book.index, ctx) then
-            return true
-        end
-        if type(cache) == "table" and store.cacheFriezeOutrunsGraph
-            and store:cacheFriezeOutrunsGraph(graph, cache, book.index, ctx) then
-            return true
-        end
-    end
-    return false
-end
-
--- Same check as companionGraphMissingFriezes, one series book per UI tick.
-function M:companionGraphMissingFriezesLater(graph, ctx, callback)
-    if type(callback) ~= "function" then return end
-    graph = graph or self._series_graph
-    if not graph then
-        callback(true)
-        return
-    end
-    ctx = ctx or (self.getSeriesGraphContext and self:getSeriesGraphContext()) or {}
-    local store = self.getSeriesGraphStore and self:getSeriesGraphStore() or SeriesGraph:new()
-    if not store.missingTimelineFriezes then
-        callback(false)
-        return
-    end
-    if not self.cache_manager then
-        self.cache_manager = require(plugin_path .. "xray_cachemanager"):new()
-    end
-    local books = self.seriesBookCaches and self:seriesBookCaches() or {}
-    local index = 1
-    local function step()
-        if self.destroyed then return end
-        if index > #books then
-            callback(false)
-            return
-        end
-        local book = books[index]
-        index = index + 1
-        local cache = book and book.path and self.cache_manager:loadCache(book.path) or nil
-        if type(cache) == "table" and store:missingTimelineFriezes(graph, cache, book.index, ctx) then
-            callback(true)
-            return
-        end
-        if type(cache) == "table" and store.cacheFriezeOutrunsGraph
-            and store:cacheFriezeOutrunsGraph(graph, cache, book.index, ctx) then
-            callback(true)
-            return
-        end
-        UIManager:scheduleIn(0, step)
-    end
-    UIManager:scheduleIn(0, step)
-end
-
 function M:ensureCompanionGraph()
     -- Loading the saved graph is cheap. Rebuilding it from every series cache
     -- belongs on the deferred snapshot path, not on a page turn.
@@ -1065,88 +705,6 @@ function M:runInSteps(work, on_stop)
         end
     end
     UIManager:scheduleIn(0, step)
-end
-
--- Which edits of the website the graph contains now
-function M:companionEditMarks(ctx)
-    return {
-        applied = self.appliedCompanionEdits and self:appliedCompanionEdits(ctx.slug) or nil,
-        failed = self.failedCompanionEdits and self:failedCompanionEdits(ctx.slug) or nil,
-    }
-end
-
--- `made`: what the caller has already, and how to pause: { snap, edits, pause }
-function M:buildCompanionSnapshotPayload(graph, ctx, store, made)
-    made = made or {}
-    local pause = made.pause or function() end
-    store = store or SeriesGraph:new()
-    local lang = self.loc and self.loc.getLanguage and self.loc:getLanguage() or "en"
-    ctx = ctx or {}
-    ctx.language = lang
-    local snap, edits = made.snap, made.edits
-    if not snap then
-        if self.firstPagesInChapter then ctx.first_named = self:firstPagesInChapter(ctx) end
-        if self.unreachedPlaces then ctx.unreached_places = self:unreachedPlaces(ctx) end
-        if store.relocalizeRelationLabels then
-            local rewritten = store:relocalizeRelationLabels(graph, lang)
-            if rewritten and rewritten > 0 and ctx.slug then
-                store:save(ctx.slug, graph)
-            end
-        end
-        snap = store:snapshotAt(graph, ctx)
-    end
-    edits = edits or self:companionEditMarks(ctx)
-    local mention = (lang == "fr") and "Première mention" or "First mention"
-    local ged = Gedcom.write(snap, {
-        source = ctx.series_name or ctx.slug,
-        first_mention_type = mention,
-        note = string.format("X-Ray snapshot at book %s, chapter %s.",
-            tostring(ctx.book_index or 1), tostring(ctx.chapter_index or 1)),
-    })
-    pause()
-    if self.collectCompanionPlaces then
-        ctx.places = self:collectCompanionPlaces(ctx)
-    end
-    pause()
-    local sidecar = RichFields.buildSidecar(snap, ctx)
-    pause()
-    local named = false
-    if self.addNamedPeople then
-        local ok, done = pcall(function() return self:addNamedPeople(sidecar, snap.people, ctx) end)
-        if not ok then logger.warn("XRay companion: people named in the chapters:", tostring(done)) end
-        named = not ok or done -- a failure must not send the same snapshot again and again
-    end
-    local payload = self:buildCompanionManifest(ctx)
-    payload.has_named = named
-    payload.mode = "snapshot"
-    payload.ged = ged
-    payload.sidecar = sidecar
-    payload.vis_sig = M.companionVisibilitySignature(snap)
-    -- Read together with the graph: this snapshot contains the edits up to here.
-    payload.applied_edits = edits.applied
-    payload.failed_edits = edits.failed
-    return payload, snap
-end
-
--- The companion file list reads the tablet export. Keep that export aligned
--- with the live snapshot, otherwise tome 4 chapters never reach the site.
-function M:writeCompanionExport(ged, sidecar, ctx)
-    ctx = ctx or {}
-    local slug = ctx.slug
-    if not slug or slug == "" then return false end
-    local store = self.getSeriesGraphStore and self:getSeriesGraphStore() or SeriesGraph:new()
-    local ged_path = store.getExportPath and store:getExportPath(slug)
-    if not ged_path or type(ged) ~= "string" or ged == "" then return false end
-    if store.ensureDirectory then store:ensureDirectory(ged_path) end
-    local f = io.open(ged_path, "w")
-    if not f then return false end
-    f:write(ged)
-    f:close()
-    local sidecar_path = RichFields.sidecarPathForGedcom(ged_path)
-    if sidecar_path and type(sidecar) == "table" then
-        RichFields.writeSidecar(sidecar_path, sidecar)
-    end
-    return true
 end
 
 function M:companionPublishPath()
@@ -1349,7 +907,6 @@ function M:syncCompanionPosition(ctx, callback)
             data_sig = prev.data_sig,
             vis_sig = prev.vis_sig,
         }
-        if self.noticeCompanionEdits then self:noticeCompanionEdits(response) end
         if callback then callback(true, "position") end
         if self.companionRowsOnContact and not payload.snapshot_pending then self:companionRowsOnContact(response) end
     end)
@@ -1382,7 +939,7 @@ function M:syncCompanionNow(opts)
         return self:syncCompanionPosition(ctx, opts.on_done)
     end
 
-    if not opts.inline and (opts.force or opts.snapshot or self:companionNeedsSnapshot(ctx)) then
+    if opts.force or opts.snapshot or self:companionNeedsSnapshot(ctx) then
         self:scheduleCompanionSnapshot()
         if self._companion_has_snapshot then
             self:syncCompanionPosition(ctx)
@@ -1390,118 +947,7 @@ function M:syncCompanionNow(opts)
         return true, "deferred"
     end
 
-    -- Snapshot planning and GED assembly stay off the page-turn tick, and are done in short steps:
-    -- the reader can turn pages between two of them.
-    self:runInSteps(function(pause)
-        if self.destroyed then
-            finish_sync(false, "destroyed")
-            return
-        end
-        local graph, _, store = self:ensureCompanionGraph()
-        ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or ctx
-        ctx.language = self.loc and self.loc.getLanguage and self.loc:getLanguage() or ctx.language or "en"
-        if store.relocalizeRelationLabels then
-            local rewritten = store:relocalizeRelationLabels(graph, ctx.language)
-            if rewritten and rewritten > 0 and ctx.slug then
-                store:save(ctx.slug, graph)
-            end
-        end
-        local data_sig = self:companionDataSignature()
-        pause()
-        local met = self:companionPeopleMet(ctx) -- also finds the first pages, which the snapshot uses
-        pause()
-        local snap = store:snapshotAt(graph, ctx)
-        -- Read together with the graph: what follows works on this copy
-        local edits = self:companionEditMarks(ctx)
-        local vis_sig = M.companionVisibilitySignature(snap)
-        local now = {
-            force = (opts.force or self:companionLacksNamed(self._companion_snapshot_at)) and true or false,
-            has_snapshot = self._companion_has_snapshot and true or false,
-            book_index = ctx.book_index,
-            chapter_index = ctx.chapter_index,
-            page = ctx.page,
-            data_sig = data_sig,
-            vis_sig = vis_sig,
-        }
-        local prev, sent = {}, self._companion_snapshot_at
-        for k, v in pairs(self._companion_last or {}) do prev[k] = v end
-        if sent then prev.book_index, prev.chapter_index = sent.book_index, sent.chapter_index end
-        local plan = M.companionSyncPlan(prev, now)
-        -- Whatever the plan, these people have been considered: do not ask again at each page
-        if sent and plan ~= "snapshot" then sent.met = met end
-        if plan == "skip" then
-            finish_sync(true, "unchanged")
-            return
-        end
-        if plan == "position" and not opts.force then
-            self:syncCompanionPosition(ctx, opts.on_done)
-            return
-        end
-        pause()
-        local payload = self:buildCompanionSnapshotPayload(graph, ctx, store, { snap = snap, pause = pause, edits = edits })
-        payload.mode = "snapshot"
-        payload.data_sig = data_sig
-        payload.snapshot_pending = false
-
-        pause()
-        -- The reader may have gone on meanwhile. In another chapter this snapshot is of no use, and
-        -- would take the website back; in the same one only the place is told again.
-        local here = self.getSeriesGraphContext and self:getSeriesGraphContext() or ctx
-        if tonumber(here.book_index) ~= tonumber(ctx.book_index) or tonumber(here.chapter_index) ~= tonumber(ctx.chapter_index) then
-            self._companion_snapshot_pending = true -- once more, for where the reader is
-            finish_sync(false, "moved")
-            return
-        end
-        for _, field in ipairs({ "page", "ch_start_page", "ch_end_page", "chapter_pct" }) do
-            ctx[field], payload[field] = here[field], here[field]
-        end
-        self:addPagePeople(payload, ctx)
-        local url = cfg.url:gsub("/+$", "") .. "/api/live/sync"
-        local people = 0
-        for _ in pairs(snap.people or {}) do people = people + 1 end
-        self:noteSyncStep("send", { people = people, chapter = ctx.chapter_index, book = ctx.book_index })
-        self:httpPostJsonAsync(url, payload, cfg.token, function(code, response)
-            if self.destroyed then
-                finish_sync(false, "destroyed")
-                return
-            end
-            if code ~= 200 then
-                logger.warn("XRay companion sync failed:", tostring(code), tostring(response))
-                self._companion_snapshot_retry_at = os.time() + 45
-                finish_sync(false, tostring(code or response or "sync failed"))
-                return
-            end
-            self._companion_snapshot_retry_at = nil
-            if payload.ged and payload.sidecar then
-                pcall(function() self:writeCompanionExport(payload.ged, payload.sidecar, ctx) end)
-            end
-            self._companion_last_sync = os.time()
-            self._companion_last_chapter = ctx.chapter_index
-            self._companion_has_snapshot = true
-            self._companion_snapshot_pending_flag = false
-            self._companion_last = {
-                book_index = ctx.book_index,
-                chapter_index = ctx.chapter_index,
-                page = ctx.page,
-                data_sig = data_sig,
-                vis_sig = payload.vis_sig or vis_sig,
-            }
-            ctx.met = met
-            ctx.named = payload.has_named and M.NAMED_LISTS or nil
-            self._companion_snapshot_at = { book_index = ctx.book_index, chapter_index = ctx.chapter_index, met = met, named = ctx.named }
-            self:rememberCompanionPublish(ctx, data_sig, payload.vis_sig or vis_sig)
-            if payload.failed_edits and self.forgetFailedCompanionEdits then
-                self:forgetFailedCompanionEdits(ctx.slug, payload.applied_edits)
-            end
-            if self.noticeCompanionEdits then self:noticeCompanionEdits(response) end
-            finish_sync(true, "snapshot")
-            if self.sendCompanionRows then self:sendCompanionRows() end
-        end)
-    end, function(reason)
-        self:log("XRayPlugin: update of the companion stopped: " .. tostring(reason))
-        finish_sync(false, tostring(reason))
-    end)
-    return true, "queued"
+    return self:syncCompanionPosition(ctx, opts.on_done)
 end
 
 function M:companionCachePaths()
@@ -1600,67 +1046,22 @@ function M:scheduleCompanionSnapshot(on_done, opts)
         end
     end
 
-    local function send_snapshot()
-        if self.destroyed or self._companion_snapshot_gen ~= gen then return end
-        self:noteSyncStep("prepare")
-        UIManager:scheduleIn(0.05, function()
-            if self.destroyed or self._companion_snapshot_gen ~= gen then return end
-            local ran, sync_err = pcall(function()
-                self:syncCompanionNow({
-                    snapshot = true,
-                    inline = true,
-                    force = force,
-                    on_done = function(sync_ok, sync_reason)
-                        finish(sync_ok and true or false, sync_reason)
-                    end,
-                })
-            end)
-            if not ran then
-                finish(false, sync_err)
-            end
-        end)
-    end
-
     local function start()
         if self.destroyed or self._companion_snapshot_gen ~= gen then return end
-        -- A website that lives on the rows alone: no package, and no earlier volume read for it
-        if self.companionTakesRowsOnly and self:companionTakesRowsOnly() then
-            self:noteSyncStep("prepare")
-            self:afterCompanionCachesSaved(function()
-                if self.destroyed or self._companion_snapshot_gen ~= gen then return end
-                self:sendRowsForPackage(finish)
-            end)
-            return
-        end
-        -- The graph rebuild reads cache files. A scan can finish while the
-        -- cooperative cache write is still replacing those files.
-        self:noteSyncStep("graph")
+        self:noteSyncStep("prepare")
+        -- A scan may still be writing its entries
         self:afterCompanionCachesSaved(function()
             if self.destroyed or self._companion_snapshot_gen ~= gen then return end
-            local graph = self:ensureCompanionGraph()
-            local stale = self.companionGraphIsStale and self:companionGraphIsStale()
-            local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
-            local function decide(missing)
+            local function send()
                 if self.destroyed or self._companion_snapshot_gen ~= gen then return end
-                local needs_rebuild = self.companionGraphNeedsRebuild
-                    and self:companionGraphNeedsRebuild(stale, missing, graph, force)
-                    or (stale or missing or force or not graph or not next(graph.people or {}))
-                if needs_rebuild and self.scheduleRebuildSeriesGraphFromCaches then
-                    local cache_sig = self.companionCacheSignature and self:companionCacheSignature() or nil
-                    self:scheduleRebuildSeriesGraphFromCaches(function()
-                        if cache_sig then self._graph_frieze_rebuild_sig = cache_sig end
-                        send_snapshot()
-                    end)
-                    return
-                end
-                send_snapshot()
+                self:sendChapterRows(finish)
             end
-            -- A cache can be newer in content while its saved stamp is older than
-            -- the graph. Compare the visible friezes before publishing.
-            if self.companionGraphMissingFriezesLater then
-                self:companionGraphMissingFriezesLater(graph, ctx, decide)
+            -- Links of a new scan become rows when the tree takes them in
+            if self.companionGraphIsStale and self:companionGraphIsStale() and self.scheduleRebuildSeriesGraphFromCaches then
+                self:noteSyncStep("graph")
+                self:scheduleRebuildSeriesGraphFromCaches(send)
             else
-                decide(self.companionGraphMissingFriezes and self:companionGraphMissingFriezes(graph, ctx))
+                send()
             end
         end)
     end

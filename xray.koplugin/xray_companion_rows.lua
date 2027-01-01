@@ -277,7 +277,6 @@ function M:sendCompanionRows(on_done, again)
             return finish(false, "another version")
         end
         local own = type(there.own) == "string" and there.own or nil
-        self:noteRowsOnly(there.package == false)
         local function give()
             local plan, current, has
             Library.with(function(store)
@@ -343,28 +342,8 @@ function M:companionRowsOnContact(response)
     self:sendCompanionRows()
 end
 
--- The website says "package": false when it no longer needs the family tree and the sheets as files. Kept from one
--- session to the next, and taken back as soon as it says otherwise: an older website put back gets its package.
-function M:companionTakesRowsOnly()
-    if self._companion_rows_only == nil then
-        local state = self.loadLiveSyncState and self:loadLiveSyncState() or {}
-        self._companion_rows_only = state.rows_only == true
-    end
-    return self._companion_rows_only
-end
-
-function M:noteRowsOnly(only)
-    if self:companionTakesRowsOnly() == only then return end
-    self._companion_rows_only = only
-    if not self.loadLiveSyncState or not self.saveLiveSyncState then return end
-    local state = self:loadLiveSyncState()
-    state.rows_only = only or nil
-    self:saveLiveSyncState(state)
-    self:log("XRayPlugin: the website " .. (only and "lives on the rows alone: no package any more" or "needs the package"))
-end
-
--- In place of the package: who is named in the chapters reached, then the rows. finish(ok, reason)
-function M:sendRowsForPackage(finish)
+-- What the website needs at a new chapter, or after a change: who is named in the chapters reached, then the rows. finish(ok, reason)
+function M:sendChapterRows(finish)
     local tries = 0
     self:runInSteps(function(pause)
         local ctx = self.getSeriesGraphContext and self:getSeriesGraphContext() or {}
@@ -403,7 +382,6 @@ function M:sendRowsForPackage(finish)
                     return
                 end
                 if not ok then
-                    if reason == "unknown" then self:noteRowsOnly(false) end -- a website without rows is back
                     self._companion_snapshot_retry_at = os.time() + 45
                     return finish(false, tostring(reason))
                 end

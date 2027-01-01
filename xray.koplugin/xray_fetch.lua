@@ -1354,7 +1354,7 @@ function M:flushSeriesSync()
     -- The library holds this volume under its number: the series is made from its rows, there is nothing to copy.
     -- Comparing them read every volume again at each opening.
     local Library = require(plugin_path .. "xray_library")
-    if Library.available() and Library.keepsVolume(pending.slug, pending.index, pending.doc_file) then return end
+    local held = Library.available() and Library.keepsVolume(pending.slug, pending.index, pending.doc_file)
 
     local book_data = self.book_data
     if not book_data and pending.doc_file and self.cache_manager then
@@ -1370,14 +1370,10 @@ function M:flushSeriesSync()
     end
 
     pcall(function()
-        self.series_manager:syncBookToSeriesCache(
-            pending.slug,
-            pending.index,
-            book_data,
-            pending.doc_file,
-            pending.has_explicit_index
-        )
-        self:log("XRayPlugin: Flushed deferred series sync for " .. tostring(pending.slug))
+        if not held then
+            self.series_manager:syncBookToSeriesCache(pending.slug, pending.index, book_data, pending.doc_file, pending.has_explicit_index)
+            self:log("XRayPlugin: Flushed deferred series sync for " .. tostring(pending.slug))
+        end
         local reusable = self.seriesGraphIsReusable and self:seriesGraphIsReusable()
         if reusable then
             self:log("XRayPlugin: Series graph current; skipping rebuild")

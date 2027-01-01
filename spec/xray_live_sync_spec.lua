@@ -279,37 +279,6 @@ assert.is_true(plugin:startCompanionPolling())
         assert.are.equal("unchanged", done[2])
     end)
 
-    it("downloads, replaces files, refreshes the graph and stores the new hash", function()
-        write_file(ged_path, "OLD GED")
-        write_file(sidecar_path, "{\"old\":true}")
-        write_state({
-            content_hash = "sha256:old",
-            series_slug = slug,
-            series = { [slug] = { content_hash = "sha256:old", revision = 4 } },
-        })
-        plugin.response = {
-            ok = true,
-            ged = "0 NEW\n1 INDI @I1@\n2 NAME New Person\n",
-            sidecar = { new = true, version = 2 },
-            content_hash = "sha256:new",
-            revision = 9,
-            version_at = "2026-12-29T12:00:00Z",
-        }
-        local done
-        plugin:pullCompanionUpdates({ on_done = function(ok, reason) done = { ok, reason } end })
-        assert.are.equal("0 NEW\n1 INDI @I1@\n2 NAME New Person\n", read_file(ged_path))
-        assert.are.same({ new = true, version = 2 }, json.decode(read_file(sidecar_path)))
-        assert.truthy(imported)
-        assert.are.equal(slug, imported.ctx.slug)
-        assert.is_true(refreshed)
-        assert.is_true(applied)
-        local state = json.decode(read_file(plugin:liveSyncStatePath()))
-        assert.are.equal("sha256:new", state.series[slug].content_hash)
-        assert.are.equal(9, state.series[slug].revision)
-        assert.are.equal("sha256:new", state.content_hash)
-        assert.are.equal("updated", done[2])
-    end)
-
     it("treats an unchanged local hash as in sync when no state exists", function()
         local Crypto = require("xray_crypto")
         local ged = "0 LOCAL\n1 INDI @I1@\n2 NAME Local Person\n"
@@ -344,32 +313,6 @@ assert.is_true(plugin:startCompanionPolling())
         assert.are.equal(shown_before, #_G.ui_tracker.shown)
     end)
 
-    it("warns once when replacing a sidecar fails and keeps the previous GED", function()
-        os.remove(sidecar_path)
-        local ok_dir = io.open(sidecar_path, "w")
-        assert.is_truthy(ok_dir)
-        ok_dir:write("x")
-        ok_dir:close()
-        os.remove(sidecar_path)
-        assert.is_truthy(os.execute("mkdir '" .. sidecar_path .. "'"))
-        write_file(ged_path, "OLD GED")
-        write_state({ content_hash = "sha256:old", series_slug = slug, series = { [slug] = { content_hash = "sha256:old" } } })
-        plugin.response = {
-            ok = true,
-            ged = "NEW GED",
-            sidecar = { new = true },
-            content_hash = "sha256:new",
-        }
-        local shown_before = #_G.ui_tracker.shown
-        local done
-        plugin:pullCompanionUpdates({ on_done = function(ok, reason) done = { ok, reason } end })
-        assert.are.equal("OLD GED", read_file(ged_path))
-        assert.is_false(done[1])
-        assert.are.equal(shown_before + 1, #_G.ui_tracker.shown)
-        plugin:pullCompanionUpdates({})
-        assert.are.equal(shown_before + 1, #_G.ui_tracker.shown)
-        os.remove(sidecar_path)
-    end)
 end)
 
 json.encode = original_json_encode

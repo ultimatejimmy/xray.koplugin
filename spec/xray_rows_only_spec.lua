@@ -1,15 +1,15 @@
 require("spec/spec_helper")
 local Companion, Rows = require("xray_companion"), require("xray_companion_rows")
 
--- Once the website lives on the rows, the package is no longer made. It comes back if an older website does.
-describe("a website that needs no package", function()
-    local plugin, UIManager, schedule, waiting, state, sent, packages, positions
+-- What the website gets at a new chapter, after a scan or a change: the rows, then the place
+describe("the update of the website", function()
+    local plugin, UIManager, schedule, waiting, state, sent, positions
     local function run() while #waiting > 0 do table.remove(waiting, 1)() end end
     before_each(function()
         UIManager = require("ui/uimanager")
         schedule, waiting, state = UIManager.scheduleIn, {}, { series = {} }
         UIManager.scheduleIn = function(_, _, work) waiting[#waiting + 1] = work end
-        sent, packages, positions = {}, 0, 0
+        sent, positions = {}, 0
         plugin = {}
         for _, mod in ipairs({ Companion, Rows }) do for k, v in pairs(mod) do plugin[k] = v end end
         plugin.log, plugin.noteSyncStep = function() end, function() end
@@ -22,9 +22,7 @@ describe("a website that needs no package", function()
         plugin.rememberCompanionPublish = function(_, ctx) sent.remembered = ctx.chapter_index end
         plugin.syncCompanionPosition = function() positions = positions + 1 end
         plugin.ensureCompanionGraph = function() return { people = { I1 = {} } } end
-        plugin.companionGraphIsStale, plugin.companionGraphNeedsRebuild = function() return false end, function() return false end
-        plugin.companionGraphMissingFriezesLater = function(_, _, _, done) done(false) end
-        plugin.syncCompanionNow = function(_, opts) packages = packages + 1 opts.on_done(true, "snapshot") end
+        plugin.companionGraphIsStale = function() return false end
         plugin.addNamedPeople = nil
         plugin.answers = { { true, 4 } }
         plugin.sendCompanionRows = function(self, done)
@@ -40,20 +38,10 @@ describe("a website that needs no package", function()
         return ok, why
     end
 
-    it("gets the package until it says that it needs none", function()
-        assert.is_true((snapshot()))
-        assert.equals(1, packages)
-        assert.equals(0, #sent)
-    end)
-
-    it("then gets rows alone, in this session and the next ones", function()
-        plugin:noteRowsOnly(true)
-        assert.is_true(state.rows_only)
-        plugin._companion_rows_only = nil -- another session
+    it("sends the rows, remembers it, then tells the place", function()
         local ok, why = snapshot()
         assert.is_true(ok)
         assert.equals("rows", why)
-        assert.equals(0, packages)
         assert.equals(1, #sent)
         assert.equals(3, sent.remembered)
         assert.equals(1, positions)
@@ -62,7 +50,6 @@ describe("a website that needs no package", function()
     end)
 
     it("waits for a transfer under way, and tells a failure", function()
-        plugin:noteRowsOnly(true)
         plugin.answers = { { false, "busy" }, { false, "busy" }, { true, 0 } }
         assert.is_true((snapshot()))
         assert.equals(3, #sent)
@@ -70,16 +57,15 @@ describe("a website that needs no package", function()
         local ok, why = snapshot()
         assert.is_false(ok)
         assert.equals("no answer", why)
-        assert.is_true(plugin:companionTakesRowsOnly())
     end)
 
-    it("gets its package again when an older website is put back", function()
-        plugin:noteRowsOnly(true)
-        plugin.answers = { { false, "unknown" } }
-        assert.is_false((snapshot()))
-        assert.is_nil(state.rows_only)
-        plugin._companion_snapshot_retry_at = nil
+    it("takes the links of a new scan into the tree first", function()
+        local order = {}
+        plugin.companionGraphIsStale = function() return true end
+        plugin.scheduleRebuildSeriesGraphFromCaches = function(_, done) order[#order + 1] = "tree" done() end
+        local send = plugin.sendCompanionRows
+        plugin.sendCompanionRows = function(self, done) order[#order + 1] = "rows" send(self, done) end
         assert.is_true((snapshot()))
-        assert.equals(1, packages)
+        assert.equals("tree rows", table.concat(order, " "))
     end)
 end)

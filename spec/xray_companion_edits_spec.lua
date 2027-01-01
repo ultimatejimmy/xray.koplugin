@@ -6,7 +6,7 @@ local RichFields = require("xray_rich_fields")
 local Companion = require("xray_companion")
 local Edits = require("xray_companion_edits")
 
-describe("edits made on the companion website", function()
+describe("a list of edits the reader approved", function()
     local store, graph, plugin, state, saved, snapshots
     local ctx = { slug = "s", series_name = "S", book_index = 4, chapter_index = 10 }
 
@@ -42,49 +42,8 @@ describe("edits made on the companion website", function()
         plugin.loadLiveSyncState = function() return state end
         plugin.saveLiveSyncState = function(_, s) state = s; return true end
         plugin.scheduleCompanionSnapshot = function() snapshots = snapshots + 1 end
-    end)
-
-    it("applies each edit once and acknowledges the last one", function()
-        local edits = {
-            { id = 1798589191002, kind = "relation", action = "add", role = "other", me = "@I0002@", other = "@I0001@", myRole = "Conseillère", theirRole = "Souverain" },
-            { id = 1798589191001, kind = "person", person = "@I0002@", fields = { occupation = "Reine de France" } },
-        }
-        assert.are.equal(2, plugin:applyCompanionEdits(edits, "s"))
-        assert.are.equal(1798589191002, plugin:appliedCompanionEdits("s"))
-        assert.are.equal("Reine de France", graph.people.I0002.occupation)
-        assert.are.equal(2, #graph.associations)
-        assert.are.equal(0, plugin:applyCompanionEdits(edits, "s"))
-        assert.are.equal(2, #graph.associations)
-        assert.are.equal(1, saved)
-    end)
-
-    it("does not acknowledge what could not be saved", function()
-        plugin.store = setmetatable({ save = function() return false end }, { __index = store })
-        assert.is_nil(plugin:applyCompanionEdits({ { id = 5, kind = "person", person = "I0002", fields = { occupation = "x" } } }, "s"))
-        assert.are.equal(0, plugin:appliedCompanionEdits("s"))
-    end)
-
-    it("skips an edit it cannot apply without blocking the next ones", function()
-        assert.are.equal(3, plugin:applyCompanionEdits({
-            { id = 1, kind = "person", person = "@I0999@", fields = { occupation = "x" } },
-            { id = 2, kind = "relation", action = "add", role = "parent", me = "@I0004@", other = "@I0002@" },
-            { id = 3, kind = "person", person = "@I0001@", fields = { occupation = "Roi" } },
-        }, "s"))
-        assert.are.equal("Roi", graph.people.I0001.occupation)
-        assert.are.equal("parent", role("I0002", "I0004"))
-    end)
-
-    it("reports an edit it could not apply until the server knows", function()
-        local _, failed = plugin:applyCompanionEdits({
-            { id = 1, kind = "person", person = "@I0999@", fields = { occupation = "x" } },
-            { id = 2, kind = "relation", action = "remove", role = "spouse", me = "@I0004@", other = "@I0002@" },
-        }, "s")
-        assert.are.equal(1, failed) -- removing a link that is already gone is no failure
-        assert.are.equal(1, plugin:failedCompanionEdits("s")[1].id)
-        assert.are.equal("missing_person", plugin:failedCompanionEdits("s")[1].reason)
-        plugin:forgetFailedCompanionEdits("s", 2)
-        assert.is_nil(plugin:failedCompanionEdits("s"))
-        assert.are.equal(2, plugin:appliedCompanionEdits("s"))
+        -- The changes the reader approves here (xray_fix_ai.lua) are the ones left that come as a list
+        plugin.applyCompanionEdits = function(self, edits) return self:applyApprovedEdits(edits) end
     end)
 
     it("keeps corrections when the books feed the graph again", function()
@@ -289,47 +248,4 @@ describe("edits made on the companion website", function()
         assert.are.equal("De l'IA.", graph.people.I0002.description)
     end)
 
-    it("sends a snapshot that acknowledges the edits it just took in", function()
-        plugin:receiveCompanionEdits({ { id = 7, kind = "person", person = "I0001", fields = { occupation = "Roi" } } }, "s", { silent = true })
-        assert.are.equal(1, snapshots)
-        assert.are.equal(7, plugin:appliedCompanionEdits("s"))
-        plugin:receiveCompanionEdits({}, "s", { silent = true })
-        assert.are.equal(1, snapshots)
-    end)
-
-    describe("over the network", function()
-        local json = require("json")
-        local ui = package.loaded["ui/uimanager"]
-        local decode, schedule, url, answer
-        before_each(function()
-            decode, schedule = json.decode, ui.scheduleIn
-            json.decode = function(body) return body end
-            ui.scheduleIn = function(_, _, callback) callback() end
-            plugin.ai_helper = { settings = { companion_url = "http://c.test", companion_token = "k" } }
-            plugin.getSeriesGraphContext = function() return ctx end
-            plugin.httpGetJsonAsync = function(_, u, _, callback) url = u; callback(200, answer) end
-            plugin.liveSyncStatePath = function() return nil end
-        end)
-        after_each(function() json.decode, ui.scheduleIn = decode, schedule end)
-
-        it("fetches waiting edits when a sync answer announces them", function()
-            answer = { ok = true, edits = { { id = 9, kind = "person", person = "I0001", fields = { occupation = "Roi" } } } }
-            assert.is_false(plugin:noticeCompanionEdits({ state = { pending_edits = 0 } }))
-            assert.is_nil(url)
-            assert.is_true(plugin:noticeCompanionEdits({ state = { pending_edits = 1 } }))
-            assert.truthy(url:find("edits_only=1", 1, true))
-            assert.are.equal("Roi", graph.people.I0001.occupation)
-            assert.are.equal(1, snapshots)
-            assert.is_false(plugin._live_sync_in_progress)
-        end)
-
-        it("sends a snapshot when the website asks for one", function()
-            answer = { ok = true, edits = {}, sync_requested = true }
-            assert.is_true(plugin:noticeCompanionEdits({ state = { pending_edits = 0, sync_requested_at = "2026-12-30T10:00:00Z" } }))
-            assert.are.equal(1, snapshots)
-            answer.sync_requested = false
-            plugin:pullCompanionUpdates({ silent = true })
-            assert.are.equal(1, snapshots)
-        end)
-    end)
 end)

@@ -68,59 +68,6 @@ describe("no work for nothing", function()
         assert.is_true(rounds < 6)
     end)
 
-    describe("the update of the website", function()
-        local Companion = require("xray_companion")
-        local plugin, tasks, sent, finished, here, original
-        before_each(function()
-            tasks, sent, finished, here = {}, {}, nil, { slug = "s", book_index = 1, chapter_index = 3, page = 30 }
-            original = UIManager.scheduleIn
-            UIManager.scheduleIn = function(_, _, fn) table.insert(tasks, fn) end
-            local store = { snapshotAt = function() return { people = { I1 = { name = "Anna" } } } end }
-            plugin = setmetatable({ ui = { document = {} }, log = function() end,
-                companionConfigured = function() return true end, companionSettings = function() return { url = "http://pc", token = "t", live = true } end,
-                getSeriesGraphContext = function() local copy = {} for k, v in pairs(here) do copy[k] = v end return copy end,
-                ensureCompanionGraph = function() return {}, nil, store end, companionDataSignature = function() return "sig" end,
-                companionPeopleMet = function() return 1 end, addPagePeople = function(_, payload, ctx) payload.page_people = { ctx.page } end,
-                buildCompanionSnapshotPayload = function(_, _, ctx, _, made) made.pause() return { page = ctx.page, snap = made.snap } end,
-                httpPostJsonAsync = function(_, _, payload) table.insert(sent, payload) end, noteSyncStep = function() end,
-            }, { __index = Companion })
-            plugin:syncCompanionNow({ force = true, snapshot = true, inline = true, on_done = function(ok, reason) finished = { ok, reason } end })
-        end)
-        after_each(function() UIManager.scheduleIn = original end)
-        local function step(count) for _ = 1, count do local task = table.remove(tasks, 1) if task then task() end end end
-
-        it("is made in several steps, and tells the page of the moment it leaves", function()
-            step(3)
-            assert.are.equal(0, #sent) -- the screen can be drawn in between
-            assert.are.equal(1, #tasks)
-            here.page = 31
-            step(10)
-            assert.are.equal(1, #sent)
-            assert.are.equal(31, sent[1].page)
-            assert.are.same({ 31 }, sent[1].page_people)
-        end)
-
-        it("is dropped and asked for again when the reader is in another chapter", function()
-            step(3)
-            here.chapter_index = 4
-            step(10)
-            assert.are.equal(0, #sent)
-            assert.are.same({ false, "moved" }, finished)
-            assert.is_true(plugin._companion_snapshot_pending)
-        end)
-
-        it("stops with the book, and says so when something breaks", function()
-            step(2)
-            plugin.ui.document = {}
-            step(10)
-            assert.are.same({ false, "destroyed" }, finished)
-            local reason
-            plugin:runInSteps(function() error("broken", 0) end, function(why) reason = why end)
-            step(1)
-            assert.are.equal("broken", reason)
-        end)
-    end)
-
     describe("the people of the page", function()
         local Companion = require("xray_companion")
         local plugin, tasks, sent, original, names, saving

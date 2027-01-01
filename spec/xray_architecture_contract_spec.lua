@@ -394,10 +394,8 @@ describe("X-Ray Architecture Contract Spec", function()
             local xray_companion = require("xray_companion")
             for _, m in ipairs({
                 "companionSettings", "companionConfigured", "companionLiveUrl",
-                "syncCompanionNow", "scheduleCompanionSync", "companionSyncPlan",
-                "ensureCompanionGraph", "buildCompanionSnapshotPayload",
-                "companionGraphMissingFriezes", "companionCacheSignature",
-                "companionGraphNeedsRebuild", "noteSyncStep",
+                "syncCompanionNow", "scheduleCompanionSync",
+                "ensureCompanionGraph", "scheduleCompanionSnapshot", "noteSyncStep",
             }) do
                 assert.is_true(xray_companion[m] ~= nil, "Missing xray_companion." .. m)
             end
@@ -496,11 +494,10 @@ describe("X-Ray Architecture Contract Spec", function()
         end)
     it("xray_companion exports the live sync pull API", function()
             for _, m in ipairs({
-                "pullCompanionUpdates", "pullUpdates", "checkForCompanionUpdates", "pullUpdatedGedcom",
+                "pullCompanionUpdates",
                 "companionPullUrl", "companionAutoPullEnabled", "companionPullIntervalSeconds",
                 "toggleCompanionAutoPull", "cycleCompanionPullInterval", "startCompanionPolling",
-                "stopCompanionPolling", "showCompanionSettings", "applyPulledGedcom",
-                "applyPulledCompanionData", "loadLiveSyncState", "saveLiveSyncState",
+                "stopCompanionPolling", "showCompanionSettings", "loadLiveSyncState", "saveLiveSyncState",
             }) do
                 assert.are.equal("function", type(xray_companion[m]), "Missing function xray_companion." .. m)
             end

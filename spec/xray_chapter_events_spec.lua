@@ -95,16 +95,4 @@ describe("events of the chapter being read", function()
         assert.are.equal("One Two Three", (at(0.5, 85, { first_named = named }))) -- nobody new: its rank decides
     end)
 
-    it("are sent to the website when one more is reached", function()
-        local host = setmetatable({ characters = {}, _series_graph = graph, getSeriesGraphStore = function() return store end,
-            isPositionGateUnlocked = function() return true end }, { __index = Companion })
-        local _, _, _, first = at(0, 60)
-        local _, _, _, later = at(0.5, 85)
-        host._companion_has_snapshot, host._companion_last = true, { book_index = 2, chapter_index = 5 }
-        host._companion_snapshot_at = { book_index = 2, chapter_index = 5, named = Companion.NAMED_LISTS, met = host:companionPeopleMet(first) }
-        assert.is_false(host:companionNeedsSnapshot(first))
-        assert.is_true(host:companionNeedsSnapshot(later))
-        assert.are_not.equal(Companion.companionVisibilitySignature(store:snapshotAt(graph, { book_index = 2, chapter_index = 5, page = 85, chapter_pct = 0.2 })),
-            Companion.companionVisibilitySignature(store:snapshotAt(graph, later)))
-    end)
 end)
