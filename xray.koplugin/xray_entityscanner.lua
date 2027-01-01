@@ -1671,6 +1671,9 @@ function M:scanBookForEntities(force)
         end
     end
 
+    -- The whole book is searched again: once done, the website gets who is named in the chapters again
+    self._companion_names_stale = true
+
     -- Memory safety guard on Kindle hardware (device-aware threshold via xray_utils)
     if xray_utils.isLowMemory and xray_utils:isLowMemory() and not force then
         self._entity_low_mem_retries = (self._entity_low_mem_retries or 0) + 1

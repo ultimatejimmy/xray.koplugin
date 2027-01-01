@@ -19,8 +19,8 @@ local Gedcom = require(plugin_path .. "xray_gedcom")
 local M = {}
 
 M.SUPERSEDED = "superseded"
--- What the lists of the chapters hold: 1 people, 2 people and places. A new number sends them again.
-M.NAMED_LISTS = 2
+-- What the lists of the chapters hold: 1 people, 2 people and places, 3 titles in lower case too. A new number sends them again.
+M.NAMED_LISTS = 3
 
 local function t(self, key, fallback)
     if self.loc and self.loc.t then
