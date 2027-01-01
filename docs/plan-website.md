@@ -33,8 +33,8 @@
 | **B** | The rules once, for both: `model_rules.json`, and a file of cases with the expected answers | The view in JavaScript gives the same answers as the one in Lua, on the same cases |
 | **C** | The server stores rows, beside its present files. **The tablet sends them, as a full copy beside the package; the server never makes any** | Both ways of making a page give the same page, for every chapter |
 | **D** (done, 31 December) | Sync by numbers, in both directions: [sync-both-ways.md](sync-both-ways.md). Edits go on by the old list until E | The two real programs, on copies: lost answers, breaks, old copies put back |
-| **E** | The page reads the new form. Edits become rows | An edit made while the tablet is off arrives, once |
-| **F** | The old addresses, files and `ged-patch.js` go. `.ged` becomes an export and an import | |
+| **E** (done, 31 December) | The page reads the new form. Edits become rows | An edit made while the tablet is off arrives, once |
+| **F** (done, 1 January 2027) | The old addresses, files and `ged-patch.js` go. `.ged` becomes an export and an import | |
 
 **One address says which form it speaks** (`DEVICE.version`), so that a tablet and a server of different ages refuse each other instead of mixing.
 

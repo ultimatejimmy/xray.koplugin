@@ -202,6 +202,18 @@ Each opening still reads the three earlier volumes to prepare what the website n
 
 **Next: 8, 9, 12, 13.** Work can stop after 7, 8, 11 or 13 and leave a plugin that is whole.
 
+### Cleaning done (step 14)
+
+| | |
+|---|---|
+| The package for the website, the numbered list of edits | Removed on 1 January 2027. Rows took their place |
+| Functions nothing calls, "Rebuild cache from graph" | Removed on 31 December |
+| A second copy of the reader's corrections, in the notes of the tree | Removed: the library alone holds them |
+| Daily copies as text of each volume | No longer written: the library keeps its own |
+| **The old form of the entries, which the screens still read** | **To do**, one screen at a time: the library translates its rows for them (`xray_store_export.lua`), and back (`xray_store_import.lua`) |
+
+Memory, KOReader closed and opened again the same way: 217 MB without the plugin; with it 248 on 31 December, 234 on 1 January.
+
 ### Words of a language left in the code (step 14)
 
 | Where | What | Instead |
@@ -209,7 +221,7 @@ Each opening still reads the three earlier volumes to prepare what the website n
 | Namesakes (`findPersonForCharacter`) | Done on 31 December: "son of", and a name of a book | The entity of the sheet, then birth, sex, other names |
 | Family links judged by sentences in French and English (`harvestCacheKinship` and what it used) | Done on 31 December: 437 lines, most of them called by nothing | Two people each the parent of the other: the younger one is the child |
 | `split_role_pair`, `roles_same`, the names of kinship around `RelationLabels` in `xray_series_graph.lua` | Words of a link compared or joined with "et", "and" | The codes of the links |
-| `GENERIC_NAME_TOKENS`, `PERSON_HONORIFICS`, `PERSON_TITLES`, `PERSON_STOP_WORDS` | Titles, to tell a title from a name | To be found: a word shared by the names of many people is a title, in any language |
+| `GENERIC_NAME_TOKENS`, `PERSON_HONORIFICS`, `PERSON_TITLES`, `PERSON_STOP_WORDS`, `NAME_PARTICLES`, `ARTICLES` | Titles and small words, to tell a title from a name when a word of the book is touched | **With step 9:** the AI says of each name it gives whether it is a name or a title, in the scans there are already. Tried and dropped on 1 January: "a word shared by many people is a title". On the 239 people of the reader it takes Philippe, Jean and Bourgogne for titles, and misses *connétable*, *dauphin* and *duc* |
 
 ## 4. Found while reading everything again
 

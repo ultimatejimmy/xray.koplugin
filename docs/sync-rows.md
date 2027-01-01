@@ -18,7 +18,7 @@ After a package was accepted, and once in each session at the first page turn th
 
 `held`: for each device, the greatest number and the `made_at` of that row. `[]` at the start.
 
-- **`"package": false`** in this answer (step F): the website no longer needs the `.ged` and the `.xray.json`. The tablet stops making them, reads no earlier volume for them, and sends its rows wherever it sent a package: a chapter begun, somebody met, a scan, a correction, a sync asked by the page. Kept from one session to the next. As soon as the answer no longer says it, or is a 404, the package comes back.
+- `"package": false` in this answer told the tablet to stop sending files. Since 1 January 2027 it never does, and no longer reads this.
 - **404**: a server without this. The tablet does not ask again before KOReader is started again.
 - Another `format` or `schema`: the tablet sends nothing.
 
