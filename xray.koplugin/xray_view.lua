@@ -188,8 +188,8 @@ end
 
 --[[
     The same answers about one entity, reading its own rows only: the whole library is several
-    megabytes, too much to open a sheet on a tablet. names, fact, facts and factByStory of that entity;
-    what is asked about another one is an error, never a wrong answer.
+    megabytes, too much to open a sheet on a tablet. names, fact, facts, factByStory and lifeEvents of that
+    entity; the name of another one is asked from the whole view.
 ]]
 function View:about(id)
     local same = self:_same()
@@ -206,8 +206,11 @@ function View:about(id)
             end
         end
     end
-    local only = { sql = "t.entity_id IN (?" .. (",?"):rep(#ids - 1) .. ")", values = ids }
-    return self:_part({ name = only, fact = only }, id)
+    local among = "entity_id IN (?" .. (",?"):rep(#ids - 1) .. ")"
+    local only = { sql = "t." .. among, values = ids }
+    -- Of the events, those of their life alone: the others belong to the timeline
+    local lives = " IN (SELECT w.event_id FROM event_entity w JOIN event e ON e.id = w.event_id WHERE e.note = 'life' AND w.role = 'who' AND w." .. among .. ")"
+    return self:_part({ name = only, fact = only, event = { sql = "t.id" .. lives, values = ids }, event_entity = { sql = "t.event_id" .. lives, values = ids } }, id)
 end
 
 -- The same answers about everybody, but for these fields only: what a list needs
@@ -219,7 +222,7 @@ function View:_part(only, id)
     self:rows("decision")
     self:_gone()
     local cache = self.cache
-    return setmetatable({ store = self.store, position = self.position, reach = self.reach, order = self.order, only = only, subject = id,
+    return setmetatable({ whole = self, store = self.store, position = self.position, reach = self.reach, order = self.order, only = only, subject = id,
         cache = { same = cache.same, gone = cache.gone, taken = cache.taken, withdrawn = cache.withdrawn, scopes = cache.scopes, decision = cache.decision } }, View)
 end
 
@@ -343,7 +346,7 @@ end
 -- Main name first, then the others in the order the reader met them. Empty: not known here.
 function View:names(id)
     id = self:one(id)
-    if self.subject and self.subject ~= id then error("view: this one is about another entity", 0) end
+    if self.subject and self.subject ~= id then return self.whole:about(id):names(id) end
     if self:_gone()[id] then return {} end
     local rows, refused, seen, out, main = self:rowsOf("name", id), {}, {}, {}, self:mainRow(id)
     for _, row in ipairs(rows) do if row.kind == "refused" then refused[folded(row.text)] = true end end

@@ -410,6 +410,7 @@ end
 
 function XRayPlugin:onCloseDocument()
     self:log("XRayPlugin: onCloseDocument called")
+    require(plugin_path .. "xray_reader").forget()
     self:destroy()
 end
 
@@ -710,6 +711,7 @@ function XRayPlugin:reclaimMemory(level)
     end
     self._box_cache_sig = nil
     self._entity_box_cache_sig = nil
+    require(plugin_path .. "xray_reader").forget()
     if self.image_manager and self.image_manager.clearSpineCache then
         pcall(function() self.image_manager:clearSpineCache() end)
     end

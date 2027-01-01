@@ -159,6 +159,7 @@ end
 
 function M.enrichCharacter(plugin, entity)
     entity = entity or {}
+    if entity.from_library then return entity end -- corrections and earlier volumes are in it already
     local copy = {}
     for key, value in pairs(entity) do copy[key] = value end
     -- What the reader typed is final, an emptied field included: the graph must not refill it

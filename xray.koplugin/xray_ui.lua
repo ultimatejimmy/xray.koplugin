@@ -50,6 +50,7 @@ safeRequireSubModule("xray_duplicates")
 safeRequireSubModule("xray_onboarding")
 safeRequireSubModule("xray_horizon")
 safeRequireSubModule("xray_images_ui")
+safeRequireSubModule("xray_shown")
 safeRequireSubModule("xray_bottom_popup")
 safeRequireSubModule("xray_log_viewer")
 safeRequireSubModule("xray_series_ui")
@@ -1763,8 +1764,10 @@ function M:makeLinkedDescriptionWidget(text, opts)
 end
 
 function M:showCharacterDetails(character, opts)
+    local shown = self.shownFromLibrary and self:shownFromLibrary(character)
     if character and self.personForReading then
-        local known = self:personForReading(character)
+        -- Known from an earlier volume only: the buttons are about what the tree holds of them
+        local known = shown ~= false and (self:personForReading(character) or shown and character)
         if not known then
             UIManager:show(InfoMessage:new{ text = _notMetText(self, character), timeout = 4 })
             return
@@ -1775,7 +1778,7 @@ function M:showCharacterDetails(character, opts)
         pcall(function() self:stashEntityUnderlineBoxes() end)
     end
     if shouldUseBottomPopup(self, opts) then
-        showBottomPopup(self, character, opts)
+        showBottomPopup(self, character, opts, shown)
         return
     end
     local metrics = self:calculatePopupFontMetrics(character)
@@ -1793,7 +1796,7 @@ function M:showCharacterDetails(character, opts)
     local align = self:isRTL() and "right" or "left"
     local vg_components = { align = align }
 
-    Sheet.appendHeader(vg_components, ((self.getDisplayName and self:getDisplayName(character)) or character.name) or "???", {
+    Sheet.appendHeader(vg_components, (shown and shown.name or (self.getDisplayName and self:getDisplayName(character)) or character.name) or "???", {
         width = title_group_width, face = Font:getFace("cfont", fs), fs = fs, align = align,
         on_close = function()
             if self.active_details_dialog then UIManager:close(self.active_details_dialog) end
@@ -1801,14 +1804,19 @@ function M:showCharacterDetails(character, opts)
         end,
     })
 
-    local resolved_role, resolved_status, resolved_desc = self:resolveEntityState(character)
-    resolved_desc = resolved_desc or self:resolveDescriptionForPage(character)
+    local resolved_role, resolved_status, resolved_desc
+    if shown then
+        resolved_desc = shown.description
+    else
+        resolved_role, resolved_status, resolved_desc = self:resolveEntityState(character)
+        resolved_desc = resolved_desc or self:resolveDescriptionForPage(character)
+    end
     resolved_desc = SeriesManager.reorderSeriesDescription(resolved_desc)
     resolved_desc = SeriesManager.displaySeriesDescription(resolved_desc, self.loc)
 
     local sheet_entity = {}
-    for k, v in pairs(character) do sheet_entity[k] = v end
-    if self.hideUnreached then self:hideUnreached(sheet_entity, character) end
+    for k, v in pairs(shown or character) do sheet_entity[k] = v end
+    if not shown and self.hideUnreached then self:hideUnreached(sheet_entity, character) end
     if resolved_role then sheet_entity.role = resolved_role end
     if resolved_status then sheet_entity.status = resolved_status end
     if resolved_desc and resolved_desc ~= "" and resolved_desc ~= "---" then

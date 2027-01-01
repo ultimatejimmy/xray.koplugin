@@ -17,7 +17,7 @@ local View = require(plugin_path .. "xray_view")
 local M = {}
 
 -- One value, the one that holds here
-local DETAILS = { "occupation", "gender", "sex", "physical_traits", "mental_traits", "opinions", "decisive_actions", "age",
+local DETAILS = { "occupation", "gender", "sex", "physical_traits", "mental_traits", "opinions", "decisive_actions", "first_mention",
     "birth_date", "birth_place", "death_date", "death_place", "category" }
 local LISTED = { "kind", "role", "public_role", "status", "public_status", "category" }
 
@@ -49,7 +49,7 @@ local function ask(path, place, work)
             kept = nil
             error(answer[2], 0)
         end
-        return unpack(answer, 2)
+        return unpack(answer, 2, table.maxn(answer)) -- the first may be nil, with a reason after it
     end)
 end
 
@@ -64,38 +64,69 @@ function M.forget() kept = nil end
 
 local function books(store)
     local out = {}
-    for _, row in ipairs(store:query({ "story", "number", "title" },
-        "SELECT story.id, book.series_number, book.title FROM story JOIN book ON book.id = story.book_id")) do
+    for _, row in ipairs(store:query({ "story", "number", "title", "series" },
+        "SELECT story.id, book.series_number, book.title, book.series_id FROM story JOIN book ON book.id = story.book_id")) do
         out[row.story] = row
     end
     return out
 end
 
-local function values(rows)
-    local out = {}
-    for i, row in ipairs(rows) do out[i] = row.value end
+-- The words of rows, each once, those of this volume first: a sheet has room for a few only
+local function words(rows, column, story)
+    local out, said = {}, {}
+    for _, here in ipairs({ true, false }) do
+        for _, row in ipairs(rows) do
+            local key = View.folded(row[column]):gsub("%s+", " ")
+            if (row.known_story == story) == here and not said[key] then said[key], out[#out + 1] = true, row[column] end
+        end
+    end
     return out
+end
+
+-- The tree knows people by a number, its own in each series
+local function numbered(view, store, number)
+    local book = view:bookOf(view.position.story)
+    for _, row in ipairs(number and store:query({ "id" }, [[SELECT h.owner FROM housekeeping h JOIN entity e ON e.id = h.owner
+        WHERE h.key = 'person' AND h.value = ? AND e.scope_id = ?]], number, book.series_id or book.id) or {}) do return row.id end
 end
 
 local function or_nothing(value) return value ~= "" and value or nil end
 
 --[[
-    Everything a sheet shows of one entity, or nil when the reader has not met it:
-    { id, kind, name, aliases, hidden, role, status, text, details = { field = value }, quotes, mentions,
-      earlier = { { number, title, text }, ... }, first = { story, chapter, at } }
+    Everything a sheet shows of one entity, or nil and "not met" when the reader has not met it.
+    id: of the entity, or { person = its number in the tree }:
+    { id, kind, name, aliases, hidden, role, status, text, details = { field = value }, quotes, events,
+      birth_estimated, birth_verified, earlier = { { number, title, text, same_series }, ... }, first = { story, chapter, at } }
     hidden: names taken out of the lists, that the book still uses for this one.
     text: of this book. earlier: what the volumes before said, the nearest first.
 ]]
 function M.sheet(path, place, id)
     return ask(path, place, function(view, store)
+        if type(id) == "table" then id = numbered(view, store, id.person) end
+        if not id then return nil end
         local about = view:about(id)
         id = view:one(id)
         local names = about:names(id)
-        if not names[1] then return nil end
+        if not names[1] then return nil, "not met" end
         local story = view.position.story
         local function value(field) return or_nothing((about:fact(id, field))) end
-        local out = { id = id, kind = value("kind"), name = table.remove(names, 1), aliases = names, details = {}, earlier = {},
-            hidden = {}, quotes = values(about:facts(id, "quote")), mentions = values(about:facts(id, "first_mention")) }
+        -- What somebody is, man or woman, tells nothing of the story: said of the whole volume
+        local whole
+        local function anywhere(field)
+            whole = whole or View.new(store, { story = story, chapter = 0, whole = true }):about(id)
+            return or_nothing((whole:fact(id, field)))
+        end
+        local out = { id = id, kind = value("kind") or anywhere("kind"), name = names[1], aliases = {}, details = {}, earlier = {},
+            hidden = {}, quotes = words(about:facts(id, "quote"), "value", story) }
+        local other = {}
+        for i = 2, #names do other[View.folded(names[i])] = names[i] end
+        for _, name in ipairs(words(about:rowsOf("name", id), "text", story)) do
+            name = View.folded(name)
+            if other[name] then
+                table.insert(out.aliases, other[name])
+                other[name] = nil
+            end
+        end
         local met = {}
         for _, row in ipairs(about:_grouped("name")[id] or {}) do if row.kind ~= "refused" then met[View.folded(row.text)] = true end end
         for _, row in ipairs(view:hiddenNames(id)) do
@@ -108,14 +139,28 @@ function M.sheet(path, place, id)
         out.role = value("role") or value("public_role")
         out.status = value("status") or value("public_status")
         for _, field in ipairs(DETAILS) do out.details[field] = value(field) end
-        local titles
+        if not out.details.sex and not out.details.gender then
+            out.details.gender, out.details.sex = anywhere("gender"), anywhere("sex")
+        end
+        -- An age read in an earlier volume is out of date
+        out.details.age = or_nothing((about:fact(id, "age", story)))
+        local _, birth = about:fact(id, "birth_date")
+        out.birth_verified = birth and birth.source == "verified" or nil
+        out.birth_estimated = birth and birth.source ~= "verified" and birth.source ~= "reader" and value("birth_estimated") ~= nil or nil
+        for _, row in ipairs(about:lifeEvents(id)) do
+            out.events = out.events or {}
+            table.insert(out.events, { id = row.id, type = row.title, note = row.summary, date = row.date, quote = row.passage, place = row.place })
+        end
+        local titles, series
         for _, field in ipairs({ "description", "definition", "biography" }) do
             for _, one in ipairs(about:factByStory(id, field)) do
                 if one.story == story then out.text = out.text or or_nothing(one.value)
                 elseif or_nothing(one.value) then
                     titles = titles or books(store)
+                    series = titles[story].series
                     local book = titles[one.story] or {}
-                    out.earlier[#out.earlier + 1] = { story = one.story, number = book.number, title = book.title, text = one.value, row = one.row }
+                    out.earlier[#out.earlier + 1] = { story = one.story, number = book.number, title = book.title, text = one.value, row = one.row,
+                        same_series = series ~= nil and book.series == series }
                 end
             end
         end

@@ -1,6 +1,6 @@
 # The screens on the library
 
-*1 January 2027. Steps 1 and 2 are built; no screen uses the doors yet. The library is described in [data-model.md](data-model.md), the cleaning done so far in [plan-implementation.md](plan-implementation.md), step 14.*
+*1 January 2027. Steps 1 to 3 are built: the sheet of a person and the small window ask the library. The library is described in [data-model.md](data-model.md), the cleaning done so far in [plan-implementation.md](plan-implementation.md), step 14.*
 
 ## 1. Where the old entries still are
 
@@ -43,7 +43,7 @@ Each one ends with a plugin that works, a commit, and a few days of use. Old ent
 |---|---|---|---|
 | **1** (done) | **The net.** A record of what every screen shows, at several places of the four volumes | Small | The same record after each step, or a difference that is explained |
 | **2** (done) | **The two doors**, with the cases of the website | Medium | They answer as `xray_view` and `edits.js` do |
-| **3** | **The sheet of a character** and the small window under a touched word read from the door | Medium | Same record. The most used screen, so the best trial |
+| **3** (done) | **The sheet of a character** and the small window under a touched word read from the door | Medium | Same record. The most used screen, so the best trial |
 | **4** | **Lists, places and map, terms, timeline** | Medium | Same record |
 | **5** | **Corrections, names, merges, deletions** write through the door | Large | An edit on the tablet makes the same rows as on the website |
 | **6** | **Scans write rows.** With step 9 of the general plan, as both change the same code: link codes, name or title | Large | A chapter scanned again gives the same entries |
@@ -68,6 +68,14 @@ Where the door does not answer as the screen of today, for step 3:
 | Somebody dead in a later chapter, with no status before | The screen says it already (a spoiler); the door does not |
 | A figure of history with two sheets | The door gives what the story says first |
 | Date of birth said twice | The door takes the best source (`fixed_fields`), the screen the one of the volume |
+
+### What step 3 left
+
+`xray_shown.lua` gives both screens the entry they show. Everything comes from the library, earlier volumes included, so a sheet no longer loads the tree to fill its gaps. This volume's phrases and names come first. What somebody is (person, man or woman) is known from the start of the volume.
+
+- Still the old way: figures of history, places and terms (step 4), and an entry whose change could not be written.
+- An edit is written a moment after it is made: a sheet opened before that writes it first.
+- A value said twice in a row is corrected once only by the translator of the old entries. It goes with step 5.
 
 ## 5. What goes at the end
 

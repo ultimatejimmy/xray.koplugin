@@ -35,7 +35,7 @@ describe("the two doors of the library", function()
                     for chapter = 1, 9 do store:put("chapter", { id = book .. "#1/" .. chapter, story_id = book .. "#1", number = chapter }) end
                 end
                 local function row(name, book, chapter, values)
-                    values.known_story, values.known_chapter, values.known_at, values.source = "b" .. book .. "#1", chapter, 0, values.source or "ai"
+                    values.known_story, values.known_chapter, values.known_at, values.source = "b" .. book .. "#1", chapter, 0, values.source or "import"
                     if values.text then values.key = values.text:lower() end
                     return store:add(name, values)
                 end
@@ -77,6 +77,77 @@ describe("the two doors of the library", function()
         assert.is_nil(Reader.sheet(ONE, at(9), id.nora))
         assert.are.same({}, Reader.sheet(ONE, at(9), id.karl).aliases)
         assert.is_nil(Reader.sheet("/books/none.epub", at(1), id.karl))
+    end)
+
+    it("gives the words of this volume first, each once, and the sex from the start", function()
+        Library.with(function(store)
+            for _, one in ipairs({ { 1, 4, "quote", "Long ago." }, { 2, 3, "quote", "Good  evening." }, { 2, 8, "sex", "M" } }) do
+                store:add("fact", { entity_id = id.karl, field = one[3], value = one[4], known_story = "b" .. one[1] .. "#1", known_chapter = one[2], known_at = 0, source = "ai" })
+            end
+        end)
+        local sheet = Reader.sheet(TWO, at(4), id.karl)
+        assert.are.same({ "Good evening.", "Long ago." }, sheet.quotes)
+        assert.are.equal("M", sheet.details.sex)
+    end)
+
+    it("says why it has no answer", function()
+        local sheet, why = Reader.sheet(TWO, at(0), id.nora)
+        assert.is_nil(sheet)
+        assert.are.equal("not met", why)
+        sheet, why = Reader.sheet(TWO, at(4), { person = "I9999" })
+        assert.is_nil(sheet)
+        assert.is_nil(why)
+    end)
+
+    describe("the entry a sheet shows", function()
+        local plugin, page
+        before_each(function()
+            page = 450
+            Library.open_path = TWO
+            Library.place_of = function() return { page_of = function(chapter, share) return math.floor(100 * chapter + 99 * share + 0.5) end } end
+            local data = Library.load(TWO)
+            plugin = setmetatable({ characters = data.characters, historical_figures = data.historical_figures, book_data = data, ui = { document = { file = TWO } },
+                ai_helper = { settings = {} }, getSpoilerPage = function() return page end,
+                getCurrentChapterIndex = function(_, at_page) return math.floor((at_page or page) / 100) end,
+                getChapterPageBounds = function(_, chapter) return 100 * chapter, 100 * chapter + 99 end }, { __index = require("xray_shown") })
+        end)
+        after_each(function() Library.open_path, Library.place_of = nil, nil end)
+        local function karl() for _, one in ipairs(plugin.characters) do if one.entity_id == id.karl then return one end end end
+
+        it("is what the library says at this page", function()
+            local shown = plugin:shownFromLibrary(karl())
+            assert.are.equal("Karl", shown.name)
+            assert.are.equal("A guest.\n\n[From Book 1] A boy of the port.", shown.description)
+            assert.are.equal("guest", shown.role)
+            assert.is_nil(shown.states)
+            assert.are.equal(shown, require("xray_sheet").enrichCharacter(plugin, shown))
+            page = 700
+            assert.is_not_nil(plugin:shownFromLibrary(karl()).description:find("He is crowned.", 1, true))
+        end)
+
+        it("is false for somebody who has not been met", function()
+            page = 50
+            assert.is_false(plugin:shownFromLibrary({ name = "Nora", entity_id = id.nora }))
+        end)
+
+        it("waits for a change that is not written yet", function()
+            local entry, flushed = karl(), 0
+            for _, state in ipairs(entry.states) do if state.chapter_index < 7 then state.description = "A cook." end end
+            assert.is_nil(plugin:shownFromLibrary(entry)) -- it cannot be written: the old way
+            plugin.cache_manager = { flushAsyncSaves = function()
+                flushed = flushed + 1
+                Library.save(TWO, plugin.book_data)
+            end }
+            for _ = 1, 2 do assert.are.equal(1, (plugin:shownFromLibrary(entry).description:find("A cook.", 1, true))) end
+            assert.are.equal(1, flushed)
+        end)
+
+        it("leaves to the old way what is not a person of the library", function()
+            assert.is_nil(plugin:shownFromLibrary({ name = "Somebody" }))
+            assert.is_nil(plugin:shownFromLibrary({ name = "Dawn", is_timeline = true }))
+            Library.open_path = ONE
+            assert.is_nil(plugin:shownFromLibrary(karl()))
+        end)
     end)
 
     it("lists who is known, and says who this volume names", function()
@@ -125,7 +196,7 @@ describe("the two doors of the library", function()
         assert.are.equal("Karl Holt", sheet.name)
         assert.are.same({ "Karl" }, sheet.aliases)
         person(at(5), { aliases = { "Karl", "The Fox" } })
-        assert.are.same({ "Karl", "the Fox" }, Reader.sheet(TWO, at(5), id.karl).aliases)
+        assert.are.same({ "the Fox", "Karl" }, Reader.sheet(TWO, at(5), id.karl).aliases)
     end)
 
     it("adds and removes somebody", function()

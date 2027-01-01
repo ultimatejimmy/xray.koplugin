@@ -926,7 +926,8 @@ function XRayBottomPopup:onCloseWidget()
     UIManager:setDirty(nil, "ui")
 end
 
-local function showBottomPopup(plugin, entity, opts)
+-- shown: what the library says of it here, when that was asked already (xray_shown.lua)
+local function showBottomPopup(plugin, entity, opts, shown)
     if not entity then return end
     local started = os.clock()
     if plugin.active_details_dialog then
@@ -938,34 +939,37 @@ local function showBottomPopup(plugin, entity, opts)
     end
 
     local normalized = {}
-    for k, v in pairs(entity) do normalized[k] = v end
+    if shown == nil and plugin.shownFromLibrary then shown = plugin:shownFromLibrary(entity) end
+    for k, v in pairs(shown or entity) do normalized[k] = v end
     normalized.conversion = opts and opts.conversion or nil
-    if plugin.hideUnreached and not entity.is_timeline then plugin:hideUnreached(normalized, entity) end
+    if not shown then
+        if plugin.hideUnreached and not entity.is_timeline then plugin:hideUnreached(normalized, entity) end
 
-    if plugin.getUnlockedAliases and entity.aliases and #entity.aliases > 0 and (entity.alias_visible_from or entity.alias_hidden_from or entity.name_history) then
-        normalized.aliases = plugin:getUnlockedAliases(entity)
-    elseif entity.aliases then
-        normalized.aliases = entity.aliases
-    end
-    if plugin.getDisplayName and entity.name_history then
-        normalized.name = plugin:getDisplayName(entity)
-    end
+        if plugin.getUnlockedAliases and entity.aliases and #entity.aliases > 0 and (entity.alias_visible_from or entity.alias_hidden_from or entity.name_history) then
+            normalized.aliases = plugin:getUnlockedAliases(entity)
+        elseif entity.aliases then
+            normalized.aliases = entity.aliases
+        end
+        if plugin.getDisplayName and entity.name_history then
+            normalized.name = plugin:getDisplayName(entity)
+        end
 
-    -- Resolved on every opening: a saved copy would still show the text an edit has just replaced
-    local resolved_role, resolved_status, resolved_desc
-    if plugin.resolveEntityState and ((entity.states and #entity.states > 0) or entity.user_edits) then
-        resolved_role, resolved_status, resolved_desc = plugin:resolveEntityState(entity)
-    elseif plugin.resolveDescriptionForPage then
-        resolved_desc = plugin:resolveDescriptionForPage(entity)
-    end
-    if resolved_role then normalized.role = resolved_role end
-    if resolved_status then normalized.status = resolved_status end
-    if resolved_desc and resolved_desc ~= '---' then normalized.description = resolved_desc end
+        -- Resolved on every opening: a saved copy would still show the text an edit has just replaced
+        local resolved_role, resolved_status, resolved_desc
+        if plugin.resolveEntityState and ((entity.states and #entity.states > 0) or entity.user_edits) then
+            resolved_role, resolved_status, resolved_desc = plugin:resolveEntityState(entity)
+        elseif plugin.resolveDescriptionForPage then
+            resolved_desc = plugin:resolveDescriptionForPage(entity)
+        end
+        if resolved_role then normalized.role = resolved_role end
+        if resolved_status then normalized.status = resolved_status end
+        if resolved_desc and resolved_desc ~= '---' then normalized.description = resolved_desc end
 
-    -- Every other edited field is applied by Sheet.enrichCharacter
-    if entity.user_edits and plugin.resolveEntityDetail then
-        normalized.gender = plugin:resolveEntityDetail(entity, 'gender')
-        normalized.occupation = plugin:resolveEntityDetail(entity, 'occupation')
+        -- Every other edited field is applied by Sheet.enrichCharacter
+        if entity.user_edits and plugin.resolveEntityDetail then
+            normalized.gender = plugin:resolveEntityDetail(entity, 'gender')
+            normalized.occupation = plugin:resolveEntityDetail(entity, 'occupation')
+        end
     end
     if not normalized.description and normalized.biography then
         normalized.description = normalized.biography
@@ -1047,16 +1051,9 @@ end
 
 
 
--- Multi-calling convention wrappers
-local raw_showBottomPopup = showBottomPopup
-M.showBottomPopup = function(self_or_plugin, entity_or_opts, maybe_opts)
-    if type(entity_or_opts) == "table" and (entity_or_opts.name or entity_or_opts.description or entity_or_opts.category or entity_or_opts.biography or entity_or_opts.definition) then
-        return raw_showBottomPopup(self_or_plugin, entity_or_opts, maybe_opts)
-    else
-        return raw_showBottomPopup(self_or_plugin, entity_or_opts, maybe_opts)
-    end
-end
+M.showBottomPopup = showBottomPopup
 
+-- Called with the plugin twice, or once
 local raw_shouldUseBottomPopup = shouldUseBottomPopup
 M.shouldUseBottomPopup = function(self_or_plugin, maybe_opts)
     if type(maybe_opts) == "table" or maybe_opts == nil then
