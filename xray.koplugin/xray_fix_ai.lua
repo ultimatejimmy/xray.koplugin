@@ -243,6 +243,9 @@ function M:fixPrompt(job)
         "CHARACTER: " .. person.name,
         "OTHER NAMES IN THE NOTES: " .. (#job.values.aliases > 0 and table.concat(job.values.aliases, " | ") or "none"))
     if other then add("ONLY THE LINK WITH THIS PERSON IS TO BE CHECKED: " .. other.name) end
+    if job.complete then
+        add("THE READER ASKS TO COMPLETE THE SHEET FROM THE PAGE BELOW. Go through the notes one by one, `first_mention` and the links included, and fill every empty one that the page states. Change a filled one only when the page proves it wrong or says more.")
+    end
     if filled(job.note) then add("WHAT THE READER SAYS IS WRONG (trust it): " .. job.note) end
     add("", "NOTES TO CHECK:")
     if not other then
@@ -683,7 +686,8 @@ local function run_request(self, job)
     end
     if self.log then self:log(("XRayPlugin: Fix with AI, %s: %d passages, %d characters sent."):format(job.person.name, #job.passages, #prompt)) end
     progress = ButtonDialog:new{ modal = true,
-        title = t(self, "fix_reading", "The AI is reading %d passages about %s…"):format(#job.passages, job.person.name), dismissable = false,
+        title = job.complete and t(self, "complete_reading", "The AI is completing the sheet of %s with this page…"):format(job.person.name)
+            or t(self, "fix_reading", "The AI is reading %d passages about %s…"):format(#job.passages, job.person.name), dismissable = false,
         buttons = { { { text = t(self, "cancel", "Cancel"), callback = function()
             cancelled = true
             UIManager:close(progress)
@@ -707,6 +711,8 @@ local function run_request(self, job)
         local changes = self:readFixAnswer(data, job)
         if not changes then
             notify(t(self, "fix_ai_failed", "The AI could not be asked."))
+        elseif #changes == 0 and job.complete then
+            notify(t(self, "complete_nothing", "This page says nothing of %s that the sheet does not have."):format(job.person.name), 6)
         elseif #changes == 0 then
             notify(t(self, "fix_nothing_found", "The AI read %d passages and found nothing to change that the book proves."):format(#job.passages), 6)
         else
@@ -836,6 +842,39 @@ function M:correctCharacterSheet(character, opts)
     self:fixWithAI(character, { on_cancel = opts.on_cancel, on_done = function()
         if self.showCharacterDetails then self:showCharacterDetails(character, opts) end
     end })
+end
+
+-- What the reader has under their eyes: this page, or both of a wide screen, with the end of the one before, where a
+-- sentence may begin.
+local BEFORE = 500 -- letters
+function M:pageUnderEyes()
+    local page = tonumber(self.getCurrentDocPage and self:getCurrentDocPage())
+    if not page or not self.ui or not self.ui.document then return nil end
+    local ok, count = pcall(function() return tonumber(self.ui.document:getVisiblePageCount()) end)
+    local analyzer = require(plugin_path .. "xray_chapteranalyzer")
+    local text = analyzer:getTextFromPageRange(self.ui, page, page + math.max(1, ok and count or 1), 60000)
+    if not filled(text) then return nil end
+    local earlier = page > 1 and analyzer:getTextFromPageRange(self.ui, page - 1, page, 60000) or ""
+    return earlier:sub(-BEFORE):gsub("^[\128-\191]+", "") .. text, page
+end
+
+-- The button of a sheet: the empty notes of this character, from the page being read. One request.
+function M:completeFromPage(character, opts)
+    opts = opts or {}
+    if not character or not character.name then return end
+    local person, graph, ctx, store = self:ensureSeriesGraphPerson(character)
+    local text, page = self:pageUnderEyes()
+    if not person or not text then return notify(t(self, "fix_no_text", "The text of this book could not be read.")) end
+    local chapter = { book_index = tonumber(ctx.book_index), chapter_index = self.getCurrentChapterIndex and tonumber(self:getCurrentChapterIndex(page)), text = text }
+    local people = {}
+    for _, other in utils.sortedPairs(graph.people) do table.insert(people, other) end
+    local job = {
+        complete = true, note = "", character = character, person = person, graph = graph, ctx = ctx, store = store, people = people,
+        values = self:currentFixValues(character, person, ctx, store), refused = self:refusedChanges(ctx.slug, person.name),
+        chapters = { chapter }, passages = { { chapter = 1, book_index = chapter.book_index, chapter_index = chapter.chapter_index, text = text, from = 1 } },
+        on_done = function() if self.showCharacterDetails then self:showCharacterDetails(character, opts) end end,
+    }
+    require("ui/network/manager"):runWhenOnline(function() if not self.destroyed then run_request(self, job) end end)
 end
 
 -- character: a sheet. opts.other: a person of the graph, to check only the link with them.

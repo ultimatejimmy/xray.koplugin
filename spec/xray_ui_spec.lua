@@ -3066,7 +3066,7 @@ describe("xray_ui", function()
             assert.are.equal("ButtonDialog", menu.type)
             local labels = {}
             for _, row in ipairs(menu.args and menu.args.buttons or menu.buttons) do table.insert(labels, row[1].text) end
-            assert.are.equal("linked_entries,not_this_person,find_mentions", table.concat(labels, ","))
+            assert.are.equal("linked_entries,not_this_person,complete_from_page,find_mentions", table.concat(labels, ","))
         end)
 
         it("opens the edit page from the pencil, with the AI fix on it", function()

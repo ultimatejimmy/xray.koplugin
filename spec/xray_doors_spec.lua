@@ -290,6 +290,23 @@ describe("the two doors of the library", function()
         assert.are.equal(2, count)
     end)
 
+    it("tells what is known at the end of this chapter only, for whoever has its text", function()
+        Library.with(function(store)
+            store:write(function()
+                for _, one in ipairs({ { "birth_date", "1416-05-14", 4 }, { "birth_place", "Arl", 5 }, { "occupation", "duke", 4 } }) do
+                    store:add("fact", { entity_id = id.karl, field = one[1], value = one[2], known_story = "b2#1", known_chapter = one[3], known_at = 1, source = "import" })
+                end
+            end)
+        end)
+        local sheet = Reader.sheet(TWO, at(4, 0.2), id.karl)
+        assert.is_nil(sheet.details.birth_date)
+        assert.are.same({ birth_date = "1416-05-14" }, sheet.soon)
+        assert.is_nil(Reader.sheet(TWO, at(3, 0.9), id.karl).soon)
+        sheet = Reader.sheet(TWO, at(4, 1), id.karl)
+        assert.are.equal("1416-05-14", sheet.details.birth_date)
+        assert.is_nil(sheet.soon)
+    end)
+
     it("knows the names the reader wrote", function()
         assert.is_nil(Reader.sheet(TWO, at(4), id.karl).own_names)
         person(at(4), { aliases = { "the Fox", "Old Karl" } })

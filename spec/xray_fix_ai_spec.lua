@@ -66,6 +66,27 @@ describe("Fix with AI", function()
         UIManager.show, UIManager.close = original.show, original.close
     end)
 
+    it("completes a sheet from the page being read, in one request", function()
+        local analyzer = require("xray_chapteranalyzer")
+        local manager = require("ui/network/manager")
+        local range, online, asked = analyzer.getTextFromPageRange, manager.runWhenOnline, nil
+        analyzer.getTextFromPageRange = function(_, _, from, to) return from == 29 and ("x"):rep(600) .. " It was " or from == 30 and to == 31 and PASSAGE or nil end
+        manager.runWhenOnline = function(_, work) work() end
+        plugin.ui = { document = {} }
+        plugin.getCurrentDocPage = function() return 30 end
+        plugin.getCurrentChapterIndex = function() return 3 end
+        plugin.ensureSeriesGraphPerson = function() return graph.people[id_of("Anna Reed")], graph, ctx, store end
+        plugin.ai_helper = { buildComprehensiveRequest = function(_, _, _, _, prompt) asked = prompt return nil, nil, "stop here" end }
+        local ok, why = pcall(function() plugin:completeFromPage(plugin.characters[1], {}) end)
+        analyzer.getTextFromPageRange, manager.runWhenOnline = range, online
+        if not ok then error(why, 0) end
+        assert.truthy(asked:find("COMPLETE THE SHEET", 1, true))
+        assert.truthy(asked:find("It was Tom, her younger brother", 1, true)) -- the sentence began on the page before
+        assert.is_nil(asked:find(("x"):rep(501), 1, true))
+        assert.truthy(asked:find("chapter 3", 1, true))
+        assert.is_nil(plugin:fixPrompt(job()):find("COMPLETE THE SHEET", 1, true))
+    end)
+
     it("shows only what a passage about this person proves", function()
         local changes, dropped = read({
             { type = "field", field = "occupation", value = "Baker", quote = "a baker like her aunt Marta Cole" },

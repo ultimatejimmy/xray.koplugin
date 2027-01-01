@@ -4403,3 +4403,15 @@ msgstr "Filtre : %s (%d)"
 # en-hash: b8065ad2628f1f82f3167af0947b3e43
 msgid "list_page_count"
 msgstr "Page %d sur %d"
+
+# en-hash: 1a96bf64d57838d3769dc76d4f1cd138
+msgid "complete_from_page"
+msgstr "Compléter avec cette page (IA)"
+
+# en-hash: 17c0762a70b6928849499733299f9582
+msgid "complete_reading"
+msgstr "L’IA complète la fiche de %s avec cette page…"
+
+# en-hash: 9b5e50fcfcb9e0f907e6b0fa4c0eca25
+msgid "complete_nothing"
+msgstr "Cette page ne dit rien de plus sur %s que sa fiche."

@@ -88,6 +88,16 @@ function M.hasQuote(index, quote)
     return total >= MIN_WORDS and found / sequences >= MIN_SHARE
 end
 
+-- How many letters into the text a quote begins, nil when it is not there
+function M.where(index, quote)
+    if not M.hasQuote(index, quote) then return nil end
+    local list = words(quote)
+    for i = 1, math.max(1, #list - 2) do
+        local at = index:find(" " .. table.concat(list, " ", i, math.min(#list, i + 2)) .. " ", 1, true)
+        if at then return at end
+    end
+end
+
 -- A long word without its last letters: room for case endings
 local function stem_of(word)
     local stem = #word

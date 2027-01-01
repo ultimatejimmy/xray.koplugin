@@ -21,6 +21,7 @@ local M = {}
 -- One value, the one that holds here
 local DETAILS = { "occupation", "gender", "sex", "physical_traits", "mental_traits", "opinions", "decisive_actions", "first_mention",
     "birth_date", "birth_place", "death_date", "death_place", "category" }
+local TOLD_SOON = { "birth_date", "birth_place", "first_mention" } -- see xray_told.lua
 local LISTED = { "kind", "role", "public_role", "status", "public_status", "category" }
 
 local kept -- { key, view }
@@ -114,7 +115,9 @@ end
     Everything a sheet shows of one entity, or nil and "not met" when the reader has not met it.
     id: of the entity, or { person = its number in the tree }:
     { id, kind, name, aliases, hidden, role, status, text, details = { field = value }, quotes, events,
-      public = { role, status, text }, birth_estimated, birth_verified, earlier = { { number, title, text, same_series }, ... }, first = { story, chapter, at } }
+      public = { role, status, text }, birth_estimated, birth_verified, earlier = { { number, title, text, same_series }, ... }, first = { story, chapter, at },
+      soon = { field = value } }
+    soon: known at the end of this chapter only, but the page may have said it already.
     public: of a figure of history, what the world knows of them, when the story has words of its own too.
     hidden: names taken out of the lists, that the book still uses for this one. own_names: those the reader wrote.
     text: of this book. earlier: what the volumes before said, the nearest first.
@@ -170,6 +173,18 @@ function M.sheet(path, place, id)
         end
         -- An age read in an earlier volume is out of date
         out.details.age = or_nothing((about:fact(id, "age", story)))
+        -- Told in this chapter, which the scan read to its end: whoever has the text can say if it was read already
+        for _, field in ipairs(not view.position.whole and TOLD_SOON or {}) do
+            if not out.details[field] then
+                local row = store:query({ "value" }, [[SELECT value FROM fact WHERE entity_id = ? AND field = ? AND known_story = ? AND known_chapter = ?
+                    AND value <> '' AND id NOT IN (SELECT old_id FROM replaces) AND id NOT IN (SELECT subject FROM decision WHERE kind = 'withdrawn')
+                    ORDER BY made_at DESC LIMIT 1]], id, field, story, view.position.chapter)[1]
+                if row then
+                    out.soon = out.soon or {}
+                    out.soon[field] = row.value
+                end
+            end
+        end
         local _, birth = about:fact(id, "birth_date")
         out.birth_verified = birth and birth.source == "verified" or nil
         out.birth_estimated = birth and birth.source ~= "verified" and birth.source ~= "reader" and value("birth_estimated") ~= nil or nil

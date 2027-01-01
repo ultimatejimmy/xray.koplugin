@@ -542,6 +542,21 @@ function XRayBottomPopup:_buildContent()
         if word then table.insert(raw_button_defs, { secondary = true, label = word.label, cb = word.callback }) end
     end
 
+    if sheet_kind == "character" and plugin and plugin.completeFromPage and not e.is_conversion then
+        table.insert(raw_button_defs, {
+            secondary = true,
+            label = get_loc_t("complete_from_page", "Complete with this page (AI)"),
+            cb = function()
+                UIManager:close(self)
+                local stored = self.source_entity or e
+                for _, character in ipairs(plugin.characters or {}) do
+                    if character == stored or character.name == e.name then stored = character; break end
+                end
+                plugin:completeFromPage(stored, self.list_opts)
+            end,
+        })
+    end
+
     -- C. Find Mentions button
     if mentions_enabled and not e.is_timeline and not e.is_conversion then
         table.insert(raw_button_defs, {

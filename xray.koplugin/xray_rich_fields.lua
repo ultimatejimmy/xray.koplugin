@@ -278,6 +278,9 @@ function M.mergeCharacterRichFields(character, src, gate)
     end
     local function learnt(field)
         local from = type(src.rich_from) == "table" and src.rich_from[field] or gate
+        -- The text of the chapter says where (xray_told.lua)
+        local told = from and from == gate and type(src.told_at) == "table" and tonumber(src.told_at[field])
+        if told then from = { book_index = gate.book_index, chapter_index = gate.chapter_index, chapter_pct = told } end
         if from then
             character.rich_from = character.rich_from or {}
             character.rich_from[field] = { book_index = from.book_index, chapter_index = from.chapter_index,

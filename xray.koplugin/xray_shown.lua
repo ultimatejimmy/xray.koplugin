@@ -51,6 +51,25 @@ local function described(sheet, own)
     return #parts > 0 and SeriesManager.reorderSeriesDescription(table.concat(parts, "\n\n")) or nil
 end
 
+-- What a scan knows from the end of this chapter, when the pages read already say it: see xray_told.lua
+local function toldAlready(self, sheet)
+    local page = tonumber(self:getSpoilerPage())
+    local first = page and self:getChapterPageBounds(tonumber(self:getCurrentChapterIndex(page)))
+    if not first then return end
+    local kept = self._read_of_chapter
+    if not kept or kept.page ~= page or kept.first ~= first then
+        local analyzer = require(plugin_path .. "xray_chapteranalyzer")
+        local text = analyzer:getTextFromPageRange(self.ui, first, page + 1, 400000)
+        kept = { page = page, first = first, index = require(plugin_path .. "xray_evidence").index(text or "") }
+        self._read_of_chapter = kept
+    end
+    local person = { name = sheet.name, aliases = sheet.aliases }
+    for _, field in ipairs({ "birth_date", "birth_place", "first_mention" }) do person[field] = sheet.soon[field] or sheet.details[field] end
+    for field in pairs(require(plugin_path .. "xray_told").where(kept.index, person)) do
+        sheet.details[field] = sheet.details[field] or sheet.soon[field]
+    end
+end
+
 --[[
     A copy of `entity` with what the library says of it here, false when the reader has not met them,
     nil when the library cannot say. What only the program uses (ids, links) stays as it is.
@@ -74,6 +93,11 @@ function M:shownFromLibrary(entity)
         return nil
     end
     if list == "characters" and sheet.kind and sheet.kind ~= "person" then return nil end
+
+    if sheet.soon then
+        local ok, problem = pcall(toldAlready, self, sheet)
+        if not ok and self.log then self:log("XRayPlugin: the pages read were not searched: " .. tostring(problem)) end
+    end
 
     local shown = {}
     for key, value in pairs(entity) do shown[key] = value end

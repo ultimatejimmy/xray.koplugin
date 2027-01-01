@@ -270,6 +270,7 @@ function M:checkChapterEvidence(delta, index, chapter_index, book_index)
         if self.log then self:log(("XRayPlugin: Not kept, %s: %s"):format(why, what)) end
     end)
     stats.early = early
+    require(plugin_path .. "xray_told").mark(delta, index)
 
     local corrections, dropped = {}, {}
     for _, raw in ipairs(type(delta.corrections) == "table" and delta.corrections or {}) do
