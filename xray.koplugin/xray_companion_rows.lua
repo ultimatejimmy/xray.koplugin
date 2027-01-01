@@ -119,9 +119,8 @@ function M.rowsPlan(store, held, own)
     return plan
 end
 
--- The tables of the present state, as JSON. Of housekeeping, only the numbers of the people and who is named in
--- each chapter: the rest holds
--- paths of files and what was put aside.
+-- The tables of the present state, as JSON. Of housekeeping, only the numbers of the people, who is named in each
+-- chapter and where each name is first used: the rest holds paths of files and what was put aside.
 function M.rowsCurrent(store)
     local out = {}
     for _, name in ipairs(CURRENT) do
@@ -130,7 +129,9 @@ function M.rowsCurrent(store)
     end
     out.housekeeping = packed(columns_of(Schema.by_name.housekeeping), (function()
         local rows = store:find("housekeeping", { key = "person" })
-        for _, row in ipairs(store:find("housekeeping", { key = "named" })) do rows[#rows + 1] = row end
+        for _, key in ipairs({ "named", "names_met" }) do
+            for _, row in ipairs(store:find("housekeeping", { key = key })) do rows[#rows + 1] = row end
+        end
         return rows
     end)())
     return object(out)
@@ -397,7 +398,7 @@ function M:sendChapterRows(finish)
                 self:syncCompanionPosition()
             end)
         end
-        send()
+        if self.keepNamesMet then self:keepNamesMet(send) else send() end
     end, function(reason) finish(false, tostring(reason)) end)
 end
 

@@ -26,7 +26,7 @@ end
 local function key_of(name) return (plain(name):gsub("^ ", ""):gsub("[ %.,;:]+$", "")) end
 M.nameAsSaid = key_of
 
--- Whole words only. A byte of 128 and more is a part of a letter, or of a quotation mark (226, 194)
+-- Where `key` begins in `text`, or false. Whole words only. A byte of 128 and more is a part of a letter, or of a quotation mark (226, 194)
 local function has(text, key)
     local from = 1
     while key ~= "" do
@@ -37,12 +37,30 @@ local function has(text, key)
         local closed = after == "" or not after:find("[%w\128-\255]") or after == "\226" or after == "\194"
         -- Scripts written without spaces have no such edges
         local lead = key:byte(1)
-        if opened and closed or lead == 0xE0 or lead >= 0xE3 and lead <= 0xED then return true end
+        if opened and closed or lead == 0xE0 or lead >= 0xE3 and lead <= 0xED then return first end
         from = first + 1
     end
     return false
 end
-M.saysName = function(text, name) return has(plain(text), key_of(name)) end
+M.saysName = function(text, name) return has(plain(text), key_of(name)) ~= false end
+
+-- Chapters as one text, and what tells the place of a letter in it: a number, the chapter and the share of it
+-- that is read (4.25). cut: the share of the last chapter that was given.
+local function joined(chapters, cut)
+    local texts, starts, size = {}, {}, 0
+    for i, one in ipairs(chapters) do
+        texts[i] = plain(one.text) .. "\n"
+        starts[i], size = size, size + #texts[i]
+    end
+    return table.concat(texts), function(position)
+        for i = #starts, 1, -1 do
+            if position > starts[i] then
+                local share = (position - starts[i]) / #texts[i] * (i == #starts and cut or 1)
+                return (tonumber(chapters[i].chapter_index) or 0) + math.min(0.999, math.floor(share * 1000) / 1000)
+            end
+        end
+    end
+end
 
 -- ── What was found ──────────────────────────────────────────────────────────
 
@@ -65,7 +83,7 @@ local function save(slug, volumes)
     os.rename(path .. ".tmp", path)
 end
 
--- { path, slug, index, volumes = { [number] = { [name] = said or not } }, here = { [name] = true }, page, chapter }
+-- { path, slug, index, volumes = { [number] = { [name] = its first place, or false } }, here = { [name] = true }, page, chapter }
 local function known(self)
     local path = self.ui and self.ui.document and self.ui.document.file
     if not path then return nil end
@@ -100,10 +118,10 @@ end
 
 -- ── Reading ─────────────────────────────────────────────────────────────────
 
--- Looks the names up: one earlier volume, then the next, then the pages read in this one.
-function M:learnNames(wanted)
+-- Looks the names up: one earlier volume, then the next, then the pages read in this one. done() in any case.
+function M:learnNames(wanted, done)
     local all = known(self)
-    if not all or self._learning_names then return end
+    if not all or self._learning_names then return done and done() end
     self._learning_names = true
     for _, person in ipairs(self.characters or {}) do
         for _, name in ipairs(type(person.aliases) == "table" and person.aliases or {}) do wanted[key_of(name)] = true end
@@ -120,23 +138,26 @@ function M:learnNames(wanted)
         timed(function()
             local page = tonumber(self:getSpoilerPage())
             local chapter = tonumber(self:getCurrentChapterIndex(page))
-            local texts = {}
-            for _, one in ipairs(self:currentBookChapters()) do texts[#texts + 1] = one.text end
-            local text = plain(table.concat(texts, "\n"))
+            local place = self.libraryPlace and self:libraryPlace()
+            local text, place_of = joined(self:currentBookChapters(), place and place.at)
             all.here = {}
-            for name in pairs(wanted) do if has(text, name) then all.here[name] = true end end
+            for name in pairs(wanted) do
+                local found = has(text, name)
+                if found then all.here[name] = place_of(found) end
+            end
             all.page, all.chapter = page, chapter
             all.no_text = not text:find("%S") or nil -- pictures of pages: nothing can be told
             -- For the volumes that follow, if this one is never kept as a text
             if all.index then
                 local mine = all.volumes[all.index] or {}
                 all.volumes[all.index] = mine
-                for name in pairs(all.here) do if not mine[name] then mine[name], changed = true, true end end
+                for name, at in pairs(all.here) do if mine[name] ~= at then mine[name], changed = at, true end end
             end
         end)
         if changed and all.slug then save(all.slug, all.volumes) end
         self._learning_names = nil
         if self.log then self:log(("XRayPlugin: names looked up in the text, at most %.0f ms at once"):format(spent * 1000)) end
+        if done then done() end
     end
     local function step(i)
         if self.destroyed then return end
@@ -145,18 +166,45 @@ function M:learnNames(wanted)
         timed(function()
             local index = tonumber(book.index)
             local names, missing = all.volumes[index] or {}, {}
-            for name in pairs(wanted) do if names[name] == nil then missing[#missing + 1] = name end end
+            -- true: found by an older version, which did not note the place
+            for name in pairs(wanted) do if names[name] == nil or names[name] == true then missing[#missing + 1] = name end end
             local chapters = #missing > 0 and self:storedVolumeChapters(all.slug, book)
             if not chapters then return end
-            local texts = {}
-            for _, one in ipairs(chapters) do texts[#texts + 1] = one.text end
-            local text = plain(table.concat(texts, "\n"))
-            for _, name in ipairs(missing) do names[name] = has(text, name) end
+            local text, place_of = joined(chapters)
+            for _, name in ipairs(missing) do
+                local found = has(text, name)
+                names[name] = found and place_of(found)
+            end
             all.volumes[index], changed = names, true
         end)
         UIManager:scheduleIn(0.1, function() step(i + 1) end)
     end
     step(1)
+end
+
+-- For the website, which has no text: the first place of every name of the people of the library, written in it.
+-- Read again at a new chapter only. done() in any case.
+function M:keepNamesMet(done)
+    local all = known(self)
+    local Library = require(plugin_path .. "xray_library")
+    local page = tonumber(self.getSpoilerPage and self:getSpoilerPage())
+    local chapter = page and self.getCurrentChapterIndex and tonumber(self:getCurrentChapterIndex(page))
+    if not all or not all.index or not chapter or not self.currentBookChapters or not self.storedVolumeChapters then return done() end
+    local wanted, fresh = {}, all.chapter ~= chapter
+    for _, row in ipairs(Library.personNames(all.path)) do
+        local key = key_of(row.text)
+        wanted[key] = true
+        if not (all.asked and all.asked[key]) then fresh = true end
+    end
+    local function write()
+        -- Without a text nothing was looked up: nothing to say
+        if all.chapter and not all.no_text then
+            local ok, why = pcall(Library.keepNamesMet, all.path, all.volumes, all.index, key_of)
+            if not ok and self.log then self:log("XRayPlugin: names met not kept: " .. tostring(why)) end
+        end
+        done()
+    end
+    if fresh then self:learnNames(wanted, write) else write() end
 end
 
 -- ── Showing ─────────────────────────────────────────────────────────────────

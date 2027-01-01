@@ -78,6 +78,38 @@ describe("names the story has not used yet", function()
         assert.are.equal("Karl the Tall, L’ami", shown())
     end)
 
+    it("are noted with their chapter and their share of it", function()
+        plugin.libraryPlace = function() return { chapter = 6, at = 0.5 } end
+        plugin.currentBookChapters = function() return { { chapter_index = 5, text = "Nobody here. " }, { chapter_index = 6, text = "12345678 l'ami and more" } } end
+        plugin.storedVolumeChapters = function() return { { chapter_index = 1, text = "x" }, { chapter_index = 3, text = "Karl the Tall. Karl the Tall." } } end
+        shown(); run()
+        assert.are.equal(3, math.floor(plugin._names_said.volumes[1]["karl the tall"]))
+        assert.are.equal(false, plugin._names_said.volumes[1]["karl v"])
+        local at = plugin._names_said.volumes[2]["l'ami"]
+        assert.is_true(at > 6.1 and at < 6.3) -- half of the chapter was given: a third of it is a sixth of the whole
+    end)
+
+    it("are written for the website at a new chapter, whatever happens", function()
+        local Library = require("xray_library")
+        local names, keep, kept, done = Library.personNames, Library.keepNamesMet, 0, 0
+        Library.personNames = function() return { { text = "Karl V" }, { text = "L’ami" } } end
+        Library.keepNamesMet = function(_, volumes, upto) kept = kept + 1; assert.are.equal(2, upto); assert.truthy(volumes[2]["l'ami"]) end
+        local ok, why = pcall(function()
+            local function go() plugin:keepNamesMet(function() done = done + 1 end); run() end
+            go(); go()
+            assert.are.same({ "one", "here" }, looked)
+            plugin.page = 65
+            go()
+            assert.are.same({ "one", "here", "here" }, looked)
+            assert.are.equal(3, kept)
+            Library.keepNamesMet = function() error("full") end
+            go()
+            assert.are.equal(4, done)
+        end)
+        Library.personNames, Library.keepNamesMet = names, keep
+        if not ok then error(why, 0) end
+    end)
+
     it("follow the page numbers of the present layout", function()
         plugin.livePagesOfMatches = function() return function(match) return match.page * 3 end end
         assert.are.equal("", shown())

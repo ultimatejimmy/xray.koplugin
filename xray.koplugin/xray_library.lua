@@ -1191,6 +1191,64 @@ function M.keepNamed(path, named)
     end) or 0
 end
 
+local PERSON_NAMES = [[SELECT n.entity_id, n.text FROM name n JOIN entity e ON e.id = n.entity_id
+    WHERE n.kind <> 'refused' AND e.scope_id IN (?, ?) AND EXISTS (SELECT 1 FROM fact f WHERE f.entity_id = n.entity_id AND f.field = 'kind' AND f.value = 'person')
+    ORDER BY n.entity_id, n.made_on, n.number]]
+
+local function person_names(store, book)
+    return store:query({ "entity", "text" }, PERSON_NAMES, book.id, book.series_id or book.id)
+end
+
+-- Every name given to the people of this book and its series: { { entity, text }, ... }
+function M.personNames(path)
+    return M.with(function(store)
+        local book = book_at(store, path)
+        return book and person_names(store, book) or {}
+    end) or {}
+end
+
+-- Where the text of the books first uses each name, for the website: one row for each person, also when nothing was found.
+-- volumes: { [number] = { [key_of(name)] = chapter and share as one number, or false } }; upto: the volume being read.
+function M.keepNamesMet(path, volumes, upto, key_of)
+    return M.with(function(store)
+        local book = book_at(store, path)
+        if not book then return 0 end
+        local stories, order = {}, {}
+        for _, row in ipairs(book.series_id and store:find("book", { series_id = book.series_id }) or { book }) do
+            local number = row.id == book.id and upto or tonumber(row.series_number)
+            if number and number <= upto and volumes[number] then stories[number] = row.id .. "#1" end
+        end
+        for number in pairs(stories) do order[#order + 1] = number end
+        table.sort(order)
+        local people, count = {}, 0
+        for _, row in ipairs(person_names(store, book)) do
+            people[row.entity] = people[row.entity] or {}
+            local key = key_of(row.text)
+            for _, number in ipairs(order) do
+                local at = volumes[number][key]
+                if type(at) == "number" then
+                    local chapter = math.floor(at)
+                    people[row.entity][row.text] = ('["%s",%d,%.3f]'):format(stories[number], chapter, at - chapter)
+                    break
+                end
+            end
+        end
+        store:write(function()
+            for entity, names in pairs(people) do
+                local parts = {}
+                for text, place in pairs(names) do parts[#parts + 1] = '"' .. text:gsub('[%z\1-\31]', " "):gsub('["\\]', "\\%0") .. '":' .. place end
+                table.sort(parts)
+                local value = '{"names":{' .. table.concat(parts, ",") .. "}}"
+                if aside(store, entity, "names_met") ~= value then
+                    store:put("housekeeping", { owner = entity, key = "names_met", value = value })
+                    count = count + 1
+                end
+            end
+        end)
+        return count
+    end) or 0
+end
+
 -- Verified dates the tree was just given
 function M.keepVerified(slug, graph)
     local ok, count = pcall(M.with, function(store) return require(plugin_path .. "xray_tree").keepVerified(store, slug, graph) end)

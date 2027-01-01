@@ -262,6 +262,32 @@ describe("the two doors of the library", function()
         assert.are.equal("1316", sheet.details.death_date)
     end)
 
+    it("keeps where the story first uses each name, for the website", function()
+        local json, key_of = require("json"), require("xray_met_names").nameAsSaid
+        local function kept()
+            local out = {}
+            Library.with(function(store)
+                for _, row in ipairs(store:find("housekeeping", { key = "names_met" })) do out[row.owner] = json.decode(row.value).names end
+            end)
+            return out
+        end
+        assert.are.equal(4, #Library.personNames(TWO)) -- Karl, the Fox, the King, Nora
+        local volumes = { [1] = { karl = 2.5, ["the king"] = false }, [2] = { karl = 1.1, ["the fox"] = 3.25, ["the king"] = false } }
+        assert.are.equal(2, Library.keepNamesMet(TWO, volumes, 2, key_of))
+        assert.are.same({ "b1#1", 2, 0.5 }, kept()[id.karl]["Karl"]) -- the earliest volume
+        assert.are.same({ "b2#1", 3, 0.25 }, kept()[id.karl]["the Fox"])
+        assert.is_nil(kept()[id.karl]["the King"])
+        assert.is_nil(next(kept()[id.nora])) -- looked for, in vain
+        assert.are.equal(0, Library.keepNamesMet(TWO, volumes, 2, key_of)) -- nothing new, nothing written
+        volumes[2]["the king"] = 7
+        assert.are.equal(1, Library.keepNamesMet(TWO, volumes, 2, key_of))
+        assert.are.same({ "b2#1", 7, 0 }, kept()[id.karl]["the King"])
+        local sent = json.decode(Library.with(function(store) return require("xray_companion_rows").rowsCurrent(store) end))
+        local count = 0
+        for _, row in ipairs(sent.housekeeping.rows) do if row[2] == "names_met" then count = count + 1 end end
+        assert.are.equal(2, count)
+    end)
+
     it("knows the names the reader wrote", function()
         assert.is_nil(Reader.sheet(TWO, at(4), id.karl).own_names)
         person(at(4), { aliases = { "the Fox", "Old Karl" } })
