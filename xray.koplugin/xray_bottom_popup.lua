@@ -517,6 +517,16 @@ function XRayBottomPopup:_buildContent()
                     plugin:showCharacterRelationships(e)
                 end,
             })
+            if plugin.askLinkWith then
+                table.insert(raw_button_defs, {
+                    secondary = true,
+                    label = get_loc_t("graph_which_link", "Link with…"),
+                    cb = function()
+                        UIManager:close(self)
+                        plugin:askLinkWith(e)
+                    end,
+                })
+            end
         end
     end
 
@@ -545,7 +555,7 @@ function XRayBottomPopup:_buildContent()
     if sheet_kind == "character" and plugin and plugin.completeFromPage and not e.is_conversion then
         table.insert(raw_button_defs, {
             secondary = true,
-            label = get_loc_t("complete_from_page", "Complete with this page (AI)"),
+            label = get_loc_t("complete_from_page", "Complete with these pages (AI)"),
             cb = function()
                 UIManager:close(self)
                 local stored = self.source_entity or e

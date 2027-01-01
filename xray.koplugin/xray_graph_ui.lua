@@ -929,6 +929,15 @@ local KIN_SENTENCE = {
     distant_relative = { "graph_role_distant_relative", "distant relative", "distant relative", "distant relative" },
 }
 
+-- What a person is who is the `role` of somebody: "father" for a man and "parent"
+local KIN_WORD = {}
+for _, labels in pairs(KIN_SENTENCE) do KIN_WORD[labels[1]] = labels end
+function M.kinWord(self, person, role)
+    local labels = KIN_WORD["graph_role_" .. tostring(role)]
+    if not labels then return lower_role(role) end
+    return gendered_role(self, person, labels[1] .. "_m", labels[2], labels[1] .. "_f", labels[3], labels[1] .. "_n", labels[4])
+end
+
 function M.relationSentence(self, person, other, row)
     local person_name = person and person.name or "?"
     local other_name = other and other.name or (row and row.other_id) or "?"
@@ -958,257 +967,6 @@ function M.relationSentence(self, person, other, row)
     -- A cousin can be a brother-in-law too
     if row and row.also then role = role .. " " .. t(self, "graph_and", "and") .. " " .. row.also.text end
     return sentence:format(person_name, role, other_name)
-end
-
-function M:showCharacterRelationships(character, opts)
-    local person, graph, ctx, store = self:ensureSeriesGraphPerson(character)
-    if not person then
-        UIManager:show(InfoMessage:new{ text = t(self, "graph_no_person", "This character is not in the series graph yet."), timeout = 3 })
-        return
-    end
-
-    local rels = store:listRelations(graph, person.id, ctx)
-    local rel_debug = {}
-    for _, row in ipairs(rels) do
-        table.insert(rel_debug, string.format(
-            "rel[kind=%s role=%s other_id=%s fam_id=%s outgoing=%s name=%s]",
-            tostring(row.kind), tostring(row.role), tostring(row.other_id),
-            tostring(row.fam_id), tostring(row.outgoing), tostring(row.name)))
-    end
-    trace("showCharacterRelationships entry person_id=" .. tostring(person.id) .. " n=" .. #rels .. " " .. table.concat(rel_debug, " | "))
-    local Menu = require("ui/widget/menu")
-    local items = {}
-    local header = (t(self, "graph_sheet_header", "%s — %s")):format(person.name or "?", ctx.series_name or "")
-
-    if #rels == 0 then
-        table.insert(items, {
-            text = t(self, "graph_no_relations", "No relationships recorded at this point."),
-            enabled = false,
-            separator = true,
-        })
-    else
-        -- Recorded links can be changed. Deduced ones only follow from them.
-        local sections = {
-            { rows = {}, title = t(self, "graph_section_family", "Recorded family links (hold to change)") },
-            { rows = {}, title = t(self, "graph_section_deduced", "Deduced from the family tree") },
-            { rows = {}, title = t(self, "graph_section_marriage", "By marriage, deduced from the family tree") },
-            { rows = {}, title = t(self, "graph_section_other", "Other links (hold to change)") },
-        }
-        for _, row in ipairs(rels) do
-            local section = (row.kind == "asso" and 4) or (row.kind == "marriage" and 3) or (row.derived and 2) or 1
-            table.insert(sections[section].rows, row)
-        end
-        local ordered = {}
-        for _, section in ipairs(sections) do
-            for i, row in ipairs(section.rows) do
-                table.insert(ordered, { row = row, header = i == 1 and section or nil })
-            end
-        end
-        for _, entry in ipairs(ordered) do
-            local row = entry.row
-            if entry.header then
-                if #items > 0 then items[#items].separator = true end
-                table.insert(items, {
-                    text = entry.header.title,
-                    mandatory = tostring(#entry.header.rows),
-                    bold = true,
-                    select_enabled = false,
-                })
-            end
-            local other = graph.people[row.other_id]
-            local other_name = other and other.name or row.other_id
-            table.insert(items, {
-                text = M.relationSentence(self, person, other, row),
-                callback = function()
-                    -- A relative absent from this book's list still has a sheet in the series graph.
-                    local target_char = self:findBookCharacterForPerson(other)
-                        or M.characterFromGraphPerson(store:resolvePersonAt(other, ctx))
-                    if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
-                    self.active_graph_menu = nil
-                    if target_char then self:showCharacterDetails(target_char, opts) end
-                end,
-                hold_callback = function()
-                    if row.derived then
-                        -- Through whom: a relation by marriage is hard to follow otherwise
-                        local through = {}
-                        for i, id in ipairs(row.way and row.way.path or {}) do
-                            through[i] = graph.people[id] and graph.people[id].name or tostring(id)
-                        end
-                        UIManager:show(InfoMessage:new{
-                            text = M.relationSentence(self, person, other, row) .. "\n\n"
-                                .. (#through > 0 and table.concat(through, " → ") .. "\n\n" or "")
-                                .. (present(row.note) and "« " .. row.note .. " »\n\n" or "")
-                                .. t(self, "graph_deduced_hint", "This link is deduced from recorded marriages, parents and siblings. To change it, change those."),
-                        })
-                        return
-                    end
-                    local ButtonDialog = require("ui/widget/buttondialog")
-                    trace("relationship hold open")
-                    local menu = self.active_graph_menu
-                    local function close_menu()
-                        if self.active_graph_menu == menu then
-                            pcall(UIManager.close, menu)
-                            self.active_graph_menu = nil
-                        end
-                    end
-                    local function open_dialog()
-                        self.relationship_dialog_seq = (self.relationship_dialog_seq or 0) + 1
-                        local seq = self.relationship_dialog_seq
-                        local dlg
-                        local function close_dialog()
-                            trace("hold close_dialog person_id=" .. tostring(person.id) .. " other=" .. tostring(row.other_id))
-                            if self.relationship_dialog == dlg then
-                                pcall(UIManager.close, dlg)
-                                self.relationship_dialog = nil
-                            end
-                        end
-                        local buttons = {}
-                        table.insert(buttons, {{
-                            text = t(self, "graph_fix_relation", "Fix with AI"),
-                            callback = function()
-                                close_dialog()
-                                UIManager:nextTick(function()
-                                    if self.relationship_dialog_seq ~= seq then return end
-                                    if self.active_graph_menu ~= menu then return end
-                                    close_menu()
-                                    self:fixWithAI(character, { other = other, on_done = function() self:showCharacterRelationships(character, opts) end })
-                                end)
-                            end,
-                        }})
-                        table.insert(buttons, {{
-                            text = t(self, "graph_edit_relation", "Edit relation"),
-                            callback = function()
-                                close_dialog()
-                                UIManager:nextTick(function()
-                                    if self.relationship_dialog_seq ~= seq then return end
-                                    if self.active_graph_menu ~= menu then return end
-                                    close_menu()
-                                    self:editRelationDialog(character, other, row, person, graph, ctx, store, opts)
-                                end)
-                            end,
-                        }})
-                        table.insert(buttons, {{
-                            text = t(self, "graph_remove_relation", "Remove"),
-                            callback = function()
-                                trace("hold remove pressed person_id=" .. tostring(person.id) .. " other=" .. tostring(row.other_id))
-                                close_dialog()
-                                UIManager:nextTick(function()
-                                    if self.relationship_dialog_seq ~= seq then return end
-                                    trace("remove relationship start (other=" .. tostring(row.other_id) .. ")")
-                                    local ok, result, saved = pcall(function()
-                                        local removed = store:removeRelation(graph, person.id, row)
-                                        local was_saved = store:save(ctx.slug, graph)
-                                        if self.scheduleCompanionSync then pcall(function() self:scheduleCompanionSync() end) end
-                                        return removed, was_saved
-                                    end)
-                                    trace("remove relationship " .. (ok and (result and "removed" or "NOTHING MATCHED") or ("FAILED: " .. tostring(result))))
-                                    if ok and saved == false and self.log then
-                                        self:log("xray: relationship removed in memory but SAVE TO DISK FAILED")
-                                    end
-                                    if not ok and self.log then
-                                        self:log("xray: relationship remove failed: " .. tostring(result))
-                                    end
-                                    if self.active_graph_menu == menu then
-                                        trace("showCharacterRelationships from=remove person_id=" .. tostring(character and character.id or "?"))
-                                        self:showCharacterRelationships(character, opts)
-                                    end
-                                    trace("remove relationship finished")
-                                end)
-                            end,
-                        }})
-                        table.insert(buttons, {{
-                            text = t(self, "close", "Close"),
-                            callback = function()
-                                close_dialog()
-                            end,
-                        }})
-                        dlg = ButtonDialog:new{
-                            title = M.relationSentence(self, person, other, row),
-                            buttons = buttons,
-                        }
-                        self.relationship_dialog = dlg
-                        UIManager:show(dlg)
-                        trace("hold open_dialog person_id=" .. tostring(person.id) .. " other=" .. tostring(row.other_id))
-                    end
-                    local stale = self.relationship_dialog
-                    if stale then
-                        UIManager:nextTick(function()
-                            if self.active_graph_menu ~= menu then return end
-                            if self.relationship_dialog == stale then
-                                trace("hold stale close person_id=" .. tostring(person.id))
-                                pcall(UIManager.close, stale)
-                                self.relationship_dialog = nil
-                            end
-                            if not self.relationship_dialog and self.active_graph_menu == menu then
-                                open_dialog()
-                            end
-                        end)
-                    else
-                        open_dialog()
-                    end
-                end,
-            })
-        end
-        items[#items].separator = true
-    end
-
-    table.insert(items, {
-        text = t(self, "graph_add_relation", "Add relationship…"),
-        callback = function()
-            if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
-            self.active_graph_menu = nil
-            self:showAddRelationshipDialog(character, person, graph, ctx, store, opts)
-        end,
-    })
-    table.insert(items, {
-        text = t(self, "graph_find_missing", "Look for missing links with AI (known sheets only)"),
-        callback = function()
-            if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
-            self.active_graph_menu = nil
-            if self.confirmGraphAnalyze then
-                self:confirmGraphAnalyze(character, opts)
-            end
-        end,
-    })
-    table.insert(items, {
-        text = t(self, "graph_export_map", "See full chronological tree"),
-        callback = function()
-            if self.active_graph_menu then UIManager:close(self.active_graph_menu) end
-            self.active_graph_menu = nil
-            self:showCompanionAddress()
-        end,
-    })
-
-    -- Never leave a stale popup/menu behind when showing the relationship list,
-    -- otherwise closing the list can reveal an orphaned remove dialog.
-    if self.relationship_dialog then
-        pcall(UIManager.close, self.relationship_dialog)
-        self.relationship_dialog = nil
-    end
-    if self.active_graph_menu then
-        pcall(UIManager.close, self.active_graph_menu)
-        self.active_graph_menu = nil
-    end
-    self.active_graph_menu = Menu:new{
-        title = header,
-        item_table = items,
-        is_borderless = true,
-        is_popout = false,
-        title_bar_fm_style = true,
-        onMenuHold = function(_, item)
-            if item and item.hold_callback then item.hold_callback() end
-        end,
-        close_callback = function()
-            trace("menu close_callback person_id=" .. tostring(person.id))
-            if self.relationship_dialog then
-                pcall(UIManager.close, self.relationship_dialog)
-                self.relationship_dialog = nil
-            end
-            self.active_graph_menu = nil
-        end,
-    }
-    UIManager:show(self.active_graph_menu)
-    trace("showCharacterRelationships menu shown person_id=" .. tostring(person.id))
 end
 
 -- A character entry built from a series-graph person, as seen at the current position
@@ -1389,38 +1147,6 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
     }
 end
 
-function M:showAddRelationshipDialog(character, person, graph, ctx, store, opts)
-    local others = {}
-    for _, other in ipairs(store:visiblePeople(graph, ctx)) do
-        if other.id ~= person.id then table.insert(others, other) end
-    end
-    if #others == 0 then
-        UIManager:show(InfoMessage:new{ text = t(self, "graph_need_other_person", "Add another visible character before creating a relationship."), timeout = 3 })
-        return
-    end
-
-    local Menu = require("ui/widget/menu")
-    local items = {}
-    for _, other in ipairs(others) do
-        table.insert(items, {
-            text = other.name,
-            callback = function()
-                if self.active_graph_pick then UIManager:close(self.active_graph_pick) end
-                self.active_graph_pick = nil
-                self:showRelationshipTypeDialog(character, person, other, graph, ctx, store, opts)
-            end,
-        })
-    end
-    self.active_graph_pick = Menu:new{
-        title = t(self, "graph_pick_person", "Related character"),
-        item_table = items,
-        is_borderless = true,
-        title_bar_fm_style = true,
-        close_callback = function() self.active_graph_pick = nil end,
-    }
-    UIManager:show(self.active_graph_pick)
-end
-
 -- Choose how two people are linked. With `row`, the choice replaces that recorded link.
 function M:showRelationshipTypeDialog(character, person, other, graph, ctx, store, opts, row)
     local dialog
@@ -1479,6 +1205,7 @@ function M:showRelationshipTypeDialog(character, person, other, graph, ctx, stor
         end,
     }})
     dialog = ButtonDialog:new{
+        modal = true,
         title = (t(self, "graph_pick_type", "How is %s related to %s?")):format(person.name, other.name),
         buttons = buttons,
     }
@@ -1489,6 +1216,7 @@ function M:promptAssociationLabel(character, person, other, graph, ctx, store, o
     local InputDialog = require("ui/widget/inputdialog")
     local dialog
     dialog = InputDialog:new{
+        modal = true,
         title = (t(self, "graph_asso_prompt", "%s is … of %s")):format(person.name, other.name),
         input = "",
         input_hint = t(self, "graph_asso_hint", "Ally, Rival, Mentor…"),

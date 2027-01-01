@@ -234,6 +234,25 @@ function M:currentFixValues(character, person, ctx, store)
     return values
 end
 
+-- The people the reader has met whose name, or another name of theirs, stands in the passages
+function M.peopleNamedIn(job)
+    local RelationLabels = require(plugin_path .. "xray_relation_labels")
+    local function plain(text) return " " .. RelationLabels.fold(utils:utf8Lower(text)):gsub("%p", " "):gsub("%s+", " ") .. " " end
+    local texts = {}
+    for i, passage in ipairs(job.passages) do texts[i] = plain(passage.text) end
+    local all, out = table.concat(texts, "\n"), {}
+    for _, view in ipairs(job.store:visiblePeople(job.graph, job.ctx)) do
+        if view.id ~= job.person.id then
+            local found = all:find(plain(view.name), 1, true) and "" or nil
+            for _, alias in ipairs(not found and view.aliases or {}) do
+                if type(alias) == "string" and #alias >= 3 and all:find(plain(alias), 1, true) then found = " (" .. alias .. ")" break end
+            end
+            if found then table.insert(out, view.name .. found) end
+        end
+    end
+    return out
+end
+
 -- job = { person, other, graph, store, ctx, values, note, passages, people, refused }
 function M:fixPrompt(job)
     local person, other = job.person, job.other
@@ -244,7 +263,16 @@ function M:fixPrompt(job)
         "OTHER NAMES IN THE NOTES: " .. (#job.values.aliases > 0 and table.concat(job.values.aliases, " | ") or "none"))
     if other then add("ONLY THE LINK WITH THIS PERSON IS TO BE CHECKED: " .. other.name) end
     if job.complete then
-        add("THE READER ASKS TO COMPLETE THE SHEET FROM THE PAGE BELOW. Go through the notes one by one, `first_mention` and the links included, and fill every empty one that the page states. Change a filled one only when the page proves it wrong or says more.")
+        add("THE READER ASKS TO COMPLETE THE SHEET. They have just read the passages below and expect the notes to gain everything these tell about " .. person.name .. ". Work in this order:",
+            "1. Read the passages sentence by sentence and keep each one that says something of " .. person.name .. ", named, called by a title, or meant by a pronoun: past or present office, service, rank, origin, age, family, looks, character, opinion, what they did before and what they do here. What is told of the past, in a memory or in passing, counts as much as the present.",
+            "2. For each of these facts, look at the notes. A fact they do not have is a change: fill the empty note, or return the whole `description` (or other long text) with the fact added to it.",
+            "3. Take the people named in the passages one by one. Say what " .. person.name .. " is, or was, to each of them: service, office, protection, trust, debt, complicity, conflict, family. A link with somebody who is dead counts. Return add_link for each one the passages state or plainly show and the notes do not have.",
+            "Return no change only when the passages truly tell nothing that the notes lack.")
+        local named = self.peopleNamedIn(job)
+        if #named > 0 then
+            add("PEOPLE OF THE NOTES WHO ARE NAMED IN THE PASSAGES (write these names exactly so in `other`):")
+            for _, one in ipairs(named) do add("- " .. one) end
+        end
     end
     if filled(job.note) then add("WHAT THE READER SAYS IS WRONG (trust it): " .. job.note) end
     add("", "NOTES TO CHECK:")
@@ -270,7 +298,8 @@ function M:fixPrompt(job)
     end
     add("",
         "RULES:",
-        "- The passages were found by searching for the names. Some are about somebody else who has the same name or title. List their numbers in `not_about` and use nothing from them.",
+        job.complete and "- Somebody else may have the same name or title: use only what is said of " .. person.name .. ". Leave `not_about` empty."
+            or "- The passages were found by searching for the names. Some are about somebody else who has the same name or title. List their numbers in `not_about` and use nothing from them.",
         "- Use only the passages. No outside knowledge, no guess. An empty note stays empty when no passage fills it.",
         "- Return only changes: a wrong note, a missing fact, a missing link. Never return a note that is already right or a mere rewording.",
         "- `description` and other long texts replace the old text: keep everything in it that is right.",
@@ -359,7 +388,7 @@ function M:readFixAnswer(answer, job)
     end
     local indexes = {}
     for i, passage in ipairs(job.passages) do
-        if not not_about[i] then table.insert(indexes, { passage = passage, index = Evidence.index(passage.text) }) end
+        if job.complete or not not_about[i] then table.insert(indexes, { passage = passage, index = Evidence.index(passage.text) }) end
     end
     local function proof(quote)
         for _, item in ipairs(indexes) do
@@ -676,7 +705,7 @@ local function run_request(self, job)
     local cancelled, progress = false, nil
     local prompt = self:fixPrompt(job)
     local helper = self.ai_helper
-    local request, _, why = helper:buildComprehensiveRequest(nil, nil, nil, prompt, { extraction = true })
+    local request, _, why = helper:buildComprehensiveRequest(nil, nil, nil, prompt, { extraction = not job.complete }) -- to complete, it must think
     local result_file = require("datastorage"):getSettingsDir() .. "/xray/fix_" .. tostring(os.time()) .. ".json"
     local pid, code, message
     if request then pid, code, message = helper:makeRequestAsync(request, result_file, { wait = true }) end
@@ -686,7 +715,7 @@ local function run_request(self, job)
     end
     if self.log then self:log(("XRayPlugin: Fix with AI, %s: %d passages, %d characters sent."):format(job.person.name, #job.passages, #prompt)) end
     progress = ButtonDialog:new{ modal = true,
-        title = job.complete and t(self, "complete_reading", "The AI is completing the sheet of %s with this page…"):format(job.person.name)
+        title = job.complete and t(self, "complete_reading", "The AI is completing the sheet of %s with what you have read…"):format(job.person.name)
             or t(self, "fix_reading", "The AI is reading %d passages about %s…"):format(#job.passages, job.person.name), dismissable = false,
         buttons = { { { text = t(self, "cancel", "Cancel"), callback = function()
             cancelled = true
@@ -708,11 +737,12 @@ local function run_request(self, job)
         UIManager:close(progress)
         pcall(os.remove, result_file)
         if data == nil and helper.cancelAsyncChild then helper:cancelAsyncChild(pid) end
-        local changes = self:readFixAnswer(data, job)
+        local changes, dropped = self:readFixAnswer(data, job)
+        if self.log and changes then self:log(("XRayPlugin: Fix with AI, %s: %d changes to show, %d not kept."):format(job.person.name, #changes, #dropped)) end
         if not changes then
             notify(t(self, "fix_ai_failed", "The AI could not be asked."))
         elseif #changes == 0 and job.complete then
-            notify(t(self, "complete_nothing", "This page says nothing of %s that the sheet does not have."):format(job.person.name), 6)
+            self:offerBookSearch(job, dropped)
         elseif #changes == 0 then
             notify(t(self, "fix_nothing_found", "The AI read %d passages and found nothing to change that the book proves."):format(#job.passages), 6)
         else
@@ -836,6 +866,24 @@ local function ask_where(self, job)
     UIManager:show(dialog)
 end
 
+-- The pages had nothing more: what the reader is looking for may have been told earlier.
+function M:offerBookSearch(job, dropped)
+    local text = t(self, "complete_nothing", "These pages say nothing of %s that the sheet does not have."):format(job.person.name)
+    for _, why in ipairs(dropped or {}) do
+        local name = why:match("^unknown person (.+)$")
+        if name and name ~= "nil" then text = text .. "\n\n" .. t(self, "complete_no_sheet", "A link with %s was found, but nobody with that name has a sheet."):format(name) end
+    end
+    local dialog
+    dialog = ButtonDialog:new{ modal = true, title = text, buttons = {
+        { { text = t(self, "complete_search_book", "Look in what I have read already…"), callback = function()
+            UIManager:close(dialog)
+            ask_where(self, job)
+        end } },
+        { { text = t(self, "close", "Close"), callback = function() UIManager:close(dialog) end } },
+    } }
+    UIManager:show(dialog)
+end
+
 -- The button of the edit page.
 function M:correctCharacterSheet(character, opts)
     opts = opts or {}
@@ -844,18 +892,17 @@ function M:correctCharacterSheet(character, opts)
     end })
 end
 
--- What the reader has under their eyes: this page, or both of a wide screen, with the end of the one before, where a
--- sentence may begin.
-local BEFORE = 500 -- letters
+-- What the reader has under their eyes, this page or both of a wide screen, and as much before it.
 function M:pageUnderEyes()
     local page = tonumber(self.getCurrentDocPage and self:getCurrentDocPage())
     if not page or not self.ui or not self.ui.document then return nil end
     local ok, count = pcall(function() return tonumber(self.ui.document:getVisiblePageCount()) end)
     local analyzer = require(plugin_path .. "xray_chapteranalyzer")
-    local text = analyzer:getTextFromPageRange(self.ui, page, page + math.max(1, ok and count or 1), 60000)
+    local shown = math.max(1, ok and count or 1)
+    local text = analyzer:getTextFromPageRange(self.ui, page, page + shown, 60000)
     if not filled(text) then return nil end
-    local earlier = page > 1 and analyzer:getTextFromPageRange(self.ui, page - 1, page, 60000) or ""
-    return earlier:sub(-BEFORE):gsub("^[\128-\191]+", "") .. text, page
+    local earlier = page > 1 and analyzer:getTextFromPageRange(self.ui, math.max(1, page - shown), page, 60000) or ""
+    return earlier .. text, page
 end
 
 -- The button of a sheet: the empty notes of this character, from the page being read. One request.
@@ -869,11 +916,14 @@ function M:completeFromPage(character, opts)
     local people = {}
     for _, other in utils.sortedPairs(graph.people) do table.insert(people, other) end
     local job = {
-        complete = true, note = "", character = character, person = person, graph = graph, ctx = ctx, store = store, people = people,
+        complete = true, note = "", names = {}, character = character, person = person, graph = graph, ctx = ctx, store = store, people = people,
         values = self:currentFixValues(character, person, ctx, store), refused = self:refusedChanges(ctx.slug, person.name),
         chapters = { chapter }, passages = { { chapter = 1, book_index = chapter.book_index, chapter_index = chapter.chapter_index, text = text, from = 1 } },
         on_done = function() if self.showCharacterDetails then self:showCharacterDetails(character, opts) end end,
     }
+    for _, list in ipairs({ job.values.aliases, character.aliases or {} }) do
+        for _, alias in ipairs(list) do table.insert(job.names, alias) end
+    end
     require("ui/network/manager"):runWhenOnline(function() if not self.destroyed then run_request(self, job) end end)
 end
 

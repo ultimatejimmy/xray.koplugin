@@ -3344,7 +3344,7 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
             if known then
                 -- Nearer through a marriage than by blood: both are said
                 if term.kind ~= "distant" and term.kind ~= "compound" then
-                    known.also, known.way = term, way
+                    known.also, known.also_back, known.way = term, term_back, way
                 end
             elseif term.kind ~= "distant" then
                 local row = { kind = "marriage", role = term_back.text, other_id = other_id, derived = true,
@@ -3490,6 +3490,60 @@ end
 
 function SeriesGraph:listRelations(graph, person_id, ctx)
     return self:buildStoredRelationRows(graph, person_id, ctx)
+end
+
+-- The shortest way from one person to another by the links the reader knows, as a list of ids; nil without one.
+function SeriesGraph:linkPath(graph, from_id, to_id, ctx)
+    ctx = ctx or {}
+    local index = self:buildKinIndex(graph, ctx)
+    local function known(id) return graph.people[id] and self:isPersonVisible(graph.people[id], ctx) end
+    if not known(from_id) or not known(to_id) then return nil end
+    local ties = {}
+    local function tie(a, b, asso)
+        ties[a] = ties[a] or {}
+        ties[a][b] = ties[a][b] or {}
+        table.insert(ties[a][b], asso)
+    end
+    for _, asso in ipairs(graph.associations or {}) do
+        if self:isGateVisible(asso.visible_from, ctx) and not relation_deleted(graph, asso.from, asso.to)
+            and not link_removed(graph, association_link_key(asso.from, asso.to, asso.rela)) then
+            tie(asso.from, asso.to, asso)
+            tie(asso.to, asso.from, asso)
+        end
+    end
+    local function stands(list)
+        for _, asso in ipairs(list) do if (self:linkText(graph, asso, ctx)) then return true end end
+        return false
+    end
+    local before, level = { [from_id] = from_id }, { from_id }
+    while #level > 0 and not before[to_id] do
+        local next_level = {}
+        for _, id in ipairs(level) do
+            local function reach(other)
+                if not before[other] and known(other) then
+                    before[other] = id
+                    table.insert(next_level, other)
+                end
+            end
+            -- The family first: between two ways as short, it is the one that is easier to follow
+            for _, map in ipairs({ index.parents, index.children, index.spouses, index.siblings }) do
+                for other in utils.sortedPairs(map[id]) do
+                    if not relation_deleted(graph, id, other) then reach(other) end
+                end
+            end
+            for other, list in utils.sortedPairs(ties[id]) do
+                if not before[other] and stands(list) then reach(other) end
+            end
+        end
+        level = next_level
+    end
+    if not before[to_id] then return nil end
+    local path, id = { to_id }, to_id
+    while id ~= from_id do
+        id = before[id]
+        table.insert(path, 1, id)
+    end
+    return path
 end
 
 -- Take `child_id` out of the families where `parent_id` is a parent, keeping the other parent.

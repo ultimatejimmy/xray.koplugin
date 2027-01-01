@@ -106,7 +106,7 @@ describe("X-Ray Architecture Contract Spec", function()
                 "confirmDeleteTimelineEvent", "getTimelineButtons", "addTimelineButtons",
                 "getPromptEntries", "getReaderCorrections", "addIconRow", "applyButtonIcons",
                 "showChoiceCard",
-                "addCharacterGraphButtons", "showCharacterRelationships", "showCompanionAddress", "exportCompanionZipInBackground",
+                "addCharacterGraphButtons", "showCharacterRelationships", "askLinkWith", "showAddRelationshipDialog", "showCompanionAddress", "exportCompanionZipInBackground",
                 "syncSeriesGraphFromBook", "characterGraphSummary", "exportSeriesGedcom",
                 "importCharacterMapGedcom", "importGedcomFile", "mergeChapterDeltaRelations",
                 "rebuildSeriesGraphFromCaches", "cacheSliceForSeriesGraph",
@@ -361,7 +361,7 @@ describe("X-Ray Architecture Contract Spec", function()
             end
             local xray_graph_ui = require("xray_graph_ui")
             for _, m in ipairs({
-                "addCharacterGraphButtons", "showCharacterRelationships", 
+                "addCharacterGraphButtons", "relationSentence", "editRelationDialog",
                 "syncSeriesGraphFromBook", "characterGraphSummary", "exportSeriesGedcom",
                 "importCharacterMapGedcom", "importGedcomFile", "mergeChapterDeltaRelations",
                 "rebuildSeriesGraphFromCaches", "cacheSliceForSeriesGraph",

@@ -1288,18 +1288,6 @@ msgstr "Ce lien est déduit des mariages, parents et frères et sœurs enregistr
 msgid "graph_edit_type"
 msgstr "Remplacer par un lien familial…"
 
-# en-hash: 76c61876f3528a10c1ef737180d4b0dc
-msgid "graph_section_deduced"
-msgstr "Déduits de l'arbre familial"
-
-# en-hash: 98b5a0f369d77d08d9f88dad36f5566f
-msgid "graph_section_family"
-msgstr "Liens familiaux enregistrés (appui long pour modifier)"
-
-# en-hash: 475a0b0701a4604067a7b80a5e4826fe
-msgid "graph_section_other"
-msgstr "Autres liens (appui long pour modifier)"
-
 # en-hash: 0557fa923dcee4d0f86b1409f5c2167f
 msgid "back"
 msgstr "Retour"
@@ -4312,10 +4300,6 @@ msgstr "X-Ray : le Companion ne répond pas."
 msgid "place_map_old_server"
 msgstr "X-Ray : le Companion ne connaît pas encore ce livre, ou doit être mis à jour."
 
-# en-hash: 97056dfea54d7446b72e57437d350c3e
-msgid "graph_section_marriage"
-msgstr "Par alliance, déduits de l'arbre"
-
 # en-hash: be5d5d37542d75f93a87094459f76678
 msgid "graph_and"
 msgstr "et"
@@ -4404,17 +4388,17 @@ msgstr "Filtre : %s (%d)"
 msgid "list_page_count"
 msgstr "Page %d sur %d"
 
-# en-hash: 1a96bf64d57838d3769dc76d4f1cd138
+# en-hash: 04b4a93c969b2a45cd0e79064ec19758
 msgid "complete_from_page"
-msgstr "Compléter avec cette page (IA)"
+msgstr "Compléter avec ces pages (IA)"
 
-# en-hash: 17c0762a70b6928849499733299f9582
+# en-hash: c07b9cf950763dab8c13c452c71c4721
 msgid "complete_reading"
-msgstr "L’IA complète la fiche de %s avec cette page…"
+msgstr "L’IA complète la fiche de %s avec ce que vous avez lu…"
 
-# en-hash: 9b5e50fcfcb9e0f907e6b0fa4c0eca25
+# en-hash: 7b1e1deff9d0f91e3b83b573d10643e9
 msgid "complete_nothing"
-msgstr "Cette page ne dit rien de plus sur %s que sa fiche."
+msgstr "Ces pages ne disent rien de plus sur %s que sa fiche."
 
 # en-hash: d361707dbf95b6746f4781552a66804c
 msgid "edit_link_since_question"
@@ -4443,3 +4427,71 @@ msgstr "Explication"
 # en-hash: 6a0599c30bcf17e897c491fa074eb0db
 msgid "link_edit_quote"
 msgstr "Phrase du livre"
+
+# en-hash: cbc475bd165f2adec3b1fa88cd7936e5
+msgid "graph_which_link"
+msgstr "Quel lien avec…"
+
+# en-hash: 8ba66c12a0f156ad06abb8bbe4baa237
+msgid "graph_which_link_of"
+msgstr "%s : quel lien avec…"
+
+# en-hash: b4d1f15560c927de65a07fda64de85eb
+msgid "graph_which_other"
+msgstr "Quelqu’un d’autre…"
+
+# en-hash: d86fddccc43dc5497f3c1973a4d8cbb2
+msgid "graph_group_family"
+msgstr "Liens de sang et famille"
+
+# en-hash: ed8bfaf43cdfd8cd0e533dd708cabd91
+msgid "graph_group_marriage"
+msgstr "Famille par alliance"
+
+# en-hash: 82a99ca509c9f4dc0bcf077ef5574434
+msgid "graph_group_other"
+msgstr "Autres liens"
+
+# en-hash: 82e579c75bc8ddefe90f8572f3ae6415
+msgid "graph_remove_question"
+msgstr "Supprimer ce lien ?"
+
+# en-hash: bb4219fbe483980f86c79c5e01837541
+msgid "graph_search_again"
+msgstr "Taper un nom…"
+
+# en-hash: 941d5a87e8580cbee6bd05281aa7ffde
+msgid "graph_search_hint"
+msgstr "Une partie du nom ou du surnom"
+
+# en-hash: 43d5f63740138a417ecfdbf84cd03b73
+msgid "graph_search_all"
+msgstr "Voir toute la liste"
+
+# en-hash: cb3da9c727911844cea98f99087c6936
+msgid "graph_search_none"
+msgstr "Aucun nom connu ici ne contient « %s »."
+
+# en-hash: 21661a91514aeb1477a534d43b1eb756
+msgid "graph_entry_nothing"
+msgstr "Leurs deux fiches ne parlent pas l’une de l’autre à ce stade."
+
+# en-hash: 276f3d4e8e5cd38b934c2a83cd78984f
+msgid "graph_no_direct_link"
+msgstr "Aucun lien direct entre eux n’est connu à ce stade."
+
+# en-hash: 67866176fa8412fd9a5f6a39d433d20a
+msgid "graph_link_through"
+msgstr "Ils sont reliés par d’autres :"
+
+# en-hash: c5aa30d52dc43827c680e3268e70675a
+msgid "graph_search_link_ai"
+msgstr "Chercher dans le livre (IA)"
+
+# en-hash: 03e56e000c6f4f65c3fcd9def9f5c12b
+msgid "complete_no_sheet"
+msgstr "L’IA a trouvé un lien avec %s, mais personne de ce nom n’a de fiche."
+
+# en-hash: 12b6c29def3f23bb3a1f61f7148fbb3f
+msgid "complete_search_book"
+msgstr "Chercher dans ce que j’ai déjà lu…"

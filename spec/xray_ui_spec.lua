@@ -41,15 +41,21 @@ describe("xray_ui", function()
         plugin.showCharacterDetails = function(_, character) opened = character end
         plugin:showCharacterRelationships(plugin.characters[1], {})
         local items = plugin.active_graph_menu.args.item_table
-        assert.is_false(items[1].select_enabled)
-        items[2].callback()
+        local louis
+        for _, item in ipairs(items) do if item.text == "Louis X" then louis = item end end
+        louis.callback()
+        local details = _G.ui_tracker.last_shown
+        assert.are.equal("TextViewer", details.type)
+        for _, line in ipairs(details.args.buttons_table) do
+            for _, button in ipairs(line) do if button.text == "Louis X" then button.callback() end end
+        end
         assert.are.equal("Louis X", opened.name)
         assert.are.equal("Roi", opened.description)
         assert.are.equal("I2", opened.graph_id)
         assert.are.equal("series_graph", opened.source)
     end)
 
-    it("separates recorded links from deduced ones, which only explain themselves", function()
+    it("keeps blood, marriage and other links apart, and lets only recorded ones be changed", function()
         plugin = createMockPlugin()
         for k, v in pairs(xray_ui) do plugin[k] = v end
         local store = require("xray_series_graph"):new()
@@ -68,12 +74,17 @@ describe("xray_ui", function()
             if item.select_enabled == false then headers = headers + 1
             elseif item.hold_callback then table.insert(links, item) end
         end
-        assert.are.equal(3, headers)
+        assert.are.equal(2, headers)
         assert.are.equal(3, #links)
-        links[1].hold_callback()
-        assert.are.equal("ButtonDialog", _G.ui_tracker.last_shown.type)
-        links[2].hold_callback()
-        assert.are.equal("InfoMessage", _G.ui_tracker.last_shown.type)
+        local function can_change(link)
+            link.callback()
+            return _G.ui_tracker.last_shown.args.buttons_table[1][1].text == "Edit relation"
+        end
+        assert.are.equal("father", links[1].text)
+        assert.is_true(can_change(links[1]))
+        assert.are.equal("grandpa", links[2].text)
+        assert.is_false(can_change(links[2]))
+        assert.is_true(can_change(links[3]))
     end)
 
     it("offers Relationships on the bottom sheet of a graph-only character", function()
@@ -3066,7 +3077,7 @@ describe("xray_ui", function()
             assert.are.equal("ButtonDialog", menu.type)
             local labels = {}
             for _, row in ipairs(menu.args and menu.args.buttons or menu.buttons) do table.insert(labels, row[1].text) end
-            assert.are.equal("linked_entries,not_this_person,complete_from_page,find_mentions", table.concat(labels, ","))
+            assert.are.equal("linked_entries,graph_which_link,not_this_person,complete_from_page,find_mentions", table.concat(labels, ","))
         end)
 
         it("opens the edit page from the pencil, with the AI fix on it", function()

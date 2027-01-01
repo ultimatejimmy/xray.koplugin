@@ -318,6 +318,7 @@ local specs = {
     "spec/xray_temporal_gates_spec.lua",
     "spec/xray_architecture_contract_spec.lua",
     "spec/xray_graph_ui_spec.lua",
+    "spec/xray_relations_page_spec.lua",
     "spec/xray_entity_merges_spec.lua",
 }
 

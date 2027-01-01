@@ -983,15 +983,6 @@ msgstr "This link is deduced from recorded marriages, parents and siblings. To c
 msgid "graph_edit_type"
 msgstr "Change to a family link…"
 
-msgid "graph_section_deduced"
-msgstr "Deduced from the family tree"
-
-msgid "graph_section_family"
-msgstr "Recorded family links (hold to change)"
-
-msgid "graph_section_other"
-msgstr "Other links (hold to change)"
-
 msgid "back"
 msgstr "Back"
 
@@ -3347,9 +3338,6 @@ msgstr "X-Ray: the companion does not answer."
 msgid "place_map_old_server"
 msgstr "X-Ray: the companion does not know this book yet, or it needs an update."
 
-msgid "graph_section_marriage"
-msgstr "By marriage, deduced from the family tree"
-
 msgid "graph_and"
 msgstr "and"
 
@@ -3432,13 +3420,13 @@ msgid "list_page_count"
 msgstr "Page %d of %d"
 
 msgid "complete_from_page"
-msgstr "Complete with this page (AI)"
+msgstr "Complete with these pages (AI)"
 
 msgid "complete_reading"
-msgstr "The AI is completing the sheet of %s with this page…"
+msgstr "The AI is completing the sheet of %s with what you have read…"
 
 msgid "complete_nothing"
-msgstr "This page says nothing of %s that the sheet does not have."
+msgstr "These pages say nothing of %s that the sheet does not have."
 
 msgid "edit_link_since_question"
 msgstr "This link was told in an earlier chapter. Was it a mistake, or did the story change it?"
@@ -3460,3 +3448,54 @@ msgstr "Explanation"
 
 msgid "link_edit_quote"
 msgstr "Sentence of the book"
+
+msgid "graph_which_link"
+msgstr "Link with…"
+
+msgid "graph_which_link_of"
+msgstr "%s: link with…"
+
+msgid "graph_which_other"
+msgstr "Somebody else…"
+
+msgid "graph_group_family"
+msgstr "Blood and family links"
+
+msgid "graph_group_marriage"
+msgstr "Family by marriage"
+
+msgid "graph_group_other"
+msgstr "Other links"
+
+msgid "graph_remove_question"
+msgstr "Remove this link?"
+
+msgid "graph_search_again"
+msgstr "Type a name…"
+
+msgid "graph_search_hint"
+msgstr "A part of the name or of another name"
+
+msgid "graph_search_all"
+msgstr "See everybody"
+
+msgid "graph_search_none"
+msgstr "Nobody and nothing known here has “%s” in a name."
+
+msgid "graph_entry_nothing"
+msgstr "Their two sheets do not speak of each other at this point."
+
+msgid "graph_no_direct_link"
+msgstr "No direct link between them is known at this point."
+
+msgid "graph_link_through"
+msgstr "They are linked through others:"
+
+msgid "graph_search_link_ai"
+msgstr "Look for it in the book (AI)"
+
+msgid "complete_no_sheet"
+msgstr "A link with %s was found, but nobody with that name has a sheet."
+
+msgid "complete_search_book"
+msgstr "Look in what I have read already…"

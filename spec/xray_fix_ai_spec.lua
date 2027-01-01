@@ -70,7 +70,7 @@ describe("Fix with AI", function()
         local analyzer = require("xray_chapteranalyzer")
         local manager = require("ui/network/manager")
         local range, online, asked = analyzer.getTextFromPageRange, manager.runWhenOnline, nil
-        analyzer.getTextFromPageRange = function(_, _, from, to) return from == 29 and ("x"):rep(600) .. " It was " or from == 30 and to == 31 and PASSAGE or nil end
+        analyzer.getTextFromPageRange = function(_, _, from, to) return from == 29 and to == 30 and ("x"):rep(600) .. " It was " or from == 30 and to == 31 and PASSAGE or nil end
         manager.runWhenOnline = function(_, work) work() end
         plugin.ui = { document = {} }
         plugin.getCurrentDocPage = function() return 30 end
@@ -82,9 +82,22 @@ describe("Fix with AI", function()
         if not ok then error(why, 0) end
         assert.truthy(asked:find("COMPLETE THE SHEET", 1, true))
         assert.truthy(asked:find("It was Tom, her younger brother", 1, true)) -- the sentence began on the page before
-        assert.is_nil(asked:find(("x"):rep(501), 1, true))
+        assert.truthy(asked:find(("x"):rep(600), 1, true)) -- all of that page
+        assert.truthy(asked:find("- Tom Reed (Tom)", 1, true)) -- the name the notes know them by
+        assert.truthy(asked:find("- Marta Cole\n", 1, true))
         assert.truthy(asked:find("chapter 3", 1, true))
         assert.is_nil(plugin:fixPrompt(job()):find("COMPLETE THE SHEET", 1, true))
+    end)
+
+    it("offers to look earlier in the book when the pages had nothing more", function()
+        plugin:offerBookSearch(job({ complete = true }), { "unknown person Victor Lang", "no proof" })
+        local dialog = shown[#shown]
+        local title = (dialog.args or dialog).title
+        assert.truthy(title:find("Victor Lang", 1, true))
+        assert.is_nil(title:find("no proof", 1, true))
+        -- The reader chose the pages: an answer that says they are about somebody else does not empty it
+        local change = { { type = "field", field = "occupation", value = "Baker", quote = "a baker like her aunt Marta Cole" } }
+        assert.are.equal(1, #read(change, { complete = true }, { "P2" }))
     end)
 
     it("shows only what a passage about this person proves", function()
