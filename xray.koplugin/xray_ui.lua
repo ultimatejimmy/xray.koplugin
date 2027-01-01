@@ -1996,11 +1996,12 @@ function M:showLocationDetails(loc_item, opts)
     })
 
     -- 2. Description (no label)
-    local desc = self:resolveDescriptionForPage(loc_item)
+    local shown = self.shownFromLibrary and self:shownFromLibrary(loc_item) or nil
+    local desc = shown and shown.description or self:resolveDescriptionForPage(loc_item)
     if not desc or desc == "" or desc == "---" then desc = self:readableText(loc_item) or "" end
     desc = SeriesManager.displaySeriesDescription(desc, self.loc)
     local sheet_location = {}
-    for k, v in pairs(loc_item) do sheet_location[k] = v end
+    for k, v in pairs(shown or loc_item) do sheet_location[k] = v end
     if desc and desc ~= "" and desc ~= "---" then sheet_location.description = desc end
     local location_sheet_opts = {
         width = title_group_width,
@@ -2142,11 +2143,12 @@ function M:showTermDetails(term, opts)
         end,
     })
 
-    local resolved_definition = self:resolveDescriptionForPage(term)
+    local shown = self.shownFromLibrary and self:shownFromLibrary(term) or nil
+    local resolved_definition = shown and shown.definition or self:resolveDescriptionForPage(term)
     if not resolved_definition or resolved_definition == "---" then resolved_definition = self:readableText(term) end
     resolved_definition = SeriesManager.displaySeriesDescription(resolved_definition, self.loc)
     local sheet_term = {}
-    for k, v in pairs(term) do sheet_term[k] = v end
+    for k, v in pairs(shown or term) do sheet_term[k] = v end
     sheet_term.conversion = opts and opts.conversion or nil
     if resolved_definition and resolved_definition ~= "" and resolved_definition ~= "---" then
         sheet_term.definition = resolved_definition
@@ -3464,14 +3466,15 @@ function M:showHistoricalFigureDetails(fig, opts)
         end,
     })
 
-    local bio = self:resolveDescriptionForPage(fig)
+    local shown = self.shownFromLibrary and self:shownFromLibrary(fig) or nil
+    local bio = shown and shown.description or self:resolveDescriptionForPage(fig)
     if not bio or bio == "" or bio == "---" then
         bio = self:readableText(fig)
             or self.loc:t("msg_no_bio") or "No biography available."
     end
     bio = SeriesManager.displaySeriesDescription(bio, self.loc)
     local sheet_fig = {}
-    for k, v in pairs(fig) do sheet_fig[k] = v end
+    for k, v in pairs(shown or fig) do sheet_fig[k] = v end
     if bio and bio ~= "" and bio ~= "---" then sheet_fig.description = bio end
     local historical_sheet_opts = {
         width = title_group_width,

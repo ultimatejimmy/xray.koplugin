@@ -3,8 +3,7 @@
     The entry a sheet shows, asked from the library through xray_reader.lua at the reader's place.
     The full sheet and the small window both show what this gives. See docs/plan-screens.md, step 3.
 
-    Only people for now. Nil means "the old way": a book without a library, a figure of history, or an
-    entry that could not be saved yet.
+    Nil means "the old way": a book without a library, or an entry that could not be saved yet.
 ]]
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
@@ -33,14 +32,16 @@ function M:libraryPlace()
     return { chapter = chapter, at = math.max(0, math.min(1, at)), whole = settings and settings.spoiler_setting == "full_book" or nil }
 end
 
-local function in_list(list, entity)
-    for _, one in ipairs(list or {}) do if one == entity then return true end end
-    return false
+local LISTS = { "characters", "locations", "terms", "historical_figures" }
+local function list_of(self, entity)
+    for _, name in ipairs(LISTS) do
+        for _, one in ipairs(self[name] or {}) do if one == entity then return name end end
+    end
 end
 
 -- The sections of the volumes before, as they are kept in a description
-local function described(sheet)
-    local parts, seen = { sheet.text }, {}
+local function described(sheet, own)
+    local parts, seen = { own }, {}
     for _, one in ipairs(sheet.earlier) do
         if one.same_series and one.number and not seen[one.number] then
             seen[one.number] = true
@@ -57,8 +58,8 @@ end
 function M:shownFromLibrary(entity)
     local path = self.ui and self.ui.document and self.ui.document.file
     if type(entity) ~= "table" or not path or Library.open_path ~= path then return nil end
-    -- Not worth a question when it is a place, a word or a figure of history
-    if entity.source ~= "series_graph" and not (entity.entity_id and in_list(self.characters, entity)) then return nil end
+    local list = entity.source == "series_graph" and "characters" or entity.entity_id and list_of(self, entity)
+    if not list then return nil end
     local started = os.clock()
     -- A change is written a moment later: now, if it is about this entry
     if not Library.isWritten(path, entity) then
@@ -72,14 +73,20 @@ function M:shownFromLibrary(entity)
         if why == "not met" then return false end
         return nil
     end
-    if sheet.kind and sheet.kind ~= "person" then return nil end
+    if list == "characters" and sheet.kind and sheet.kind ~= "person" then return nil end
 
     local shown = {}
     for key, value in pairs(entity) do shown[key] = value end
     for _, field in ipairs(WORKED_OUT) do shown[field] = nil end
     for _, field in ipairs(DETAILS) do shown[field] = sheet.details[field] end
-    shown.name, shown.role, shown.status = sheet.name, sheet.role, sheet.status or "alive"
-    shown.description, shown.quotes, shown.events = described(sheet), sheet.quotes, sheet.events
+    -- A figure of history opened from their own list: the world's words before those of the story
+    local own = list == "historical_figures" and sheet.public or {}
+    shown.name, shown.role, shown.status = sheet.name, own.role or sheet.role, own.status or sheet.status or "alive"
+    shown.description, shown.quotes, shown.events = described(sheet, own.text or sheet.text), sheet.quotes, sheet.events
+    if list == "locations" or list == "terms" then shown.role, shown.status = nil, nil end
+    shown.category = sheet.details.category or shown.category
+    if list == "terms" then shown.definition = shown.description end
+    if list == "historical_figures" then shown.biography = shown.description end
     shown.birth_estimated, shown.birth_verified = sheet.birth_estimated, sheet.birth_verified
     shown.aliases = {}
     for _, names in ipairs({ sheet.aliases, sheet.hidden }) do for _, name in ipairs(names) do table.insert(shown.aliases, name) end end

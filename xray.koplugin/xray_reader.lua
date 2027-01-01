@@ -96,7 +96,8 @@ local function or_nothing(value) return value ~= "" and value or nil end
     Everything a sheet shows of one entity, or nil and "not met" when the reader has not met it.
     id: of the entity, or { person = its number in the tree }:
     { id, kind, name, aliases, hidden, role, status, text, details = { field = value }, quotes, events,
-      birth_estimated, birth_verified, earlier = { { number, title, text, same_series }, ... }, first = { story, chapter, at } }
+      public = { role, status, text }, birth_estimated, birth_verified, earlier = { { number, title, text, same_series }, ... }, first = { story, chapter, at } }
+    public: of a figure of history, what the world knows of them, when the story has words of its own too.
     hidden: names taken out of the lists, that the book still uses for this one.
     text: of this book. earlier: what the volumes before said, the nearest first.
 ]]
@@ -151,6 +152,7 @@ function M.sheet(path, place, id)
             out.events = out.events or {}
             table.insert(out.events, { id = row.id, type = row.title, note = row.summary, date = row.date, quote = row.passage, place = row.place })
         end
+        out.public = { role = value("public_role"), status = value("public_status"), text = or_nothing((about:fact(id, "biography", story))) }
         local titles, series
         for _, field in ipairs({ "description", "definition", "biography" }) do
             for _, one in ipairs(about:factByStory(id, field)) do
