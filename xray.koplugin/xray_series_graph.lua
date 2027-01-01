@@ -1813,7 +1813,8 @@ end
 -- was read: { text, visible_from, unknown, kept, changes }. Without it, the words of later chapters would show
 -- as soon as the first one does. `more`: words with their places, to add to what is known.
 -- `changes`: where the word stopped being true, and where it was again.
-local function add_change(aspect, gate, ended)
+-- known: a change as it was kept, with its reason and whether the reader made it
+local function add_change(aspect, gate, ended, known)
     if not gate then return end
     local list, at, before = {}, 1, nil
     for i, change in ipairs(aspect.changes or {}) do
@@ -1823,7 +1824,10 @@ local function add_change(aspect, gate, ended)
     if before and (before.ended or false) == ended or not before and not ended then return end
     -- Said again in the very chapter that ends it: it has ended
     if before and not ended and not is_later(gate, before.gate) then return end
-    table.insert(list, at, { gate = copy_gate(gate), ended = ended })
+    -- The reader ended it here: what a scan says of this same chapter does not bring it back
+    if before and not ended and before.reader and before.gate.book_index == gate.book_index and before.gate.chapter_index == gate.chapter_index then return end
+    known = known or {}
+    table.insert(list, at, { gate = copy_gate(gate), ended = ended, note = known.note, quote = known.quote, reader = known.reader })
     -- Two that say the same one after the other: the first is enough
     for i = #list, 2, -1 do if list[i].ended == list[i - 1].ended then table.remove(list, i) end end
     aspect.changes = list
@@ -1838,16 +1842,24 @@ local function date_aspects(graph, asso, more)
     end
     local pair = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
     local out = {}
+    local written = {}
+    for _, text in ipairs(parts) do written[norm(text)] = true end
+    -- "rival" and "enemy" say the same, yet one may take the place of the other
+    local function is_about(aspect, text)
+        if written[norm(aspect.text)] then return norm(aspect.text) == norm(text) end
+        return same_word(aspect.text, text)
+    end
     for index, text in ipairs(parts) do
         local entry
         local changes, said = {}, {}
         for _, source in ipairs({ asso.aspects or {}, more or {} }) do
             for _, aspect in ipairs(source) do
-                if same_word(aspect.text, text) then
+                if is_about(aspect, text) then
                     for _, change in ipairs(aspect.changes or {}) do changes[#changes + 1] = change end
                     if not aspect.unknown and not aspect.kept then said[#said + 1] = aspect.visible_from end
                     if not entry then
-                        entry = { text = text, visible_from = copy_gate(aspect.visible_from), unknown = aspect.unknown, kept = aspect.kept }
+                        entry = { text = text, visible_from = copy_gate(aspect.visible_from), unknown = aspect.unknown, kept = aspect.kept,
+                            note = aspect.note, quote = aspect.quote, reader = aspect.reader }
                     elseif aspect.kept then
                         entry.kept, entry.unknown = true, nil
                     elseif not aspect.unknown then
@@ -1871,8 +1883,9 @@ local function date_aspects(graph, asso, more)
             entry = { text = text, visible_from = copy_gate(asso.visible_from), unknown = index > 1 or nil }
         end
         if #changes > 0 then
-            for _, change in ipairs(changes) do if change.ended then add_change(entry, change.gate, true) end end
-            for _, change in ipairs(changes) do if not change.ended then add_change(entry, change.gate, false) end end
+            for _, ended in ipairs({ true, false }) do
+                for _, change in ipairs(changes) do if (change.ended or false) == ended then add_change(entry, change.gate, ended, change) end end
+            end
             for _, gate in ipairs(said) do add_change(entry, gate, false) end
         end
         out[#out + 1] = entry
@@ -1894,14 +1907,19 @@ local function of_pair(asso, a, b) return asso.from == a and asso.to == b or ass
 -- Is this one of the words of the pair that are no longer true here?
 local function has_ended(graph, a, b, text, reached)
     if not present(text) then return false end
+    local ended = false
     for _, asso in ipairs(graph and graph.associations or {}) do
         if of_pair(asso, a, b) then
             for _, aspect in ipairs(asso.aspects or {}) do
-                if not RelationText.holds(aspect, reached) and same_word(aspect.text, text) then return true end
+                if same_word(aspect.text, text) then
+                    if not RelationText.holds(aspect, reached) then ended = true
+                    -- Another word for the same, still true
+                    elseif aspect.kept or not aspect.visible_from or reached(aspect.visible_from) then return false end
+                end
             end
         end
     end
-    return false
+    return ended
 end
 
 -- What the chapter at `gate` ends between these two: `ends`, words as the notes give them. Never what the
@@ -2024,7 +2042,7 @@ function SeriesGraph:addAssociation(graph, from_id, to_id, rela, note, ctx)
             -- The note of a later chapter would tell it to someone who has only read the first one
             if present(note) and (by_reader or not present(asso.note) or not is_later(gate, asso.visible_from)) then asso.note = trim(note) end
             if by_reader then
-                asso.aspects = { { text = asso.rela, kept = true } }
+                asso.aspects, asso.own_words = { { text = asso.rela, kept = true } }, nil
             elseif asso.aspects and gate then
                 local said = {}
                 for _, text in ipairs(RelationText.parts(rela)) do said[#said + 1] = { text = text, visible_from = gate } end
@@ -2079,13 +2097,13 @@ end
 -- The reader decided how these two are linked, here or on the website. The books are fed
 -- into the graph again and again: what they say up to this chapter no longer changes the
 -- pair, and the label made from the old links goes. Later chapters still can.
-function SeriesGraph:markPairEdited(graph, a, b)
+function SeriesGraph:markPairEdited(graph, a, b, keep_label)
     local key = pair_key(a, b)
     graph.edited_pairs = graph.edited_pairs or {}
     graph.edited_pairs[key] = {
         book_index = tonumber(graph.built_book), chapter_index = tonumber(graph.built_chapter),
     }
-    if graph.pair_labels then graph.pair_labels[key] = nil end
+    if graph.pair_labels and not keep_label then graph.pair_labels[key] = nil end
 end
 
 local function pair_settled(graph, a, b, item, ctx)
@@ -2727,7 +2745,7 @@ function SeriesGraph:normalizeAssociations(graph)
                     for _, aspect in ipairs(words_of(asso)) do table.insert(said, aspect) end
                 end
                 best.rela = collapse_gendered_aspects(aspects)
-                if #ways > 1 then best.aspects = {} end
+                if #ways > 1 then best.aspects, best.own_words = {}, nil end
                 date_aspects(graph, best, #ways > 1 and said or nil)
                 table.insert(kept, best)
                 changed = changed + (#ways - 1)
@@ -3372,7 +3390,7 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                         role = shown_text or "Associated",
                         other_id = asso.to,
                         asso = asso,
-                        note = asso.note,
+                        note = self:noteAt(asso, ctx),
                         outgoing = true,
                         mutual = mutual,
                         pair_label = pair_label,
@@ -3409,7 +3427,7 @@ function SeriesGraph:buildStoredRelationRows(graph, person_id, ctx)
                             role = shown_text or "Associated",
                             other_id = asso.from,
                             asso = asso,
-                            note = asso.note,
+                            note = self:noteAt(asso, ctx),
                             outgoing = false,
                             mutual = mutual,
                             pair_label = pair_label,
@@ -3723,13 +3741,13 @@ function SeriesGraph:editAssociation(graph, asso, field, value)
     end
     value = present(value) and trim(value) or nil
     if (field == "rela" or field == "from_role") and value then
-        asso.rela, asso.aspects = value, { { text = value, kept = true } }
+        asso.rela, asso.aspects, asso.own_words = value, { { text = value, kept = true } }, nil
         if field == "from_role" or present(asso.from_role) then asso.from_role = value end
         if back and present(back.to_role) then back.to_role = value end
     elseif field ~= "rela" then
         asso[field] = value
         if back and field == "to_role" and value then
-            back.rela, back.from_role, back.aspects = value, value, { { text = value, kept = true } }
+            back.rela, back.from_role, back.aspects, back.own_words = value, value, { { text = value, kept = true } }, nil
         elseif back and (field == "note" or field == "quote" or field == "between_label") then
             back[field] = value
         end
@@ -3741,6 +3759,170 @@ function SeriesGraph:editAssociation(graph, asso, field, value)
         graph.deleted_relationships[new_key] = nil
     end
     self:markPairEdited(graph, asso.from, asso.to)
+end
+
+-- Where the reader is, measured as the places read from the library are (Context:gate in xray_tree.lua)
+local function gate_here(ctx)
+    local book, chapter = tonumber(ctx and ctx.book_index), tonumber(ctx and ctx.chapter_index)
+    if not book or not chapter then return nil end
+    -- Not 0, which means that nobody knows the page
+    local share = math.max(0.0004, math.min(1, tonumber(ctx.chapter_pct) or 0))
+    local function page(at) return math.floor(100 * (chapter + 1) + 99 * at + 0.5) end
+    return { book_index = book, chapter_index = chapter, chapter_pct = share, page_hint = page(share), ch_start_page = page(0), ch_end_page = page(1) }
+end
+
+-- The link `field` of this one is about: "to_role" is the word of the other direction
+local function side_of(self, graph, asso, field, ctx)
+    if field ~= "to_role" then return asso end
+    for _, other in ipairs(graph.associations or {}) do
+        if other.from == asso.to and other.to == asso.from and self:isGateVisible(other.visible_from, ctx) then return other end
+    end
+end
+
+-- May this word be changed "from here on"? Not when it was first said in this very chapter, nor a family tie.
+function SeriesGraph:mayChangeFrom(graph, asso, field, ctx)
+    if field ~= "rela" and field ~= "from_role" and field ~= "to_role" then return false end
+    local here, side = gate_here(ctx), side_of(self, graph, asso, field, ctx)
+    if not here or not side and not present(asso.to_role) then return false end
+    local words = side and words_of(side) or { { text = asso.to_role } }
+    for _, aspect in ipairs(words) do
+        for _, text in ipairs(RelationText.parts(aspect.text)) do
+            if RelationLabels.isKinship(text) and (aspect.kept or RelationText.holds(aspect, function(gate) return self:isGateVisible(gate, ctx) end)) then return false end
+        end
+    end
+    local first = (side or asso).visible_from
+    if type(first) ~= "table" or not tonumber(first.chapter_index) then return true end
+    if (tonumber(first.book_index) or here.book_index) ~= here.book_index then return tonumber(first.book_index) < here.book_index end
+    return tonumber(first.chapter_index) < here.chapter_index
+end
+
+--[[
+    The story changed a link: what it was stays before this place, and `value` holds from here on. The website writes
+    the same rows (docs/sync-rows.md). False when nothing of it is new: then it is a correction, editAssociation.
+]]
+function SeriesGraph:changeWordFrom(graph, asso, field, value, ctx)
+    local here = gate_here(ctx)
+    local wanted = RelationText.parts(value)
+    if not here or #wanted == 0 then return false end
+    local function reached(gate) return self:isGateVisible(gate, ctx) end
+    local function is_wanted(text)
+        for _, one in ipairs(wanted) do if norm(one) == norm(text) then return true end end
+        return false
+    end
+    local side, back = side_of(self, graph, asso, field, ctx), side_of(self, graph, asso, "to_role", ctx)
+    -- What the other one is may be said by this link alone: a link of its own, as only one of the two changes
+    local made
+    if not back and present(asso.to_role) then
+        made = { from = asso.to, to = asso.from, rela = asso.to_role, to_role = RelationText.parts(asso.rela)[1], visible_from = copy_gate(asso.visible_from), quote = asso.quote, note = asso.note,
+            aspects = {} }
+        for i, text in ipairs(RelationText.parts(asso.to_role)) do made.aspects[i] = { text = text, visible_from = copy_gate(asso.visible_from) } end
+        side = side or made
+    end
+    if not side then return false end
+    local words, touched, ended = {}, false, {}
+    for _, aspect in ipairs(words_of(side)) do
+        for _, text in ipairs(RelationText.parts(aspect.text)) do
+            local word = {}
+            for key, one in pairs(aspect) do word[key] = one end
+            word.text, word.changes = text, nil
+            for i, change in ipairs(aspect.changes or {}) do word.changes = word.changes or {} word.changes[i] = change end
+            words[#words + 1] = word
+        end
+    end
+    -- From here it is `over` or not: what was to change later goes
+    local function set(word, over, by_reader)
+        local list = {}
+        for _, change in ipairs(word.changes or {}) do
+            if reached(change.gate) and is_later(here, change.gate) then list[#list + 1] = change end
+        end
+        local before = list[#list]
+        if (before and before.ended or false) ~= over then list[#list + 1] = { gate = copy_gate(here), ended = over, reader = by_reader } end
+        word.changes = #list > 0 and list or nil
+    end
+    local function stands(word) return (word.kept or not word.visible_from or reached(word.visible_from)) and RelationText.holds(word, reached) end
+    local kept = {}
+    for _, word in ipairs(words) do
+        if is_wanted(word.text) then
+            word.found = true
+            kept[#kept + 1] = word
+            if not stands(word) then
+                if word.visible_from and not reached(word.visible_from) then word.visible_from, word.changes = copy_gate(here), nil
+                else set(word, false, true) end
+                touched = true
+            end
+        elseif stands(word) then
+            touched = true
+            ended[#ended + 1] = word.text
+            -- Written in this chapter and changed again: a slip of the hand
+            if not (word.reader and not is_later(here, word.visible_from)) then
+                if word.kept then word.kept, word.visible_from = nil, word.visible_from or copy_gate(side.visible_from) end
+                set(word, true, true)
+                kept[#kept + 1] = word
+            end
+        else kept[#kept + 1] = word end
+    end
+    for _, text in ipairs(wanted) do
+        local there = false
+        for _, word in ipairs(words) do if word.found and norm(word.text) == norm(text) then there = true end end
+        if not there then
+            kept[#kept + 1] = { text = text, visible_from = copy_gate(here), reader = true }
+            touched = true
+        end
+    end
+    if not touched then return false end
+    for _, word in ipairs(kept) do word.found = nil end
+    if made then table.insert(graph.associations, made) end
+    side.aspects = kept
+
+    -- The word for the two together goes with the last word it came from
+    local standing = false
+    for _, one in ipairs(graph.associations) do
+        if of_pair(one, asso.from, asso.to) and reached(one.visible_from) then
+            for _, word in ipairs(words_of(one)) do if stands(word) and not is_wanted(word.text) then standing = true end end
+        end
+    end
+    local shared = {}
+    for _, one in ipairs(graph.associations) do
+        if of_pair(one, asso.from, asso.to) and present(one.between_label) then shared[#shared + 1] = { text = one.between_label, visible_from = one.visible_from } end
+    end
+    local entry = graph.pair_labels and graph.pair_labels[pair_key(asso.from, asso.to)]
+    for _, aspect in ipairs(entry and entry.aspects or {}) do if not aspect.made then shared[#shared + 1] = aspect end end
+    for _, aspect in ipairs(shared) do
+        local over = not standing
+        for _, text in ipairs(ended) do
+            local meaning = RelationText.meaning(text)
+            over = over or same_word(text, aspect.text) or meaning ~= nil and meaning == RelationText.meaning(aspect.text)
+        end
+        local there = is_wanted(aspect.text)
+        for _, word in ipairs(kept) do there = there or norm(word.text) == norm(aspect.text) end
+        if over and not there and not RelationLabels.isKinship(aspect.text) and (not aspect.visible_from or reached(aspect.visible_from)) then
+            local word = { text = aspect.text, visible_from = copy_gate(aspect.visible_from) or copy_gate(side.visible_from) }
+            set(word, true, true)
+            kept[#kept + 1] = word
+        end
+    end
+
+    local row = RelationText.ownWords(side)
+    side.rela = row -- without a word written by mistake a moment ago
+    for _, word in ipairs(kept) do
+        local there = false
+        for _, text in ipairs(RelationText.parts(side.rela)) do there = there or norm(text) == norm(word.text) end
+        if not there then side.rela = side.rela .. " / " .. word.text end
+    end
+    side.own_words = side.rela ~= row and #RelationText.parts(row) or nil
+    self:markPairEdited(graph, asso.from, asso.to, true)
+    return true
+end
+
+-- Why it is so, here: the reason given with the last change, or that of the link
+function SeriesGraph:noteAt(asso, ctx)
+    local function reached(gate) return self:isGateVisible(gate, ctx or {}) end
+    local note, place
+    for _, aspect in ipairs(asso.aspects or {}) do
+        if present(aspect.note) and aspect.visible_from and reached(aspect.visible_from) and RelationText.holds(aspect, reached)
+            and (not place or is_later(aspect.visible_from, place)) then note, place = aspect.note, aspect.visible_from end
+    end
+    return note or asso.note
 end
 
 -- Take every link the reader removed out of the graph again. Imports write families

@@ -4415,3 +4415,7 @@ msgstr "L’IA complète la fiche de %s avec cette page…"
 # en-hash: 9b5e50fcfcb9e0f907e6b0fa4c0eca25
 msgid "complete_nothing"
 msgstr "Cette page ne dit rien de plus sur %s que sa fiche."
+
+# en-hash: d361707dbf95b6746f4781552a66804c
+msgid "edit_link_since_question"
+msgstr "Ce lien vient d’un chapitre précédent. Était-ce une erreur, ou l’histoire l’a-t-elle changé ?"

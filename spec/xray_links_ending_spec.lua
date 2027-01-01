@@ -109,6 +109,98 @@ describe("links that end", function()
         assert.are.equal(0, #store:snapshotAt(graph, at(7)).associations)
     end)
 
+    describe("when the reader says so", function()
+        local function here(chapter) return { book_index = 1, chapter_index = chapter, chapter_pct = 0.3, page = 1, is_gate_unlocked = function(g) return g.chapter_index <= chapter end } end
+        local function both(chapter)
+            local list = store:snapshotAt(graph, here(chapter)).associations
+            local out = {}
+            for _, asso in ipairs(list) do out[asso.from] = asso.rela out[asso.to] = out[asso.to] or asso.to_role end
+            return tostring(out.I1):lower(), tostring(out.I2):lower()
+        end
+
+        it("keep the old word before, and show the new one from here", function()
+            say(2, { from_role = "ally", to_role = "ally", between = "allies" })
+            local asso = graph.associations[1]
+            assert.is_true(store:mayChangeFrom(graph, asso, "rela", here(7)))
+            assert.is_false(store:mayChangeFrom(graph, asso, "rela", here(2)))
+            assert.is_false(store:mayChangeFrom(graph, asso, "note", here(7)))
+            assert.is_true(store:changeWordFrom(graph, asso, "rela", "almost a father to this lost child", here(7)))
+            assert.are.equal("ally", (both(6)))
+            local a, b = both(7)
+            assert.are.equal("almost a father to this lost child", a)
+            assert.are.equal("ally", b)
+            assert.is_true(store:changeWordFrom(graph, asso, "to_role", "ward", here(7)))
+            a, b = both(7)
+            assert.are.equal("ward", b)
+            assert.is_nil(store:betweenAt(graph, asso, here(7)))
+            assert.are.equal("allies", tostring(store:betweenAt(graph, asso, here(6))):lower())
+            a, b = both(6)
+            assert.are.equal("ally|ally", a .. "|" .. b)
+        end)
+
+        it("end what was corrected everywhere before, and forgive a slip", function()
+            say(2, { from_role = "ally", to_role = "ally" })
+            local asso = graph.associations[1]
+            store:editAssociation(graph, asso, "rela", "comrade / rival")
+            assert.is_true(store:changeWordFrom(graph, asso, "rela", "enmy", here(7)))
+            assert.is_true(store:changeWordFrom(graph, asso, "rela", "enemy", here(7)))
+            assert.are.equal("enemy", (both(7)))
+            assert.are.equal("comrade / rival", (both(5)))
+            asso = graph.associations[1] -- drawing the tree makes it again
+            assert.is_nil(store:standingWords(asso, here(8)):find("enmy", 1, true))
+            assert.is_false(store:changeWordFrom(graph, asso, "rela", "enemy", here(8)))
+            assert.are.equal("comrade / rival", Text.ownWords(asso):lower())
+            assert.is_true(store:changeWordFrom(graph, asso, "rela", "rival", here(9)))
+            assert.are.equal("rival", (both(9)))
+            assert.are.equal("enemy", (both(8)))
+        end)
+
+        it("ask which of the two it is, and only for an earlier link", function()
+            local UIManager, UI = require("ui/uimanager"), require("xray_graph_ui")
+            local InputDialog, ButtonDialog, Menu = require("ui/widget/inputdialog"), require("ui/widget/buttondialog"), require("ui/widget/menu")
+            local real = { UIManager.show, UIManager.close, InputDialog.new, ButtonDialog.new, Menu.new }
+            local shown_
+            UIManager.show = function(_, widget) shown_ = widget end
+            UIManager.close = function() end
+            local function plain(_, o) o.getInputText = function() return "enemy" end return o end
+            InputDialog.new, ButtonDialog.new, Menu.new = plain, plain, plain
+            local ok, why = pcall(function()
+                say(2, { from_role = "ally", to_role = "ally" })
+                local plugin = setmetatable({}, { __index = UI })
+                local function change(chapter)
+                    plugin:editRelationDialog({}, graph.people.I2, { asso = graph.associations[1] }, graph.people.I1, graph, here(chapter), store, {})
+                    shown_.item_table[2].callback()
+                    shown_.buttons[1][2].callback()
+                    return shown_
+                end
+                local ask = change(7)
+                assert.are.equal(3, #ask.buttons)
+                ask.buttons[3][1].callback()
+                assert.are.equal("ally", (both(7)))
+                change(7).buttons[2][1].callback()
+                assert.are.equal("enemy", (both(7)))
+                assert.are.equal("ally", (both(6)))
+                graph.associations = { { from = "I1", to = "I2", rela = "ally", visible_from = gate(7) } }
+                assert.truthy(change(7).item_table) -- no question: back on the list
+                assert.are.equal("enemy", graph.associations[1].rela)
+            end)
+            UIManager.show, UIManager.close, InputDialog.new, ButtonDialog.new, Menu.new = real[1], real[2], real[3], real[4], real[5]
+            if not ok then error(why, 0) end
+        end)
+
+        it("do not come back with a scan of the same chapter, and leave family ties alone", function()
+            say(2, { from_role = "ally", to_role = "ally" })
+            store:changeWordFrom(graph, graph.associations[1], "rela", "enemy", here(7))
+            graph.edited_pairs = nil -- as when the website wrote it
+            say(7, { from_role = "ally", to_role = "ally" })
+            assert.are.equal("enemy", (both(7)))
+            say(3, { from_role = "ally", to_role = "ally" })
+            assert.are.equal("enemy", (both(7)))
+            graph.associations = { { from = "I1", to = "I2", rela = "cousin", visible_from = gate(2) } }
+            assert.is_false(store:mayChangeFrom(graph, graph.associations[1], "rela", here(7)))
+        end)
+    end)
+
     it("know a word by what it means", function()
         assert.are.equal(Text.meaning("ally"), Text.meaning("political ally"))
         assert.is_nil(Text.meaning("Constable of France"))

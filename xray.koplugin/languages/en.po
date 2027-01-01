@@ -3439,3 +3439,6 @@ msgstr "The AI is completing the sheet of %s with this page…"
 
 msgid "complete_nothing"
 msgstr "This page says nothing of %s that the sheet does not have."
+
+msgid "edit_link_since_question"
+msgstr "This link was told in an earlier chapter. Was it a mistake, or did the story change it?"

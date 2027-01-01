@@ -1296,10 +1296,35 @@ function M:editRelationDialog(character, other, row, person, graph, ctx, store, 
                 { text = t(self, "save", "Save"), is_enter_default = true, callback = function()
                     local v = dlg:getInputText()
                     UIManager:close(dlg)
+                    local function again() self:editRelationDialog(character, other, row, person, graph, ctx, store, opts) end
+                    local old = shown[field] or asso[field]
+                    if present(v) and present(old) and v ~= old and store.mayChangeFrom and store:mayChangeFrom(graph, asso, field, ctx) then
+                        local ask
+                        local function answer(text, change)
+                            return { { text = text, callback = function()
+                                UIManager:close(ask)
+                                change()
+                                again()
+                            end } }
+                        end
+                        ask = ButtonDialog:new{
+                            modal = true, dismissable = false,
+                            title = t(self, "edit_link_since_question", "This link was told in an earlier chapter. Was it a mistake, or did the story change it?"),
+                            buttons = {
+                                answer(t(self, "edit_since_start", "Correct everywhere"), function() store:editAssociation(graph, asso, field, v) end),
+                                answer(t(self, "edit_since_here", "From here on"), function()
+                                    if not store:changeWordFrom(graph, asso, field, v, ctx) then store:editAssociation(graph, asso, field, v) end
+                                end),
+                                answer(t(self, "cancel", "Cancel"), function() end),
+                            },
+                        }
+                        UIManager:show(ask)
+                        return
+                    end
                     if v ~= nil then
                         store:editAssociation(graph, asso, field, v)
                     end
-                    self:editRelationDialog(character, other, row, person, graph, ctx, store, opts)
+                    again()
                 end },
             }},
         }

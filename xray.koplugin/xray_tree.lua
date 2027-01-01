@@ -16,6 +16,7 @@
 
 local plugin_path = ((...) or ""):match("(.-)[^%.]+$") or ""
 local Import = require(plugin_path .. "xray_store_import")
+local RelationText = require(plugin_path .. "xray_relation_text")
 local utils = require(plugin_path .. "xray_utils")
 
 local M = {}
@@ -278,15 +279,18 @@ function M.linksOf(graph)
         end
     end
     for _, tie in ipairs(graph.associations or {}) do
-        local link = add({ kind = "tie", from = tie.from, to = tie.to, word_from = tie.rela, word_to = some(tie.to_role), word_both = some(tie.between_label),
+        -- Words added by parts alone leave the row of the tie as it is
+        local said = RelationText.ownWords(tie)
+        local link = add({ kind = "tie", from = tie.from, to = tie.to, word_from = said, word_to = some(tie.to_role), word_both = some(tie.between_label),
             said = some(tie.from_role), label = some(tie.label), note = some(tie.note), passage = some(tie.quote), gate = tie.visible_from })
         for _, aspect in ipairs(tie.aspects or {}) do
             link.parts = link.parts or {}
             table.insert(link.parts, { kind = "tie", from = tie.from, to = tie.to, word_from = aspect.text, gate = aspect.visible_from or tie.visible_from,
-                nature = aspect.kept and "kept" or aspect.unknown and "undated" or nil })
+                nature = aspect.kept and "kept" or aspect.unknown and "undated" or nil, note = some(aspect.note), passage = some(aspect.quote), by_reader = aspect.reader })
             -- Where the word stops being true, and where it is again: rows of their own, after it
             for _, change in ipairs(aspect.changes or {}) do
-                table.insert(link.parts, { kind = "tie", from = tie.from, to = tie.to, word_from = aspect.text, gate = change.gate, nature = change.ended and "ended" or nil })
+                table.insert(link.parts, { kind = "tie", from = tie.from, to = tie.to, word_from = aspect.text, gate = change.gate, nature = change.ended and "ended" or nil,
+                    note = some(change.note), passage = some(change.quote), by_reader = change.reader })
             end
         end
     end
@@ -536,7 +540,14 @@ function M.save(store, slug, graph, share, here)
         local function same_parts(row, link, places)
             local list = parts[row.id] or {}
             if #list ~= #(link.parts or {}) then return false end
-            for i, part in ipairs(link.parts or {}) do if not same(list[i], part, places[i]) then return false end end
+            -- The website can only add rows, so the order says nothing
+            local found = {}
+            for i, part in ipairs(link.parts or {}) do
+                local match
+                for j, one in ipairs(list) do if not match and not found[j] and same(one, part, places[i]) then match = j end end
+                if not match then return false end
+                found[match] = true
+            end
             return true
         end
         local waiting = {}
@@ -572,6 +583,8 @@ function M.save(store, slug, graph, share, here)
             end
             local function write(what, at, more, old)
                 local row = { kind = what.kind, from_id = from, to_id = to, source = source, known_story = at.known_story, known_chapter = at.known_chapter, known_at = at.known_at }
+                if more and not what.by_reader and what.nature ~= "kept" then row.source = "import" end
+                if what.by_reader then row.source = "reader" end
                 for _, column in ipairs(TEXTS) do row[column] = what[column] end
                 row.part_of = more
                 report.added = report.added + 1
@@ -1146,14 +1159,51 @@ function M.fill(store, slug, graph)
         local row = tie[3]
         local one = { from = tie[1], to = tie[2], rela = row.word_from, to_role = row.word_to, between_label = row.word_both, from_role = row.said,
             label = row.label, note = row.note, quote = row.passage, visible_from = self:gate(row) }
-        for _, part in ipairs(parts[row.id] or {}) do
-            one.aspects = one.aspects or {}
-            local last = one.aspects[#one.aspects]
-            if last and last.text == part.word_from and (part.nature == "ended" or last.changes) then
-                last.changes = last.changes or {}
-                table.insert(last.changes, { gate = self:gate(part), ended = part.nature == "ended" })
-            else table.insert(one.aspects, { text = part.word_from, visible_from = part.nature ~= "kept" and self:gate(part) or nil,
-                kept = part.nature == "kept" or nil, unknown = part.nature == "undated" or nil }) end
+        -- In the order of the story, whatever the order of the rows: the website can only add some
+        local list, begun, replaced = {}, {}, {}
+        for i, part in ipairs(parts[row.id] or {}) do
+            local ended = part.nature == "ended"
+            list[i] = { part = part, index = i, story = self.number_of[part.known_story] or 0, ended = ended }
+            if ended and part.source == "reader" then replaced[part.known_story .. "|" .. part.known_chapter .. "|" .. part.known_at] = true end
+        end
+        local function written_by_reader(part)
+            return part.source == "reader" and (part.nature == "ended"
+                or not part.nature and replaced[part.known_story .. "|" .. part.known_chapter .. "|" .. part.known_at]) or nil
+        end
+        local first = {}
+        for _, item in ipairs(list) do
+            local part = item.part
+            local known = first[part.word_from]
+            if not item.ended and (not known or part.nature == "kept" or part.nature == "undated") then
+                one.aspects = one.aspects or {}
+                known = { text = part.word_from, visible_from = part.nature ~= "kept" and self:gate(part) or nil, kept = part.nature == "kept" or nil,
+                    unknown = part.nature == "undated" or nil, note = part.note, quote = part.passage, reader = written_by_reader(part) }
+                table.insert(one.aspects, known)
+                first[part.word_from] = first[part.word_from] or known
+                item.used = true
+            end
+        end
+        table.sort(list, function(a, b)
+            if a.story ~= b.story then return a.story < b.story end
+            if a.part.known_chapter ~= b.part.known_chapter then return a.part.known_chapter < b.part.known_chapter end
+            if a.part.known_at ~= b.part.known_at then return a.part.known_at < b.part.known_at end
+            return a.index < b.index
+        end)
+        for _, item in ipairs(list) do
+            local part = item.part
+            local known = not item.used and first[part.word_from]
+            if known then
+                known.changes = known.changes or {}
+                table.insert(known.changes, { gate = self:gate(part), ended = item.ended, note = part.note, quote = part.passage, reader = written_by_reader(part) })
+            end
+        end
+        for _, aspect in ipairs(one.aspects or {}) do
+            local there = Import.fold(aspect.text) == Import.fold(one.rela)
+            for word in tostring(one.rela or ""):gmatch("[^/]+") do there = there or Import.fold(word) == Import.fold(aspect.text) end
+            if not there then
+                one.own_words = one.own_words or #RelationText.parts(one.rela)
+                one.rela = one.rela .. " / " .. aspect.text
+            end
         end
         table.insert(graph.associations, one)
     end

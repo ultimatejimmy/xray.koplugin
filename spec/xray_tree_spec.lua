@@ -120,6 +120,57 @@ describe("xray_tree", function()
         assert.are.equal(0, Library.last_tree_report.added) -- nothing is written twice
     end)
 
+    it("reads a link changed from a place on, as the website writes it, and does not write it again", function()
+        assert.is_true(graphs:save(SLUG, first_graph()))
+        Library.with(function(store)
+            store:write(function()
+                local tie
+                for _, row in ipairs(store:find("link", { kind = "tie", word_from = "friend / rival" })) do tie = row end
+                local function part(word, nature, note)
+                    store:add("link", { kind = "tie", from_id = tie.from_id, to_id = tie.to_id, part_of = tie.id, word_from = word, nature = nature, note = note,
+                        known_story = tie.known_story, known_chapter = 8, known_at = 1, source = "reader" })
+                end
+                part("friend", "ended") -- after all the others: rows can only be added
+                part("rival", "ended")
+                part("almost a father to this lost child", nil, "He saved him.")
+            end)
+        end)
+        local graph = again()
+        local tie = graph.associations[2]
+        assert.are.equal(3, #tie.aspects)
+        assert.is_true(tie.aspects[1].changes[1].ended)
+        assert.is_true(tie.aspects[2].changes[1].reader)
+        local function seen(chapter) return (graphs:linkText(graph, tie, { book_index = 1, chapter_index = chapter })) end
+        assert.are.equal("friend / rival", seen(7))
+        assert.are.equal("almost a father to this lost child", seen(8))
+        assert.are.equal("He saved him.", graphs:noteAt(tie, { book_index = 1, chapter_index = 8 }))
+        assert.is_nil(graphs:noteAt(tie, { book_index = 1, chapter_index = 7 }))
+        assert.is_true(graphs:save(SLUG, graph))
+        assert.are.equal(0, Library.last_tree_report.added)
+        assert.are.equal(0, Library.last_tree_report.withdrawn)
+    end)
+
+    it("writes the same rows when the tablet changes a link from here on", function()
+        graphs:save(SLUG, first_graph())
+        local graph = again()
+        local ctx = { book_index = 1, chapter_index = 8, chapter_pct = 0.5, page = 950 }
+        assert.is_true(graphs:changeWordFrom(graph, graph.associations[2], "rela", "enemy", ctx))
+        assert.is_true(graphs:save(SLUG, graph))
+        local rows = Library.with(function(store)
+            local out = {}
+            for _, row in ipairs(store:query({ "word", "nature", "chapter", "source", "part" },
+                "SELECT word_from, nature, known_chapter, source, part_of FROM link WHERE kind = 'tie' AND id NOT IN (SELECT old_id FROM replaces) AND id NOT IN (SELECT subject FROM decision WHERE kind = 'withdrawn') AND from_id IN (SELECT from_id FROM link WHERE word_from = 'friend / rival') ORDER BY number")) do
+                out[#out + 1] = table.concat({ row.word, tostring(row.nature), row.chapter, row.source, row.part and "part" or "tie" }, " ")
+            end
+            return out
+        end)
+        assert.are.equal("friend / rival nil 4 reader tie\nfriend nil 4 import part\nfriend ended 8 reader part\nrival nil 6 import part\nrival ended 8 reader part\nenemy nil 8 reader part", table.concat(rows, "\n"))
+        local back = again()
+        assert.are.equal("enemy", (graphs:linkText(back, back.associations[2], ctx)))
+        assert.is_true(graphs:save(SLUG, back))
+        assert.are.equal(0, Library.last_tree_report.added)
+    end)
+
     it("keeps what the reader corrected in the tree as rows of the reader, once", function()
         local Pins = require("xray_person_pins")
         local graph = first_graph()

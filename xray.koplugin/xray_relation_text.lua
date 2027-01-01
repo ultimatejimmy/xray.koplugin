@@ -98,6 +98,13 @@ function M.parts(label)
     return out
 end
 
+-- The words the link itself says: those after `own_words` were added from a later place, by its parts
+function M.ownWords(asso)
+    local list = asso.own_words and M.parts(asso.rela) or {}
+    if #list <= (asso.own_words or 0) then return asso.rela end
+    return table.concat(list, " / ", 1, asso.own_words)
+end
+
 -- "Damoiseau, confident", "suzerain et chef": two words for the same moment
 local function pieces(text)
     local out = {}
@@ -163,7 +170,7 @@ function M.short(aspects, opts)
     local office_words = holder and fold(table.concat({ tostring(holder.occupation or ""), tostring(holder.role or "") }, " ")) or nil
     local found, own, dated, over = {}, {}, false, {}
     for index, aspect in ipairs(aspects or {}) do
-        if aspect.kept then
+        if aspect.kept or aspect.reader and M.holds(aspect, opts.reached) and (not opts.reached or opts.reached(aspect.visible_from)) then
             own[#own + 1] = aspect.text
         elseif not M.holds(aspect, opts.reached) then
             over[M.meaning(aspect.text) or ""] = true
